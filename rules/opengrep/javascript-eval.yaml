@@ -4,17 +4,180 @@ rules:
     languages: [javascript, typescript]
     severity: ERROR
     message: >-
-      eval() runs its argument as JavaScript. A value that is not a constant
-      string lets whoever controls it run arbitrary code with this page's or
-      this process's rights. Parse data with JSON.parse, or dispatch on an
-      explicit list of allowed operations.
-    patterns:
-      - pattern: eval($CODE)
-      - pattern-not: eval("...")
+      A value from the HTTP request, the page URL or a cross-window message
+      reaches eval(), the Function constructor, or setTimeout/setInterval
+      with a string, which all run their argument as JavaScript. An attacker
+      who sends code in that value runs it with the rights of this process
+      (server) or of this page (browser), reading data, sessions or files.
+      Never evaluate input: parse data with JSON.parse, convert numbers with
+      Number(), and map the allowed operations to functions through an
+      explicit lookup table.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+      - patterns:
+          - pattern-either:
+              - pattern: location.$PROP
+              - pattern: $WIN.location.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(hash|search|href)$
+      - patterns:
+          - pattern-either:
+              - pattern: new URLSearchParams(<... location.$PROP ...>)
+              - pattern: new URLSearchParams(<... $WIN.location.$PROP ...>)
+              - pattern: new URL(<... location.$PROP ...>, ...)
+              - pattern: new URL(<... $WIN.location.$PROP ...>, ...)
+              - pattern: decodeURIComponent(<... location.$PROP ...>)
+              - pattern: decodeURIComponent(<... $WIN.location.$PROP ...>)
+              - pattern: decodeURI(<... location.$PROP ...>)
+              - pattern: decodeURI(<... $WIN.location.$PROP ...>)
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(hash|search|href)$
+      - pattern: new URL(document.URL, ...)
+      - pattern: new URLSearchParams(document.URL)
+      - patterns:
+          - pattern-inside: |
+              [$SP, ...] = useSearchParams(...);
+              ...
+          - pattern: $SP.get(...)
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      $SP = new URLSearchParams($ARG);
+                      ...
+                  - pattern-either:
+                      - pattern: $SP.get(...)
+                      - pattern: $SP.getAll(...)
+              - patterns:
+                  - pattern-inside: |
+                      $SP = new URL($ARG, ...);
+                      ...
+                  - pattern-either:
+                      - pattern: $SP.searchParams.get(...)
+                      - pattern: $SP.hash
+                      - pattern: $SP.search
+          - metavariable-regex:
+              metavariable: $ARG
+              regex: ^(.*location\.(search|hash|href).*|document\.URL)$
+      - pattern: document.URL
+      - pattern: document.documentURI
+      - pattern: document.baseURI
+      - pattern: document.referrer
+      - pattern: window.name
+      - patterns:
+          - pattern-either:
+              - pattern-inside: window.addEventListener("message", $HANDLER, ...)
+              - pattern-inside: window.onmessage = $HANDLER
+          - metavariable-regex:
+              metavariable: $HANDLER
+              regex: (?s)^(?!.*\.(origin|source)\b)
+          - pattern-either:
+              - pattern-inside: |
+                  function ($MSG) { ... }
+              - pattern-inside: |
+                  ($MSG) => { ... }
+          - pattern: $MSG.data
+      - pattern: useSearchParams()
+      - pattern: useParams()
+      - pattern: useRouter().query
+      - pattern: router.query
+      - pattern: this.props.router.query
+      - pattern: this.props.match.params
+      - pattern: this.props.location.search
+      - pattern: this.props.location.hash
+      - pattern: this.$route.query
+      - pattern: this.$route.params
+      - pattern: this.$route.hash
+      - pattern: useRoute().query
+      - pattern: useRoute().params
+      - patterns:
+          - pattern: $ROUTE.snapshot.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(queryParams|params|queryParamMap|paramMap|fragment)$
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - pattern: JSON.stringify(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($CODE)
+              - pattern: window.eval($CODE)
+              - pattern: globalThis.eval($CODE)
+              - pattern: Function(..., $CODE)
+              - pattern: new Function(..., $CODE)
+              - pattern: setTimeout($CODE, ...)
+              - pattern: setInterval($CODE, ...)
+              - pattern: window.setTimeout($CODE, ...)
+              - pattern: window.setInterval($CODE, ...)
+          - pattern-not: setTimeout(function (...) { ... }, ...)
+          - pattern-not: setTimeout((...) => $BODY, ...)
+          - pattern-not: setInterval(function (...) { ... }, ...)
+          - pattern-not: setInterval((...) => $BODY, ...)
+          - pattern-not: window.setTimeout(function (...) { ... }, ...)
+          - pattern-not: window.setTimeout((...) => $BODY, ...)
+          - focus-metavariable: $CODE
     metadata:
       cwe:
         - "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       security-severity: "9.8"
       license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/95.html
+        - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/eval#never_use_direct_eval!
+        - https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html

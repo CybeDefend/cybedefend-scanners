@@ -1,0 +1,89 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-cookie-missing-secure-httponly
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      A cookie is sent without the Secure and HttpOnly flags: a Servlet Cookie
+      added without setting secure and isHttpOnly to true, a flag set explicitly
+      to false, or a Ktor response cookie appended without secure = true and
+      httpOnly = true. Without Secure the browser also sends the cookie over
+      plain HTTP where it can be read; without HttpOnly any script injected
+      through an XSS flaw can steal it. Set both flags (cookie.secure = true;
+      cookie.isHttpOnly = true, or Cookie(name, value, secure = true, httpOnly =
+      true) in Ktor) and a SameSite attribute.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.secure = false
+              - pattern: $C.isSecure = false
+              - pattern: $C.isHttpOnly = false
+              - pattern: $C.setSecure(false)
+              - pattern: $C.setHttpOnly(false)
+          - pattern-either:
+              - pattern-inside: |
+                  val $C = Cookie(...)
+                  ...
+              - pattern-inside: |
+                  fun $F(..., $C: Cookie, ...) { ... }
+      - patterns:
+          - pattern-either:
+              - pattern: $C.secure = false
+              - pattern: $C.isSecure = false
+              - pattern: $C.isHttpOnly = false
+              - pattern: $C.setSecure(false)
+              - pattern: $C.setHttpOnly(false)
+          - metavariable-regex:
+              metavariable: $C
+              regex: (?i)^\w*cookie\w*$
+      - patterns:
+          - pattern-inside: |
+              val $C = Cookie($N, $V)
+              ...
+          - pattern: $RESP.addCookie($C)
+          - pattern-not-inside: |
+              val $C = Cookie($N, $V)
+              ...
+              $C.maxAge = 0
+              ...
+          - pattern-not-inside: |
+              val $C = Cookie($N, $V)
+              ...
+              $C.secure = $S
+              ...
+      - patterns:
+          - pattern-inside: |
+              val $C = Cookie($N, $V)
+              ...
+          - pattern: $RESP.addCookie($C)
+          - pattern-not-inside: |
+              val $C = Cookie($N, $V)
+              ...
+              $C.maxAge = 0
+              ...
+          - pattern-not-inside: |
+              val $C = Cookie($N, $V)
+              ...
+              $C.isHttpOnly = $S
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern: call.response.cookies.append($N, $V, ...)
+              - pattern: call.response.cookies.append(Cookie(...))
+          - pattern-not: call.response.cookies.append(..., secure = true, ..., httpOnly = true, ...)
+          - pattern-not: call.response.cookies.append(..., httpOnly = true, ..., secure = true, ...)
+          - pattern-not: call.response.cookies.append(Cookie(..., secure = true, ..., httpOnly = true, ...))
+          - pattern-not: call.response.cookies.append(Cookie(..., httpOnly = true, ..., secure = true, ...))
+    metadata:
+      cwe:
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+      technology: [kotlin, servlet, ktor]

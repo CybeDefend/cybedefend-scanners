@@ -1,0 +1,37 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-xxe-xml-resolver
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      An XML parser (XmlDocument, XmlTextReader, XmlReaderSettings) is given an
+      XmlUrlResolver, which resolves external entities and external DTDs. A
+      document that declares <!ENTITY x SYSTEM "file:///etc/passwd"> or an
+      http:// URL makes the parser read local files or call internal URLs and
+      place the content in the result (XML external entity injection, XXE).
+      Leave XmlResolver null (the default since .NET Framework 4.5.2 and in .NET
+      Core), keep DtdProcessing at Prohibit, and use XmlReader.Create with such
+      settings for untrusted documents.
+    pattern-either:
+      - pattern: $X.XmlResolver = new XmlUrlResolver(...)
+      - pattern: new $T { ..., XmlResolver = new XmlUrlResolver(...), ... }
+      - pattern: new $T(...) { ..., XmlResolver = new XmlUrlResolver(...), ... }
+      - pattern: $X.XmlResolver = new XmlSecureResolver(new XmlUrlResolver(...), ...)
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-611: Improper Restriction of XML External Entity Reference"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html#net
+        - https://learn.microsoft.com/dotnet/api/system.xml.xmlresolver
+      technology: [.net]

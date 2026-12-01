@@ -1,9 +1,32 @@
 // Annotated test file for javascript-eval. Deliberately vulnerable: do not run.
+const express = require("express");
+const app = express();
 
-function calc(req, res) {
+app.get("/calc", (req, res) => {
   // ruleid: javascript-eval
   res.send(String(eval(req.query.q)));
-}
+});
+
+app.post("/rule", function (req, res) {
+  const expr = req.body.expression;
+  const wrapped = "return (" + expr + ");";
+  // ruleid: javascript-eval
+  const fn = new Function("ctx", wrapped);
+  res.json(fn({}));
+});
+
+app.post("/rule2", (req, res) => {
+  const { code } = req.body;
+  // ruleid: javascript-eval
+  const fn = Function(`return ${code}`);
+  res.json(fn());
+});
+
+app.get("/later", (req, res) => {
+  // ruleid: javascript-eval
+  setTimeout("refresh('" + req.query.id + "')", 100);
+  res.end();
+});
 
 function fromHash() {
   const expr = window.location.hash.slice(1);
@@ -11,12 +34,54 @@ function fromHash() {
   return eval(expr);
 }
 
+function fromSearch() {
+  const params = new URLSearchParams(location.search);
+  // ruleid: javascript-eval
+  window.eval(params.get("cb"));
+}
+
+window.addEventListener("message", (event) => {
+  // ruleid: javascript-eval
+  eval(event.data.script);
+});
+
+window.addEventListener("message", (event) => {
+  if (event.origin !== "https://app.example.com") return;
+  // ok: javascript-eval
+  eval(event.data.script);
+});
+
+app.get("/n", (req, res) => {
+  // ok: javascript-eval
+  res.send(String(eval(parseInt(req.query.n, 10) + 1)));
+});
+
+app.get("/timer", (req, res) => {
+  const delay = req.query.delay;
+  // ok: javascript-eval
+  setTimeout(() => res.send("done"), delay);
+});
+
+app.get("/timer2", (req, res) => {
+  // ok: javascript-eval
+  setTimeout(function () { res.send(req.query.msg); }, 10);
+});
+
 function constant() {
   // ok: javascript-eval
   return eval("1 + 1");
 }
 
-function parse(text) {
+function parse(req) {
   // ok: javascript-eval
-  return JSON.parse(text);
+  return JSON.parse(req.body.text);
 }
+
+function fromConfig(config) {
+  // ok: javascript-eval
+  return new Function("x", config.formula);
+}
+
+// todoruleid: javascript-eval
+function helper(code) { return eval(code); } // the caller passes req.query.code: cross-function flow is not followed
+app.get("/helper", (req) => helper(req.query.code));

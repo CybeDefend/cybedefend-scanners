@@ -1,0 +1,50 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-symfony-csrf-protection-disabled
+    languages: [php]
+    severity: INFO
+    message: >-
+      CSRF protection is switched off for this Symfony form ('csrf_protection'
+      => false). If the form is submitted by a browser with a session cookie, a
+      malicious site can make a logged-in user's browser submit it and change
+      their data or act on their behalf. Keep the default CSRF token for forms
+      rendered in HTML; disable it only for stateless API endpoints that are not
+      authenticated by cookies. Read-only GET forms (search, filter, toolbar and
+      report forms) and API form types are not reported.
+    patterns:
+      - pattern-either:
+          - pattern: "[..., 'csrf_protection' => $OFF, ...]"
+          - pattern: '[..., "csrf_protection" => $OFF, ...]'
+      - metavariable-regex:
+          metavariable: $OFF
+          regex: ^(false|FALSE|False)$
+      - pattern-not: "[..., 'method' => 'GET', ...]"
+      - pattern-not: '[..., "method" => "GET", ...]'
+      - pattern-not: "[..., 'method' => Request::METHOD_GET, ...]"
+      - pattern-either:
+          - patterns:
+              - pattern-inside: class $CLS { ... }
+              - metavariable-regex:
+                  metavariable: $CLS
+                  regex: ^(?!.*(Toolbar|Search|Filter|Report|Api|API)).*$
+          - patterns:
+              - pattern-inside: function $FN(...) { ... }
+              - pattern-not-inside: class $ANY { ... }
+      - focus-metavariable: $OFF
+    paths:
+      exclude:
+        - "**/Api/**"
+        - "**/API/**"
+        - "*Api*.php"
+        - "*API*.php"
+    metadata:
+      cwe:
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://symfony.com/doc/current/security/csrf.html
+      technology: [php, symfony]

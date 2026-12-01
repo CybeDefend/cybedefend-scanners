@@ -1,0 +1,38 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-csrf-protection-disabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      CSRF protection is switched off for the whole application: Flask-WTF with
+      WTF_CSRF_ENABLED or WTF_CSRF_CHECK_DEFAULT set to False, Pyramid's default
+      CSRF options with require_csrf=False, or a Django MIDDLEWARE list that
+      uses sessions without CsrfViewMiddleware. Every form and endpoint that
+      relies on the session cookie can then be triggered from another site by
+      the victim's browser. Keep the global check on and exempt only the
+      endpoints authenticated by a header token or a verified webhook signature
+      (csrf_exempt, csrf.exempt).
+    pattern-either:
+      - pattern: $APP.config["WTF_CSRF_ENABLED"] = False
+      - pattern: $APP.config["WTF_CSRF_CHECK_DEFAULT"] = False
+      - pattern: $APP.config.update(..., WTF_CSRF_ENABLED=False, ...)
+      - pattern: WTF_CSRF_ENABLED = False
+      - pattern: $CONFIG.set_default_csrf_options(..., require_csrf=False, ...)
+      - patterns:
+          - pattern: MIDDLEWARE = [...]
+          - pattern-not: |
+              MIDDLEWARE = [..., "django.middleware.csrf.CsrfViewMiddleware", ...]
+          - pattern: |
+              MIDDLEWARE = [..., "django.contrib.sessions.middleware.SessionMiddleware", ...]
+    metadata:
+      cwe:
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://docs.djangoproject.com/en/stable/ref/csrf/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [django, flask, pyramid]

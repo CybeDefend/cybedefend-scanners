@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-directory-browsing-enabled
+    languages: [csharp]
+    severity: INFO
+    message: >-
+      Directory browsing is enabled (UseDirectoryBrowser or
+      AddDirectoryBrowser). Anyone can list the files of the served folders and
+      find backups, configuration files or uploads that are not linked from the
+      site. Remove directory browsing and serve only the files the site links
+      to; if a listing is needed, restrict it to an authenticated, authorized
+      path.
+    pattern-either:
+      - pattern: $APP.UseDirectoryBrowser(...)
+      - pattern: $S.AddDirectoryBrowser(...)
+      - pattern: new FileServerOptions { ..., EnableDirectoryBrowsing = true, ... }
+      - pattern: $O.EnableDirectoryBrowsing = true
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-548: Exposure of Information Through Directory Listing"
+      category: security
+      confidence: HIGH
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/548.html
+        - https://learn.microsoft.com/aspnet/core/fundamentals/static-files#directory-browsing
+      technology: [asp.net-core]

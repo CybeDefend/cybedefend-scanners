@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-ssh-insecure-host-key
+    languages: [go]
+    severity: WARNING
+    message: >-
+      The SSH client accepts any host key (ssh.InsecureIgnoreHostKey or a
+      HostKeyCallback that returns nil), so it never checks that it talks to the
+      intended server. A network attacker can impersonate the server, capture
+      the password or agent signatures used to log in, and read or change
+      everything sent over the session. Verify the host key: use knownhosts.New
+      with a known_hosts file, or ssh.FixedHostKey with the server's expected
+      public key.
+    pattern-either:
+      - pattern: ssh.InsecureIgnoreHostKey()
+      - pattern: |
+          ssh.ClientConfig{..., HostKeyCallback: func($H string, $A net.Addr, $K ssh.PublicKey) error { return nil }, ...}
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-322: Key Exchange without Entity Authentication"
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/322.html
+        - https://pkg.go.dev/golang.org/x/crypto/ssh#InsecureIgnoreHostKey
+        - https://pkg.go.dev/golang.org/x/crypto/ssh/knownhosts
+      technology: [x/crypto/ssh]

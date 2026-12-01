@@ -1,0 +1,261 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-flask-xss
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A Flask view puts a value from the request into an HTML response it builds
+      by hand (a returned string, make_response, Response, Markup) without
+      escaping it. Flask only escapes values rendered through templates, so a
+      link carrying <script> runs that script in the victim's browser with their
+      session. Render a template with render_template, or escape the value with
+      markupsafe.escape before adding it to the markup; return jsonify(...) for
+      data.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$ATTR
+              - pattern: request.$ATTR
+              - pattern: self.request.$ATTR
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string)$
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$METHOD(...)
+              - pattern: request.$METHOD(...)
+              - pattern: self.request.$METHOD(...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(get_json|get_data|json|body|form|stream|read)$
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM, ...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+          - metavariable-regex:
+              metavariable: $APP
+              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+          - pattern-not-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE, ...):
+                ...
+          - pattern-not-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                ...
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+          - metavariable-regex:
+              metavariable: $APP
+              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+          - metavariable-regex:
+              metavariable: $DEFAULT
+              regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+          - pattern-not-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                ...
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE, ...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+          - metavariable-regex:
+              metavariable: $APP
+              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+          - pattern-not-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                ...
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+          - metavariable-regex:
+              metavariable: $APP
+              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+          - metavariable-regex:
+              metavariable: $DEFAULT
+              regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+          - pattern: decimal.Decimal(...)
+          - pattern: datetime.datetime.fromisoformat(...)
+          - pattern: datetime.date.fromisoformat(...)
+          - pattern: django.shortcuts.get_object_or_404(...)
+          - pattern: $OBJ.get_absolute_url(...)
+          - pattern: $VIEW.get_return_url(...)
+          - pattern: $VIEW.get_success_url(...)
+      - exact: true
+        patterns:
+          - pattern: $QS.$QUERY(...)
+          - metavariable-regex:
+              metavariable: $QS
+              regex: ^(.*\.objects|.*\.objects\..*|.*_set|.*_set\..*)$
+          - metavariable-regex:
+              metavariable: $QUERY
+              regex: ^(get|first|last|filter|exclude|all|count|exists|aggregate|latest|earliest|in_bulk|get_or_create|values|values_list|only|defer|select_related|prefetch_related|order_by|select_for_update|using)$
+      - exact: true
+        pattern-either:
+          - pattern: open(...).read(...)
+          - pattern: $FILE.read_text(...)
+          - pattern: $FILE.read_bytes(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+          - focus-metavariable: $X
+      - exact: true
+        pattern-either:
+          - pattern: markupsafe.escape(...)
+          - pattern: flask.escape(...)
+          - pattern: jinja2.escape(...)
+          - pattern: html.escape(...)
+          - pattern: cgi.escape(...)
+          - pattern: bleach.clean(...)
+          - pattern: nh3.clean(...)
+          - pattern: django.utils.html.escape(...)
+          - pattern: django.utils.html.conditional_escape(...)
+          - pattern: django.utils.html.format_html("...", ...)
+          - pattern: django.utils.html.strip_tags(...)
+          - pattern: flask.jsonify(...)
+          - pattern: json.dumps(...)
+          - pattern: urllib.parse.quote(...)
+          - pattern: urllib.parse.quote_plus(...)
+          - pattern: urllib.parse.urlencode(...)
+          - pattern: django.utils.http.urlencode(...)
+          - pattern: django.utils.http.urlquote(...)
+          - pattern: django.utils.http.urlquote_plus(...)
+          - pattern: django.utils.html.json_script(...)
+          - pattern: django.utils.html.escapejs(...)
+          - pattern: django.template.defaultfilters.urlencode(...)
+          - pattern: $QUERYDICT.urlencode(...)
+          - pattern: flask.url_for(...)
+          - pattern: django.urls.reverse(...)
+      - exact: true
+        patterns:
+          - pattern: $CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(.*\.)?\w*(sanitiz|clean_html|escape|bleach|strip_tags)\w*$
+    pattern-sinks:
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete)$
+          - pattern-either:
+              - pattern: return f"..."
+              - pattern: return "..." + $X
+              - pattern: return $X + "..."
+              - pattern: return "..." % $X
+              - pattern: return "...".format(...)
+              - pattern: return flask.request.$ATTR.get(...)
+              - pattern: return flask.request.$ATTR[...]
+              - pattern: return flask.request.$ATTR.get(...), $STATUS
+              - pattern: return f"...", $STATUS
+      - patterns:
+          - pattern-either:
+              - pattern: flask.make_response($BODY, ...)
+              - pattern: flask.Response($BODY, ...)
+              - pattern: werkzeug.wrappers.Response($BODY, ...)
+              - pattern: flask.Response(response=$BODY, ...)
+          - pattern-not: flask.make_response(flask.jsonify(...), ...)
+          - pattern-not-inside: |
+              $R = flask.make_response(...)
+              ...
+              $R.mimetype = "$TYPE"
+          - pattern-not-inside: |
+              $R = flask.make_response(...)
+              ...
+              $R.headers["Content-Type"] = "$TYPE"
+          - pattern-not: $RESP($BODY, ..., mimetype=$TYPE, ...)
+          - pattern-not: $RESP($BODY, ..., content_type=$TYPE, ...)
+          - focus-metavariable: $BODY
+      - patterns:
+          - pattern-either:
+              - pattern: $RESP($BODY, ..., mimetype=$TYPE, ...)
+              - pattern: $RESP($BODY, ..., content_type=$TYPE, ...)
+          - metavariable-regex:
+              metavariable: $RESP
+              regex: ^(flask\.)?(make_response|Response)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: (?i).*html
+          - focus-metavariable: $BODY
+      - patterns:
+          - pattern-either:
+              - pattern: markupsafe.Markup($BODY)
+              - pattern: flask.Markup($BODY)
+              - pattern: jinja2.Markup($BODY)
+          - focus-metavariable: $BODY
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://flask.palletsprojects.com/en/stable/web-security/#cross-site-scripting-xss
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+      technology: [flask]

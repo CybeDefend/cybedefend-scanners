@@ -1,0 +1,38 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-insecure-cookie
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      A cookie or the session store is configured with httponly: false or
+      secure: false. Without HttpOnly, any injected script can read the cookie
+      with document.cookie and send the session to an attacker; without Secure,
+      the browser also sends it over plain HTTP where a network attacker can
+      read it. Leave HttpOnly on (the Rails default) and set secure: true, or
+      enable config.force_ssl so Rails marks cookies secure.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $JAR[$NAME] = $OPTS
+              - metavariable-regex:
+                  metavariable: $JAR
+                  regex: ^(cookies(\.(permanent|signed|encrypted))*|response\.cookies)$
+          - pattern: $STORE.session_store(...)
+          - pattern: $RESP.set_cookie(...)
+          - pattern: Rack::Utils.set_cookie_header!(...)
+      # The flag itself, matched as text inside the call or assignment (much cheaper
+      # than a `{..., httponly: false, ...}` pattern on every hash literal).
+      - pattern-regex: (?:\bhttponly|\bsecure)(?::\s*|\s*=>\s*)false\b
+    metadata:
+      cwe:
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+      category: security
+      confidence: HIGH
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://api.rubyonrails.org/classes/ActionDispatch/Cookies.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+      technology: [rails]

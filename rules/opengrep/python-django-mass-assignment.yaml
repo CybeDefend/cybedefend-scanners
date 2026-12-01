@@ -1,0 +1,70 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-django-mass-assignment
+    languages: [python]
+    severity: ERROR
+    message: >-
+      The whole request dictionary (request.POST, request.GET, request.data or
+      the parsed JSON body) is unpacked as keyword arguments into a Django ORM
+      call. The sender chooses the field names: with create() or update() it
+      sets fields such as is_staff, owner or balance, and with filter() it adds
+      lookups such as password__startswith that leak data one character at a
+      time. Validate the input with a Form, ModelForm or serializer that lists
+      its fields, or copy only the allowed keys by name.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: request.$ATTR
+              - pattern: self.request.$ATTR
+              - pattern: flask.request.$ATTR
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(GET|POST|data|query_params|json|form|args|values)$
+          - pattern-not-inside: $D[...]
+          - pattern-not-inside: $D.get(...)
+          - pattern-not-inside: $D.getlist(...)
+          - pattern-not-inside: $D.pop(...)
+          - pattern-not-inside: $D.get_json(...)
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.get_json(...)
+              - pattern: json.loads(request.body, ...)
+              - pattern: json.loads(self.request.body, ...)
+          - pattern-not-inside: $D[...]
+          - pattern-not-inside: $D.get(...)
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: $FORM.cleaned_data
+          - pattern: $SER.validated_data
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $QS.create(..., **$DATA, ...)
+              - pattern: $QS.get(..., **$DATA, ...)
+              - pattern: $QS.get_or_create(..., **$DATA, ...)
+              - pattern: $QS.update_or_create(..., **$DATA, ...)
+              - pattern: $QS.filter(..., **$DATA, ...)
+              - pattern: $QS.exclude(..., **$DATA, ...)
+              - pattern: $QS.update(..., **$DATA, ...)
+              - pattern: $QS.get_or_create(..., defaults=$DATA, ...)
+              - pattern: $QS.update_or_create(..., defaults=$DATA, ...)
+          - metavariable-regex:
+              metavariable: $QS
+              regex: ^(.*\.objects(\..*)?|.*_set(\..*)?|.*\b(qs|queryset|objects)\b.*)$
+          - focus-metavariable: $DATA
+    metadata:
+      cwe:
+        - "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/915.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html
+        - https://docs.djangoproject.com/en/stable/topics/forms/modelforms/#selecting-the-fields-to-use
+      technology: [django]

@@ -1,0 +1,56 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-loose-hash-comparison
+    languages: [php]
+    severity: WARNING
+    message: >-
+      A hash, HMAC or signature is compared with == or !=. PHP's loose
+      comparison treats two strings that look like numbers as numbers, so hashes
+      such as "0e462097431906509019562988736854" and
+      "0e830400451993494058024219903391" are equal and an attacker who finds an
+      input whose hash starts with 0e and contains only digits passes the check.
+      Compare secrets with hash_equals(known, given), which is strict and
+      constant-time, or at least with ===; verify passwords with
+      password_verify().
+    patterns:
+      - pattern-either:
+          - pattern: $HASH == $X
+          - pattern: $X == $HASH
+          - pattern: $HASH != $X
+          - pattern: $X != $HASH
+      - metavariable-pattern:
+          metavariable: $HASH
+          pattern-either:
+            - pattern: md5(...)
+            - pattern: sha1(...)
+            - pattern: hash(...)
+            - pattern: hash_hmac(...)
+            - pattern: crypt(...)
+            - pattern: md5_file(...)
+            - pattern: sha1_file(...)
+            - pattern: hash_file(...)
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: md5(...)
+            - pattern-not: sha1(...)
+            - pattern-not: hash(...)
+            - pattern-not: hash_hmac(...)
+            - pattern-not: crypt(...)
+            - pattern-not: "null"
+            - pattern-not: "false"
+            - pattern-not: "true"
+            - pattern-not: "0"
+    metadata:
+      cwe:
+        - "CWE-697: Incorrect Comparison"
+        - "CWE-1254: Incorrect Comparison Logic Granularity"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/697.html
+        - https://www.php.net/manual/en/function.hash-equals.php
+        - https://www.php.net/manual/en/language.operators.comparison.php

@@ -1,0 +1,36 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-jwt-none-algorithm
+    languages: [python]
+    severity: ERROR
+    message: >-
+      This code decodes JSON Web Tokens with "none" among the accepted
+      algorithms. A token with alg "none" carries no signature, so anyone can
+      write one with any claims, such as another user's id or an admin role, and
+      this decoder accepts it. Pass only the algorithms your issuer signs with,
+      for example jwt.decode(token, key, algorithms=["RS256"]), and never
+      include "none".
+    patterns:
+      - pattern-either:
+          - pattern: jwt.decode(..., algorithms=[..., $ALG, ...], ...)
+          - pattern: jose.jwt.decode(..., algorithms=[..., $ALG, ...], ...)
+          - pattern: jwt.PyJWT().decode(..., algorithms=[..., $ALG, ...], ...)
+          - pattern: jwt.PyJWS().decode(..., algorithms=[..., $ALG, ...], ...)
+          - pattern: jwt.decode(..., algorithms=$ALG, ...)
+          - pattern: jose.jwt.decode(..., algorithms=$ALG, ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)^["']none["']$
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "8.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://pyjwt.readthedocs.io/en/stable/algorithms.html
+        - https://datatracker.ietf.org/doc/html/rfc8725#section-3.1
+      technology: [pyjwt, python-jose]

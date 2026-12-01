@@ -1,0 +1,44 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-tls-hostname-verification-disabled
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      TLS hostname verification is turned off: a HostnameVerifier that always
+      returns true, NoopHostnameVerifier, or the ALLOW_ALL verifier. The client
+      then accepts a valid certificate issued for any other domain, so an
+      attacker on the network path who owns any certificate can impersonate the
+      server, read the traffic and alter responses. Remove the custom verifier
+      and keep the library default (OkHttp's OkHostnameVerifier, Apache's
+      DefaultHostnameVerifier, HttpsURLConnection's default).
+    pattern-either:
+      - pattern: |
+          fun verify($H: String?, $S: SSLSession?): Boolean = true
+      - pattern: |
+          fun verify($H: String, $S: SSLSession): Boolean = true
+      - pattern: |
+          fun verify($H: String?, $S: SSLSession?): Boolean { return true }
+      - pattern: |
+          fun verify($H: String, $S: SSLSession): Boolean { return true }
+      - pattern: |
+          HostnameVerifier { $H, $S -> true }
+      - patterns:
+          - pattern: |
+              $X.$SET { $H, $S -> true }
+          - metavariable-regex:
+              metavariable: $SET
+              regex: ^(hostnameVerifier|setHostnameVerifier|setDefaultHostnameVerifier|setSSLHostnameVerifier)$
+      - pattern: NoopHostnameVerifier.INSTANCE
+      - pattern: NoopHostnameVerifier()
+      - pattern: SSLConnectionSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER
+    metadata:
+      cwe:
+        - "CWE-297: Improper Validation of Certificate with Host Mismatch"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/297.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+      technology: [kotlin, tls]

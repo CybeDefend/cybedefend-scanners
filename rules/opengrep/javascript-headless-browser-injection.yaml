@@ -1,0 +1,205 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-headless-browser-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request is handed to a server-side headless
+      browser or HTML renderer: the URL of page.goto, the HTML of
+      page.setContent, the script text of page.evaluate/addScriptTag, or the
+      input of wkhtmltopdf/wkhtmltoimage. The browser runs on the server's
+      network, so an attacker makes it load internal URLs or file:// paths,
+      and script in the supplied HTML reads them back into the rendered page
+      or PDF. Render only URLs whose host is on an allowlist, escape user
+      text before putting it into HTML (or render a fixed template that
+      fetches data itself), pass values to page.evaluate as arguments of a
+      constant function, and block file:// and private network addresses
+      with request interception.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: await $STORE.$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$CHAIN2(...).$READ(...)
+              - pattern: await $STORE(...).$CHAIN(...).$READ(...)
+              - pattern: await $STORE(...).$CHAIN(...).$CHAIN2(...).$READ(...)
+          - pattern-not: await $A.$B(..., <... $LIT.literal(...) ...>, ...)
+          - pattern-not: await $A.$B(..., <... $LIT.raw(...) ...>, ...)
+          - pattern-not: await $A.$B(..., <... Prisma.raw(...) ...>, ...)
+          - pattern-not: await $A.$CHAIN(...).$B(..., <... $LIT.literal(...) ...>, ...)
+          - pattern-not: await $A(...).$CHAIN(...).$B(..., <... $LIT.raw(...) ...>, ...)
+          - metavariable-regex:
+              metavariable: $READ
+              regex: ^((get|find|fetch|load|read|lookup|select|cache|getOrCreate)[A-Z]\w*|get|mget|hget|hgetall|hmget|smembers|sismember|zrange\w*|lrange|findOne|findUnique|findFirst|findMany|findAll|findByPk|findById|findOneBy|findBy|first|one|oneOrNone|many|manyOrNone|any|all|toArray|exec|lean|getOne|getMany|getRawOne|getRawMany)$
+          - metavariable-regex:
+              metavariable: $STORE
+              regex: ^(?!(req|request|ctx|context|c\.req|event|res|response|reply|axios|got|superagent|needle|ky|undici|http|https|fetch|path|url|URL|qs|querystring|fs|fsp|fse|JSON)$)(?!(req|request|ctx|c\.req)\.)(?!(?i).*(client|api|http|instance|axios|agent|fetcher|requester)$)
+          - metavariable-regex:
+              metavariable: $READ
+              regex: ^(?!.*Raw$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RE.test($VAL)
+              - pattern: $VAL.match($RE)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?i)^(/|.*(pattern|regex|regexp|re|rx)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+              - pattern: $LIST.indexOf($VAL)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK($VAL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHECK($VAL.$FIELD, ...)
+              - pattern: $LIST.includes($VAL.$FIELD)
+              - pattern: $LIST.has($VAL.$FIELD)
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(host|hostname|origin|protocol)$
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern-either:
+              - pattern: '"$PREFIX" + $VAL'
+              - pattern: '`$PREFIX${$VAL}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(/[^/\\]|\.\.?/|https?://[^/]+/|[?#])
+      - patterns:
+          - pattern-either:
+              - pattern: '$BASE + "$PREFIX" + $VAL'
+              - pattern: '$BASE + "$PREFIX"'
+              - pattern: '`${$BASE}$PREFIX`'
+              - pattern: '`${$BASE}$PREFIX${$VAL}...`'
+              - pattern: '`${$BASE}$PREFIX${$VAL}$MID${$VAL2}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^[/?#]
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (?!(\$\{)?(req|request|ctx|context|c\.req|event)\.)(^[A-Z][A-Z0-9_]*$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Hh]ost[Uu]rl|[Aa]pi[Uu]rl|API_URL))
+      - patterns:
+          - pattern-either:
+              - pattern: '`${$OBJ.$FIELD}$PREFIX`'
+              - pattern: '`${$OBJ.$FIELD}$PREFIX${$VAL}...`'
+              - pattern: '`${$OBJ.$FIELD}$PREFIX${$VAL}$MID${$VAL2}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^[/?#]
+          - metavariable-regex:
+              metavariable: $OBJ
+              regex: (?!(\$\{)?(req|request|ctx|context|c\.req|event)(\.|$))(^[A-Z][A-Z0-9_]*$|^this$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Oo]ptions))
+      - pattern: encodeURIComponent(...)
+      - patterns:
+          - pattern: $ESC(...)
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^(\w+\.)*(escape|escapeHtml|escapeHTML|encode|sanitize|sanitizeHtml|purify)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $PAGE.goto($INPUT, ...)
+              - pattern: $PAGE.setContent($INPUT, ...)
+              - pattern: $PAGE.evaluate($INPUT, ...)
+              - pattern: $PAGE.evaluateOnNewDocument($INPUT, ...)
+              - pattern: $PAGE.addInitScript($INPUT, ...)
+              - pattern: '$PAGE.addScriptTag({..., content: $INPUT, ...})'
+              - pattern: '$PAGE.addScriptTag({..., url: $INPUT, ...})'
+          - pattern-not: $PAGE.evaluate(function (...) { ... }, ...)
+          - pattern-not: $PAGE.evaluate((...) => $BODY, ...)
+          - pattern-not: $PAGE.evaluate(async (...) => $BODY, ...)
+          - pattern-not: $PAGE.evaluateOnNewDocument((...) => $BODY, ...)
+          - pattern-not: $PAGE.addInitScript((...) => $BODY, ...)
+          - metavariable-regex:
+              metavariable: $PAGE
+              regex: (?i)^(this\.)?\w*page$
+          - focus-metavariable: $INPUT
+      - patterns:
+          - pattern-either:
+              - pattern: wkhtmltopdf($INPUT, ...)
+              - pattern: wkhtmltoimage.generate($INPUT, ...)
+          - focus-metavariable: $INPUT
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      technology: [puppeteer, playwright, wkhtmltopdf]
+      references:
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://pptr.dev/api/puppeteer.page.evaluate
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html

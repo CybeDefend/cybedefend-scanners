@@ -1,0 +1,65 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-tls-insecure-skip-verify
+    languages: [go]
+    severity: ERROR
+    message: >-
+      A tls.Config sets InsecureSkipVerify to true, so the TLS client accepts
+      any certificate for any host. Anyone on the network path (public Wi-Fi, a
+      compromised router, a malicious proxy) can present their own certificate,
+      read and change the traffic, and steal credentials or tokens sent over it.
+      Remove InsecureSkipVerify; for a private CA, add its certificate to
+      tls.Config.RootCAs (x509.NewCertPool and AppendCertsFromPEM), and for
+      pinning use VerifyPeerCertificate or VerifyConnection.
+    patterns:
+      - pattern-either:
+          - pattern: tls.Config{..., InsecureSkipVerify:true, ...}
+          - pattern: $CFG.InsecureSkipVerify = true
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    if $COND { ... }
+                - pattern-inside: |
+                    if $COND { ... } else { ... }
+                - pattern-inside: |
+                    if $COND {
+                      ...
+                      return ...
+                    }
+                    ...
+            - metavariable-regex:
+                metavariable: $COND
+                regex: (?i).*(skip|insecure|verify|noverify|selfsigned|self_signed|allowinvalid|trustall).*
+            - pattern-either:
+                - pattern: tls.Config{...}
+                - pattern: $CFG.InsecureSkipVerify = true
+      - pattern-not: tls.Config{..., VerifyPeerCertificate:$F, ...}
+      - pattern-not: tls.Config{..., VerifyConnection:$F, ...}
+      - pattern-not-inside: |
+          $CFG.VerifyPeerCertificate = $F
+          ...
+      - pattern-not-inside: |
+          $CFG.InsecureSkipVerify = true
+          ...
+          $CFG.VerifyPeerCertificate = $F
+      - pattern-not-inside: |
+          $CFG.InsecureSkipVerify = true
+          ...
+          $CFG.VerifyConnection = $F
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://pkg.go.dev/crypto/tls#Config
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+      technology: [crypto/tls]

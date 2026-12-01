@@ -1,0 +1,67 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-cors-permissive-origin
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      The CORS configuration allows credentials for any requesting origin
+      (origin: true, a callback that accepts every origin, or the request's
+      Origin header copied into Access-Control-Allow-Origin), or matches
+      origins with a regular expression that is not anchored at the end. A
+      page on an attacker's site can then call this API with the victim's
+      cookies and read the responses. List the exact allowed origins (an
+      array of strings, or a callback that checks a Set of them), and anchor
+      origin regexes with ^ and $ with the dots escaped.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: cors($OPTS)
+              - pattern: $APP.enableCors($OPTS)
+              - pattern: $APP.register($PLUGIN, $OPTS)
+              - pattern: '$FACTORY.create($MODULE, {..., cors: $OPTS, ...})'
+          - metavariable-pattern:
+              metavariable: $OPTS
+              pattern-either:
+                - pattern: '{..., origin: true, ..., credentials: true, ...}'
+                - pattern: '{..., credentials: true, ..., origin: true, ...}'
+                - pattern: '{..., origin: ($O, $CB) => $CB(null, true), ..., credentials: true, ...}'
+                - pattern: '{..., credentials: true, ..., origin: ($O, $CB) => $CB(null, true), ...}'
+                - pattern: '{..., origin: function ($O, $CB) { $CB(null, true); }, ..., credentials: true, ...}'
+      - patterns:
+          - pattern-either:
+              - pattern: 'cors({..., origin: $RE, ...})'
+              - pattern: 'cors({..., origin: [..., $RE, ...], ...})'
+              - pattern: '$APP.enableCors({..., origin: $RE, ...})'
+              - pattern: '$APP.enableCors({..., origin: [..., $RE, ...], ...})'
+          - metavariable-regex:
+              metavariable: $RE
+              regex: ^/.*[^$]/[a-z]*$
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.setHeader("=~/(?i)^access-control-allow-origin$/", $REQ.headers.origin)
+              - pattern: $RES.header("=~/(?i)^access-control-allow-origin$/", $REQ.headers.origin)
+              - pattern: $RES.set("=~/(?i)^access-control-allow-origin$/", $REQ.headers.origin)
+              - pattern: $RES.setHeader("=~/(?i)^access-control-allow-origin$/", $REQ.get("=~/(?i)^origin$/"))
+              - pattern: $RES.header("=~/(?i)^access-control-allow-origin$/", $REQ.header("=~/(?i)^origin$/"))
+              - pattern: $RES.set("=~/(?i)^access-control-allow-origin$/", $REQ.get("=~/(?i)^origin$/"))
+          - pattern-either:
+              - pattern-inside: |
+                  $RES.$SET2("=~/(?i)^access-control-allow-credentials$/", "true");
+                  ...
+              - pattern-inside: |
+                  $RES.$SET("=~/(?i)^access-control-allow-origin$/", $ORIGIN);
+                  ...
+                  $RES.$SET2("=~/(?i)^access-control-allow-credentials$/", "true");
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domains"
+        - "CWE-346: Origin Validation Error"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      technology: [express, nestjs, fastify]
+      references:
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS#requests_with_credentials
+        - https://github.com/expressjs/cors#configuration-options

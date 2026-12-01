@@ -1,0 +1,52 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-file-permissions-world-writable
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This file or directory is created or changed to be writable by every local
+      user (mode bit 0o002, such as 0o777 or 0o666, or stat.S_IWOTH). Another
+      account or a compromised service on the host can then replace the file,
+      plant code that this application loads, or tamper with its data. Grant the
+      narrowest mode that works, for example 0o600 for secrets and 0o644 / 0o755
+      for shared read-only files.
+    patterns:
+      - pattern-either:
+          - pattern: os.chmod($PATH, $MODE, ...)
+          - pattern: os.fchmod($FD, $MODE)
+          - pattern: os.lchmod($PATH, $MODE)
+          - pattern: os.makedirs($PATH, $MODE, ...)
+          - pattern: os.makedirs($PATH, ..., mode=$MODE, ...)
+          - pattern: os.mkdir($PATH, $MODE, ...)
+          - pattern: os.mkdir($PATH, ..., mode=$MODE, ...)
+          - pattern: os.open($PATH, $FLAGS, $MODE, ...)
+          - pattern: $P.chmod($MODE)
+          - pattern: $P.mkdir($MODE, ...)
+          - pattern: $P.mkdir(..., mode=$MODE, ...)
+          - pattern: $P.touch($MODE, ...)
+          - pattern: $P.touch(..., mode=$MODE, ...)
+      - metavariable-pattern:
+          metavariable: $MODE
+          pattern-either:
+            - pattern: stat.S_IWOTH
+            - pattern: stat.S_IRWXO
+            - patterns:
+                - pattern: $INT
+                - metavariable-regex:
+                    metavariable: $INT
+                    regex: ^(0o?[0-7]+|\d+)$
+                - metavariable-comparison:
+                    metavariable: $INT
+                    comparison: $INT & 2 != 0
+    metadata:
+      cwe:
+        - "CWE-732: Incorrect Permission Assignment for Critical Resource"
+        - "CWE-276: Incorrect Default Permissions"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/732.html
+        - https://docs.python.org/3/library/os.html#os.chmod
+      technology: [os, pathlib]

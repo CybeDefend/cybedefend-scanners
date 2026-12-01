@@ -1,0 +1,72 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-insecure-random-token
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A token, password, salt, nonce or one-time code is generated with the
+      random module or uuid.uuid1(). The random module is a Mersenne Twister
+      whose state can be rebuilt from 624 observed outputs, and uuid1 is made of
+      the clock and the MAC address, so an attacker can predict other users'
+      tokens and take over password resets or sessions. Use the secrets module
+      (secrets.token_urlsafe(32), secrets.choice, secrets.randbelow) or
+      uuid.uuid4().
+    pattern-either:
+      - patterns:
+          - pattern: $VAR = <... random.$RND(...) ...>
+          - metavariable-regex:
+              metavariable: $VAR
+              regex: '(?i)^(?:.*[._])?(?:\w*_)?(?:token|secret|password|passwd|nonce|otp|salt|api_?key|apikey|session_?id|session_?key|csrf\w*|reset_?code|verification_?code|auth_?code|activation_?code|invite_?code|access_?key|secret_?key|pin_?code)(?:_\w*)?$'
+          - metavariable-regex:
+              metavariable: $RND
+              regex: ^(random|randint|randrange|choice|choices|sample|getrandbits|randbytes|uniform)$
+      - patterns:
+          - pattern: $VAR = <... uuid.uuid1(...) ...>
+          - metavariable-regex:
+              metavariable: $VAR
+              regex: '(?i)^(?:.*[._])?(?:\w*_)?(?:token|secret|password|passwd|nonce|otp|salt|api_?key|apikey|session_?id|session_?key|csrf\w*|reset_?code|verification_?code|auth_?code|activation_?code|invite_?code|access_?key|secret_?key|pin_?code)(?:_\w*)?$'
+      - patterns:
+          - pattern: $OBJ[$KEY] = <... random.$RND(...) ...>
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i)^["']?(?:\w*_)?(?:token|secret|password|nonce|otp|salt|api_?key|session_?id|session_?key|csrf\w*|code|pin)(?:_\w*)?["']?$
+          - metavariable-regex:
+              metavariable: $RND
+              regex: ^(random|randint|randrange|choice|choices|sample|getrandbits|randbytes|uniform)$
+      - patterns:
+          - pattern: $OBJ[$KEY] = <... uuid.uuid1(...) ...>
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i)^["']?(?:\w*_)?(?:token|secret|password|nonce|otp|salt|api_?key|session_?id|session_?key|csrf\w*|code|pin)(?:_\w*)?["']?$
+      - patterns:
+          - pattern: return <... random.$RND(...) ...>
+          - pattern-inside: |
+              def $FUNC(...):
+                ...
+          - metavariable-regex:
+              metavariable: $FUNC
+              regex: (?i)^_?(gen(erate)?|make|create|new|random|get|build)_?\w*(token|secret|password|passwd|nonce|otp|salt|api_?key|session|csrf|code|pin)\w*$
+          - metavariable-regex:
+              metavariable: $RND
+              regex: ^(random|randint|randrange|choice|choices|sample|getrandbits|randbytes|uniform)$
+      - patterns:
+          - pattern: return <... uuid.uuid1(...) ...>
+          - pattern-inside: |
+              def $FUNC(...):
+                ...
+          - metavariable-regex:
+              metavariable: $FUNC
+              regex: (?i)^_?(gen(erate)?|make|create|new|random|get|build)_?\w*(token|secret|password|passwd|nonce|otp|salt|api_?key|session|csrf|code|pin)\w*$
+    metadata:
+      cwe:
+        - "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
+        - "CWE-330: Use of Insufficiently Random Values"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://docs.python.org/3/library/random.html
+        - https://docs.python.org/3/library/secrets.html
+      technology: [random, uuid]

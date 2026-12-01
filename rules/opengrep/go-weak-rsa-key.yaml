@@ -1,0 +1,35 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-weak-rsa-key
+    languages: [go]
+    severity: WARNING
+    message: >-
+      An RSA key is generated with fewer than 2048 bits. Keys of 1024 bits or
+      less are within reach of well-funded attackers and are refused by current
+      standards, so signatures made with this key can be forged and data
+      encrypted to it can be read. Generate RSA keys of at least 2048 bits (3072
+      for data that must stay secret for years), or use an elliptic-curve key
+      (ecdsa with P-256 or ed25519).
+    patterns:
+      - pattern-either:
+          - pattern: rsa.GenerateKey($R, $BITS)
+          - pattern: rsa.GenerateMultiPrimeKey($R, $N, $BITS)
+      - metavariable-comparison:
+          metavariable: $BITS
+          comparison: $BITS < 2048
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://pkg.go.dev/crypto/rsa#GenerateKey
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [crypto/rsa]

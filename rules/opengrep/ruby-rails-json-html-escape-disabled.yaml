@@ -1,0 +1,28 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-json-html-escape-disabled
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      HTML escaping of JSON output is turned off (escape_html_entities_in_json
+      = false). Rails then writes <, > and & as is in to_json, so JSON embedded
+      in a page, for example a value in a <script> tag, can contain
+      </script><script>... and runs an attacker's script (cross-site
+      scripting). Keep the default true, or use json_escape when you write JSON
+      into HTML yourself.
+    pattern-either:
+      - pattern: ActiveSupport.escape_html_entities_in_json = false
+      - pattern: $CONFIG.active_support.escape_html_entities_in_json = false
+      - pattern: ActiveSupport::JSON::Encoding.escape_html_entities_in_json = false
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: HIGH
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://guides.rubyonrails.org/configuring.html#config-active-support-escape-html-entities-in-json
+        - https://api.rubyonrails.org/classes/ERB/Util.html#method-c-json_escape
+      technology: [rails]

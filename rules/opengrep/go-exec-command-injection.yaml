@@ -1,0 +1,212 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-exec-command-injection
+    languages: [go]
+    severity: ERROR
+    message: >-
+      The name of the program that exec.Command, syscall.Exec or os.StartProcess
+      runs comes from the HTTP request. Whoever sends the request picks which
+      binary this process runs, for example sh, curl or a file they uploaded,
+      with this process's rights. Never take the program from the request: map
+      the request value to one of a fixed set of program paths (a switch or a
+      map of allowed commands) and pass request data only as separate arguments,
+      after validating them.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|FormFile|UserAgent|Referer|MultipartReader)$
+          - pattern-either:
+              - pattern: mux.Vars(...)
+              - pattern: chi.URLParam(...)
+              - pattern: chi.URLParamFromCtx(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          func $HFN(..., $P httprouter.Params, ...) { ... }
+                      - pattern-inside: |
+                          func(..., $P httprouter.Params, ...) { ... }
+                  - pattern: $P.ByName(...)
+          - patterns:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *gin.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *gin.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|DefaultQuery|GetQuery|QueryArray|GetQueryArray|QueryMap|Param|PostForm|DefaultPostForm|GetPostForm|PostFormArray|PostFormMap|GetHeader|Cookie|FormFile|GetRawData)$
+                  - patterns:
+                      - pattern: "$C.Request.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v4"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v5"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C echo.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C echo.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(QueryParam|QueryParams|QueryString|Param|ParamValues|FormValue|FormParams|FormFile|Cookie|Cookies)$
+                  - patterns:
+                      - pattern: "$C.Request().$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request().$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v2"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v3"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func $HFN(..., $C fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C fiber.Ctx, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|Params|FormValue|Get|Cookies|Body|BodyRaw|Queries|AllParams|OriginalURL|FormFile)$
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v4"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v5"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v2"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v3"
+                  ...
+          - pattern-either:
+              - pattern-inside: |
+                  func $HFN(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C fiber.Ctx, ...) { ... }
+          - pattern: $C.$BIND(&$X)
+          - metavariable-regex:
+              metavariable: $BIND
+              regex: ^((Must|Should)?Bind(JSON|XML|Query|YAML|TOML|Uri|Header|With|BodyWith|BodyWithJSON)?|BodyParser|QueryParser)$
+          - focus-metavariable: $X
+    pattern-propagators:
+      - pattern: $DEC.Decode(&$TO)
+        from: $DEC
+        to: $TO
+      - pattern: $PKG.Unmarshal($FROM, &$TO)
+        from: $FROM
+        to: $TO
+      - pattern: $BUF.WriteString($FROM)
+        from: $FROM
+        to: $BUF
+      - pattern: fmt.Fprintf($BUF, ..., $FROM, ...)
+        from: $FROM
+        to: $BUF
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CLEANFN(...)
+          - metavariable-regex:
+              metavariable: $CLEANFN
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool)|uuid\.(Parse|MustParse)|len|(?i:([\w.]*\.)?\w*(app|srv|server|svc|service|store|storage|repo|repository|manager|provider|backend))\.\w+)$
+      - pattern: filepath.Base(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command($PROG, ...)
+              - pattern: exec.CommandContext($CTX, $PROG, ...)
+              - pattern: syscall.Exec($PROG, ...)
+              - pattern: syscall.ForkExec($PROG, ...)
+              - pattern: os.StartProcess($PROG, ...)
+          - focus-metavariable: $PROG
+          - metavariable-regex:
+              metavariable: $PROG
+              regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+      technology: [net/http, gin, echo, fiber]

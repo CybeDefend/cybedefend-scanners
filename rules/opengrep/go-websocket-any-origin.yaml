@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-websocket-any-origin
+    languages: [go]
+    severity: WARNING
+    message: >-
+      The WebSocket upgrader's CheckOrigin function returns true for every
+      request, which turns off the same-origin check of gorilla/websocket. Any
+      website a logged-in user visits can open a WebSocket to this server with
+      the user's cookies and send and read messages as that user (cross-site
+      WebSocket hijacking). Remove CheckOrigin to keep the default same-host
+      check, or compare the Origin header with an allowlist of trusted origins.
+    pattern-either:
+      - pattern: |
+          websocket.Upgrader{..., CheckOrigin: func($R *http.Request) bool { return true }, ...}
+      - pattern: |
+          $U.CheckOrigin = func($R *http.Request) bool { return true }
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-1385: Missing Origin Validation in WebSockets"
+      category: security
+      confidence: HIGH
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1385.html
+        - https://pkg.go.dev/github.com/gorilla/websocket#hdr-Origin_Considerations
+        - https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html
+      technology: [gorilla/websocket]

@@ -4,20 +4,195 @@ rules:
     languages: [python]
     severity: ERROR
     message: >-
-      This subprocess call runs a command that is not a constant string through
-      a shell (shell=True). Shell metacharacters in any part of it (;, |, $(),
-      backquotes) run further commands. Pass the program and its arguments as a
-      list, without shell=True.
-    patterns:
-      - pattern: subprocess.$FUNC($CMD, ..., shell=True, ...)
-      - metavariable-regex:
-          metavariable: $FUNC
-          regex: ^(run|call|check_call|check_output|Popen)$
-      - pattern-not: subprocess.$FUNC("...", ..., shell=True, ...)
+      A value from the HTTP request is part of a command that subprocess runs
+      through a shell (shell=True, asyncio.create_subprocess_shell,
+      subprocess.getoutput). Shell metacharacters in it (;, |, &&, $(),
+      backquotes, newlines) let the sender run any other command on the server.
+      Pass the program and its arguments as a list without shell=True, for
+      example subprocess.run(["ping", "-c", "1", host]); if a shell is
+      unavoidable, quote each value with shlex.quote.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$ATTR
+              - pattern: request.$ATTR
+              - pattern: self.request.$ATTR
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string)$
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$METHOD(...)
+              - pattern: request.$METHOD(...)
+              - pattern: self.request.$METHOD(...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(get_json|get_data|json|body|form|stream|read)$
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM, ...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+          - metavariable-regex:
+              metavariable: $APP
+              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+          - pattern-not-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE, ...):
+                ...
+          - pattern-not-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                ...
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+          - metavariable-regex:
+              metavariable: $APP
+              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+          - metavariable-regex:
+              metavariable: $DEFAULT
+              regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+          - pattern-not-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                ...
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE, ...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+          - metavariable-regex:
+              metavariable: $APP
+              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+          - pattern-not-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                ...
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+          - metavariable-regex:
+              metavariable: $APP
+              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+          - metavariable-regex:
+              metavariable: $DEFAULT
+              regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+          - pattern: decimal.Decimal(...)
+          - pattern: datetime.datetime.fromisoformat(...)
+          - pattern: datetime.date.fromisoformat(...)
+          - pattern: django.shortcuts.get_object_or_404(...)
+          - pattern: $OBJ.get_absolute_url(...)
+          - pattern: $VIEW.get_return_url(...)
+          - pattern: $VIEW.get_success_url(...)
+      - exact: true
+        patterns:
+          - pattern: $QS.$QUERY(...)
+          - metavariable-regex:
+              metavariable: $QS
+              regex: ^(.*\.objects|.*\.objects\..*|.*_set|.*_set\..*)$
+          - metavariable-regex:
+              metavariable: $QUERY
+              regex: ^(get|first|last|filter|exclude|all|count|exists|aggregate|latest|earliest|in_bulk|get_or_create|values|values_list|only|defer|select_related|prefetch_related|order_by|select_for_update|using)$
+      - exact: true
+        pattern-either:
+          - pattern: open(...).read(...)
+          - pattern: $FILE.read_text(...)
+          - pattern: $FILE.read_bytes(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+          - focus-metavariable: $X
+      - exact: true
+        pattern-either:
+          - pattern: shlex.quote(...)
+          - pattern: pipes.quote(...)
+          - pattern: shlex.join(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: subprocess.$FUNC($CMD, ..., shell=$TRUE, ...)
+              - pattern: subprocess.$FUNC(..., args=$CMD, shell=$TRUE, ...)
+              - pattern: subprocess.$FUNC(..., shell=$TRUE, args=$CMD, ...)
+          - metavariable-regex:
+              metavariable: $FUNC
+              regex: ^(run|call|check_call|check_output|Popen)$
+          - metavariable-regex:
+              metavariable: $TRUE
+              regex: ^(True|1)$
+          - focus-metavariable: $CMD
+      - patterns:
+          - pattern-either:
+              - pattern: asyncio.create_subprocess_shell($CMD, ...)
+              - pattern: subprocess.getoutput($CMD, ...)
+              - pattern: subprocess.getstatusoutput($CMD, ...)
+          - focus-metavariable: $CMD
     metadata:
       cwe:
         - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       security-severity: "9.8"
       license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://docs.python.org/3/library/subprocess.html#security-considerations
+        - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+      technology: [flask, django, fastapi]

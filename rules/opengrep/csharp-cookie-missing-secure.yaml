@@ -1,0 +1,47 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-cookie-missing-secure
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      A cookie is written without the Secure flag (CookieOptions without Secure
+      = true, Secure = false, or CookieSecurePolicy.None for an authentication,
+      session or antiforgery cookie). The browser then also sends it over plain
+      HTTP, so anyone on the network path can read it from a single unencrypted
+      request and reuse the session. Set Secure = true on every cookie of a site
+      served over HTTPS, or CookieSecurePolicy.Always in the cookie policy and
+      authentication options.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: new CookieOptions { ... }
+              - pattern: new CookieOptions() { ... }
+          - pattern-not: new CookieOptions { ..., Secure = $V, ... }
+          - pattern-not: new CookieOptions() { ..., Secure = $V, ... }
+          - pattern-not: new CookieOptions { ..., Expires = $E, ... }
+          - pattern-not: new CookieOptions() { ..., Expires = $E, ... }
+          - pattern-not: new CookieOptions { ..., MaxAge = $M, ... }
+      - pattern: new CookieOptions { ..., Secure = false, ... }
+      - pattern: new CookieOptions() { ..., Secure = false, ... }
+      - pattern: new HttpCookie(...) { ..., Secure = false, ... }
+      - pattern: (CookieOptions $C).Secure = false
+      - pattern: (HttpCookie $C).Secure = false
+      - pattern: CookieSecurePolicy.None
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://learn.microsoft.com/dotnet/api/microsoft.aspnetcore.http.cookieoptions.secure
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+      technology: [asp.net-core, asp.net]

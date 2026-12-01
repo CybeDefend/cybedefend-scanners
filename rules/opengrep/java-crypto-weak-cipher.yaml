@@ -1,0 +1,40 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-crypto-weak-cipher
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A broken or obsolete cipher is used: DES, Triple DES, RC2, RC4, Blowfish,
+      IDEA, a PBE scheme built on them, or NullCipher. DES keys are brute-forced
+      in hours, RC4 leaks plaintext through keystream biases, and 64-bit block
+      ciphers such as 3DES and Blowfish leak data after a few gigabytes
+      (Sweet32), so data protected this way should be treated as readable by an
+      attacker. Use AES with an authenticated mode,
+      Cipher.getInstance("AES/GCM/NoPadding") with a random 12-byte IV per
+      message, or ChaCha20-Poly1305.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: Cipher.getInstance("$ALG", ...)
+              - pattern: KeyGenerator.getInstance("$ALG", ...)
+              - pattern: SecretKeyFactory.getInstance("$ALG", ...)
+              - pattern: new SecretKeySpec($KEY, "$ALG")
+              - pattern: new SecretKeySpec($KEY, $OFF, $LEN, "$ALG")
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(?i)(DES|DESede|TripleDES|3DES|RC2|RC4|ARCFOUR|ARC4|Blowfish|IDEA|PBEWith\w*(DES|RC2|RC4)\w*)(/.*)?$
+      - pattern: new NullCipher()
+      - pattern: new DESKeySpec(...)
+      - pattern: new DESedeKeySpec(...)
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://docs.oracle.com/en/java/javase/21/docs/specs/security/standard-names.html#cipher-algorithms
+      technology: [java, crypto]

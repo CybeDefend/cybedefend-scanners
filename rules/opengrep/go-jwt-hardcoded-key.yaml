@@ -1,0 +1,52 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-jwt-hardcoded-key
+    languages: [go]
+    severity: ERROR
+    message: >-
+      A JWT is signed or verified with an HMAC key written as a string literal
+      in the source code. Anyone who reads the code, the repository history or
+      the compiled binary knows the key and can sign tokens with any user id or
+      role, which the application then accepts as genuine. Load the key from a
+      secret store or an environment variable at startup, make it at least 32
+      random bytes, and rotate the key that was committed.
+    pattern-either:
+      - pattern: $TOKEN.SignedString([]byte("$KEY"))
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  jwt.Parse($TOK, func($T *jwt.Token) (interface{}, error) {
+                    ...
+                    return []byte("$KEY"), nil
+                  }, ...)
+              - pattern: |
+                  jwt.ParseWithClaims($TOK, $CL, func($T *jwt.Token) (interface{}, error) {
+                    ...
+                    return []byte("$KEY"), nil
+                  }, ...)
+              - pattern: |
+                  jwt.Parse($TOK, func($T *jwt.Token) (any, error) {
+                    ...
+                    return []byte("$KEY"), nil
+                  }, ...)
+              - pattern: |
+                  jwt.ParseWithClaims($TOK, $CL, func($T *jwt.Token) (any, error) {
+                    ...
+                    return []byte("$KEY"), nil
+                  }, ...)
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/798.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+        - https://pkg.go.dev/github.com/golang-jwt/jwt/v5
+      technology: [golang-jwt]

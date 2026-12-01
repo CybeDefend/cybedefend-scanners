@@ -1,0 +1,283 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-path-traversal
+    languages: [go]
+    severity: ERROR
+    message: >-
+      A file path built from HTTP request data reaches a file-system call
+      (os.Open, os.ReadFile, os.Create, os.WriteFile, os.Remove, http.ServeFile,
+      c.File). Sequences such as ../ or an absolute path in that value let the
+      sender read, overwrite or delete files outside the intended directory,
+      such as configuration, keys or source. filepath.Join and filepath.Clean do
+      not prevent this. Use only the base name (filepath.Base), check that
+      filepath.IsLocal(name) is true before joining, or open the file through an
+      os.Root (os.OpenRoot(dir) then root.Open(name)), which refuses paths that
+      leave the directory.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|FormFile|UserAgent|Referer|MultipartReader)$
+          - pattern-either:
+              - pattern: mux.Vars(...)
+              - pattern: chi.URLParam(...)
+              - pattern: chi.URLParamFromCtx(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          func $HFN(..., $P httprouter.Params, ...) { ... }
+                      - pattern-inside: |
+                          func(..., $P httprouter.Params, ...) { ... }
+                  - pattern: $P.ByName(...)
+          - patterns:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *gin.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *gin.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|DefaultQuery|GetQuery|QueryArray|GetQueryArray|QueryMap|Param|PostForm|DefaultPostForm|GetPostForm|PostFormArray|PostFormMap|GetHeader|Cookie|FormFile|GetRawData)$
+                  - patterns:
+                      - pattern: "$C.Request.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v4"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v5"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C echo.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C echo.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(QueryParam|QueryParams|QueryString|Param|ParamValues|FormValue|FormParams|FormFile|Cookie|Cookies)$
+                  - patterns:
+                      - pattern: "$C.Request().$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request().$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v2"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v3"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func $HFN(..., $C fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C fiber.Ctx, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|Params|FormValue|Get|Cookies|Body|BodyRaw|Queries|AllParams|OriginalURL|FormFile)$
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v4"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v5"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v2"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v3"
+                  ...
+          - pattern-either:
+              - pattern-inside: |
+                  func $HFN(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C fiber.Ctx, ...) { ... }
+          - pattern: $C.$BIND(&$X)
+          - metavariable-regex:
+              metavariable: $BIND
+              regex: ^((Must|Should)?Bind(JSON|XML|Query|YAML|TOML|Uri|Header|With|BodyWith|BodyWithJSON)?|BodyParser|QueryParser)$
+          - focus-metavariable: $X
+    pattern-propagators:
+      - pattern: $DEC.Decode(&$TO)
+        from: $DEC
+        to: $TO
+      - pattern: $PKG.Unmarshal($FROM, &$TO)
+        from: $FROM
+        to: $TO
+      - pattern: $BUF.WriteString($FROM)
+        from: $FROM
+        to: $BUF
+      - pattern: fmt.Fprintf($BUF, ..., $FROM, ...)
+        from: $FROM
+        to: $BUF
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CLEANFN(...)
+          - metavariable-regex:
+              metavariable: $CLEANFN
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool)|uuid\.(Parse|MustParse)|len|(?i:([\w.]*\.)?\w*(app|srv|server|svc|service|store|storage|repo|repository|manager|provider|backend))\.\w+)$
+      - patterns:
+          - pattern: $SANFN(...)
+          - metavariable-regex:
+              metavariable: $SANFN
+              regex: (?i)^(?!(filepath|path)\.Clean$)([\w.]*\.)?\w*(sanitiz|clean|safe|secure|valid|normaliz)\w*$
+      - pattern-either:
+          - pattern: filepath.Base(...)
+          - pattern: path.Base(...)
+          - pattern: filepath.Clean("/" + $X)
+          - pattern: path.Clean("/" + $X)
+          - pattern: filepath.Clean(string(os.PathSeparator) + $X)
+          - pattern: securejoin.SecureJoin(...)
+          - pattern: filepath.Rel(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strings.HasPrefix($X, ...)
+              - pattern: filepath.IsLocal($X)
+              - pattern: strings.Contains($X, "..")
+              - pattern: strings.Contains($X, `..`)
+              - pattern: filepath.Rel($BASE, $X)
+              - pattern: filepath.Match($PATTERN, $X)
+              - pattern: $RE.MatchString($X)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: os.$FSF($P, ...)
+                  - metavariable-regex:
+                      metavariable: $FSF
+                      regex: ^(OpenFile|Create|WriteFile|Remove|RemoveAll|Mkdir|MkdirAll|Rename|Chmod|Chown|Lchown|Truncate)$
+              - patterns:
+                  - pattern: os.$FSF($OLD, $P)
+                  - metavariable-regex:
+                      metavariable: $FSF
+                      regex: ^(Rename|Symlink|Link)$
+              - pattern: ioutil.WriteFile($P, ...)
+              - patterns:
+                  - pattern: os.$FSR($P, ...)
+                  - metavariable-regex:
+                      metavariable: $FSR
+                      regex: ^(Open|ReadFile|ReadDir)$
+              - patterns:
+                  - pattern: ioutil.$FSR($P)
+                  - metavariable-regex:
+                      metavariable: $FSR
+                      regex: ^(ReadFile|ReadDir)$
+              - pattern: http.ServeFile($W, $REQ, $P)
+              - patterns:
+                  - pattern: $C.$FWF($P, ...)
+                  - metavariable-regex:
+                      metavariable: $FWF
+                      regex: ^(File|FileAttachment|Attachment|Inline|SendFile|Download)$
+                  - metavariable-regex:
+                      metavariable: $C
+                      regex: (?i)^(c|ctx|context|e|ec|gc|fc|fctx|gctx)$
+          - pattern-not-inside: |
+              if <... filepath.IsLocal(...) ...> { ... }
+              ...
+          - pattern-not-inside: |
+              if <... filepath.IsLocal(...) ...> { ... }
+          - pattern-not-inside: |
+              if <... strings.HasPrefix(...) ...> { ... }
+              ...
+          - pattern-not-inside: |
+              if <... strings.HasPrefix(...) ...> { ... }
+          - pattern-not-inside: |
+              if <... strings.Contains($ANY, "..") ...> { ... }
+              ...
+          - pattern-not-inside: |
+              if <... strings.Contains($ANY, "..") ...> { ... }
+          - pattern-not-inside: |
+              if <... filepath.Rel(...) ...> { ... }
+              ...
+          - pattern-not-inside: |
+              if <... filepath.Rel(...) ...> { ... }
+          - focus-metavariable: $P
+          - metavariable-regex:
+              metavariable: $P
+              regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://owasp.org/www-community/attacks/Path_Traversal
+        - https://go.dev/blog/osroot
+      technology: [net/http, gin, echo, fiber]

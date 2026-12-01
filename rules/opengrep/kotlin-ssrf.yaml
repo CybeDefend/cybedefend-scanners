@@ -1,0 +1,151 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-ssrf
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      Request data decides the address of an outgoing HTTP request
+      (java.net.URL, RestTemplate, WebClient, the Ktor client, OkHttp,
+      java.net.http.HttpClient, Jsoup). An attacker points the server at
+      internal services, cloud metadata (169.254.169.254) or localhost-only
+      ports and reads the response or triggers actions from inside the network.
+      Build the URL from a fixed base and pass the value as an encoded path or
+      query parameter, or parse it and check the scheme and host against an
+      allowlist (refusing private address ranges) before sending.
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT = $BODY
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Pageable|Sort|Locale)\??$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) = $BODY
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT = $BODY
+          - pattern-either:
+              - pattern: $REQ.getParameter(...)
+              - pattern: $REQ.getParameterValues(...)
+              - pattern: $REQ.getHeader(...)
+              - pattern: $REQ.queryString
+              - pattern: $REQ.inputStream
+              - pattern: $REQ.reader
+              - pattern: $REQ.pathInfo
+              - pattern: $REQ.cookies
+      - pattern: call.parameters[...]
+      - pattern: call.parameters.get(...)
+      - pattern: call.parameters.getAll(...)
+      - pattern: call.parameters.getOrFail(...)
+      - pattern: call.request.queryParameters[...]
+      - pattern: call.request.queryParameters.get(...)
+      - pattern: call.request.queryParameters.getAll(...)
+      - pattern: call.request.headers[...]
+      - pattern: call.request.cookies[...]
+      - pattern: call.receiveText()
+      - pattern: call.receive<$T>()
+      - pattern: call.receive(...)
+      - pattern: call.receiveParameters()
+      - pattern: call.receiveStream()
+      - pattern: call.receiveChannel()
+      - pattern: call.receiveNullable<$T>()
+    pattern-sanitizers:
+      - pattern: $X.toInt()
+      - pattern: $X.toLong()
+      - pattern: $X.toIntOrNull()
+      - pattern: $X.toLongOrNull()
+      - pattern: $X.toBoolean()
+      - pattern: Integer.parseInt(...)
+      - pattern: java.lang.Long.parseLong(...)
+      - pattern: UUID.fromString(...)
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
+        exact: true
+      - pattern-regex: '"[hH][tT][tT][pP][sS]?://[^/"$]+/[^"]*"'
+      - pattern: URLEncoder.encode(...)
+      - pattern: $X.encodeURLParameter()
+      - pattern: $X.encodeURLPathPart()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: URL($U).$OPEN(...)
+                  - metavariable-regex:
+                      metavariable: $OPEN
+                      regex: ^(openConnection|openStream|readText|readBytes|getContent)$
+              - patterns:
+                  - pattern: $R.$HTTP($U, ...)
+                  - metavariable-regex:
+                      metavariable: $HTTP
+                      regex: ^(getForObject|getForEntity|postForObject|postForEntity|postForLocation|patchForObject|headForHeaders|optionsForAllow)$
+              - patterns:
+                  - pattern: $W.$VERB().uri($U, ...)
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|head|options)$
+              - patterns:
+                  - pattern: $C.$VERB($U, ...)
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|head|options|request|prepareGet|preparePost|prepareRequest)$
+                  - metavariable-regex:
+                      metavariable: $C
+                      regex: (?i)^.*client$
+              - pattern: WebClient.create($U)
+              - pattern: HttpRequest.newBuilder(URI.create($U))
+              - pattern: HttpRequest.newBuilder($U)
+              - pattern: $B.uri(URI.create($U))
+              - pattern: Request.Builder().url($U)
+              - pattern: Jsoup.connect($U)
+          - focus-metavariable: $U
+      - patterns:
+          - pattern-inside: |
+              val $URL = URL(...)
+              ...
+          - pattern: $URL.$OPEN(...)
+          - metavariable-regex:
+              metavariable: $OPEN
+              regex: ^(openConnection|openStream|readText|readBytes|getContent)$
+          - focus-metavariable: $URL
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: HIGH
+      security-severity: "8.6"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [kotlin, spring, ktor]

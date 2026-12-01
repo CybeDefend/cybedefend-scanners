@@ -1,0 +1,28 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-aws-cdk-s3-public-access
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      This AWS CDK code makes an S3 bucket publicly readable
+      (publicReadAccess: true or grantPublicAccess()). Every object in the
+      bucket, including files added later by mistake, can then be listed or
+      downloaded by anyone on the internet. Keep Block Public Access on and
+      serve public content through CloudFront with an origin access control,
+      or grant read access to specific principals; if the bucket really is a
+      public website, keep only public files in it.
+    pattern-either:
+      - pattern: 'new $S3.Bucket($SCOPE, $ID, {..., publicReadAccess: true, ...})'
+      - pattern: 'new Bucket($SCOPE, $ID, {..., publicReadAccess: true, ...})'
+      - pattern: $BUCKET.grantPublicAccess(...)
+    metadata:
+      cwe:
+        - "CWE-284: Improper Access Control"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      technology: [aws-cdk]
+      references:
+        - https://cwe.mitre.org/data/definitions/284.html
+        - https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html

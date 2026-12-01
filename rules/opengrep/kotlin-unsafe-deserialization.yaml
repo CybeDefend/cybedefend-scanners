@@ -1,0 +1,105 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-unsafe-deserialization
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      Data from the HTTP request is deserialized with a format that can
+      instantiate any class on the classpath: java.io.ObjectInputStream,
+      XMLDecoder, XStream, SnakeYAML's default constructor or
+      SerializationUtils. An attacker sends a gadget chain and runs code on the
+      server while the object is being read, before your code checks it.
+      Exchange JSON bound to fixed data classes (kotlinx.serialization or
+      Jackson without default typing); if Java serialization cannot be avoided,
+      install an ObjectInputFilter that allows only the expected classes.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT = $BODY
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Pageable|Sort|Locale)\??$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) = $BODY
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT = $BODY
+          - pattern-either:
+              - pattern: $REQ.getParameter(...)
+              - pattern: $REQ.getParameterValues(...)
+              - pattern: $REQ.getHeader(...)
+              - pattern: $REQ.queryString
+              - pattern: $REQ.inputStream
+              - pattern: $REQ.reader
+              - pattern: $REQ.pathInfo
+              - pattern: $REQ.cookies
+      - pattern: call.parameters[...]
+      - pattern: call.parameters.get(...)
+      - pattern: call.parameters.getAll(...)
+      - pattern: call.parameters.getOrFail(...)
+      - pattern: call.request.queryParameters[...]
+      - pattern: call.request.queryParameters.get(...)
+      - pattern: call.request.queryParameters.getAll(...)
+      - pattern: call.request.headers[...]
+      - pattern: call.request.cookies[...]
+      - pattern: call.receiveText()
+      - pattern: call.receive<$T>()
+      - pattern: call.receive(...)
+      - pattern: call.receiveParameters()
+      - pattern: call.receiveStream()
+      - pattern: call.receiveChannel()
+      - pattern: call.receiveNullable<$T>()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: ObjectInputStream($IN)
+              - pattern: XMLDecoder($IN, ...)
+              - pattern: $XS.fromXML($IN, ...)
+              - pattern: SerializationUtils.deserialize($IN)
+              - pattern: Yaml().load($IN)
+              - pattern: Yaml().loadAs($IN, ...)
+              - patterns:
+                  - pattern-inside: |
+                      val $Y = Yaml()
+                      ...
+                  - pattern-either:
+                      - pattern: $Y.load($IN)
+                      - pattern: $Y.loadAll($IN)
+                      - pattern: $Y.loadAs($IN, ...)
+          - focus-metavariable: $IN
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+      technology: [kotlin, spring, ktor]

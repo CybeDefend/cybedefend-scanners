@@ -1,0 +1,137 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-mongodb-operator-injection
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A field of req.body or req.query goes into a MongoDB/Mongoose filter
+      without being converted to a string. JSON bodies and nested query
+      strings (?user[$ne]=x) can carry an object instead of a string, so an
+      attacker sends {"$ne": null} or {"$gt": ""} and the filter matches every
+      document: a password check passes, or other users' records are
+      returned or updated. Convert each value to the expected type before
+      querying (String(v), Number(v), new ObjectId(v)), validate the body
+      with a schema that requires strings, or wrap the value in {$eq: v};
+      Mongoose's sanitizeFilter option also strips operators from filters.
+    mode: taint
+    options:
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.body
+              - pattern: $REQ.query
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+      - pattern: ctx.query
+      - pattern: event.body
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - pattern: String(...)
+      - pattern: $X.toString(...)
+      - pattern: "`...`"
+      - pattern: '"..." + $X'
+      - pattern: $X + "..."
+      - pattern: $X.trim(...)
+      - pattern: $X.toLowerCase(...)
+      - pattern: $X.toUpperCase(...)
+      - pattern: new ObjectId(...)
+      - pattern: ObjectId(...)
+      - pattern: $M.Types.ObjectId(...)
+      - pattern: new $M.Types.ObjectId(...)
+      - pattern: $X.isValid(...)
+      - patterns:
+          - pattern: $FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: (?i)^(\w+\.)*(sanitize|mongoSanitize|sanitizeFilter|escape|trusted)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: typeof $VAL
+              - pattern: $RE.test($VAL)
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern-either:
+              - pattern: $SCHEMA.parse(...)
+              - pattern: $SCHEMA.parseAsync(...)
+              - pattern: $SCHEMA.validate(...)
+              - pattern: $SCHEMA.validateAsync(...)
+          - metavariable-regex:
+              metavariable: $SCHEMA
+              regex: (?i).*(schema|dto|validator|body|input)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: '$COLL.$FIND({..., $KEY: $VAL, ...}, ...)'
+              - pattern: '$COLL.$FIND({..., $OR: [..., {..., $KEY: $VAL, ...}, ...], ...}, ...)'
+              - patterns:
+                  - pattern: $COLL.$FIND($VAL, ...)
+                  - metavariable-regex:
+                      metavariable: $VAL
+                      regex: ^(req\.body|req\.query|ctx\.request\.body|ctx\.query)$
+          - pattern-not: '$COLL.$FIND({..., $KEY: {$eq: $X}, ...}, ...)'
+          - pattern-not: '$COLL.$FIND({..., where: $W, ...}, ...)'
+          - pattern-not: $COLL.$FIND(function (...) { ... }, ...)
+          - pattern-not: $COLL.$FIND((...) => $BODY, ...)
+          - metavariable-regex:
+              metavariable: $FIND
+              regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndReplace|findOneAndRemove|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments)$
+          - metavariable-regex:
+              metavariable: $COLL
+              regex: ^(?!(_|lodash|R|\$)$)(?!(?i).*service$)
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $MONGO = require("$MOD")
+                          ...
+                      - pattern-inside: |
+                          const {...} = require("$MOD")
+                          ...
+                      - pattern-inside: |
+                          import $MONGO from "$MOD"
+                          ...
+                      - pattern-inside: |
+                          import * as $MONGO from "$MOD"
+                          ...
+                      - pattern-inside: |
+                          import { ... } from "$MOD"
+                          ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(mongoose|mongodb|monk|mongojs|@nestjs/mongoose|@typegoose/typegoose)$
+              - pattern: $DB.collection(...).$FIND(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $COLL = $DB.collection(...)
+                          ...
+                      - pattern-inside: |
+                          $COLL = $DB.model(...)
+                          ...
+                      - pattern-inside: |
+                          $COLL = model(...)
+                          ...
+                  - pattern: $COLL.$FIND(...)
+          - focus-metavariable: $VAL
+    metadata:
+      cwe:
+        - "CWE-943: Improper Neutralization of Special Elements in Data Query Logic"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      technology: [mongodb, mongoose, express]
+      references:
+        - https://cwe.mitre.org/data/definitions/943.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
+        - https://mongoosejs.com/docs/api/mongoose.html#Mongoose.prototype.sanitizeFilter()

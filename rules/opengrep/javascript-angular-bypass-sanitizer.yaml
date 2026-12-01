@@ -1,0 +1,46 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-angular-bypass-sanitizer
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A value that is not a constant is marked as trusted with Angular's
+      DomSanitizer.bypassSecurityTrust* (or AngularJS $sce.trustAs*), or
+      AngularJS's strict contextual escaping is turned off. Angular then
+      inserts the value as HTML, script, style or URL without sanitizing it,
+      so any part of it that comes from a user, a URL or an API response runs
+      as script on this origin (cross-site scripting). Bind the value
+      normally and let Angular sanitize it, or sanitize it explicitly with
+      DomSanitizer.sanitize(SecurityContext.HTML, value) or DOMPurify before
+      trusting it; keep bypassSecurityTrust* for constants you wrote.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $SANITIZER.$BYPASS($VALUE)
+              - metavariable-regex:
+                  metavariable: $BYPASS
+                  regex: ^bypassSecurityTrust(Html|Script|Style|Url|ResourceUrl)$
+          - patterns:
+              - pattern: $SCE.$TRUST($VALUE)
+              - metavariable-regex:
+                  metavariable: $TRUST
+                  regex: ^trustAs(Html|Js|Url|ResourceUrl|Css)$
+          - pattern: $SCE.trustAs($TYPE, $VALUE)
+          - pattern: $SCEPROVIDER.enabled(false)
+      - pattern-not: $S.$M("...")
+      - pattern-not: $S.trustAs($TYPE, "...")
+      - pattern-not: $S.$M($X.sanitize(...))
+      - pattern-not: $S.$M(DOMPurify.sanitize(...))
+      - pattern-not: $S.$M(sanitizeHtml(...))
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      technology: [angular, angularjs]
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://angular.dev/best-practices/security#bypass-sanitization
+        - https://docs.angularjs.org/api/ng/service/$sce

@@ -1,0 +1,30 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-phpinfo-exposure
+    languages: [php]
+    severity: INFO
+    message: >-
+      phpinfo() prints the PHP configuration, loaded modules, server paths and
+      every environment variable, which often include database passwords, API
+      keys and session cookies. A page that calls it gives an attacker the exact
+      versions to target and frequently direct secrets. Remove the call from
+      deployed code, or restrict it to an authenticated administrator and filter
+      what it shows (phpinfo(INFO_GENERAL | INFO_MODULES) never prints the
+      environment).
+    patterns:
+      - pattern-either:
+          - pattern: phpinfo()
+          - pattern: phpinfo(INFO_ALL)
+          - pattern: phpinfo(INFO_ENVIRONMENT)
+          - pattern: phpinfo(INFO_VARIABLES)
+          - pattern: phpinfo(-1)
+    metadata:
+      cwe:
+        - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+      category: security
+      confidence: HIGH
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/200.html
+        - https://www.php.net/manual/en/function.phpinfo.php

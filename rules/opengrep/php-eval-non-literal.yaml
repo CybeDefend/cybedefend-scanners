@@ -1,0 +1,45 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-eval-non-literal
+    languages: [php]
+    severity: ERROR
+    message: >-
+      eval(), create_function() or a string passed to assert() runs a value that
+      is not a constant string as PHP code. Whoever controls any part of that
+      value runs arbitrary code with the web server's rights: reading secrets,
+      writing files, starting a shell. Do not build PHP code at run time:
+      dispatch on an allowlist of operations, use a closure, or parse data with
+      json_decode() instead.
+    pattern-either:
+      - patterns:
+          - pattern: eval($CODE)
+          - pattern-not: eval("...")
+          - pattern-not: eval('...')
+      - patterns:
+          - pattern: create_function($ARGS, $BODY)
+          - pattern-not: create_function($ARGS, "...")
+          - pattern-not: create_function($ARGS, '...')
+      - patterns:
+          - pattern-either:
+              - pattern: assert("..." . $X, ...)
+              - pattern: assert($X . "...", ...)
+              - pattern: assert('...' . $X, ...)
+              - pattern: assert($X . '...', ...)
+              - pattern: assert(sprintf(...), ...)
+          - pattern-not: assert("...", ...)
+      - patterns:
+          - pattern: assert($S, ...)
+          - metavariable-regex:
+              metavariable: $S
+              regex: ^"[^"]*\$[A-Za-z_{][^"]*"$
+    metadata:
+      cwe:
+        - "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/95.html
+        - https://www.php.net/manual/en/function.eval.php
+        - https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html

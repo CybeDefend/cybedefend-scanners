@@ -1,0 +1,151 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-path-traversal
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      Request data is used as a file system path (java.io.File, file streams,
+      Paths.get / Path.resolve, or Ktor's respondFile). An attacker sends "../"
+      sequences or an absolute path and reads or overwrites files outside the
+      intended directory, such as configuration, keys or other users' uploads.
+      Keep only the file name (File(name).name or Paths.get(name).fileName), or
+      resolve against the base directory, call normalize() and refuse the path
+      unless it startsWith the base directory; better, map an identifier to a
+      server-side path.
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT = $BODY
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Pageable|Sort|Locale)\??$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) = $BODY
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT = $BODY
+          - pattern-either:
+              - pattern: $REQ.getParameter(...)
+              - pattern: $REQ.getParameterValues(...)
+              - pattern: $REQ.getHeader(...)
+              - pattern: $REQ.queryString
+              - pattern: $REQ.inputStream
+              - pattern: $REQ.reader
+              - pattern: $REQ.pathInfo
+              - pattern: $REQ.cookies
+      - pattern: call.parameters[...]
+      - pattern: call.parameters.get(...)
+      - pattern: call.parameters.getAll(...)
+      - pattern: call.parameters.getOrFail(...)
+      - pattern: call.request.queryParameters[...]
+      - pattern: call.request.queryParameters.get(...)
+      - pattern: call.request.queryParameters.getAll(...)
+      - pattern: call.request.headers[...]
+      - pattern: call.request.cookies[...]
+      - pattern: call.receiveText()
+      - pattern: call.receive<$T>()
+      - pattern: call.receive(...)
+      - pattern: call.receiveParameters()
+      - pattern: call.receiveStream()
+      - pattern: call.receiveChannel()
+      - pattern: call.receiveNullable<$T>()
+    pattern-sanitizers:
+      - pattern: $X.toInt()
+      - pattern: $X.toLong()
+      - pattern: $X.toIntOrNull()
+      - pattern: $X.toLongOrNull()
+      - pattern: $X.toBoolean()
+      - pattern: Integer.parseInt(...)
+      - pattern: java.lang.Long.parseLong(...)
+      - pattern: UUID.fromString(...)
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
+        exact: true
+      - pattern: File($X).name
+      - pattern: Paths.get($X).fileName
+      - pattern: Path.of($X).fileName
+      - pattern: FilenameUtils.getName(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: File($P)
+              - pattern: File($PARENT, $P)
+              - pattern: FileInputStream($P)
+              - pattern: FileOutputStream($P, ...)
+              - pattern: FileReader($P, ...)
+              - pattern: FileWriter($P, ...)
+              - pattern: Paths.get(..., $P, ...)
+              - pattern: Path.of(..., $P, ...)
+              - pattern: $BASE.resolve($P)
+              - pattern: FileSystemResource($P)
+              - pattern: call.respondFile($P)
+              - pattern: call.respondFile($BASE, $P, ...)
+          - pattern-not-inside: File($X).name
+          - pattern-not-inside: Paths.get($X).fileName
+          - pattern-not-inside: |
+              fun $F(...) {
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN
+                ...
+              }
+          - pattern-not-inside: |
+              fun $F(...): $RT {
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN
+                ...
+              }
+          - pattern-not-inside: |
+              fun $F(...) {
+                ...
+                require(<... $CHECKED.startsWith(...) ...>)
+                ...
+              }
+          - pattern-not-inside: |
+              fun $F(...): $RT {
+                ...
+                require(<... $CHECKED.startsWith(...) ...>)
+                ...
+              }
+          - focus-metavariable: $P
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://owasp.org/www-community/attacks/Path_Traversal
+      technology: [kotlin, spring, ktor]

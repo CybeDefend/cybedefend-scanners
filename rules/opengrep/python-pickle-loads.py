@@ -1,24 +1,109 @@
 # Annotated test file for python-pickle-loads. Deliberately vulnerable: do not run.
+import base64
 import json
+import marshal
 import pickle
+import pickle as pkl
+
+import dill
+import jsonpickle
+import numpy
+import pandas
+import torch
+from fastapi import FastAPI, UploadFile
+from flask import Flask, request
+
+app = Flask(__name__)
+api = FastAPI()
 
 
-def restore(request):
+@app.route("/restore", methods=["POST"])
+def restore():
     # ruleid: python-pickle-loads
-    return pickle.loads(request.data)
+    return str(pickle.loads(request.data))
 
 
-def restore_file(path):
-    with open(path, "rb") as f:
-        # ruleid: python-pickle-loads
-        return pickle.load(f)
+@app.route("/cookie")
+def from_cookie():
+    raw = base64.b64decode(request.cookies["state"])
+    # ruleid: python-pickle-loads
+    state = pkl.loads(raw)
+    return str(state)
 
 
-def save(obj):
+@app.route("/upload", methods=["POST"])
+def upload():
+    # ruleid: python-pickle-loads
+    obj = pickle.load(request.files["blob"])
+    return str(obj)
+
+
+def django_view(request):
+    # ruleid: python-pickle-loads
+    return dill.loads(request.body)
+
+
+@app.route("/jp", methods=["POST"])
+def jp():
+    # ruleid: python-pickle-loads
+    return str(jsonpickle.decode(request.get_data(as_text=True)))
+
+
+@app.route("/marshal", methods=["POST"])
+def code_object():
+    # ruleid: python-pickle-loads
+    return str(marshal.loads(request.get_data()))
+
+
+@api.post("/model")
+async def load_model(file: UploadFile):
+    # ruleid: python-pickle-loads
+    model = torch.load(file.file)
+    return {"ok": model is not None}
+
+
+@app.route("/frame", methods=["POST"])
+def frame():
+    # ruleid: python-pickle-loads
+    df = pandas.read_pickle(request.files["df"])
+    return str(df.shape)
+
+
+@app.route("/array", methods=["POST"])
+def array():
+    # ruleid: python-pickle-loads
+    arr = numpy.load(request.files["a"], allow_pickle=True)
+    return str(arr.shape)
+
+
+@app.route("/save")
+def save():
     # ok: python-pickle-loads
-    return pickle.dumps(obj)
+    return pickle.dumps(request.args.to_dict())
 
 
-def restore_json(request):
+@app.route("/json", methods=["POST"])
+def restore_json():
     # ok: python-pickle-loads
     return json.loads(request.data)
+
+
+@app.route("/weights", methods=["POST"])
+def weights_only():
+    # ok: python-pickle-loads
+    state = torch.load(request.files["w"], weights_only=True)
+    return str(len(state))
+
+
+@app.route("/array-safe", methods=["POST"])
+def array_safe():
+    # ok: python-pickle-loads
+    arr = numpy.load(request.files["a"])
+    return str(arr.shape)
+
+
+def read_cache(path):
+    with open(path, "rb") as f:
+        # A file written by this application, not request data.
+        # ok: python-pickle-loads
+        return pickle.load(f)

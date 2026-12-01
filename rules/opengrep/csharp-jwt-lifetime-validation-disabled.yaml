@@ -1,0 +1,49 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-jwt-lifetime-validation-disabled
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      The JWT validation parameters turn off the expiry check (ValidateLifetime
+      = false or RequireExpirationTime = false). A token that leaked once (from
+      logs, a browser or a proxy) then stays valid forever, and signing out or
+      revoking access has no effect on it. Keep ValidateLifetime and
+      RequireExpirationTime true, issue short-lived access tokens, and renew
+      them with a refresh token.
+    patterns:
+      - pattern-either:
+          - pattern: new TokenValidationParameters { ..., ValidateLifetime = false, ... }
+          - pattern: new TokenValidationParameters { ..., RequireExpirationTime = false, ... }
+          - pattern: (TokenValidationParameters $P).ValidateLifetime = false
+          - pattern: (TokenValidationParameters $P).RequireExpirationTime = false
+          - pattern: $OPT.TokenValidationParameters.ValidateLifetime = false
+          - pattern: $OPT.TokenValidationParameters.RequireExpirationTime = false
+      - pattern-not:
+          patterns:
+            - pattern-inside: |
+                $RET $FN(...) { ... }
+            - metavariable-regex:
+                metavariable: $FN
+                regex: (?i)^\w*expired\w*$
+            - pattern-either:
+                - pattern: new TokenValidationParameters { ... }
+                - pattern: $X.ValidateLifetime = false
+                - pattern: $X.RequireExpirationTime = false
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-613: Insufficient Session Expiration"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/613.html
+        - https://learn.microsoft.com/dotnet/api/microsoft.identitymodel.tokens.tokenvalidationparameters.validatelifetime
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+      technology: [asp.net-core, jwt]

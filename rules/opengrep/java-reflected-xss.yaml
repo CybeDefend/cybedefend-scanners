@@ -1,0 +1,150 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-reflected-xss
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Request data is written into an HTML response without HTML escaping:
+      printed to the Servlet response writer or output stream, or returned as an
+      HTML string from a Spring @ResponseBody or @RestController method. An
+      attacker sends a link whose parameter holds <script> and the victim's
+      browser runs it on this origin, with access to the session and the page.
+      Render HTML through a template engine that escapes by default (Thymeleaf,
+      JSP with c:out), or escape the value with Encode.forHtml (OWASP Java
+      Encoder) or HtmlUtils.htmlEscape, and set a non-HTML content type for data
+      responses.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+              - pattern: (javax.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest2 $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
+              - pattern: (APIGatewayV2HTTPEvent $EVENT).$EVGET()
+          - metavariable-regex:
+              metavariable: $EVGET
+              regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      - pattern: (Cookie $COOKIE).getValue()
+      - pattern: (Part $PART).getSubmittedFileName()
+      - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sanitizers:
+      - pattern: Integer.valueOf(...)
+      - pattern: Long.valueOf(...)
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|fromString|find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|getPropertyValue|getInitParameter|getMessage|expandString|queryOne|queryList|queryFirst|queryIterator|queryCount|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
+        exact: true
+      - patterns:
+          - pattern: $OBJ.$GETTER($KEY, ...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection)$)[A-Z]\w*$
+        exact: true
+      - pattern: Encode.$ENC(...)
+      - pattern: StringEscapeUtils.$ESC(...)
+      - pattern: HtmlUtils.htmlEscape(...)
+      - pattern: HtmlUtils.htmlEscapeDecimal(...)
+      - pattern: HtmlUtils.htmlEscapeHex(...)
+      - pattern: ESAPI.encoder().$ENC(...)
+      - pattern: HtmlEscapers.htmlEscaper().escape(...)
+      - pattern: Jsoup.clean(...)
+      - pattern: Util.escape(...)
+      - pattern: Functions.htmlAttributeEscape(...)
+      - pattern: Functions.escape(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletResponse $RESP).getWriter().$PRINT($X, ...)
+              - pattern: (ServletResponse $RESP).getWriter().$PRINT($X, ...)
+              - pattern: (HttpServletResponse $RESP).getOutputStream().$PRINT($X, ...)
+              - patterns:
+                  - pattern-inside: |
+                      $W = $RESP.getWriter();
+                      ...
+                  - pattern: $W.$PRINT($X, ...)
+              - patterns:
+                  - pattern-inside: |
+                      $W = $RESP.getOutputStream();
+                      ...
+                  - pattern: $W.$PRINT($X, ...)
+          - metavariable-regex:
+              metavariable: $PRINT
+              regex: ^(print|println|write|append|printf|format)$
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $RESP.setContentType("=~/(?i)(json|text/plain|text/csv|xml|javascript|octet-stream|image/)/");
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $RESP.setContentType(MediaType.$TYPE);
+                ...
+              }
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @ResponseBody
+                  String $M(...) { ... }
+              - pattern-inside: |
+                  @RestController
+                  class $C { ... }
+          - pattern-not-inside: |
+              @$MAPPING(..., produces = "=~/(?i)(json|text/plain|xml)/", ...)
+              String $M(...) { ... }
+          - pattern-not-inside: |
+              @$MAPPING(..., produces = MediaType.$TYPE, ...)
+              String $M(...) { ... }
+          - pattern: return $X;
+          - metavariable-regex:
+              metavariable: $X
+              regex: (?s)^.*"[^"]*<[a-zA-Z/!][^"]*".*$
+          - focus-metavariable: $X
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+        - https://owasp.org/www-project-java-encoder/
+      technology: [java, spring, servlet]

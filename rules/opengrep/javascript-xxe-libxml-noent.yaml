@@ -1,0 +1,32 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-xxe-libxml-noent
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      XML is parsed with libxmljs and the noent option set to true, which
+      substitutes external entities. A document that declares <!ENTITY x
+      SYSTEM "file:///etc/passwd"> gets the file's content inlined (XML
+      external entity injection), and entities pointing at URLs make the
+      server send requests to internal hosts. Remove noent (it is off by
+      default) and keep dtdload and dtdvalid off for documents that do not
+      come from a trusted source.
+    patterns:
+      - pattern-either:
+          - pattern: '$LIBXML.$PARSE($XML, {..., noent: true, ...}, ...)'
+          - pattern: 'new $LIBXML.SaxParser({..., noent: true, ...})'
+      - metavariable-regex:
+          metavariable: $PARSE
+          regex: ^(parseXml|parseXmlString|parseXmlAsync|parseHtml|parseHtmlString|parseXmlFile)$
+      - pattern-not: $LIBXML.$PARSE("...", ...)
+    metadata:
+      cwe:
+        - "CWE-611: Improper Restriction of XML External Entity Reference"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      technology: [libxmljs]
+      references:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html

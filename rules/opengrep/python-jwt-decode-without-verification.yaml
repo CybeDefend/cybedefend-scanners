@@ -1,0 +1,30 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-jwt-decode-without-verification
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This JWT is decoded with signature verification turned off
+      (options={"verify_signature": False}, or verify=False in PyJWT 1.x).
+      Anyone can then write a token with any subject, role or expiry and the
+      code accepts its claims. Decode with the key and an explicit algorithm
+      list, for example jwt.decode(token, key, algorithms=["RS256"],
+      audience=...); read unverified claims only to pick the key
+      (jwt.get_unverified_header) and never to authorize.
+    pattern-either:
+      - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jose.jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: jwt.decode(..., verify=False, ...)
+      - pattern: 'jwt.api_jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://pyjwt.readthedocs.io/en/stable/usage.html#reading-the-claimset-without-validation
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+      technology: [pyjwt, python-jose]

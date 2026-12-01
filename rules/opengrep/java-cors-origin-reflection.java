@@ -1,0 +1,60 @@
+// Annotated test file for java-cors-origin-reflection. Deliberately vulnerable: do not run.
+package com.example.cors;
+
+import java.util.Set;
+import javax.servlet.FilterChain;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.RequestHeader;
+
+public class CorsFilter {
+    private static final Set<String> ALLOWED = Set.of("https://app.example.com");
+
+    public void reflect(HttpServletRequest req, HttpServletResponse resp, FilterChain chain) throws Exception {
+        String origin = req.getHeader("Origin");
+        // ruleid: java-cors-origin-reflection
+        resp.setHeader("Access-Control-Allow-Origin", origin);
+        resp.setHeader("Access-Control-Allow-Credentials", "true");
+        chain.doFilter(req, resp);
+    }
+
+    public void reflectDirect(HttpServletRequest req, HttpServletResponse resp) {
+        // ruleid: java-cors-origin-reflection
+        resp.addHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, req.getHeader(HttpHeaders.ORIGIN));
+    }
+
+    public HttpHeaders spring(@RequestHeader("Origin") String origin) {
+        HttpHeaders h = new HttpHeaders();
+        // ruleid: java-cors-origin-reflection
+        h.setAccessControlAllowOrigin(origin);
+        return h;
+    }
+
+    // --- negatives ---
+
+    public void allowlist(HttpServletRequest req, HttpServletResponse resp) {
+        String origin = req.getHeader("Origin");
+        if (ALLOWED.contains(origin)) {
+            // ok: java-cors-origin-reflection
+            resp.setHeader("Access-Control-Allow-Origin", origin);
+        }
+    }
+
+    public void exact(HttpServletRequest req, HttpServletResponse resp) {
+        String origin = req.getHeader("Origin");
+        if (origin.equals("https://admin.example.com"))
+            // ok: java-cors-origin-reflection
+            resp.setHeader("Access-Control-Allow-Origin", origin);
+    }
+
+    public void fixed(HttpServletResponse resp) {
+        // ok: java-cors-origin-reflection
+        resp.setHeader("Access-Control-Allow-Origin", "https://app.example.com");
+    }
+
+    public void configured(HttpServletResponse resp, String configuredOrigin) {
+        // ok: java-cors-origin-reflection
+        resp.setHeader("Access-Control-Allow-Origin", configuredOrigin);
+    }
+}

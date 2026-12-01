@@ -1,0 +1,61 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-xml-external-entities
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      The XML parser is told to substitute entities or load external DTDs
+      (Nokogiri NOENT / DTDLOAD, config.noent, config.dtdload, or LibXML
+      default_substitute_entities = true). A document with a DOCTYPE that
+      declares <!ENTITY x SYSTEM "file:///etc/passwd"> then makes the parser
+      read local files or call internal URLs (XXE) and put the content in the
+      parsed result. Parse untrusted XML with Nokogiri's defaults
+      (Nokogiri::XML(xml) keeps NONET and no NOENT) and never enable entity
+      substitution for documents you did not write.
+    pattern-either:
+      - pattern: Nokogiri::XML::ParseOptions::NOENT
+      - pattern: Nokogiri::XML::ParseOptions::DTDLOAD
+      - pattern: Nokogiri::XML::ParseOptions::DTDVALID
+      - patterns:
+          - pattern-either:
+              - pattern: $CONFIG.$OPT
+              - pattern: $CONFIG.$A.$OPT
+              - pattern: $CONFIG.$A.$B.$OPT
+              - pattern: $CONFIG.$A.$B.$C.$OPT
+          - metavariable-regex:
+              metavariable: $OPT
+              regex: ^(noent|dtdload|dtdvalid)$
+          - pattern-inside: |
+              Nokogiri::$PARSER(...) do |$CONFIG|
+                ...
+              end
+      - patterns:
+          - pattern-either:
+              - pattern: $CONFIG.$OPT
+              - pattern: $CONFIG.$A.$OPT
+              - pattern: $CONFIG.$A.$B.$OPT
+              - pattern: $CONFIG.$A.$B.$C.$OPT
+          - metavariable-regex:
+              metavariable: $OPT
+              regex: ^(noent|dtdload|dtdvalid)$
+          - pattern-inside: |
+              Nokogiri::$KIND::Document.parse(...) do |$CONFIG|
+                ...
+              end
+      - pattern: Nokogiri::XML::ParseOptions.new.noent
+      - pattern: LibXML::XML.default_substitute_entities = true
+      - pattern: LibXML::XML.default_load_external_dtd = true
+      - pattern: LibXML::XML::Parser::Options::NOENT
+      - pattern: LibXML::XML::Parser::Options::DTDLOAD
+    metadata:
+      cwe:
+        - "CWE-611: Improper Restriction of XML External Entity Reference"
+      category: security
+      confidence: HIGH
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://nokogiri.org/rdoc/Nokogiri/XML/ParseOptions.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
+      technology: [ruby, nokogiri]

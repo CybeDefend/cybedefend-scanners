@@ -1,0 +1,28 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-weak-tls-protocol
+    languages: [java]
+    severity: INFO
+    message: >-
+      An SSLContext is requested for SSLv2, SSLv3, TLS 1.0 or TLS 1.1. These
+      protocol versions have known attacks (POODLE, BEAST) and weak cipher
+      suites, and are disabled by current JDKs and browsers, so the code either
+      fails against hardened peers or silently weakens the connection where they
+      are re-enabled. Request "TLS" (the JDK then negotiates the newest enabled
+      version) or "TLSv1.3"/"TLSv1.2" explicitly.
+    patterns:
+      - pattern: SSLContext.getInstance("$P", ...)
+      - metavariable-regex:
+          metavariable: $P
+          regex: ^(SSLv2|SSLv3|TLSv1|TLSv1\.1)$
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://datatracker.ietf.org/doc/html/rfc8996
+      technology: [java, tls]

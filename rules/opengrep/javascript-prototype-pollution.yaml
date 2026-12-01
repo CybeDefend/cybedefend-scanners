@@ -1,0 +1,146 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-prototype-pollution
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Property names taken from the HTTP request are used to write into a
+      nested object (obj[a][b] = value) or as the path of a deep setter
+      (lodash set/setWith, dot-prop, object-path, dset). With the name
+      "__proto__" or "constructor" the write lands on Object.prototype, so
+      every object in the process gains the attacker's property: checks such
+      as if (user.isAdmin) pass, and template engines or child_process
+      options picking up polluted defaults lead to code execution. Reject
+      the keys "__proto__", "constructor" and "prototype", store user-keyed
+      data in a Map or in an object created with Object.create(null), and
+      prefer an explicit list of allowed fields.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RE.test($VAL)
+              - pattern: $VAL.match($RE)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?i)^(/|.*(pattern|regex|regexp|re|rx)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+              - pattern: $LIST.indexOf($VAL)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK($VAL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHECK($VAL.$FIELD, ...)
+              - pattern: $LIST.includes($VAL.$FIELD)
+              - pattern: $LIST.has($VAL.$FIELD)
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(host|hostname|origin|protocol)$
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VAL === "__proto__"
+              - pattern: $VAL !== "__proto__"
+              - pattern: $VAL == "__proto__"
+              - pattern: $VAL != "__proto__"
+              - pattern: $LIST.includes($VAL)
+          - focus-metavariable: $VAL
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $OBJ[$KEY][$KEY2] = $V
+              - pattern: $OBJ[$KEY][$KEY2][$KEY3] = $V
+          - focus-metavariable: $KEY
+      - patterns:
+          - pattern-either:
+              - pattern: _.set($TARGET, $KEY, ...)
+              - pattern: _.setWith($TARGET, $KEY, ...)
+              - pattern: lodash.set($TARGET, $KEY, ...)
+              - pattern: dotProp.set($TARGET, $KEY, ...)
+              - pattern: objectPath.set($TARGET, $KEY, ...)
+              - pattern: dset($TARGET, $KEY, ...)
+          - focus-metavariable: $KEY
+    metadata:
+      cwe:
+        - "CWE-1321: Improperly Controlled Modification of Object Prototype Attributes ('Prototype Pollution')"
+        - "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.3"
+      license: Apache-2.0
+      technology: [node.js, lodash]
+      references:
+        - https://cwe.mitre.org/data/definitions/1321.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html

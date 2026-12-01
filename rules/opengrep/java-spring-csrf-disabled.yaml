@@ -1,0 +1,50 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-spring-csrf-disabled
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Spring Security's CSRF protection is disabled for this filter chain, and
+      the same configuration does not make the sessions stateless. If the
+      application authenticates browsers with a session or remember-me cookie,
+      any web site the victim visits can submit forms or requests to it with the
+      victim's cookies and change their data. Keep CSRF protection on (use
+      CookieCsrfTokenRepository for JavaScript clients), or limit the exemption
+      with ignoringRequestMatchers to endpoints that authenticate only with a
+      bearer token or API key.
+    patterns:
+      - pattern-either:
+          - pattern: $H.csrf().disable()
+          - pattern: $H.csrf($C -> $C.disable())
+          - pattern: |
+              $H.csrf($C -> { $C.disable(); })
+          - patterns:
+              - pattern: $H.csrf($REF)
+              - metavariable-regex:
+                  metavariable: $REF
+                  regex: ^\w+::disable$
+      - pattern-not-inside: <... SessionCreationPolicy.STATELESS ...>
+      - pattern-not-inside: |
+          $RET $M(...) {
+            ...
+            $X.sessionCreationPolicy(SessionCreationPolicy.STATELESS);
+            ...
+          }
+      - pattern-not-inside: |
+          $RET $M(...) {
+            ...
+            $X.sessionManagement($S -> $S.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+            ...
+          }
+    metadata:
+      cwe:
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [java, spring]

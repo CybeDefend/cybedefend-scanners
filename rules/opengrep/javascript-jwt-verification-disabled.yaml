@@ -1,0 +1,32 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-jwt-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      This code accepts or creates JSON Web Tokens without a signature: the
+      "none" algorithm is allowed (jsonwebtoken), jwt-simple's decode is told
+      to skip verification, or jose's UnsecuredJWT is decoded. Anyone can
+      then write a token with any claims (another user's id, an admin role)
+      and it is accepted as authentic. Verify every token with a fixed list
+      of signing algorithms and a server-side key: jwt.verify(token, key, {
+      algorithms: ["RS256"] }), jwt.decode(token, key) without the noVerify
+      flag, or jose's jwtVerify().
+    pattern-either:
+      - pattern: '$JWT.verify($TOKEN, $KEY, {..., algorithms: [..., "none", ...], ...}, ...)'
+      - pattern: '$JWT.sign($PAYLOAD, $KEY, {..., algorithm: "none", ...}, ...)'
+      - pattern: $JWT.decode($TOKEN, $KEY, true, ...)
+      - pattern: UnsecuredJWT.decode(...)
+      - pattern: $JOSE.UnsecuredJWT.decode(...)
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: HIGH
+      security-severity: "8.1"
+      license: Apache-2.0
+      technology: [jsonwebtoken, jwt-simple, jose]
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+        - https://github.com/auth0/node-jsonwebtoken#jwtverifytoken-secretorpublickey-options-callback

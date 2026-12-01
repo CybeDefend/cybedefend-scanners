@@ -1,0 +1,32 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-unserialize-unrestricted
+    languages: [php]
+    severity: WARNING
+    message: >-
+      unserialize() is called on a value that is not a constant without
+      restricting the classes it may create (no allowed_classes option, or
+      allowed_classes set to true). If an attacker can ever influence that
+      value, for example through a cookie, a cache entry, a database column or
+      an uploaded file, PHP instantiates the classes it names and their magic
+      methods can be chained into file writes or code execution. Store and read
+      such data as JSON with json_encode()/json_decode(), or pass
+      ['allowed_classes' => false] (or the exact list of expected classes) as
+      the second argument.
+    patterns:
+      - pattern-either:
+          - pattern: unserialize($DATA)
+          - pattern: unserialize($DATA, ['allowed_classes' => true])
+          - pattern: unserialize($DATA, ["allowed_classes" => true])
+      - pattern-not: unserialize("...", ...)
+      - pattern-not: unserialize('...', ...)
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.6"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://www.php.net/manual/en/function.unserialize.php

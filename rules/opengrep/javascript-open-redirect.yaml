@@ -1,0 +1,197 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request decides where the response redirects
+      (res.redirect, ctx.redirect, reply.redirect, res.location or a Location
+      header). An attacker sends victims a link on this trusted domain that
+      forwards them to a phishing page, or steals OAuth codes and tokens
+      passed along in the redirect. Redirect only to local paths
+      (a value that starts with a single "/" and not "//" or "/\"), or to a
+      destination looked up in an allowlist; build the URL from a constant
+      prefix ("/users/" + id) when only part of it varies.
+    mode: taint
+    options:
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RE.test($VAL)
+              - pattern: $VAL.match($RE)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?i)^(/|.*(pattern|regex|regexp|re|rx)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+              - pattern: $LIST.indexOf($VAL)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK($VAL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHECK($VAL.$FIELD, ...)
+              - pattern: $LIST.includes($VAL.$FIELD)
+              - pattern: $LIST.has($VAL.$FIELD)
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(host|hostname|origin|protocol)$
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern-either:
+              - pattern: '"$PREFIX" + $VAL'
+              - pattern: '`$PREFIX${$VAL}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(/[^/\\]|\.\.?/|https?://[^/]+/|[?#])
+      - patterns:
+          - pattern-either:
+              - pattern: '$BASE + "$PREFIX" + $VAL'
+              - pattern: '$BASE + "$PREFIX"'
+              - pattern: '`${$BASE}$PREFIX`'
+              - pattern: '`${$BASE}$PREFIX${$VAL}...`'
+              - pattern: '`${$BASE}$PREFIX${$VAL}$MID${$VAL2}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^[/?#]
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (?!(\$\{)?(req|request|ctx|context|c\.req|event)\.)(^[A-Z][A-Z0-9_]*$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Hh]ost[Uu]rl|[Aa]pi[Uu]rl|API_URL))
+      - patterns:
+          - pattern-either:
+              - pattern: '`${$OBJ.$FIELD}$PREFIX`'
+              - pattern: '`${$OBJ.$FIELD}$PREFIX${$VAL}...`'
+              - pattern: '`${$OBJ.$FIELD}$PREFIX${$VAL}$MID${$VAL2}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^[/?#]
+          - metavariable-regex:
+              metavariable: $OBJ
+              regex: (?!(\$\{)?(req|request|ctx|context|c\.req|event)(\.|$))(^[A-Z][A-Z0-9_]*$|^this$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Oo]ptions))
+      - pattern: encodeURIComponent(...)
+      - by-side-effect: true
+        patterns:
+          - pattern: $VAL.startsWith(...)
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern-either:
+              - pattern: $R.url
+              - pattern: $R.originalUrl
+              - pattern: $R.headers.host
+              - pattern: $R.hostname
+              - pattern: $R.get("=~/(?i)^host$/")
+          - metavariable-regex:
+              metavariable: $R
+              regex: ^(req|request|ctx|ctx\.request)$
+      - patterns:
+          - pattern: $VAL.replace($RE, ...)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: ^/\^(\\/|\[\\?/)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.redirect($URL)
+              - patterns:
+                  - pattern: $RES.redirect($CODE, $URL)
+                  - metavariable-regex:
+                      metavariable: $CODE
+                      regex: ^\d+$
+              - patterns:
+                  - pattern: $RES.redirect($URL, $CODE)
+                  - metavariable-regex:
+                      metavariable: $CODE
+                      regex: ^\d+$
+              - pattern: $RES.location($URL)
+              - pattern: $RES.setHeader("=~/^[Ll]ocation$/", $URL)
+              - pattern: $RES.set("=~/^[Ll]ocation$/", $URL)
+              - pattern: $RES.header("=~/^[Ll]ocation$/", $URL)
+              - pattern: '$RES.writeHead($STATUS, {..., Location: $URL, ...})'
+              - pattern: '$RES.writeHead($STATUS, {..., "Location": $URL, ...})'
+              - pattern: '$RES.writeHead($STATUS, {..., location: $URL, ...})'
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^(res|response|reply|ctx|h|resp)$
+          - focus-metavariable: $URL
+    metadata:
+      cwe:
+        - "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      technology: [express, koa, fastify, nestjs]
+      references:
+        - https://cwe.mitre.org/data/definitions/601.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html

@@ -1,0 +1,142 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-path-traversal
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Request data is used as a file system path (java.io.File, the file
+      streams, Paths.get, Path.resolve or a Spring FileSystemResource). An
+      attacker sends "../" sequences or an absolute path and reads or overwrites
+      files outside the intended directory, such as configuration files, keys or
+      application code. Keep only the file name with
+      Paths.get(name).getFileName() or FilenameUtils.getName(name), or resolve
+      the path against the base directory, call normalize(), and reject it
+      unless resolved.startsWith(baseDir). Better still, map an identifier to a
+      server-side path.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+              - pattern: (javax.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest2 $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
+              - pattern: (APIGatewayV2HTTPEvent $EVENT).$EVGET()
+          - metavariable-regex:
+              metavariable: $EVGET
+              regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      - pattern: (Cookie $COOKIE).getValue()
+      - pattern: (Part $PART).getSubmittedFileName()
+      - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sanitizers:
+      - pattern: Integer.valueOf(...)
+      - pattern: Long.valueOf(...)
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|fromString|find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|getPropertyValue|getInitParameter|getMessage|expandString|queryOne|queryList|queryFirst|queryIterator|queryCount|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
+        exact: true
+      - patterns:
+          - pattern: $OBJ.$GETTER($KEY, ...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection)$)[A-Z]\w*$
+        exact: true
+      - patterns:
+          - pattern-either:
+              - pattern: $CHK.$VALIDATE(...)
+              - pattern: $VALIDATE(...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict)\w*$
+      - pattern: FilenameUtils.getName(...)
+      - pattern: FilenameUtils.getBaseName(...)
+      - pattern: (Path $PATH).getFileName()
+      - pattern: Paths.get(...).getFileName()
+      - pattern: Path.of(...).getFileName()
+      - pattern: new File(...).getName()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new File($P)
+              - pattern: new File($PARENT, $P)
+              - pattern: Paths.get(..., $P, ...)
+              - pattern: Path.of(..., $P, ...)
+              - pattern: (Path $BASE).resolve($P)
+              - pattern: (Path $BASE).resolveSibling($P)
+              - pattern: new FileSystemResource($P)
+              - pattern: ResourceUtils.getFile($P)
+              - patterns:
+                  - pattern-either:
+                      - pattern: new FileInputStream($P)
+                      - pattern: new FileOutputStream($P, ...)
+                      - pattern: new FileReader($P, ...)
+                      - pattern: new FileWriter($P, ...)
+                      - pattern: new RandomAccessFile($P, $MODE)
+                  - pattern-not: new $STREAM((File $F), ...)
+          - pattern-not-inside: new File($X).getName()
+          - pattern-not-inside: Paths.get($X).getFileName()
+          - pattern-not-inside: Path.of($X).getFileName()
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $NAME.contains("..") ...>) $THEN;
+                ...
+              }
+          - focus-metavariable: $P
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://owasp.org/www-community/attacks/Path_Traversal
+        - https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
+      technology: [java, spring, servlet]

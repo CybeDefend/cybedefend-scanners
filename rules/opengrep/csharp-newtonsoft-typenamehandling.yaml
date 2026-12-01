@@ -1,0 +1,55 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-newtonsoft-typenamehandling
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      Json.NET is configured with a TypeNameHandling other than None and no
+      SerializationBinder. With this setting the $type property of the JSON
+      decides which .NET class is created, so whoever writes the JSON can
+      instantiate dangerous framework types (known gadgets such as
+      ObjectDataProvider) and run code on the server. Keep TypeNameHandling.None
+      for any JSON that crosses a trust boundary; if polymorphism is needed, set
+      SerializationBinder to a binder that only allows your own types, or use
+      System.Text.Json with [JsonDerivedType] attributes.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: new $S { ..., TypeNameHandling = TypeNameHandling.$V, ... }
+              - pattern: new $S(...) { ..., TypeNameHandling = TypeNameHandling.$V, ... }
+          - pattern-not: new $S { ..., SerializationBinder = $B, ... }
+          - pattern-not: new $S(...) { ..., SerializationBinder = $B, ... }
+          - pattern-not: new $S { ..., Binder = $B, ... }
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(All|Auto|Objects|Arrays)$
+      - patterns:
+          - pattern: $S.TypeNameHandling = TypeNameHandling.$V
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(All|Auto|Objects|Arrays)$
+          - pattern-not-inside: |
+              $S.TypeNameHandling = TypeNameHandling.$V;
+              ...
+              $S.SerializationBinder = $B;
+          - pattern-not-inside: |
+              $S.SerializationBinder = $B;
+              ...
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: MEDIUM
+      security-severity: "8.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://www.newtonsoft.com/json/help/html/SerializeTypeNameHandling.htm
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+      technology: [json.net]

@@ -1,0 +1,37 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-template-autoescape-disabled
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      HTML escaping is turned off for a whole template engine (Nunjucks
+      autoescape: false, Handlebars noEscape: true, Swig autoescape: false, or
+      Mustache.escape replaced by a function that returns its input). Every
+      {{ value }} in those templates is then written into the page as raw
+      HTML, so any user-supplied value becomes script on this site's origin
+      (cross-site scripting). Keep autoescaping on and mark only the specific
+      values that are trusted HTML as safe (the engine's safe filter or
+      SafeString), after sanitizing them.
+    pattern-either:
+      - pattern: 'nunjucks.configure(..., {..., autoescape: false, ...})'
+      - pattern: 'nunjucks.configure({..., autoescape: false, ...})'
+      - pattern: 'new nunjucks.Environment(..., {..., autoescape: false, ...})'
+      - pattern: '$HB.compile($TPL, {..., noEscape: true, ...})'
+      - pattern: 'swig.setDefaults({..., autoescape: false, ...})'
+      - pattern: 'new swig.Swig({..., autoescape: false, ...})'
+      - pattern: |
+          $MUSTACHE.escape = function ($T) { return $T; }
+      - pattern: $MUSTACHE.escape = ($T) => $T
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+        - "CWE-116: Improper Encoding or Escaping of Output"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      technology: [nunjucks, handlebars, mustache, swig]
+      references:
+        - https://cwe.mitre.org/data/definitions/116.html
+        - https://mozilla.github.io/nunjucks/api.html#configure
+        - https://handlebarsjs.com/api-reference/compilation.html

@@ -1,0 +1,60 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-cookie-missing-httponly
+    languages: [go]
+    severity: INFO
+    message: >-
+      This cookie (http.Cookie or gorilla sessions.Options) is created without
+      HttpOnly: true, so JavaScript in the page can read it through
+      document.cookie. If the cookie holds a session or an authentication token,
+      one cross-site scripting flaw anywhere on the site is enough to steal it.
+      Set HttpOnly: true on every cookie that scripts do not need to read,
+      together with Secure and SameSite.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: http.Cookie{...}
+                  - pattern: sessions.Options{...}
+              - pattern-not: http.Cookie{..., HttpOnly:$V, ...}
+              - pattern-not: sessions.Options{..., HttpOnly:$V, ...}
+              - pattern-not: http.Cookie{..., MaxAge:-1, ...}
+              - pattern-not:
+                  patterns:
+                    - pattern: http.Cookie{..., Name:$CNAME, ...}
+                    - metavariable-regex:
+                        metavariable: $CNAME
+                        regex: (?i).*(csrf|xsrf).*
+              - pattern-not: http.Cookie{..., MaxAge:$N, ..., Expires:time.Unix(0, 0), ...}
+              - pattern-not: http.Cookie{..., Expires:time.Unix(0, 0), ...}
+              - pattern-not-inside: |
+                  $C := &http.Cookie{...}
+                  ...
+                  $C.HttpOnly = $V
+              - pattern-not-inside: |
+                  $C := http.Cookie{...}
+                  ...
+                  $C.HttpOnly = $V
+              - pattern-not-inside: |
+                  $C := &sessions.Options{...}
+                  ...
+                  $C.HttpOnly = $V
+          - pattern: http.Cookie{..., HttpOnly:false, ...}
+          - pattern: sessions.Options{..., HttpOnly:false, ...}
+      - pattern-not-inside: $REQ.AddCookie(...)
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://pkg.go.dev/net/http#Cookie
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+      technology: [net/http, gorilla/sessions]

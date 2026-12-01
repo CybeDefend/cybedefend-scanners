@@ -1,0 +1,141 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-ssrf
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Request data decides the address of an outgoing HTTP request
+      (java.net.URL, RestTemplate, WebClient, java.net.http.HttpClient, Apache
+      HttpClient, OkHttp, Jsoup). An attacker points the server at internal
+      services, cloud metadata endpoints (169.254.169.254) or localhost-only
+      admin ports and reads the response or triggers actions from inside the
+      network. Do not let the client choose the host: build the URL from a fixed
+      base and pass the value as an encoded path or query parameter, or check
+      the parsed URI's scheme and host against an allowlist and refuse private
+      address ranges before sending.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+              - pattern: (javax.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest2 $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
+              - pattern: (APIGatewayV2HTTPEvent $EVENT).$EVGET()
+          - metavariable-regex:
+              metavariable: $EVGET
+              regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      - pattern: (Cookie $COOKIE).getValue()
+      - pattern: (Part $PART).getSubmittedFileName()
+      - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sanitizers:
+      - pattern: Integer.valueOf(...)
+      - pattern: Long.valueOf(...)
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|fromString|find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|getPropertyValue|getInitParameter|getMessage|expandString|queryOne|queryList|queryFirst|queryIterator|queryCount|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
+        exact: true
+      - patterns:
+          - pattern: $OBJ.$GETTER($KEY, ...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection)$)[A-Z]\w*$
+        exact: true
+      - patterns:
+          - pattern: '"$PREFIX" + $X'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(?i)https?://[^/"]+/.*
+      - patterns:
+          - pattern: String.format("$PREFIX", ...)
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(?i)https?://[^/%"]+/.*
+      - pattern: URLEncoder.encode(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: (URL $U).openConnection(...)
+              - pattern: (URL $U).openStream()
+              - pattern: (URL $U).getContent(...)
+              - pattern: new URL($U).openConnection(...)
+              - pattern: new URL($U).openStream()
+              - pattern: URI.create($U).toURL()
+          - focus-metavariable: $U
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: (RestTemplate $R).$HTTP($U, ...)
+                      - pattern: (RestOperations $R).$HTTP($U, ...)
+                  - metavariable-regex:
+                      metavariable: $HTTP
+                      regex: ^(getForObject|getForEntity|postForObject|postForEntity|postForLocation|put|delete|exchange|execute|headForHeaders|optionsForAllow|patchForObject)$
+              - patterns:
+                  - pattern: $W.$VERB().uri($U, ...)
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|head|options)$
+              - pattern: WebClient.create($U)
+              - pattern: $B.baseUrl($U)
+              - pattern: HttpRequest.newBuilder($U)
+              - pattern: (HttpRequest.Builder $B).uri($U)
+              - pattern: HttpRequest.newBuilder().uri($U)
+              - patterns:
+                  - pattern: new $APACHE($U)
+                  - metavariable-regex:
+                      metavariable: $APACHE
+                      regex: ^(HttpGet|HttpPost|HttpPut|HttpPatch|HttpDelete|HttpHead|HttpOptions)$
+              - patterns:
+                  - pattern: Request.$FLUENT($U)
+                  - metavariable-regex:
+                      metavariable: $FLUENT
+                      regex: ^(Get|Post|Put|Patch|Delete|Head|Options)$
+              - pattern: (Request.Builder $B).url($U)
+              - pattern: new Request.Builder().url($U)
+              - pattern: Jsoup.connect($U)
+          - focus-metavariable: $U
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: HIGH
+      security-severity: "8.6"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [java, spring, servlet]

@@ -1,0 +1,51 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-tls-weak-config
+    languages: [go]
+    severity: WARNING
+    message: >-
+      This TLS configuration allows SSL 3.0, TLS 1.0 or TLS 1.1, or enables an
+      RC4 or 3DES cipher suite. These protocol versions and ciphers have
+      practical attacks (POODLE, BEAST, Sweet32, RC4 biases) that let a network
+      attacker recover parts of the traffic, and they are disabled by current
+      browsers and standards. Set MinVersion to tls.VersionTLS12 or
+      tls.VersionTLS13 and leave CipherSuites unset, so Go uses its secure
+      default list.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: tls.Config{..., MinVersion:$V, ...}
+                  - pattern: tls.Config{..., MaxVersion:$V, ...}
+                  - pattern: $CFG.MinVersion = $V
+                  - pattern: $CFG.MaxVersion = $V
+              - metavariable-regex:
+                  metavariable: $V
+                  regex: ^(tls\.)?(VersionSSL30|VersionTLS10|VersionTLS11|0x0300|0x0301|0x0302|769|770|768)$
+          - patterns:
+              - pattern: tls.$CS
+              - metavariable-regex:
+                  metavariable: $CS
+                  regex: ^TLS_\w*_(RC4_128|3DES_EDE_CBC)_\w+$
+              - pattern-not-inside: map[$K]$V{...}
+      - pattern-not-inside: |
+          switch $X {
+          case $C:
+            ...
+          }
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://pkg.go.dev/crypto/tls#Config
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+      technology: [crypto/tls]

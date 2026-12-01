@@ -1,0 +1,182 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-react-xss
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A value from the page URL or the router (useSearchParams, useParams,
+      router.query, location.hash) reaches dangerouslySetInnerHTML, or the
+      href/src of an element. React escapes text children, but these props
+      bypass it: HTML in __html runs script on this origin, and a
+      "javascript:" URL in href runs when the link is clicked (cross-site
+      scripting). Render the value as a text child instead; when HTML must be
+      rendered, pass it through DOMPurify.sanitize() first, and accept only
+      http(s) or relative URLs for links (check new URL(value,
+      location.origin).protocol).
+    mode: taint
+    options:
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: location.$PROP
+              - pattern: $WIN.location.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(hash|search|href)$
+      - patterns:
+          - pattern-either:
+              - pattern: new URLSearchParams(<... location.$PROP ...>)
+              - pattern: new URLSearchParams(<... $WIN.location.$PROP ...>)
+              - pattern: new URL(<... location.$PROP ...>, ...)
+              - pattern: new URL(<... $WIN.location.$PROP ...>, ...)
+              - pattern: decodeURIComponent(<... location.$PROP ...>)
+              - pattern: decodeURIComponent(<... $WIN.location.$PROP ...>)
+              - pattern: decodeURI(<... location.$PROP ...>)
+              - pattern: decodeURI(<... $WIN.location.$PROP ...>)
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(hash|search|href)$
+      - pattern: new URL(document.URL, ...)
+      - pattern: new URLSearchParams(document.URL)
+      - patterns:
+          - pattern-inside: |
+              [$SP, ...] = useSearchParams(...);
+              ...
+          - pattern: $SP.get(...)
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      $SP = new URLSearchParams($ARG);
+                      ...
+                  - pattern-either:
+                      - pattern: $SP.get(...)
+                      - pattern: $SP.getAll(...)
+              - patterns:
+                  - pattern-inside: |
+                      $SP = new URL($ARG, ...);
+                      ...
+                  - pattern-either:
+                      - pattern: $SP.searchParams.get(...)
+                      - pattern: $SP.hash
+                      - pattern: $SP.search
+          - metavariable-regex:
+              metavariable: $ARG
+              regex: ^(.*location\.(search|hash|href).*|document\.URL)$
+      - pattern: document.URL
+      - pattern: document.documentURI
+      - pattern: document.baseURI
+      - pattern: document.referrer
+      - pattern: window.name
+      - patterns:
+          - pattern-either:
+              - pattern-inside: window.addEventListener("message", $HANDLER, ...)
+              - pattern-inside: window.onmessage = $HANDLER
+          - metavariable-regex:
+              metavariable: $HANDLER
+              regex: (?s)^(?!.*\.(origin|source)\b)
+          - pattern-either:
+              - pattern-inside: |
+                  function ($MSG) { ... }
+              - pattern-inside: |
+                  ($MSG) => { ... }
+          - pattern: $MSG.data
+      - pattern: useSearchParams()
+      - pattern: useParams()
+      - pattern: useRouter().query
+      - pattern: router.query
+      - pattern: this.props.router.query
+      - pattern: this.props.match.params
+      - pattern: this.props.location.search
+      - pattern: this.props.location.hash
+      - pattern: this.$route.query
+      - pattern: this.$route.params
+      - pattern: this.$route.hash
+      - pattern: useRoute().query
+      - pattern: useRoute().params
+      - patterns:
+          - pattern: $ROUTE.snapshot.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(queryParams|params|queryParamMap|paramMap|fragment)$
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - patterns:
+          - pattern: $ESC(...)
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^(\w+\.)*(escape|escapeHtml|escapeHTML|htmlEscape|encode|encodeHTML|encodeURIComponent|encodeURI|sanitize|sanitizeHtml|sanitizeHTML|purify|filterXSS|xss|stripTags|striptags|text)$
+      - patterns:
+          - pattern-either:
+              - pattern: '"$PREFIX" + $VAL'
+              - pattern: '`$PREFIX${$VAL}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(/[^/\\]|\.\.?/|https?://[^/]+/|[?#])
+      - patterns:
+          - pattern-either:
+              - pattern: '$BASE + "$PREFIX" + $VAL'
+              - pattern: '$BASE + "$PREFIX"'
+              - pattern: '`${$BASE}$PREFIX`'
+              - pattern: '`${$BASE}$PREFIX${$VAL}...`'
+              - pattern: '`${$BASE}$PREFIX${$VAL}$MID${$VAL2}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^[/?#]
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (?!(\$\{)?(req|request|ctx|context|c\.req|event)\.)(^[A-Z][A-Z0-9_]*$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Hh]ost[Uu]rl|[Aa]pi[Uu]rl|API_URL))
+      - patterns:
+          - pattern-either:
+              - pattern: '`${$OBJ.$FIELD}$PREFIX`'
+              - pattern: '`${$OBJ.$FIELD}$PREFIX${$VAL}...`'
+              - pattern: '`${$OBJ.$FIELD}$PREFIX${$VAL}$MID${$VAL2}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^[/?#]
+          - metavariable-regex:
+              metavariable: $OBJ
+              regex: (?!(\$\{)?(req|request|ctx|context|c\.req|event)(\.|$))(^[A-Z][A-Z0-9_]*$|^this$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Oo]ptions))
+      - pattern: encodeURIComponent(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VAL.startsWith(...)
+              - pattern: $RE.test($VAL)
+          - focus-metavariable: $VAL
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: '<$EL dangerouslySetInnerHTML={{__html: $VALUE}} />'
+              - pattern: "{dangerouslySetInnerHTML: {__html: $VALUE}}"
+          - focus-metavariable: $VALUE
+      - patterns:
+          - pattern-either:
+              - pattern: <$EL href={$VALUE} />
+              - pattern: <$EL src={$VALUE} />
+              - pattern: <$EL action={$VALUE} />
+              - pattern: <$EL formAction={$VALUE} />
+          - metavariable-regex:
+              metavariable: $EL
+              regex: ^(a|iframe|form|button|embed|object|area|base|frame)$
+          - focus-metavariable: $VALUE
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      technology: [react, next.js]
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://react.dev/reference/react-dom/components/common#dangerously-setting-the-inner-html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html

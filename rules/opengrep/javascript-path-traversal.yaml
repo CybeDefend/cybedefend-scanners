@@ -1,0 +1,215 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-path-traversal
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request is used as a file path for a file-system
+      call or for res.sendFile/res.download. path.join and path.resolve do
+      not stop "../" sequences or absolute paths, so an attacker reads,
+      overwrites or deletes files outside the intended folder (configuration,
+      keys, source code). Keep only the file name with path.basename(), or
+      resolve the path and check that it stays inside the base folder
+      (path.resolve(base, name).startsWith(base + path.sep)); for Express,
+      pass the base folder as the root option: res.sendFile(name, { root:
+      base }).
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: await $STORE.$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$CHAIN2(...).$READ(...)
+              - pattern: await $STORE(...).$CHAIN(...).$READ(...)
+              - pattern: await $STORE(...).$CHAIN(...).$CHAIN2(...).$READ(...)
+          - pattern-not: await $A.$B(..., <... $LIT.literal(...) ...>, ...)
+          - pattern-not: await $A.$B(..., <... $LIT.raw(...) ...>, ...)
+          - pattern-not: await $A.$B(..., <... Prisma.raw(...) ...>, ...)
+          - pattern-not: await $A.$CHAIN(...).$B(..., <... $LIT.literal(...) ...>, ...)
+          - pattern-not: await $A(...).$CHAIN(...).$B(..., <... $LIT.raw(...) ...>, ...)
+          - metavariable-regex:
+              metavariable: $READ
+              regex: ^((get|find|fetch|load|read|lookup|select|cache|getOrCreate)[A-Z]\w*|get|mget|hget|hgetall|hmget|smembers|sismember|zrange\w*|lrange|findOne|findUnique|findFirst|findMany|findAll|findByPk|findById|findOneBy|findBy|first|one|oneOrNone|many|manyOrNone|any|all|toArray|exec|lean|getOne|getMany|getRawOne|getRawMany)$
+          - metavariable-regex:
+              metavariable: $STORE
+              regex: ^(?!(req|request|ctx|context|c\.req|event|res|response|reply|axios|got|superagent|needle|ky|undici|http|https|fetch|path|url|URL|qs|querystring|fs|fsp|fse|JSON)$)(?!(req|request|ctx|c\.req)\.)(?!(?i).*(client|api|http|instance|axios|agent|fetcher|requester)$)
+          - metavariable-regex:
+              metavariable: $READ
+              regex: ^(?!.*Raw$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RE.test($VAL)
+              - pattern: $VAL.match($RE)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?i)^(/|.*(pattern|regex|regexp|re|rx)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+              - pattern: $LIST.indexOf($VAL)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK($VAL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHECK($VAL.$FIELD, ...)
+              - pattern: $LIST.includes($VAL.$FIELD)
+              - pattern: $LIST.has($VAL.$FIELD)
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(host|hostname|origin|protocol)$
+          - focus-metavariable: $VAL
+      - pattern: path.basename(...)
+      - pattern: $PATH.basename(...)
+      - patterns:
+          - pattern: $FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: (?i)^(\w+\.)*(sanitize|sanitizeFilename|sanitizeFileName|sanitizePath|secureFilename|uuid\w*|randomUUID|nanoid)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VAL.startsWith(...)
+              - pattern: $VAL.includes("..")
+              - pattern: $VAL.indexOf("..")
+              - pattern: $PATH.relative($BASE, $VAL)
+          - focus-metavariable: $VAL
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $FS.$METHOD($FILE, ...)
+                      - pattern: $FS.promises.$METHOD($FILE, ...)
+                  - metavariable-regex:
+                      metavariable: $FS
+                      regex: ^(fs|fsp|fse|fsExtra|fsPromises|nodeFs|fs\.promises)$
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|readdir|readdirSync|open|openSync|rename|renameSync|copyFile|copyFileSync|cp|cpSync|truncate|truncateSync|readJson|readJsonSync|writeJson|writeJsonSync|outputFile|outputFileSync|outputJson|remove|removeSync|move|moveSync|copy|copySync|emptyDir|emptyDirSync)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: $FS.$METHOD($SRC, $FILE, ...)
+                      - pattern: $FS.promises.$METHOD($SRC, $FILE, ...)
+                  - metavariable-regex:
+                      metavariable: $FS
+                      regex: ^(fs|fsp|fse|fsExtra|fsPromises|nodeFs|fs\.promises)$
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(rename|renameSync|copyFile|copyFileSync|cp|cpSync|move|moveSync|copy|copySync|symlink|symlinkSync|link|linkSync)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { ..., $METHOD, ... } from "$MOD"
+                          ...
+                      - pattern-inside: |
+                          const { ..., $METHOD, ... } = require("$MOD")
+                          ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(node:)?(fs|fs/promises|fs-extra)$
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|readdir|readdirSync|open|openSync|rename|renameSync|copyFile|copyFileSync|truncate|truncateSync|remove|outputFile)$
+                  - pattern: $METHOD($FILE, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $RES.sendFile($FILE)
+                      - pattern: $RES.sendFile($FILE, $CB)
+                      - pattern: $RES.sendFile($FILE, $OPTS, ...)
+                      - pattern: $RES.download($FILE)
+                      - pattern: $RES.download($FILE, $NAME, ...)
+                  - pattern-not: '$RES.sendFile($FILE, {..., root: $ROOT, ...}, ...)'
+                  - pattern-not: '$RES.download($FILE, $NAME, {..., root: $ROOT, ...}, ...)'
+                  - pattern-not: '$RES.download($FILE, {..., root: $ROOT, ...}, ...)'
+                  - metavariable-regex:
+                      metavariable: $RES
+                      regex: ^(res|response|reply)$
+          - pattern-not-inside: |
+              if (<... $RE.test(...) ...>) $GUARD;
+              ...
+          - pattern-not-inside: |
+              if (<... $RE.test(...) ...>) { ... }
+              ...
+          - focus-metavariable: $FILE
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      technology: [node.js, express]
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://owasp.org/www-community/attacks/Path_Traversal
+        - https://expressjs.com/en/api.html#res.sendFile

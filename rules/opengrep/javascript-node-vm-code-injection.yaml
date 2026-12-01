@@ -1,0 +1,133 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-node-vm-code-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request is compiled and run as code by the Node.js
+      vm module or by vm2. The vm module is not a security sandbox: code run
+      in a new context reaches the host through the prototype chain of the
+      objects it is given (for example this.constructor.constructor("return
+      process")()), and vm2 is discontinued with known escapes. An attacker
+      who controls the code therefore runs commands on the server. Do not run
+      user-supplied code in-process; evaluate a restricted expression
+      language with a dedicated parser, or run untrusted code in an isolated
+      process or container with no credentials.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $VM = require("$MOD")
+                          ...
+                      - pattern-inside: |
+                          import $VM from "$MOD"
+                          ...
+                      - pattern-inside: |
+                          import * as $VM from "$MOD"
+                          ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(node:)?vm$
+                  - pattern-either:
+                      - pattern: $VM.runInNewContext($CODE, ...)
+                      - pattern: $VM.runInContext($CODE, ...)
+                      - pattern: $VM.runInThisContext($CODE, ...)
+                      - pattern: $VM.compileFunction($CODE, ...)
+                      - pattern: new $VM.Script($CODE, ...)
+                      - pattern: new $VM.SourceTextModule($CODE, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { ..., $FN, ... } from "$MOD"
+                          ...
+                      - pattern-inside: |
+                          const { ..., $FN, ... } = require("$MOD")
+                          ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(node:)?vm$
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(runInNewContext|runInContext|runInThisContext|compileFunction)$
+                  - pattern: $FN($CODE, ...)
+              - pattern: require("vm").$RUN($CODE, ...)
+              - pattern: new VM(...).run($CODE, ...)
+              - pattern: new NodeVM(...).run($CODE, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $SANDBOX = new VM(...)
+                          ...
+                      - pattern-inside: |
+                          $SANDBOX = new NodeVM(...)
+                          ...
+                  - pattern: $SANDBOX.run($CODE, ...)
+          - focus-metavariable: $CODE
+    metadata:
+      cwe:
+        - "CWE-94: Improper Control of Generation of Code ('Code Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      technology: [node.js]
+      references:
+        - https://cwe.mitre.org/data/definitions/94.html
+        - https://nodejs.org/api/vm.html#vm-executing-javascript

@@ -1,0 +1,113 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-template-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request is compiled as a template (EJS, Pug,
+      Handlebars, Nunjucks, lodash/underscore template, doT, Eta, Vue server
+      renderer). These engines turn the template into JavaScript, so an
+      attacker who writes the template runs code on the server (for example
+      <%= process.mainModule.require('child_process').execSync('id') %> in
+      EJS). Keep templates in files or constants and pass user values only as
+      the data object: ejs.render(TEMPLATE, { name }) or
+      res.render("view", { name }).
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $ENGINE.$COMPILE($TPL, ...)
+                  - metavariable-regex:
+                      metavariable: $ENGINE
+                      regex: ^(ejs|pug|jade|Handlebars|handlebars|hbs|nunjucks|_|lodash|underscore|doT|dot|eta|Eta|Sqrl|squirrelly|swig|hogan|Hogan|dust|template7|Template7|art|artTemplate)$
+                  - metavariable-regex:
+                      metavariable: $COMPILE
+                      regex: ^(render|compile|renderString|compileClient|compileFile|template|precompile|compileToFunction|renderAsync)$
+              - patterns:
+                  - pattern-inside: |
+                      $ENV = new nunjucks.Environment(...)
+                      ...
+                  - pattern: $ENV.renderString($TPL, ...)
+              - pattern: new nunjucks.Template($TPL, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { ..., $COMPILE, ... } from "$MOD"
+                          ...
+                      - pattern-inside: |
+                          const { ..., $COMPILE, ... } = require("$MOD")
+                          ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(ejs|pug|handlebars|nunjucks|lodash|lodash\.template|eta|dot)$
+                  - metavariable-regex:
+                      metavariable: $COMPILE
+                      regex: ^(render|compile|renderString|template)$
+                  - pattern: $COMPILE($TPL, ...)
+          - focus-metavariable: $TPL
+    metadata:
+      cwe:
+        - "CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      technology: [ejs, pug, handlebars, nunjucks, lodash]
+      references:
+        - https://cwe.mitre.org/data/definitions/1336.html
+        - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/18-Testing_for_Server-side_Template_Injection

@@ -1,0 +1,77 @@
+// Annotated test file for javascript-prototype-pollution. Deliberately vulnerable: do not run.
+const _ = require("lodash");
+const express = require("express");
+const app = express();
+const settings = {};
+
+app.post("/settings", (req, res) => {
+  const { section, key, value } = req.body;
+  // ruleid: javascript-prototype-pollution
+  settings[section][key] = value;
+  res.end();
+});
+
+app.post("/prefs", (req, res) => {
+  const prefs = {};
+  for (const entry of req.body.entries) {
+    // ruleid: javascript-prototype-pollution
+    prefs[entry.group][entry.name] = entry.value;
+  }
+  res.json(prefs);
+});
+
+app.post("/set-path", (req, res) => {
+  const config = {};
+  // ruleid: javascript-prototype-pollution
+  _.set(config, req.body.path, req.body.value);
+  res.json(config);
+});
+
+app.post("/set-query", (req, res) => {
+  const store = {};
+  // ruleid: javascript-prototype-pollution
+  store[req.query.a][req.query.b][req.query.c] = 1;
+  res.end();
+});
+
+app.post("/guarded", (req, res) => {
+  const { section, key, value } = req.body;
+  if (section === "__proto__" || section === "constructor") return res.sendStatus(400);
+  // ok: javascript-prototype-pollution
+  settings[section][key] = value;
+  res.end();
+});
+
+app.post("/allowlist", (req, res) => {
+  const { section, key, value } = req.body;
+  if (!["ui", "mail"].includes(section)) return res.sendStatus(400);
+  // ok: javascript-prototype-pollution
+  settings[section][key] = value;
+  res.end();
+});
+
+app.post("/one-level", (req, res) => {
+  const counts = {};
+  // ok: javascript-prototype-pollution
+  counts[req.body.key] = 1;
+  res.json(counts);
+});
+
+app.post("/index", (req, res) => {
+  const grid = [[0, 0], [0, 0]];
+  // ok: javascript-prototype-pollution
+  grid[parseInt(req.body.row, 10)][parseInt(req.body.col, 10)] = 1;
+  res.json(grid);
+});
+
+app.post("/fixed-path", (req, res) => {
+  const config = {};
+  // ok: javascript-prototype-pollution
+  _.set(config, "profile.name", req.body.name);
+  res.json(config);
+});
+
+function merge(target, group, name, value) {
+  // ok: javascript-prototype-pollution
+  target[group][name] = value;
+}

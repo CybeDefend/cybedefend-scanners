@@ -1,0 +1,85 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-unsafe-deserialization
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Data from the HTTP request is deserialized with a format that can create
+      any class on the classpath: java.io.ObjectInputStream,
+      java.beans.XMLDecoder, XStream, SnakeYAML's default constructor or
+      Apache/Spring SerializationUtils. An attacker sends a gadget chain (for
+      example from ysoserial) and runs code on the server during
+      deserialization, before your code looks at the object. Exchange data as
+      JSON or XML bound to fixed DTO classes instead; if Java serialization
+      cannot be avoided, set an ObjectInputFilter that allows only the expected
+      classes, and use SnakeYAML with a SafeConstructor or XStream with an
+      explicit type allowlist.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+              - pattern: (javax.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest2 $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
+              - pattern: (APIGatewayV2HTTPEvent $EVENT).$EVGET()
+          - metavariable-regex:
+              metavariable: $EVGET
+              regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      - pattern: (Cookie $COOKIE).getValue()
+      - pattern: (Part $PART).getSubmittedFileName()
+      - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new ObjectInputStream($IN)
+              - pattern: new XMLDecoder($IN, ...)
+              - pattern: (XStream $XS).fromXML($IN, ...)
+              - pattern: SerializationUtils.deserialize($IN)
+              - patterns:
+                  - pattern-either:
+                      - pattern: (Yaml $Y).load($IN)
+                      - pattern: (Yaml $Y).loadAll($IN)
+                      - pattern: (Yaml $Y).loadAs($IN, ...)
+                      - pattern: new Yaml().load($IN)
+                      - pattern: new Yaml().loadAs($IN, ...)
+                  - pattern-not-inside: |
+                      $Y = new Yaml(new SafeConstructor(...), ...);
+                      ...
+                  - pattern-not-inside: |
+                      $Y = new Yaml(new SafeConstructor(...));
+                      ...
+          - focus-metavariable: $IN
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+        - https://docs.oracle.com/en/java/javase/21/core/serialization-filtering1.html
+      technology: [java]

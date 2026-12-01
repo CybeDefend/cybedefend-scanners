@@ -4,62 +4,226 @@ rules:
     languages: [javascript, typescript]
     severity: ERROR
     message: >-
-      child_process.exec runs its command through a shell, and this command is
-      built by concatenation or a template literal. Shell metacharacters in the
-      inserted value run further commands. Use execFile or spawn with the
-      arguments as an array.
-    patterns:
-      - pattern-either:
-          - patterns:
-              - pattern-either:
-                  - pattern-inside: |
-                      $CP = require("child_process")
-                      ...
-                  - pattern-inside: |
-                      $CP = require("node:child_process")
-                      ...
-                  - pattern-inside: |
-                      import $CP from "child_process"
-                      ...
-                  - pattern-inside: |
-                      import $CP from "node:child_process"
-                      ...
-                  - pattern-inside: |
-                      import * as $CP from "child_process"
-                      ...
-                  - pattern-inside: |
-                      import * as $CP from "node:child_process"
-                      ...
-              - pattern: $CP.$EXEC($CMD, ...)
-          - pattern: require("child_process").$EXEC($CMD, ...)
-          - pattern: require("node:child_process").$EXEC($CMD, ...)
-          - patterns:
-              - pattern-either:
-                  - pattern-inside: |
-                      import { ..., $EXEC, ... } from "child_process"
-                      ...
-                  - pattern-inside: |
-                      import { ..., $EXEC, ... } from "node:child_process"
-                      ...
-                  - pattern-inside: |
-                      const { ..., $EXEC, ... } = require("child_process")
-                      ...
-                  - pattern-inside: |
-                      const { ..., $EXEC, ... } = require("node:child_process")
-                      ...
-              - pattern: $EXEC($CMD, ...)
-      - metavariable-regex:
-          metavariable: $EXEC
-          regex: ^(exec|execSync)$
-      - metavariable-pattern:
-          metavariable: $CMD
-          pattern-either:
-            - pattern: $A + $B
-            - pattern: "`...${$X}...`"
+      A value from the HTTP request reaches a command that runs through a
+      shell: child_process.exec/execSync (or a promisified exec), spawn or
+      execFile with shell: true, a "sh -c" argument, or shelljs exec. Shell
+      metacharacters in the value (; | && $() backticks) let an attacker run
+      any command on the server. Call execFile or spawn without a shell and
+      pass the program and each argument as separate array items
+      (execFile("git", ["log", ref])), after checking the value against an
+      allowlist or a strict pattern; put "--" before user values so they
+      cannot be read as options.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: await $STORE.$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$CHAIN2(...).$READ(...)
+              - pattern: await $STORE(...).$CHAIN(...).$READ(...)
+              - pattern: await $STORE(...).$CHAIN(...).$CHAIN2(...).$READ(...)
+          - pattern-not: await $A.$B(..., <... $LIT.literal(...) ...>, ...)
+          - pattern-not: await $A.$B(..., <... $LIT.raw(...) ...>, ...)
+          - pattern-not: await $A.$B(..., <... Prisma.raw(...) ...>, ...)
+          - pattern-not: await $A.$CHAIN(...).$B(..., <... $LIT.literal(...) ...>, ...)
+          - pattern-not: await $A(...).$CHAIN(...).$B(..., <... $LIT.raw(...) ...>, ...)
+          - metavariable-regex:
+              metavariable: $READ
+              regex: ^((get|find|fetch|load|read|lookup|select|cache|getOrCreate)[A-Z]\w*|get|mget|hget|hgetall|hmget|smembers|sismember|zrange\w*|lrange|findOne|findUnique|findFirst|findMany|findAll|findByPk|findById|findOneBy|findBy|first|one|oneOrNone|many|manyOrNone|any|all|toArray|exec|lean|getOne|getMany|getRawOne|getRawMany)$
+          - metavariable-regex:
+              metavariable: $STORE
+              regex: ^(?!(req|request|ctx|context|c\.req|event|res|response|reply|axios|got|superagent|needle|ky|undici|http|https|fetch|path|url|URL|qs|querystring|fs|fsp|fse|JSON)$)(?!(req|request|ctx|c\.req)\.)(?!(?i).*(client|api|http|instance|axios|agent|fetcher|requester)$)
+          - metavariable-regex:
+              metavariable: $READ
+              regex: ^(?!.*Raw$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RE.test($VAL)
+              - pattern: $VAL.match($RE)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?i)^(/|.*(pattern|regex|regexp|re|rx)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+              - pattern: $LIST.indexOf($VAL)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK($VAL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHECK($VAL.$FIELD, ...)
+              - pattern: $LIST.includes($VAL.$FIELD)
+              - pattern: $LIST.has($VAL.$FIELD)
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(host|hostname|origin|protocol)$
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern: $ESC(...)
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^(\w+\.)*(quote|shellescape|shellEscape|escapeShellArg|escapeShell\w*|shellQuote\w*)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $CP = require("$MOD")
+                          ...
+                      - pattern-inside: |
+                          import $CP from "$MOD"
+                          ...
+                      - pattern-inside: |
+                          import * as $CP from "$MOD"
+                          ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(node:)?child_process$
+                  - pattern: $CP.$EXEC($CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $EXEC
+                      regex: ^(exec|execSync)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { ..., $EXEC, ... } from "$MOD"
+                          ...
+                      - pattern-inside: |
+                          const { ..., $EXEC, ... } = require("$MOD")
+                          ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(node:)?child_process$
+                  - metavariable-regex:
+                      metavariable: $EXEC
+                      regex: ^(exec|execSync)$
+                  - pattern: $EXEC($CMD, ...)
+              - pattern: require("child_process").$EXEC2($CMD, ...)
+              - pattern: child_process.exec($CMD, ...)
+              - pattern: child_process.execSync($CMD, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $PEXEC = $UTIL.promisify($CPX.exec)
+                          ...
+                      - pattern-inside: |
+                          $PEXEC = promisify($CPX.exec)
+                          ...
+                      - pattern-inside: |
+                          $PEXEC = $UTIL.promisify(exec)
+                          ...
+                      - pattern-inside: |
+                          $PEXEC = promisify(exec)
+                          ...
+                  - pattern: $PEXEC($CMD, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$SPAWNER.$SPAWN($CMD, {..., shell: true, ...})'
+                      - pattern: '$SPAWNER.$SPAWN($CMD, $ARGV, {..., shell: true, ...})'
+                      - pattern: '$SPAWN($CMD, {..., shell: true, ...})'
+                      - pattern: '$SPAWN($CMD, $ARGV, {..., shell: true, ...})'
+                  - metavariable-regex:
+                      metavariable: $SPAWN
+                      regex: ^(spawn|spawnSync|execFile|execFileSync|fork|execa|execaSync|execaCommand|execaCommandSync)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: $SPAWNER.$SPAWN($SHELL, [..., $FLAG, $CMD, ...], ...)
+                      - pattern: $SPAWN($SHELL, [..., $FLAG, $CMD, ...], ...)
+                  - metavariable-regex:
+                      metavariable: $SPAWN
+                      regex: ^(spawn|spawnSync|execFile|execFileSync|execa|execaSync)$
+                  - metavariable-regex:
+                      metavariable: $SHELL
+                      regex: ^["'`](/bin/|/usr/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\.exe|powershell|pwsh)["'`]$
+                  - metavariable-regex:
+                      metavariable: $FLAG
+                      regex: ^["'`](-c|/c|/C|-Command|-lc)["'`]$
+              - patterns:
+                  - pattern: $SH.exec($CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $SH
+                      regex: ^(shell|shelljs)$
+          - focus-metavariable: $CMD
     metadata:
       cwe:
         - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       security-severity: "9.8"
       license: Apache-2.0
+      technology: [node.js]
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
+        - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html

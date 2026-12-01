@@ -1,0 +1,169 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-sql-injection
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      Data from the HTTP request (an action parameter, Request.Query,
+      Request.Form, a header or a cookie) is concatenated or interpolated into
+      an SQL statement run by ADO.NET (SqlCommand, NpgsqlCommand, CommandText),
+      Entity Framework (FromSqlRaw, ExecuteSqlRaw, SqlQueryRaw) or Dapper. A
+      quote in the value changes the statement, so the caller can read or change
+      any data the database account can reach. Keep the SQL text constant and
+      pass values as parameters: cmd.Parameters.AddWithValue("@id", id),
+      FromSqlInterpolated / FromSql($"... {id}") or ExecuteSqlInterpolated in EF
+      Core, and an anonymous parameter object with Dapper (conn.Query("... WHERE
+      id = @id", new { id })).
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $CLS : $BASE { ... }
+                  - pattern-inside: |
+                      class $CLS : $BASE, $I { ... }
+                  - pattern-inside: |
+                      class $CLS : $BASE, $I, $J { ... }
+              - metavariable-regex:
+                  metavariable: $BASE
+                  regex: ^\w*(Controller|ControllerBase|ApiController|PageModel)$
+              - pattern-inside: |
+                  public $R $M(..., $T $P, ...) { ... }
+              - pattern-not-inside: |
+                  public $R $M(..., [FromServices] $T $P, ...) { ... }
+              - metavariable-regex:
+                  metavariable: $T
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, ($T $P, ...) => { ... })
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, ($T $P, ...) => $BODY)
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, async ($T $P, ...) => { ... })
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, async ($T $P, ...) => $BODY)
+              - metavariable-regex:
+                  metavariable: $MAP
+                  regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+              - metavariable-regex:
+                  metavariable: $T
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern: Request.$PROP
+                          - pattern: $CTX.Request.$PROP
+                      - metavariable-regex:
+                          metavariable: $PROP
+                          regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Params|RawUrl|Url|UrlReferrer|UserAgent|Files|InputStream|ServerVariables)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern: Request.$READ(...)
+                          - pattern: Request.$READ<$RT>(...)
+                          - pattern: $CTX.Request.$READ(...)
+                          - pattern: $CTX.Request.$READ<$RT>(...)
+                      - metavariable-regex:
+                          metavariable: $READ
+                          regex: ^(ReadFormAsync|ReadFromJsonAsync|GetDisplayUrl|GetEncodedUrl)$
+                  - pattern: Request[...]
+                  - pattern: $CTX.Request[...]
+                  - pattern: RouteData.Values[...]
+    pattern-propagators:
+      - pattern: $SB.Append($FROM)
+        from: $FROM
+        to: $SB
+      - pattern: $SB.AppendFormat(..., $FROM, ...)
+        from: $FROM
+        to: $SB
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: short.Parse(...)
+          - pattern: decimal.Parse(...)
+          - pattern: double.Parse(...)
+          - pattern: Guid.Parse(...)
+          - pattern: Int32.Parse(...)
+          - pattern: Int64.Parse(...)
+          - pattern: Convert.ToInt32(...)
+          - pattern: Convert.ToInt64(...)
+          - pattern: Convert.ToBoolean(...)
+          - pattern: (int)$X
+          - pattern: (long)$X
+          - pattern: $X.Count
+          - pattern: $X.Length
+          - pattern: $X.Count()
+      - patterns:
+          - pattern: $LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(?!\w*(Request|Read|Form|Body|Query|Header|Cookie|Combine|Format|Concat|Join|Replace|Trim|Substring|String|Lower|Upper|Encode|Decode|Escape|Normalize|DisplayUrl|EncodedUrl|Sql|Command))(Get|Find|Load|Resolve|Lookup|Fetch|Process|Handle|Build|Compute|Prepare)\w*$
+      - patterns:
+          - pattern: $SVC.$SVCMETHOD(...)
+          - metavariable-regex:
+              metavariable: $SVC
+              regex: (?i)^(this\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: new $CMD($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $CMD
+                      regex: ^(System\.Data\.\w+\.)?(SqlCommand|SqliteCommand|SQLiteCommand|NpgsqlCommand|MySqlCommand|OracleCommand|OleDbCommand|OdbcCommand|SqlCeCommand|DB2Command|FbCommand|SqlDataAdapter|NpgsqlDataAdapter|MySqlDataAdapter|SQLiteDataAdapter|SqliteDataAdapter|OracleDataAdapter|OleDbDataAdapter|OdbcDataAdapter)$
+              - pattern: $X.CommandText = $Q
+              - pattern: new $CMD { ..., CommandText = $Q, ... }
+              - pattern: new $CMD(...) { ..., CommandText = $Q, ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern: $X.$M($Q, ...)
+                      - pattern: $X.$M<$T>($Q, ...)
+                      - pattern: $X.$M<$T1, $T2>($Q, ...)
+                      - pattern: $X.$M<$T1, $T2, $T3>($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw|CreateSQLQuery|CreateSqlQuery)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: $X.$M($Q, ...)
+                      - pattern: $X.$M<$T>($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(FromSql|ExecuteSqlCommand|ExecuteSqlCommandAsync|SqlQuery)$
+                  - pattern-not: $X.$M($"...", ...)
+                  - pattern-not: $X.$M<$T>($"...", ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CONN.$M($Q, ...)
+                      - pattern: $CONN.$M<$T>($Q, ...)
+                      - pattern: $CONN.$M<$T1, $T2, $T3>($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(Query|QueryAsync|QueryFirst|QueryFirstAsync|QueryFirstOrDefault|QueryFirstOrDefaultAsync|QuerySingle|QuerySingleAsync|QuerySingleOrDefault|QuerySingleOrDefaultAsync|QueryMultiple|QueryMultipleAsync|Execute|ExecuteAsync|ExecuteScalar|ExecuteScalarAsync|ExecuteReader|ExecuteReaderAsync|QueryUnbufferedAsync)$
+                  - metavariable-regex:
+                      metavariable: $CONN
+                      regex: (?i)^(this\.)?_?\w*(conn|connection|cnn|db|database|transaction|tran|tx|session)$
+          - focus-metavariable: $Q
+          - metavariable-regex:
+              metavariable: $Q
+              regex: '^(?!@?"([^"\\]|\\.)*"$)'
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+        - https://learn.microsoft.com/ef/core/querying/sql-queries
+      technology: [asp.net-core, asp.net, entity-framework, dapper]

@@ -1,0 +1,68 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-csrf-protection-disabled
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      Cross-site request forgery protection is turned off for every action of
+      this controller (skip_forgery_protection or skip_before_action
+      :verify_authenticity_token without only:/if:), or for the whole
+      application (allow_forgery_protection = false). A page on another site
+      can then make a logged-in user's browser submit forms here and change
+      data with their session cookie. Keep protect_from_forgery with:
+      :exception; for an API authenticated by a token rather than cookies,
+      inherit from ActionController::API, or skip the check only for the
+      actions that need it (only: [:webhook]) and authenticate those requests.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: skip_forgery_protection
+              - pattern: skip_forgery_protection(...)
+              - pattern: skip_before_action(..., :verify_authenticity_token, ...)
+              - pattern: skip_before_filter(..., :verify_authenticity_token, ...)
+          - pattern-not-inside: 'skip_forgery_protection(..., only: $X, ...)'
+          - pattern-not-inside: 'skip_forgery_protection(..., if: $X, ...)'
+          - pattern-not-inside: 'skip_forgery_protection(..., unless: $X, ...)'
+          - pattern-not-inside: 'skip_forgery_protection(..., except: $X, ...)'
+          - pattern-not-inside: 'skip_before_action(..., only: $X, ...)'
+          - pattern-not-inside: 'skip_before_action(..., if: $X, ...)'
+          - pattern-not-inside: 'skip_before_action(..., unless: $X, ...)'
+          - pattern-not-inside: 'skip_before_action(..., except: $X, ...)'
+          - pattern-not-inside: 'skip_before_filter(..., only: $X, ...)'
+          - pattern-not-inside: 'skip_before_filter(..., if: $X, ...)'
+          - pattern-not-inside: 'skip_before_filter(..., unless: $X, ...)'
+          - pattern-not-inside: 'skip_before_filter(..., except: $X, ...)'
+          # Machine-to-machine endpoints (webhooks, APIs, token or signature auth) have
+          # no browser session to forge: they are not reported.
+          - pattern-inside: |
+              class $CLASS < $PARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $CLASS
+              regex: ^(?!.*(?i:webhook|hook|api|callback|notification|jwt|oauth|token|incoming|integration|git_?http|mail_?handler|sys)).*$
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(?!.*(?i:api|webhook)).*$
+      - pattern: $CONFIG.allow_forgery_protection = false
+    paths:
+      exclude:
+        - "**/config/environments/test.rb"
+        - "**/config/environments/development.rb"
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/*webhook*/**"
+        - "**/*webhook*.rb"
+        - "**/api/**"
+    metadata:
+      cwe:
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://guides.rubyonrails.org/security.html#cross-site-request-forgery-csrf
+        - https://api.rubyonrails.org/classes/ActionController/RequestForgeryProtection/ClassMethods.html
+      technology: [rails]

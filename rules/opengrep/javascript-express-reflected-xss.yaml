@@ -1,0 +1,135 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-express-reflected-xss
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into the response body with
+      res.send, res.write or res.end. Express sends a string from res.send as
+      text/html, so markup in the value (<script>, an onerror attribute) runs
+      in the victim's browser on this site's origin, where it can read the
+      page and act with the user's session. Return data with res.json(),
+      render it through a template engine that escapes by default, or escape
+      the value for HTML (escape-html, he.encode) before putting it into
+      markup; set an explicit non-HTML Content-Type with res.type("text/plain")
+      for plain text.
+    mode: taint
+    options:
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - patterns:
+          - pattern: $ESC(...)
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^(\w+\.)*(escape|escapeHtml|escapeHTML|htmlEscape|encode|encodeHTML|encodeURIComponent|sanitize|sanitizeHtml|purify|filterXSS|xss|stripTags|striptags)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.send($BODY)
+              - pattern: $RES.status($S).send($BODY)
+              - pattern: $RES.write($BODY, ...)
+              - pattern: $RES.end($BODY, ...)
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^(res|response)$
+          - pattern-not: $RES.send({...})
+          - pattern-not: $RES.status($S).send({...})
+          - pattern-not: $RES.send([...])
+          - pattern-not: $RES.send(JSON.stringify(...))
+          - pattern-not: $RES.end(JSON.stringify(...))
+          - pattern-not: $RES.write(JSON.stringify(...))
+          - pattern-not: $RES.send(Buffer.$FROM(...))
+          - pattern-not: $RES.send(req.body)
+          - pattern-not: $RES.send(req.query)
+          - pattern-not: $RES.send(req.params)
+          - pattern-not: $RES.send(req.headers)
+          - pattern-not: $RES.send(req.cookies)
+          - pattern-not-inside: |
+              $RES.type("=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.contentType("=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.set("=~/^[Cc]ontent-[Tt]ype$/", "=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.setHeader("=~/^[Cc]ontent-[Tt]ype$/", "=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.header("=~/^[Cc]ontent-[Tt]ype$/", "=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.writeHead($C, {..., "Content-Type": "=~/^((?!html).)*$/", ...});
+              ...
+          - pattern-not-inside: |
+              $RES.writeHead($C, {..., "content-type": "=~/^((?!html).)*$/", ...});
+              ...
+          - pattern-not-inside: $RES.type("=~/^((?!html).)*$/").send(...)
+          - pattern-not-inside: $RES.status(...).type("=~/^((?!html).)*$/").send(...)
+          - focus-metavariable: $BODY
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      technology: [express, node.js]
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+        - https://expressjs.com/en/api.html#res.send

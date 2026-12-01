@@ -1,0 +1,51 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-insecure-deserialization
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Data is deserialized with a library that rebuilds functions from the
+      serialized text: node-serialize unserialize, serialize-to-js
+      deserialize, funcster, or js-yaml with the full schema (!!js/function).
+      A payload holding a serialized function that is invoked immediately
+      (node-serialize's function marker followed by "function(){...}()")
+      runs code on the server as soon as it is deserialized. Exchange data as
+      JSON with JSON.parse and validate its shape; load YAML with js-yaml 4
+      (or the default safe schema of js-yaml 3: yaml.safeLoad).
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $SER = require("$MOD")
+                      ...
+                  - pattern-inside: |
+                      import $SER from "$MOD"
+                      ...
+                  - pattern-inside: |
+                      import * as $SER from "$MOD"
+                      ...
+              - metavariable-regex:
+                  metavariable: $MOD
+                  regex: ^(node-serialize|serialize-to-js|funcster|cryo)$
+              - pattern-either:
+                  - pattern: $SER.unserialize($DATA, ...)
+                  - pattern: $SER.deserialize($DATA, ...)
+                  - pattern: $SER.deepDeserialize($DATA, ...)
+                  - pattern: $SER.parse($DATA, ...)
+          - pattern: require("node-serialize").unserialize($DATA, ...)
+          - pattern: '$YAML.load($DATA, {..., schema: $YAML.DEFAULT_FULL_SCHEMA, ...})'
+          - pattern: '$YAML.loadAll($DATA, $ITER, {..., schema: $YAML.DEFAULT_FULL_SCHEMA, ...})'
+          - pattern: '$YAML.load($DATA, {..., schema: DEFAULT_FULL_SCHEMA, ...})'
+      - pattern-not: $SER.$FN("...", ...)
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      technology: [node.js]
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html

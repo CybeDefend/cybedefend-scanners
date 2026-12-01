@@ -1,0 +1,138 @@
+//go:build ignore
+
+// Annotated test file for go-xss-response-writer. Deliberately vulnerable: do not run.
+package sample
+
+import (
+	"encoding/json"
+	"fmt"
+	"html"
+	"html/template"
+	"io"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	"github.com/labstack/echo/v4"
+)
+
+func hello(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	// ruleid: go-xss-response-writer
+	w.Write([]byte("<h1>Hello " + name + "</h1>"))
+}
+
+func search(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-xss-response-writer
+	fmt.Fprintf(w, "<p>No result for %s</p>", r.FormValue("q"))
+}
+
+func formatString(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-xss-response-writer
+	fmt.Fprintf(w, r.FormValue("tpl"))
+}
+
+func writeString(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-xss-response-writer
+	io.WriteString(w, r.Header.Get("Referer"))
+}
+
+func ginData(c *gin.Context) {
+	// ruleid: go-xss-response-writer
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(c.Query("msg")))
+}
+
+func echoHTML(c echo.Context) error {
+	// ruleid: go-xss-response-writer
+	return c.HTML(http.StatusOK, "<div>"+c.QueryParam("m")+"</div>")
+}
+
+func escaped(w http.ResponseWriter, r *http.Request) {
+	// ok: go-xss-response-writer
+	fmt.Fprintf(w, "<p>No result for %s</p>", html.EscapeString(r.FormValue("q")))
+}
+
+func templateEscape(w http.ResponseWriter, r *http.Request) {
+	// ok: go-xss-response-writer
+	w.Write([]byte(template.HTMLEscapeString(r.FormValue("q"))))
+}
+
+func jsonResponse(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	// ok: go-xss-response-writer
+	w.Write([]byte(`{"name":"` + r.FormValue("name") + `"}`))
+}
+
+func plainText(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	// ok: go-xss-response-writer
+	fmt.Fprintf(w, "echo: %s", r.FormValue("v"))
+}
+
+func nosniff(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// ok: go-xss-response-writer
+	w.Write([]byte(r.FormValue("v")))
+}
+
+func marshalled(w http.ResponseWriter, r *http.Request) {
+	// json.Marshal escapes <, > and & in strings.
+	b, _ := json.Marshal(map[string]string{"q": r.FormValue("q")})
+	// ok: go-xss-response-writer
+	w.Write(b)
+}
+
+func number(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.FormValue("n"))
+	// ok: go-xss-response-writer
+	fmt.Fprintf(w, "<p>%d items</p>", n)
+}
+
+func ginString(c *gin.Context) {
+	// c.String sends text/plain.
+	// ok: go-xss-response-writer
+	c.String(http.StatusOK, "hello %s", c.Query("name"))
+}
+
+func ginJSONData(c *gin.Context) {
+	// ok: go-xss-response-writer
+	c.Data(http.StatusOK, "application/octet-stream", []byte(c.Query("blob")))
+}
+
+func constant(w http.ResponseWriter, r *http.Request) {
+	// ok: go-xss-response-writer
+	w.Write([]byte("<h1>Hello</h1>"))
+}
+
+func htmlTemplate(w http.ResponseWriter, r *http.Request) {
+	t := template.Must(template.New("p").Parse("<p>{{.}}</p>"))
+	// html/template escapes the value.
+	// ok: go-xss-response-writer
+	t.Execute(w, r.FormValue("q"))
+}
+
+func helperJSON(w http.ResponseWriter, r *http.Request) {
+	// ok: go-xss-response-writer
+	w.Write([]byte(model.MapToJSON(map[string]string{"q": r.FormValue("q")})))
+}
+
+func marshalIndent(w http.ResponseWriter, r *http.Request) {
+	buf, _ := json.MarshalIndent(map[string]string{"v": r.FormValue("v")}, "", " ")
+	// ok: go-xss-response-writer
+	w.Write(buf)
+}
+
+func contentTypeConst(w http.ResponseWriter, r *http.Request) {
+	if !started {
+		w.Header().Set(xhttp.ContentType, "application/json")
+	}
+	// ok: go-xss-response-writer
+	w.Write([]byte(r.FormValue("v")))
+}
+
+func htmlTypeSet(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// ruleid: go-xss-response-writer
+	fmt.Fprint(w, "<b>"+r.FormValue("v")+"</b>")
+}

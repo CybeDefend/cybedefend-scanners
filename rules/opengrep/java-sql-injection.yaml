@@ -1,0 +1,131 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-sql-injection
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Request data reaches a SQL or JPQL/HQL statement as part of the statement
+      text (JDBC Statement or Connection.prepareStatement, JdbcTemplate, JPA
+      EntityManager, Hibernate Session, jOOQ). An attacker who sends a quote or
+      a SQL keyword in that value changes the statement: reading other rows,
+      bypassing a login check, or modifying data. Keep the statement text
+      constant and pass the value as a bound parameter: a PreparedStatement with
+      ? and setString, jdbcTemplate.query("... where id = ?", mapper, value), or
+      query.setParameter("name", value) in JPA. Table or column names cannot be
+      bound: map them from an allowlist.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+              - pattern: (javax.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest2 $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts)$
+      - patterns:
+          - pattern-either:
+              - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
+              - pattern: (APIGatewayV2HTTPEvent $EVENT).$EVGET()
+          - metavariable-regex:
+              metavariable: $EVGET
+              regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      - pattern: (Cookie $COOKIE).getValue()
+      - pattern: (Part $PART).getSubmittedFileName()
+      - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+    pattern-sanitizers:
+      - pattern: Integer.valueOf(...)
+      - pattern: Long.valueOf(...)
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|fromString|find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|getPropertyValue|getInitParameter|getMessage|expandString|queryOne|queryList|queryFirst|queryIterator|queryCount|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
+        exact: true
+      - patterns:
+          - pattern: $OBJ.$GETTER($KEY, ...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection)$)[A-Z]\w*$
+        exact: true
+      - pattern: (CriteriaBuilder $CB).$ANY(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: (Statement $S).$EXEC($Q, ...)
+                      - pattern: (java.sql.Statement $S).$EXEC($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $EXEC
+                      regex: ^(execute|executeQuery|executeUpdate|executeLargeUpdate|addBatch)$
+              - pattern: $S.executeQuery($Q)
+              - pattern: $S.executeUpdate($Q, ...)
+              - pattern: $S.executeLargeUpdate($Q, ...)
+              - pattern: $C.prepareStatement($Q, ...)
+              - pattern: $C.prepareCall($Q, ...)
+              - pattern: (Connection $C).nativeSQL($Q)
+              - pattern: $EM.createNativeQuery($Q, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: (EntityManager $EM).$JPA($Q, ...)
+                      - pattern: (Session $HS).$JPA($Q, ...)
+                      - pattern: (StatelessSession $HS).$JPA($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $JPA
+                      regex: ^(createQuery|createNativeQuery|createSQLQuery|createSelectionQuery|createMutationQuery)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: (JdbcTemplate $J).$JDBC($Q, ...)
+                      - pattern: (JdbcOperations $J).$JDBC($Q, ...)
+                      - pattern: (NamedParameterJdbcTemplate $J).$JDBC($Q, ...)
+                      - pattern: (NamedParameterJdbcOperations $J).$JDBC($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $JDBC
+                      regex: ^(query|queryForObject|queryForList|queryForMap|queryForRowSet|queryForStream|update|execute|batchUpdate)$
+              - pattern: (JdbcClient $J).sql($Q)
+              - pattern: (DatabaseClient $J).sql($Q)
+              - patterns:
+                  - pattern: (DSLContext $J).$JOOQ($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $JOOQ
+                      regex: ^(fetch|fetchOne|fetchSingle|fetchLazy|execute|query|resultQuery)$
+          - focus-metavariable: $Q
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html
+      technology: [java, jdbc, jpa, hibernate, spring]

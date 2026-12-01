@@ -1,0 +1,45 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-insecure-random-token
+    languages: [php]
+    severity: WARNING
+    message: >-
+      A token, password, salt, nonce or key is generated with a predictable
+      source (rand, mt_rand, lcg_value, uniqid, microtime, str_shuffle or
+      array_rand). These are not cryptographically secure: mt_rand's internal
+      state can be recovered from a few outputs and uniqid is just the current
+      time, so an attacker predicts reset tokens, session ids or API keys and
+      takes over accounts. Use random_bytes() (bin2hex(random_bytes(32))) or
+      random_int(); in Laravel Str::random() and in Symfony the Uid or
+      TokenGenerator components.
+    patterns:
+      - pattern-either:
+          - pattern: $V = <... rand(...) ...>
+          - pattern: $V = <... mt_rand(...) ...>
+          - pattern: $V = <... lcg_value(...) ...>
+          - pattern: $V = <... uniqid(...) ...>
+          - pattern: $V = <... str_shuffle(...) ...>
+          - pattern: $V = <... array_rand(...) ...>
+          - pattern: $V = <... microtime(...) ...>
+      - metavariable-regex:
+          metavariable: $V
+          regex: '(?i).*(token|secret|passw(or)?d|nonce|salt|csrf|xsrf|api_?key|apikey|otp|session_?id|reset_?(code|key|hash)|activation_?(code|key)|verification_?(code|key)|auth_?(code|key)|signature).*'
+      - metavariable-regex:
+          metavariable: $V
+          regex: (?i)^(?!.*(length|len\b|count|ttl|expir|lifetime|time|name|label|field|type|prefix|id\b|cache|file|path|dir|url)).*$
+      - pattern-not: $V = <... random_bytes(...) ...>
+      - pattern-not: $V = <... random_int(...) ...>
+      - pattern-not: $V = <... openssl_random_pseudo_bytes(...) ...>
+      - pattern-not: $V = <... Str::random(...) ...>
+    metadata:
+      cwe:
+        - "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
+        - "CWE-331: Insufficient Entropy"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://www.php.net/manual/en/function.random-bytes.php
+        - https://www.php.net/manual/en/function.mt-rand.php

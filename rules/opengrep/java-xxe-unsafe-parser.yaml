@@ -1,0 +1,251 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-xxe-unsafe-parser
+    languages: [java]
+    severity: WARNING
+    message: >-
+      An XML parser factory (DocumentBuilderFactory, SAXParserFactory,
+      XMLInputFactory, TransformerFactory, dom4j SAXReader or JDOM SAXBuilder)
+      is created and used in this method without disabling DTDs or external
+      entities, which the JDK parsers resolve by default. When the parsed XML
+      can come from a user, an upload or another system, a DOCTYPE with an
+      external entity reads local files (file:///etc/passwd), makes the server
+      send requests to internal hosts, or exhausts memory. Before creating the
+      parser, call setFeature("http://apache.org/xml/features/disallow-doctype-
+      decl", true) (or for StAX setProperty(XMLInputFactory.SUPPORT_DTD, false),
+      and for TransformerFactory setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD,
+      "") and ACCESS_EXTERNAL_STYLESHEET).
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: DocumentBuilderFactory.$NEW(...).newDocumentBuilder()
+              - patterns:
+                  - pattern-inside: |
+                      $F = DocumentBuilderFactory.$NEW(...);
+                      ...
+                  - pattern: $F.newDocumentBuilder()
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^(newInstance|newDefaultInstance|newNSInstance|newDefaultNSInstance)$
+          - pattern-not-inside: |
+              $F = DocumentBuilderFactory.$NEW(...);
+              ...
+              $F.setFeature($FEATURE, $VALUE);
+              ...
+          - pattern-not-inside: |
+              $F = DocumentBuilderFactory.$NEW(...);
+              ...
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+              ...
+          - pattern-not-inside: |
+              $F = DocumentBuilderFactory.$NEW(...);
+              ...
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
+              ...
+          - pattern-not-inside: |
+              $F = DocumentBuilderFactory.$NEW(...);
+              ...
+              $HELPER(..., $F, ...);
+              ...
+          - pattern-not-inside: |
+              $F = DocumentBuilderFactory.$NEW(...);
+              ...
+              $OBJ.$HELPER(..., $F, ...);
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern: SAXParserFactory.$NEW(...).newSAXParser()
+              - patterns:
+                  - pattern-inside: |
+                      $F = SAXParserFactory.$NEW(...);
+                      ...
+                  - pattern: $F.newSAXParser()
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^(newInstance|newDefaultInstance|newNSInstance|newDefaultNSInstance)$
+          - pattern-not-inside: |
+              $F = SAXParserFactory.$NEW(...);
+              ...
+              $F.setFeature($FEATURE, $VALUE);
+              ...
+          - pattern-not-inside: |
+              $F = SAXParserFactory.$NEW(...);
+              ...
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+              ...
+          - pattern-not-inside: |
+              $F = SAXParserFactory.$NEW(...);
+              ...
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
+              ...
+          - pattern-not-inside: |
+              $F = SAXParserFactory.$NEW(...);
+              ...
+              $HELPER(..., $F, ...);
+              ...
+          - pattern-not-inside: |
+              $F = SAXParserFactory.$NEW(...);
+              ...
+              $OBJ.$HELPER(..., $F, ...);
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern: XMLInputFactory.$NEW(...).$CREATE(...)
+              - patterns:
+                  - pattern-inside: |
+                      $F = XMLInputFactory.$NEW(...);
+                      ...
+                  - pattern: $F.$CREATE(...)
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^(newInstance|newFactory|newDefaultFactory)$
+          - metavariable-regex:
+              metavariable: $CREATE
+              regex: ^(createXMLStreamReader|createXMLEventReader|createFilteredReader)$
+          - pattern-not-inside: |
+              $F = XMLInputFactory.$NEW(...);
+              ...
+              $F.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+              ...
+          - pattern-not-inside: |
+              $F = XMLInputFactory.$NEW(...);
+              ...
+              $F.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
+              ...
+          - pattern-not-inside: |
+              $F = XMLInputFactory.$NEW(...);
+              ...
+              $F.setProperty("javax.xml.stream.supportDTD", false);
+              ...
+          - pattern-not-inside: |
+              $F = XMLInputFactory.$NEW(...);
+              ...
+              $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+              ...
+          - pattern-not-inside: |
+              $F = XMLInputFactory.$NEW(...);
+              ...
+              $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+              ...
+          - pattern-not-inside: |
+              $F = XMLInputFactory.$NEW(...);
+              ...
+              $F.setProperty("javax.xml.stream.isSupportingExternalEntities", false);
+              ...
+          - pattern-not-inside: |
+              $F = XMLInputFactory.$NEW(...);
+              ...
+              $F.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+              ...
+          - pattern-not-inside: |
+              $F = XMLInputFactory.$NEW(...);
+              ...
+              $HELPER(..., $F, ...);
+              ...
+          - pattern-not-inside: |
+              $F = XMLInputFactory.$NEW(...);
+              ...
+              $OBJ.$HELPER(..., $F, ...);
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern: TransformerFactory.$NEW(...).$CREATE($SOURCE, ...)
+              - patterns:
+                  - pattern-inside: |
+                      $F = TransformerFactory.$NEW(...);
+                      ...
+                  - pattern: $F.$CREATE($SOURCE, ...)
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^(newInstance|newDefaultInstance)$
+          - metavariable-regex:
+              metavariable: $CREATE
+              regex: ^(newTransformer|newTemplates)$
+          - pattern-not-inside: |
+              $F = TransformerFactory.$NEW(...);
+              ...
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+              ...
+          - pattern-not-inside: |
+              $F = TransformerFactory.$NEW(...);
+              ...
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
+              ...
+          - pattern-not-inside: |
+              $F = TransformerFactory.$NEW(...);
+              ...
+              $F.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+              ...
+          - pattern-not-inside: |
+              $F = TransformerFactory.$NEW(...);
+              ...
+              $F.setFeature($FEATURE, $VALUE);
+              ...
+          - pattern-not-inside: |
+              $F = TransformerFactory.$NEW(...);
+              ...
+              $HELPER(..., $F, ...);
+              ...
+          - pattern-not-inside: |
+              $F = TransformerFactory.$NEW(...);
+              ...
+              $OBJ.$HELPER(..., $F, ...);
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern: new SAXReader(...).read(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = new SAXReader(...);
+                      ...
+                  - pattern: $R.read(...)
+          - pattern-not-inside: |
+              $R = new SAXReader(...);
+              ...
+              $R.setFeature($FEATURE, $VALUE);
+              ...
+          - pattern-not-inside: |
+              $R = new SAXReader(...);
+              ...
+              $R.setExpandEntities(false);
+              ...
+          - pattern-not-inside: |
+              $R = new SAXReader(...);
+              ...
+              $R.setEntityResolver($RESOLVER);
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern: new SAXBuilder(...).build(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = new SAXBuilder(...);
+                      ...
+                  - pattern: $R.build(...)
+          - pattern-not-inside: |
+              $R = new SAXBuilder(...);
+              ...
+              $R.setFeature($FEATURE, $VALUE);
+              ...
+          - pattern-not-inside: |
+              $R = new SAXBuilder(...);
+              ...
+              $R.setExpandEntities(false);
+              ...
+          - pattern-not-inside: |
+              $R = new SAXBuilder(...);
+              ...
+              $R.setEntityResolver($RESOLVER);
+              ...
+    metadata:
+      cwe:
+        - "CWE-611: Improper Restriction of XML External Entity Reference"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html#java
+        - https://docs.oracle.com/en/java/javase/21/security/java-api-xml-processing-jaxp-security-guide.html
+      technology: [java, xml]

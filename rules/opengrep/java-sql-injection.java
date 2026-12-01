@@ -1,0 +1,150 @@
+// Annotated test file for java-sql-injection. Deliberately vulnerable: do not run.
+package com.example.sqli;
+
+import com.amazonaws.services.lambda.runtime.events.APIGatewayProxyRequestEvent;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.List;
+import java.util.Map;
+import javax.persistence.EntityManager;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+import javax.servlet.http.HttpServletRequest;
+import org.hibernate.Session;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class UserController {
+    private JdbcTemplate jdbcTemplate;
+    private EntityManager em;
+    private Connection connection;
+    private static final String TABLE = "users";
+
+    @GetMapping("/a")
+    public List<Map<String, Object>> direct(@RequestParam("name") String name) {
+        // ruleid: java-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + name + "'");
+    }
+
+    @GetMapping("/b")
+    public void viaVariable(@RequestParam String name) throws Exception {
+        String sql = "DELETE FROM users WHERE name = '" + name + "'";
+        Statement st = connection.createStatement();
+        // ruleid: java-sql-injection
+        st.executeUpdate(sql);
+    }
+
+    @GetMapping("/c")
+    public Object format(@RequestParam(name = "sort", required = false) String sort) {
+        // ruleid: java-sql-injection
+        return em.createQuery(String.format("SELECT u FROM User u ORDER BY %s", sort)).getResultList();
+    }
+
+    @GetMapping("/d")
+    public Object builder(@RequestParam String city) throws Exception {
+        StringBuilder sb = new StringBuilder("SELECT * FROM users WHERE city = '");
+        sb.append(city).append("'");
+        // ruleid: java-sql-injection
+        PreparedStatement ps = connection.prepareStatement(sb.toString());
+        return ps.executeQuery();
+    }
+
+    @GetMapping("/e")
+    public Object body(@RequestBody UserFilter filter, Session session) {
+        // ruleid: java-sql-injection
+        return session.createQuery("from User where email = '" + filter.getEmail() + "'").list();
+    }
+
+    public Object nativeQuery(@PathVariable("id") String id) {
+        // ruleid: java-sql-injection
+        return em.createNativeQuery("SELECT * FROM users WHERE id = " + id).getResultList();
+    }
+
+    public void servlet(HttpServletRequest request) throws Exception {
+        String user = request.getParameter("user");
+        Statement st = connection.createStatement();
+        // ruleid: java-sql-injection
+        ResultSet rs = st.executeQuery("SELECT * FROM accounts WHERE owner = '" + user + "'");
+    }
+
+    // --- negatives ---
+
+    @GetMapping("/ok1")
+    public List<Map<String, Object>> bound(@RequestParam String name) {
+        // ok: java-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM users WHERE name = ?", name);
+    }
+
+    public Object preparedOk(@RequestParam String name) throws Exception {
+        // ok: java-sql-injection
+        PreparedStatement ps = connection.prepareStatement("SELECT * FROM users WHERE name = ?");
+        ps.setString(1, name);
+        return ps.executeQuery();
+    }
+
+    public Object jpaParam(@RequestParam String email) {
+        // ok: java-sql-injection
+        return em.createQuery("SELECT u FROM User u WHERE u.email = :email").setParameter("email", email).getResultList();
+    }
+
+    public Object numeric(@PathVariable Long id) {
+        // ok: java-sql-injection
+        return em.createNativeQuery("SELECT * FROM users WHERE id = " + id).getResultList();
+    }
+
+    public Object parsed(@RequestParam String page) throws Exception {
+        int p = Integer.parseInt(page);
+        // ok: java-sql-injection
+        return connection.createStatement().executeQuery("SELECT * FROM users LIMIT 10 OFFSET " + (p * 10));
+    }
+
+    public Object constantTable() throws Exception {
+        // ok: java-sql-injection
+        return connection.createStatement().executeQuery("SELECT COUNT(*) FROM " + TABLE);
+    }
+
+    public Object notFromRequest(String internalName) throws Exception {
+        // ok: java-sql-injection
+        return connection.createStatement().executeQuery("SELECT * FROM " + internalName);
+    }
+
+    public Object criteria(@RequestParam String name) {
+        CriteriaBuilder cb = em.getCriteriaBuilder();
+        CriteriaQuery<User> cq = cb.createQuery(User.class);
+        Root<User> root = cq.from(User.class);
+        // ok: java-sql-injection
+        return em.createQuery(cq.where(cb.equal(root.get("name"), name))).getResultList();
+    }
+
+    public void unrelatedExecute(@RequestParam String task, java.util.concurrent.Executor executor) {
+        // ok: java-sql-injection
+        executor.execute(() -> System.out.println(task));
+    }
+    public Object lookupThenQuery(@RequestParam String tenantId) throws Exception {
+        Tenant tenant = tenantRepository.getTenant(tenantId);
+        // ok: java-sql-injection
+        return connection.createStatement().executeQuery("SELECT * FROM " + tenant.getSchemaName() + ".users");
+    }
+
+    public Object lookupByFinder(@RequestParam String code) throws Exception {
+        Country c = countries.findByCode(code);
+        // ok: java-sql-injection
+        return connection.createStatement().executeQuery("SELECT * FROM cities WHERE region = '" + c.getRegion() + "'");
+    }
+
+
+    public Object lambda(APIGatewayProxyRequestEvent event) throws Exception {
+        String id = event.getQueryStringParameters().get("id");
+        // ruleid: java-sql-injection
+        return connection.createStatement().executeQuery("SELECT * FROM orders WHERE id = '" + id + "'");
+    }
+
+}

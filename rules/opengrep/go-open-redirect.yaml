@@ -1,0 +1,257 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-open-redirect
+    languages: [go]
+    severity: WARNING
+    message: >-
+      The target of an HTTP redirect comes from the request (http.Redirect,
+      c.Redirect, a Location header). An attacker sends a victim a link to this
+      trusted site that bounces to a look-alike page of their own, which helps
+      phishing and can leak tokens placed in the URL. Redirect only to a path on
+      this site or to an allowlisted host: parse the value with url.Parse and
+      refuse it unless it has no scheme and no host and starts with a single /,
+      not // or /\; or map the parameter to a fixed set of destinations.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|FormFile|UserAgent|Referer|MultipartReader)$
+          - pattern-either:
+              - pattern: mux.Vars(...)
+              - pattern: chi.URLParam(...)
+              - pattern: chi.URLParamFromCtx(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          func $HFN(..., $P httprouter.Params, ...) { ... }
+                      - pattern-inside: |
+                          func(..., $P httprouter.Params, ...) { ... }
+                  - pattern: $P.ByName(...)
+          - patterns:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *gin.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *gin.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|DefaultQuery|GetQuery|QueryArray|GetQueryArray|QueryMap|Param|PostForm|DefaultPostForm|GetPostForm|PostFormArray|PostFormMap|GetHeader|Cookie|FormFile|GetRawData)$
+                  - patterns:
+                      - pattern: "$C.Request.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v4"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v5"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C echo.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C echo.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(QueryParam|QueryParams|QueryString|Param|ParamValues|FormValue|FormParams|FormFile|Cookie|Cookies)$
+                  - patterns:
+                      - pattern: "$C.Request().$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request().$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v2"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v3"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func $HFN(..., $C fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C fiber.Ctx, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|Params|FormValue|Get|Cookies|Body|BodyRaw|Queries|AllParams|OriginalURL|FormFile)$
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v4"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v5"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v2"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v3"
+                  ...
+          - pattern-either:
+              - pattern-inside: |
+                  func $HFN(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C fiber.Ctx, ...) { ... }
+          - pattern: $C.$BIND(&$X)
+          - metavariable-regex:
+              metavariable: $BIND
+              regex: ^((Must|Should)?Bind(JSON|XML|Query|YAML|TOML|Uri|Header|With|BodyWith|BodyWithJSON)?|BodyParser|QueryParser)$
+          - focus-metavariable: $X
+    pattern-propagators:
+      - pattern: $DEC.Decode(&$TO)
+        from: $DEC
+        to: $TO
+      - pattern: $PKG.Unmarshal($FROM, &$TO)
+        from: $FROM
+        to: $TO
+      - pattern: $BUF.WriteString($FROM)
+        from: $FROM
+        to: $BUF
+      - pattern: fmt.Fprintf($BUF, ..., $FROM, ...)
+        from: $FROM
+        to: $BUF
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CLEANFN(...)
+          - metavariable-regex:
+              metavariable: $CLEANFN
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool)|uuid\.(Parse|MustParse)|len|(?i:([\w.]*\.)?\w*(app|srv|server|svc|service|store|storage|repo|repository|manager|provider|backend|config|conf|cfg|client|interface|oauth\w*|auth\w*))\.\w+|url\.(PathEscape|QueryEscape)|(?i:([\w.]*\.)?\w*(append|add|with|set|build|encode)\w*(query|param|values)\w*)|(?i:(?!([\w.]*\.)?(is|check|validate|verify|ensure|has)[A-Z_])([\w.]*\.)?\w*(valid|safe|sanitiz|qualif|clean|normaliz|allowed|trusted|local)\w*))$
+      - patterns:
+          - pattern: $A + $B
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^("https?://[^/"%]+/|"/[^/\\"]|`/[^/\\`]|"[?#&])
+      - patterns:
+          - pattern: fmt.Sprintf("$FMT", ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^(https?://[^/%]+/|/[^/\\%])
+      - pattern-either:
+          - pattern: $A + $REQ.URL.Path
+          - pattern: $A + $REQ.URL.EscapedPath()
+          - pattern: $A + $REQ.URL.RequestURI()
+          - pattern: $A + $REQ.RequestURI
+          - pattern: $A + $REQ.URL.String()
+          - pattern: $REQ.URL.String()
+          - pattern: $REQ.URL.RequestURI()
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $U.Host == $H
+              - pattern: $U.Host != $H
+              - pattern: $U.Hostname() == $H
+              - pattern: $U.Hostname() != $H
+              - pattern: $U.IsAbs()
+          - focus-metavariable: $U
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHECKFN($X)
+              - pattern: $CHECKFN($CTXARG, $X)
+          - metavariable-regex:
+              metavariable: $CHECKFN
+              regex: (?i)^([\w.]*\.)?(is|check|validate|verify|ensure)\w*(url|uri|redirect|local|host|origin|domain|site)\w*$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: http.Redirect($W, $REQ, $U, ...)
+              - pattern: "($C : *gin.Context).Redirect($CODE, $U)"
+              - pattern: "($C : echo.Context).Redirect($CODE, $U)"
+              - pattern: "($C : *fiber.Ctx).Redirect($U, ...)"
+              - pattern: $W.Header().Set("Location", $U)
+              - pattern: $W.Header().Add("Location", $U)
+          - pattern-not:
+              patterns:
+                - pattern-inside: |
+                    if <... $CHK($CHKCTX, $U) ...> { ... }
+                    ...
+                - metavariable-regex:
+                    metavariable: $CHK
+                    regex: (?i)^([\w.]*\.)?(is|check|validate|verify|ensure)\w*(url|uri|redirect|local|host|origin|domain|site)\w*$
+                - pattern: $SINKCALL(...)
+          - focus-metavariable: $U
+          - metavariable-regex:
+              metavariable: $U
+              regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    metadata:
+      cwe:
+        - "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/601.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
+      technology: [net/http, gin, echo, fiber]

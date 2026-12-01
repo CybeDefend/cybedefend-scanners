@@ -1,0 +1,45 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-weak-hash-algorithm
+    languages: [python]
+    severity: INFO
+    message: >-
+      This code computes an MD4, MD5 or SHA-1 digest. Collisions for MD5 and
+      SHA-1 can be produced cheaply, so they must not protect integrity,
+      signatures, certificates or anything an attacker could substitute. Use
+      SHA-256 or SHA-3 (hashlib.sha256) for integrity and HMAC-SHA-256 for
+      authentication; if the digest only serves as a cache key or checksum, say
+      so with hashlib.md5(data, usedforsecurity=False).
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: hashlib.md5(...)
+              - pattern: hashlib.sha1(...)
+          - pattern-not: hashlib.$H(..., usedforsecurity=False, ...)
+      - patterns:
+          - pattern: hashlib.new($NAME, ...)
+          - pattern-not: hashlib.new($NAME, ..., usedforsecurity=False, ...)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^["'](md4|md5|sha1|sha-1|ripemd160)["']$
+      - pattern: Crypto.Hash.MD2.new(...)
+      - pattern: Crypto.Hash.MD4.new(...)
+      - pattern: Crypto.Hash.MD5.new(...)
+      - pattern: Crypto.Hash.SHA1.new(...)
+      - pattern: Cryptodome.Hash.MD5.new(...)
+      - pattern: Cryptodome.Hash.SHA1.new(...)
+      - pattern: cryptography.hazmat.primitives.hashes.MD5()
+      - pattern: cryptography.hazmat.primitives.hashes.SHA1()
+    metadata:
+      cwe:
+        - "CWE-328: Use of Weak Hash"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://docs.python.org/3/library/hashlib.html#hashlib.new
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [hashlib, cryptography, pycryptodome]

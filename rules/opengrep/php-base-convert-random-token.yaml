@@ -1,0 +1,31 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-base-convert-random-token
+    languages: [php]
+    severity: INFO
+    message: >-
+      base_convert() converts through a floating-point number, so any input
+      longer than about 13 hexadecimal digits is silently rounded and most of
+      the random digits are lost. A token built as
+      base_convert(bin2hex(random_bytes(16)), 16, 36) therefore has far less
+      entropy than it seems and its end is often a run of zeros. Encode the
+      random bytes directly: bin2hex(random_bytes(16)), a base64url encoding of
+      them, or Laravel's Str::random().
+    patterns:
+      - pattern-either:
+          - pattern: base_convert(<... random_bytes($N) ...>, ...)
+          - pattern: base_convert(<... openssl_random_pseudo_bytes($N, ...) ...>, ...)
+      - metavariable-regex:
+          metavariable: $N
+          regex: ^([7-9]|[1-9][0-9]+)$
+    metadata:
+      cwe:
+        - "CWE-190: Integer Overflow or Wraparound"
+        - "CWE-331: Insufficient Entropy"
+      category: security
+      confidence: HIGH
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/331.html
+        - https://www.php.net/manual/en/function.base-convert.php

@@ -1,0 +1,49 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-crypto-weak-key-size
+    languages: [java]
+    severity: WARNING
+    message: >-
+      An RSA, DSA or Diffie-Hellman key pair is generated with fewer than 2048
+      bits (or a Blowfish key with fewer than 128 bits). 512-bit RSA keys are
+      factored in hours on rented hardware and 1024-bit keys are within reach of
+      well-funded attackers, so signatures can be forged and encrypted data
+      read. Generate RSA, DSA and DH keys with at least 2048 bits (3072 for data
+      that must stay secret beyond 2030), or use elliptic curves such as P-256
+      or Ed25519.
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              $G = KeyPairGenerator.getInstance("$ALG", ...);
+              ...
+          - pattern: $G.initialize($BITS, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(?i)(RSA|DSA|DH|DiffieHellman)$
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 2048
+      - patterns:
+          - pattern: new RSAKeyGenParameterSpec($BITS, ...)
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 2048
+      - patterns:
+          - pattern-inside: |
+              $G = KeyGenerator.getInstance("Blowfish", ...);
+              ...
+          - pattern: $G.init($BITS, ...)
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 128
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#algorithms
+      technology: [java, crypto]

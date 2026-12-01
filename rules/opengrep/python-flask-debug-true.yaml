@@ -4,19 +4,40 @@ rules:
     languages: [python]
     severity: WARNING
     message: >-
-      The Flask application runs with debug=True. The debugger shows stack
-      traces and source to any visitor and can run code on the server from the
-      browser. Read the setting from the environment and leave it off outside
-      local development.
-    patterns:
-      - pattern-inside: |
-          $APP = flask.Flask(...)
-          ...
-      - pattern: $APP.run(..., debug=True, ...)
+      The Flask application turns on debug mode (app.run(debug=True), app.debug
+      = True, DEBUG set to True in app.config, or Werkzeug's run_simple with
+      use_debugger=True). The interactive debugger shows tracebacks, source code
+      and settings to whoever triggers an error, and its console runs Python on
+      the server once the PIN is known or guessed. Read the setting from the
+      environment (FLASK_DEBUG) so it is only on in local development, and never
+      expose a debug server publicly.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $APP = flask.Flask(...)
+                  ...
+              - pattern-inside: |
+                  $APP = create_app(...)
+                  ...
+          - pattern-either:
+              - pattern: $APP.run(..., debug=True, ...)
+              - pattern: $APP.debug = True
+              - pattern: $APP.config["DEBUG"] = True
+              - pattern: $APP.config.update(..., DEBUG=True, ...)
+              - pattern: $APP.config.from_mapping(..., DEBUG=True, ...)
+      - pattern: werkzeug.serving.run_simple(..., use_debugger=True, ...)
+      - pattern: werkzeug.run_simple(..., use_debugger=True, ...)
     metadata:
       cwe:
         - "CWE-489: Active Debug Code"
+        - "CWE-215: Insertion of Sensitive Information Into Debugging Code"
       category: security
       confidence: HIGH
       security-severity: "5.0"
       license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/489.html
+        - https://flask.palletsprojects.com/en/stable/debugging/
+        - https://werkzeug.palletsprojects.com/en/stable/debug/
+      technology: [flask, werkzeug]

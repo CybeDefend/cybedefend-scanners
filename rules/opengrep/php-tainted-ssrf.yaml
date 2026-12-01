@@ -1,0 +1,317 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-tainted-ssrf
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Request input chooses the URL or host the server connects to (curl,
+      fsockopen, get_headers, Guzzle, Symfony HttpClient or the Laravel Http
+      client). An attacker makes the server call internal services, cloud
+      metadata endpoints such as 169.254.169.254 or other hosts behind the
+      firewall, and reads or triggers what only the server may reach. Build the
+      URL from a fixed scheme and host and put input only in the path or query
+      (urlencode it), or check the parsed host against an allowlist and refuse
+      private and loopback addresses before the request; also disable or re-
+      check redirects.
+    mode: taint
+    options:
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: $_GET
+          - pattern: $_POST
+          - pattern: $_REQUEST
+          - pattern: $_COOKIE
+          - pattern: file_get_contents('php://input')
+          - pattern: file_get_contents("php://input")
+          - pattern: getallheaders()
+          - pattern: apache_request_headers()
+          - pattern: filter_input($TYPE, $NAME)
+          - pattern: filter_input($TYPE, $NAME, FILTER_UNSAFE_RAW, ...)
+          - pattern: filter_input($TYPE, $NAME, FILTER_DEFAULT, ...)
+          - pattern: Request::input(...)
+          - pattern: Request::get(...)
+          - pattern: Request::query(...)
+          - pattern: Request::post(...)
+          - pattern: Request::all(...)
+          - pattern: Request::only(...)
+          - pattern: Request::except(...)
+          - pattern: Request::cookie(...)
+          - pattern: Request::header(...)
+          - pattern: Request::getContent(...)
+          - pattern: Input::get(...)
+          - pattern: Input::all(...)
+          - pattern: request($KEY, ...)
+          - pattern: $UPLOAD->getClientOriginalName()
+      - patterns:
+          - pattern: $_FILES[$FIELD][$PART]
+          - metavariable-regex:
+              metavariable: $PART
+              regex: ^['"](name|type|full_path)['"]$
+      - patterns:
+          - pattern: $_SERVER[$KEY]
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^['"](HTTP_[A-Z0-9_]+|REQUEST_URI|QUERY_STRING|PHP_SELF|PATH_INFO|ORIG_PATH_INFO|PATH_TRANSLATED)['"]$
+      - patterns:
+          - pattern-either:
+              - pattern: $R->$BAG->get(...)
+              - pattern: $R->$BAG->all(...)
+              - pattern: $R->$BAG->getString(...)
+          - metavariable-regex:
+              metavariable: $BAG
+              regex: ^(query|request|cookies|headers|files)$
+          - metavariable-regex:
+              metavariable: $R
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\))$'
+      - patterns:
+          - pattern-either:
+              - pattern: $R->get(...)
+              - pattern: $R->getContent(...)
+              - pattern: $R->toArray(...)
+              - pattern: $R->getPayload(...)
+              - pattern: $R->getQueryString(...)
+              - pattern: $R->input(...)
+              - pattern: $R->query(...)
+              - pattern: $R->post(...)
+              - pattern: $R->all(...)
+              - pattern: $R->only(...)
+              - pattern: $R->except(...)
+              - pattern: $R->cookie(...)
+              - pattern: $R->header(...)
+              - pattern: $R->string(...)
+              - pattern: $R->str(...)
+              - pattern: $R->json(...)
+              - pattern: $R->route($ROUTEKEY, ...)
+              - pattern: $R->collect(...)
+          - metavariable-regex:
+              metavariable: $R
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\))$'
+      - patterns:
+          - pattern-either:
+              - pattern-inside: function $FUNC(..., Request $R, ...) { ... }
+              - pattern-inside: function $FUNC(..., \Illuminate\Http\Request $R, ...) { ... }
+          - pattern: $R->$PROP
+          - pattern-not-inside: $R->$PROP(...)
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(?!(server|attributes|files|session)$)\w+$
+    pattern-propagators:
+      - patterns:
+          - pattern: $CALL
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: (?s)^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)\s*\(
+          - metavariable-pattern:
+              metavariable: $CALL
+              patterns:
+                - pattern: $FN(..., $FROM, ...)
+                - metavariable-regex:
+                    metavariable: $FN
+                    regex: ^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)$
+                - pattern-not-inside: intval(...)
+                - pattern-not-inside: floatval(...)
+                - pattern-not-inside: absint(...)
+                - pattern-not-inside: boolval(...)
+                - pattern-not-inside: sanitize_key(...)
+                - pattern-not-inside: sanitize_title(...)
+                - pattern-not-inside: sanitize_file_name(...)
+                - pattern-not-inside: sanitize_email(...)
+                - pattern-not-inside: sanitize_user(...)
+                - pattern-not-inside: esc_html(...)
+                - pattern-not-inside: esc_attr(...)
+                - pattern-not-inside: esc_url(...)
+                - pattern-not-inside: esc_sql(...)
+                - pattern-not-inside: esc_js(...)
+                - pattern-not-inside: htmlspecialchars(...)
+                - pattern-not-inside: htmlentities(...)
+                - pattern-not-inside: basename(...)
+                - pattern-not-inside: escapeshellarg(...)
+                - pattern-not-inside: escapeshellcmd(...)
+                - pattern-not-inside: ldap_escape(...)
+                - pattern-not-inside: preg_quote(...)
+                - pattern-not-inside: md5(...)
+                - pattern-not-inside: sha1(...)
+                - pattern-not-inside: hash(...)
+                - pattern-not-inside: crc32(...)
+                - pattern-not-inside: count(...)
+                - pattern-not-inside: strlen(...)
+                - pattern-not-inside: is_numeric(...)
+                - pattern-not-inside: in_array(...)
+                - pattern-not-inside: urlencode(...)
+                - pattern-not-inside: rawurlencode(...)
+                - pattern-not-inside: http_build_query(...)
+                - pattern-not-inside: e(...)
+        from: $FROM
+        to: $CALL
+      - patterns:
+          - pattern: $CALL
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: (?s)^(apply_filters|remove_query_arg)\s*\(
+          - metavariable-pattern:
+              metavariable: $CALL
+              pattern-either:
+                - pattern: apply_filters($HOOK, $FROM, ...)
+                - pattern: remove_query_arg($KEYS, $FROM)
+        from: $FROM
+        to: $CALL
+      - patterns:
+          - pattern: $CALL
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: (?s)^(apply_filters|remove_query_arg)\s*\(
+          - metavariable-pattern:
+              metavariable: $CALL
+              patterns:
+                - pattern-either:
+                    - pattern: apply_filters($HOOK, $INNER(..., $FROM, ...), ...)
+                    - pattern: remove_query_arg($KEYS, $INNER(..., $FROM, ...))
+                - metavariable-regex:
+                    metavariable: $INNER
+                    regex: ^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)$
+        from: $FROM
+        to: $CALL
+      - patterns:
+          - pattern: $CALL
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: (?s)^.*->(trim|lower|upper|title|replace|append|prepend|toString|value|get|first|all|toArray|implode|join|explode|substr|limit|finish|start|after|before|between)\s*\(.*\)$
+          - metavariable-pattern:
+              metavariable: $CALL
+              patterns:
+                - pattern: $FROM->$METHOD(...)
+                - metavariable-regex:
+                    metavariable: $METHOD
+                    regex: ^(trim|lower|upper|title|replace|append|prepend|toString|value|get|first|all|toArray|implode|join|explode|substr|limit|finish|start|after|before|between)$
+        from: $FROM
+        to: $CALL
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: intval(...)
+          - pattern: floatval(...)
+          - pattern: boolval(...)
+          - pattern: absint(...)
+          - pattern: (int) $X
+          - pattern: (integer) $X
+          - pattern: (float) $X
+          - pattern: (double) $X
+          - pattern: (bool) $X
+          - pattern: (boolean) $X
+          - pattern: count(...)
+          - pattern: strlen(...)
+          - pattern: md5(...)
+          - pattern: sha1(...)
+          - pattern: hash(...)
+          - pattern: crc32(...)
+          - pattern: number_format(...)
+          - pattern: isset(...)
+          - pattern: empty(...)
+          - pattern: filter_var($V, FILTER_VALIDATE_INT, ...)
+          - pattern: filter_var($V, FILTER_VALIDATE_FLOAT, ...)
+          - pattern: filter_var($V, FILTER_VALIDATE_BOOLEAN, ...)
+          - pattern: filter_var($V, FILTER_VALIDATE_BOOL, ...)
+          - pattern: array_map('intval', ...)
+          - pattern: array_map('absint', ...)
+      - patterns:
+          - pattern: $MAP[$KEY]
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^\$
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: (?i)^(?!\$_|\$(data|input|inputs|params|parameters|query|request|req|args|post|get|fields|values|payload|body|form|attributes|options|row|item)$)(\$\w+|\$this->\w+|self::\$?\w+|static::\$?\w+|[A-Z][A-Z0-9_]*)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: is_numeric($X)
+              - pattern: ctype_digit($X)
+              - pattern: ctype_alnum($X)
+              - pattern: ctype_alpha($X)
+              - pattern: ctype_xdigit($X)
+              - pattern: in_array($X, ...)
+              - pattern: array_key_exists($X, ...)
+              - pattern: preg_match($RE, $X, ...)
+              - pattern: Uuid::isValid($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: if (<... $VALIDATOR(..., $X, ...) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $VALIDATOR(..., $X, ...) ...>) { ... }
+                  ...
+          - metavariable-regex:
+              metavariable: $VALIDATOR
+              regex: (?i).*(valid|allowed|safe|trusted|belongs|whitelist|allowlist|internal|local|samehost|sameorigin|sameorigin).*
+          - pattern: $X
+      - patterns:
+          - pattern: $FIXED
+          - metavariable-regex:
+              metavariable: $FIXED
+              regex: ^["'](https?:)?//[^/"'{$]+/
+      - pattern-either:
+          - pattern: urlencode(...)
+          - pattern: rawurlencode(...)
+          - pattern: http_build_query(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... in_array(parse_url($X, ...), ...) ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... in_array(parse_url($X)['host'], ...) ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  $HOST = parse_url($X, ...);
+                  ...
+                  if (<... in_array($HOST, ...) ...>) { ... }
+                  ...
+          - pattern: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Http::$VERB($URL, ...)
+              - pattern: Http::$W(...)->$VERB($URL, ...)
+              - pattern: Http::$W(...)->$X(...)->$VERB($URL, ...)
+          - metavariable-regex:
+              metavariable: $VERB
+              regex: ^(get|post|put|patch|delete|head|send)$
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: curl_init($URL)
+              - pattern: curl_setopt($CH, CURLOPT_URL, $URL)
+              - pattern: fsockopen($URL, ...)
+              - pattern: pfsockopen($URL, ...)
+              - pattern: stream_socket_client($URL, ...)
+              - pattern: get_headers($URL, ...)
+              - pattern: new Client(['base_uri' => $URL, ...])
+              - pattern: HttpClient::create(['base_uri' => $URL, ...])
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: $CLIENT->request($M, $URL, ...)
+              - pattern: $CLIENT->requestAsync($M, $URL, ...)
+              - pattern: $CLIENT->get($URL, ...)
+              - pattern: $CLIENT->post($URL, ...)
+              - pattern: $CLIENT->put($URL, ...)
+              - pattern: $CLIENT->patch($URL, ...)
+              - pattern: $CLIENT->delete($URL, ...)
+              - pattern: $CLIENT->head($URL, ...)
+              - pattern: $CLIENT->getAsync($URL, ...)
+              - pattern: $CLIENT->postAsync($URL, ...)
+          - metavariable-regex:
+              metavariable: $CLIENT
+              regex: (?i)^(?!.*request).*(client|guzzle|http|browser)\w*$
+          - focus-metavariable: $URL
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [php, guzzle, symfony, laravel]

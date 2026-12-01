@@ -1,5 +1,7 @@
 # Annotated test file for python-yaml-unsafe-load. Deliberately vulnerable: do not run.
 import yaml
+from ruamel.yaml import YAML
+from yaml import CLoader, FullLoader, Loader, SafeLoader
 
 
 def read_unsafe(stream):
@@ -17,6 +19,27 @@ def read_explicit(stream):
     return yaml.unsafe_load(stream)
 
 
+def read_imported_loader(stream):
+    # ruleid: python-yaml-unsafe-load
+    return yaml.load(stream, Loader=Loader)
+
+
+def read_c_loader(stream):
+    # ruleid: python-yaml-unsafe-load
+    return list(yaml.load_all(stream, Loader=CLoader))
+
+
+def read_default(stream):
+    # Before PyYAML 5.1 the default loader builds any object.
+    # ruleid: python-yaml-unsafe-load
+    return yaml.load(stream)
+
+
+def read_ruamel(stream):
+    # ruleid: python-yaml-unsafe-load
+    return YAML(typ="unsafe").load(stream)
+
+
 def read_safe(stream):
     # ok: python-yaml-unsafe-load
     return yaml.safe_load(stream)
@@ -25,3 +48,23 @@ def read_safe(stream):
 def read_safe_loader(stream):
     # ok: python-yaml-unsafe-load
     return yaml.load(stream, Loader=yaml.SafeLoader)
+
+
+def read_safe_imported(stream):
+    # ok: python-yaml-unsafe-load
+    return yaml.load(stream, Loader=SafeLoader)
+
+
+def read_csafe(stream):
+    # ok: python-yaml-unsafe-load
+    return yaml.load(stream, Loader=yaml.CSafeLoader)
+
+
+def read_ruamel_safe(stream):
+    # ok: python-yaml-unsafe-load
+    return YAML(typ="safe").load(stream)
+
+
+def dump(data):
+    # ok: python-yaml-unsafe-load
+    return yaml.dump(data, Dumper=yaml.Dumper)

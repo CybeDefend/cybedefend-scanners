@@ -1,0 +1,37 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-jwt-signature-not-verified
+    languages: [java]
+    severity: ERROR
+    message: >-
+      This code creates or accepts JSON Web Tokens without a signature: the
+      "none" algorithm (java-jwt Algorithm.none(), Nimbus PlainJWT) or jjwt's
+      unsigned-token parsing (parseClaimsJwt, parsePlaintextJwt,
+      parseUnsecuredClaims, unsecured()). An attacker writes any claims they
+      like, such as another user id or an admin role, strips the signature, and
+      the token is accepted. Always verify a signature with a key you control:
+      jjwt parseSignedClaims / parseClaimsJws with verifyWith(key), java-jwt
+      JWT.require(Algorithm.HMAC256(secret)).build().verify(token), or a Nimbus
+      JWTProcessor with a fixed JWS algorithm.
+    pattern-either:
+      - pattern: Algorithm.none()
+      - pattern: $P.parseClaimsJwt(...)
+      - pattern: $P.parsePlaintextJwt(...)
+      - pattern: $P.parseUnsecuredClaims(...)
+      - pattern: $P.parseUnsecuredContent(...)
+      - pattern: Jwts.parser().unsecured()
+      - pattern: $P.unsecured().build()
+      - pattern: new PlainJWT(...)
+      - pattern: PlainJWT.parse(...)
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: HIGH
+      security-severity: "8.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+        - https://github.com/jwtk/jjwt#reading-a-jwt
+      technology: [java, jwt]

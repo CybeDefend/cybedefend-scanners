@@ -1,0 +1,154 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-archive-zip-slip
+    languages: [go]
+    severity: ERROR
+    message: >-
+      The name of an entry read from a zip or tar archive is used to build the
+      path of a file or directory that is created or written, with no check that
+      the result stays inside the extraction directory. An archive entry named
+      ../../etc/cron.d/job or /home/app/.ssh/authorized_keys (or a tar symlink
+      entry) writes a file anywhere the process can write: this is the zip slip
+      flaw. After joining, reject the entry unless filepath.IsLocal(name) is
+      true, or unless the joined path, cleaned, starts with the cleaned
+      destination directory followed by a path separator; better, create the
+      files through an os.Root opened on the destination directory.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  import "archive/zip"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $FN(..., $F *zip.File, ...) { ... }
+                  - pattern-inside: |
+                      func $FN(..., $F *zip.FileHeader, ...) { ... }
+              - pattern: $F.Name
+          - patterns:
+              - pattern-inside: |
+                  import "archive/tar"
+                  ...
+              - pattern-inside: |
+                  func $FN(..., $F *tar.Header, ...) { ... }
+              - pattern-either:
+                  - pattern: $F.Name
+                  - pattern: $F.Linkname
+          - patterns:
+              - pattern-inside: |
+                  import "archive/zip"
+                  ...
+              - pattern-inside: |
+                  for $I, $F := range $ZR.File {
+                    ...
+                  }
+              - pattern: $F.Name
+          - patterns:
+              - pattern-inside: |
+                  import "archive/tar"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      $TR := tar.NewReader(...)
+                      ...
+                  - pattern-inside: |
+                      func $FN(..., $TR *tar.Reader, ...) $RET {
+                        ...
+                      }
+                  - pattern-inside: |
+                      func $FN(..., $TR *tar.Reader, ...) {
+                        ...
+                      }
+              - pattern-either:
+                  - pattern-inside: |
+                      $H, $ERR := $TR.Next()
+                      ...
+                  - pattern-inside: |
+                      $H, $ERR = $TR.Next()
+                      ...
+              - pattern-either:
+                  - pattern: $H.Name
+                  - pattern: $H.Linkname
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $SANFN(...)
+          - metavariable-regex:
+              metavariable: $SANFN
+              regex: (?i)^(?!(filepath|path)\.Clean$)([\w.]*\.)?\w*(sanitiz|clean|safe|secure|valid|normaliz)\w*$
+      - pattern-either:
+          - pattern: filepath.Base(...)
+          - pattern: path.Base(...)
+          - pattern: filepath.Clean("/" + $X)
+          - pattern: path.Clean("/" + $X)
+          - pattern: filepath.Clean(string(os.PathSeparator) + $X)
+          - pattern: securejoin.SecureJoin(...)
+          - pattern: filepath.Rel(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strings.HasPrefix($X, ...)
+              - pattern: filepath.IsLocal($X)
+              - pattern: strings.Contains($X, "..")
+              - pattern: strings.Contains($X, `..`)
+              - pattern: filepath.Rel($BASE, $X)
+              - pattern: filepath.Match($PATTERN, $X)
+              - pattern: $RE.MatchString($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $APPFN(...)
+          - metavariable-regex:
+              metavariable: $APPFN
+              regex: ^(?!((filepath|path)\.(Join|Clean|FromSlash|ToSlash|Abs|Dir)|os\.\w+|ioutil\.\w+|fmt\.Sprint\w*|strings\.\w+|string|\[\]byte)$).*$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: os.$FSF($P, ...)
+                  - metavariable-regex:
+                      metavariable: $FSF
+                      regex: ^(OpenFile|Create|WriteFile|Remove|RemoveAll|Mkdir|MkdirAll|Rename|Chmod|Chown|Lchown|Truncate)$
+              - patterns:
+                  - pattern: os.$FSF($OLD, $P)
+                  - metavariable-regex:
+                      metavariable: $FSF
+                      regex: ^(Rename|Symlink|Link)$
+              - pattern: ioutil.WriteFile($P, ...)
+          - pattern-not-inside: |
+              if <... filepath.IsLocal(...) ...> { ... }
+              ...
+          - pattern-not-inside: |
+              if <... filepath.IsLocal(...) ...> { ... }
+          - pattern-not-inside: |
+              if <... strings.HasPrefix(...) ...> { ... }
+              ...
+          - pattern-not-inside: |
+              if <... strings.HasPrefix(...) ...> { ... }
+          - pattern-not-inside: |
+              if <... strings.Contains($ANY, "..") ...> { ... }
+              ...
+          - pattern-not-inside: |
+              if <... strings.Contains($ANY, "..") ...> { ... }
+          - pattern-not-inside: |
+              if <... filepath.Rel(...) ...> { ... }
+              ...
+          - pattern-not-inside: |
+              if <... filepath.Rel(...) ...> { ... }
+          - focus-metavariable: $P
+          - metavariable-regex:
+              metavariable: $P
+              regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://pkg.go.dev/path/filepath#IsLocal
+        - https://go.dev/blog/osroot
+      technology: [archive/zip, archive/tar]

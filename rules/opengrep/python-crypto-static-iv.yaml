@@ -1,0 +1,52 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-crypto-static-iv
+    languages: [python]
+    severity: WARNING
+    message: >-
+      The IV or nonce of this cipher is a constant written in the code, so every
+      message is encrypted with the same one. With CBC an observer learns which
+      messages share a prefix; with CTR or GCM, reusing a nonce under the same
+      key leaks the XOR of the plaintexts and, for GCM, lets the attacker forge
+      messages. Generate a new random IV or nonce for each message
+      (os.urandom(12) for GCM, os.urandom(16) for CBC) and store it next to the
+      ciphertext.
+    patterns:
+      - pattern-either:
+          - pattern: cryptography.hazmat.primitives.ciphers.modes.$MODE($IV, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $CIPHER.new($KEY, $M, $IV, ...)
+                  - pattern: $CIPHER.new($KEY, $M, iv=$IV, ...)
+                  - pattern: $CIPHER.new($KEY, $M, nonce=$IV, ...)
+              - metavariable-regex:
+                  metavariable: $CIPHER
+                  regex: ^(.*\.)?(AES|DES|DES3|Blowfish|CAST|ARC2|ChaCha20|ChaCha20_Poly1305|Salsa20)$
+          - patterns:
+              - pattern: $AEAD.encrypt($IV, $DATA, ...)
+              - metavariable-regex:
+                  metavariable: $AEAD
+                  regex: (?i)^(.*\.)?\w*(aead|gcm|ccm|ocb|siv|chacha|aes|cipher|crypt|box)\w*(\(.*\))?$
+      - metavariable-pattern:
+          metavariable: $IV
+          pattern-either:
+            - pattern: b"..."
+            - pattern: '"...".encode(...)'
+            - pattern: b"..." * $N
+            - pattern: bytes($N)
+            - pattern: bytes([...])
+            - pattern: bytearray($N)
+      - pattern-not: cryptography.hazmat.primitives.ciphers.modes.ECB(...)
+    metadata:
+      cwe:
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+        - "CWE-323: Reusing a Nonce, Key Pair in Encryption"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/329.html
+        - https://cwe.mitre.org/data/definitions/323.html
+        - https://cryptography.io/en/latest/hazmat/primitives/symmetric-encryption/#modes
+      technology: [cryptography, pycryptodome]

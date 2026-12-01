@@ -1,0 +1,48 @@
+<?php
+// Annotated test file for php-tainted-unserialize. Deliberately vulnerable: do not run.
+
+use Illuminate\Http\Request;
+
+function restoreCart()
+{
+    // ruleid: php-tainted-unserialize
+    $cart = unserialize($_COOKIE['cart']);
+    $state = base64_decode($_POST['state']);
+    // ruleid: php-tainted-unserialize
+    $obj = unserialize($state);
+    // ruleid: php-tainted-unserialize
+    $prefs = unserialize(urldecode($_GET['prefs']), ['allowed_classes' => true]);
+    return [$cart, $obj, $prefs];
+}
+
+class ImportController
+{
+    public function import(Request $request)
+    {
+        // ruleid: php-tainted-unserialize
+        return unserialize($request->getContent());
+    }
+
+    public function symfony(\Symfony\Component\HttpFoundation\Request $request)
+    {
+        // ruleid: php-tainted-unserialize
+        return unserialize($request->cookies->get('session_data'));
+    }
+
+    public function safe(Request $request)
+    {
+        // ok: php-tainted-unserialize
+        $a = unserialize($request->getContent(), ['allowed_classes' => false]);
+        // ok: php-tainted-unserialize
+        $b = unserialize($_COOKIE['cart'], ['allowed_classes' => [CartItem::class]]);
+        // ok: php-tainted-unserialize
+        $c = json_decode($_COOKIE['cart'], true);
+        return [$a, $b, $c];
+    }
+
+    public function notRequest($cache)
+    {
+        // ok: php-tainted-unserialize
+        return unserialize($cache->get('key'));
+    }
+}

@@ -1,0 +1,29 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-ldap-anonymous-bind
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      The JNDI LDAP environment sets Context.SECURITY_AUTHENTICATION to "none",
+      an anonymous bind. Searches then run without credentials, so the directory
+      must expose its data to anyone who can reach it, and code that treats a
+      successful bind as a login check accepts any user. Bind with a dedicated
+      service account ("simple" over LDAPS or StartTLS, or SASL) and
+      authenticate users by binding with their own DN and password.
+    pattern-either:
+      - pattern: $ENV[Context.SECURITY_AUTHENTICATION] = "none"
+      - pattern: $ENV.put(Context.SECURITY_AUTHENTICATION, "none")
+      - pattern: Context.SECURITY_AUTHENTICATION to "none"
+      - pattern: $ENV["java.naming.security.authentication"] = "none"
+      - pattern: $ENV.put("java.naming.security.authentication", "none")
+    metadata:
+      cwe:
+        - "CWE-287: Improper Authentication"
+      category: security
+      confidence: HIGH
+      security-severity: "4.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/287.html
+        - https://docs.oracle.com/javase/jndi/tutorial/ldap/security/auth.html
+      technology: [kotlin, ldap]

@@ -1,0 +1,41 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-insecure-cipher-algorithm
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This code encrypts with DES, Triple DES, RC4, RC2, Blowfish, IDEA, CAST5,
+      SEED or XOR. These ciphers have small keys or 64-bit blocks (Sweet32) or
+      biased keystreams, so recorded ciphertext can be decrypted or forged with
+      practical effort. Use AES-GCM or ChaCha20-Poly1305 (cryptography's AESGCM
+      / ChaCha20Poly1305, or Fernet), with a random key from a key management
+      service.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: Crypto.Cipher.$C.new(...)
+              - pattern: Cryptodome.Cipher.$C.new(...)
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(DES|DES3|ARC2|ARC4|Blowfish|CAST|XOR)$
+      - patterns:
+          - pattern-either:
+              - pattern: cryptography.hazmat.primitives.ciphers.algorithms.$C(...)
+              - pattern: cryptography.hazmat.decrepit.ciphers.algorithms.$C(...)
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(TripleDES|ARC4|Blowfish|IDEA|CAST5|SEED|RC2)$
+      - pattern: pyDes.des(...)
+      - pattern: pyDes.triple_des(...)
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cryptography.io/en/latest/hazmat/decrepit/ciphers/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [cryptography, pycryptodome, pydes]

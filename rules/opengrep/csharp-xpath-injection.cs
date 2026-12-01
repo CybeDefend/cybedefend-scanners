@@ -1,0 +1,56 @@
+// Annotated test file for csharp-xpath-injection. Deliberately vulnerable: do not run.
+using System.Linq;
+using System.Xml;
+using System.Xml.XPath;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Samples
+{
+    public class CatalogController : Controller
+    {
+        private readonly XmlDocument _doc;
+
+        public IActionResult Login(string user, string pass)
+        {
+            // ruleid: csharp-xpath-injection
+            var node = _doc.SelectSingleNode("//user[name='" + user + "' and password='" + pass + "']");
+            return Ok(node != null);
+        }
+
+        public IActionResult Items([FromQuery] string category)
+        {
+            // ruleid: csharp-xpath-injection
+            var nodes = _doc.SelectNodes($"/catalog/item[@category='{category}']");
+            return Ok(nodes.Count);
+        }
+
+        public IActionResult Compile(string expr)
+        {
+            // ruleid: csharp-xpath-injection
+            var x = XPathExpression.Compile(expr);
+            return Ok(x.Expression);
+        }
+
+        public IActionResult Constant()
+        {
+            // ok: csharp-xpath-injection
+            var nodes = _doc.SelectNodes("/catalog/item");
+            return Ok(nodes.Count);
+        }
+
+        public IActionResult ById(int id)
+        {
+            // ok: csharp-xpath-injection
+            var node = _doc.SelectSingleNode("/catalog/item[@id=" + id + "]");
+            return Ok(node);
+        }
+
+        public IActionResult Linq(string name, Product[] products)
+        {
+            // LINQ Select is not an XPath query.
+            // ok: csharp-xpath-injection
+            var names = products.Where(p => p.Name == name).Select(p => p.Name);
+            return Ok(names);
+        }
+    }
+}

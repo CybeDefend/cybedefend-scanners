@@ -159,7 +159,7 @@ curl -H "Authorization: Bearer $CYBEDEFEND_TOKEN" \
 
 ## Opengrep rules
 
-The `opengrep` image bundles 12 rules of our own, for Python, JavaScript and TypeScript, Java and Go, at `/opt/cybedefend-scanners/rules/opengrep`. They are listed, with their CWE and severity, in [`rules/opengrep/README.md`](rules/opengrep/README.md), and each one is Apache-2.0 (`metadata.license`).
+The `opengrep` image bundles 245 rules of our own, for Python, JavaScript and TypeScript, Java, Kotlin, Go, C#, PHP and Ruby, at `/opt/cybedefend-scanners/rules/opengrep`. Injection-type rules (SQL, command, code, path, SSRF, redirect, XSS…) follow a value from a request of the framework to the dangerous call, so a constant, a bound parameter or a validated value is not reported. They are listed, with their CWE, severity and mode, in [`rules/opengrep/README.md`](rules/opengrep/README.md), and each one is Apache-2.0 (`metadata.license`).
 
 To run another rule set, mount it and name it in `OPENGREP_CONFIG` (files or directories, comma-separated):
 

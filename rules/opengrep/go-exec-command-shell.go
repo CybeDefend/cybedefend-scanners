@@ -7,7 +7,10 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"syscall"
 )
+
+const listScript = "ls -l /var/lib/app"
 
 func ping(host string) error {
 	// ruleid: go-exec-command-shell
@@ -20,6 +23,26 @@ func archive(ctx context.Context, name string) error {
 	return exec.CommandContext(ctx, "/bin/bash", "-c", cmd).Run()
 }
 
+func windows(dir string) error {
+	// ruleid: go-exec-command-shell
+	return exec.Command("cmd.exe", "/C", "dir "+dir).Run()
+}
+
+func pwsh(name string) error {
+	// ruleid: go-exec-command-shell
+	return exec.Command("powershell", "-Command", "Get-Item "+name).Run()
+}
+
+func loginShell(script string) error {
+	// ruleid: go-exec-command-shell
+	return exec.Command("/usr/bin/bash", "-lc", script).Run()
+}
+
+func rawExec(cmd string) error {
+	// ruleid: go-exec-command-shell
+	return syscall.Exec("/bin/sh", []string{"sh", "-c", cmd}, nil)
+}
+
 func pingDirect(host string) error {
 	// ok: go-exec-command-shell
 	return exec.Command("ping", "-c", "1", host).Run()
@@ -29,3 +52,28 @@ func constant() error {
 	// ok: go-exec-command-shell
 	return exec.Command("sh", "-c", "ls -l /tmp").Run()
 }
+
+func namedConstant() error {
+	// ok: go-exec-command-shell
+	return exec.Command("sh", "-c", listScript).Run()
+}
+
+func positional(out, dir string) error {
+	// The script is constant; the values are positional parameters, never parsed by the shell.
+	// ok: go-exec-command-shell
+	return exec.Command("sh", "-c", `tar -czf "$1" "$2"`, "sh", out, dir).Run()
+}
+
+func notAShell(pattern string) error {
+	// ok: go-exec-command-shell
+	return exec.Command("grep", "-c", pattern, "/var/log/app.log").Run()
+}
+
+func gitConfig(key string) error {
+	// ok: go-exec-command-shell
+	return exec.Command("git", "-c", key, "status").Run()
+}
+
+// exec.Command("sh", "-c", userInput) in a comment is not code.
+// ok: go-exec-command-shell
+var doc = `exec.Command("sh", "-c", userInput)`
