@@ -1,0 +1,247 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-crypto-gcm-nonce-reuse
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      AesGcm, AesCcm or ChaCha20Poly1305 Encrypt is called with a constant
+      nonce: a new byte array that is never filled with random bytes (so it
+      stays all zeros), the bytes of a string literal, or a static field shared
+      by the whole process. Every message encrypted with the same key then
+      reuses the same nonce, which reveals the XOR of the plaintexts and lets
+      an attacker recover the authentication key and forge ciphertexts. Fill a
+      new 12-byte nonce with RandomNumberGenerator.Fill(nonce) before each
+      Encrypt call and store it next to the ciphertext and the tag.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $T $AEAD = new $CLS(...);
+                  ...
+              - pattern-inside: |
+                  using ($T $AEAD = new $CLS(...)) { ... }
+              - pattern-inside: |
+                  using var $AEAD = new $CLS(...);
+                  ...
+          - metavariable-regex:
+              metavariable: $CLS
+              regex: ^(System\.Security\.Cryptography\.)?(AesGcm|ChaCha20Poly1305|AesCcm)$
+          - pattern-either:
+              - pattern: $AEAD.Encrypt(new byte[$N], $PT, $CT, $TAG, ...)
+              - pattern: $AEAD.Encrypt(Encoding.$ENC.GetBytes("..."), $PT, $CT, $TAG, ...)
+              - pattern: $AEAD.Encrypt(new byte[] {...}, $PT, $CT, $TAG, ...)
+      - patterns:
+          - metavariable-regex:
+              metavariable: $AEAD
+              regex: (?i)^(_|this\.)?\w*(gcm|chacha|aead|ccm)\w*$
+          - pattern-either:
+              - pattern: $AEAD.Encrypt(new byte[$N], $PT, $CT, $TAG, ...)
+              - pattern: $AEAD.Encrypt(Encoding.$ENC.GetBytes("..."), $PT, $CT, $TAG, ...)
+              - pattern: $AEAD.Encrypt(new byte[] {...}, $PT, $CT, $TAG, ...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $T $AEAD = new $CLS(...);
+                  ...
+              - pattern-inside: |
+                  using ($T $AEAD = new $CLS(...)) { ... }
+              - pattern-inside: |
+                  using var $AEAD = new $CLS(...);
+                  ...
+          - metavariable-regex:
+              metavariable: $CLS
+              regex: ^(System\.Security\.Cryptography\.)?(AesGcm|ChaCha20Poly1305|AesCcm)$
+          - pattern-either:
+              - pattern-inside: |
+                  byte[] $NONCE = new byte[$N];
+                  ...
+              - pattern-inside: |
+                  var $NONCE = new byte[$N];
+                  ...
+              - pattern-inside: |
+                  Span<byte> $NONCE = stackalloc byte[$N];
+                  ...
+          - pattern: $AEAD.Encrypt($NONCE, $PT, $CT, $TAG, ...)
+          - pattern-not-inside: |
+              $F($NONCE);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE.AsSpan(...));
+              ...
+          - pattern-not-inside: |
+              $F($NONCE, $Y);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE.AsSpan(...), $Y);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE, $Y, $Z);
+              ...
+          - pattern-not-inside: |
+              $F($X, $NONCE);
+              ...
+          - pattern-not-inside: |
+              $F($X, $NONCE, ...);
+              ...
+          - pattern-not-inside: |
+              $F($X, $Y, $NONCE, ...);
+              ...
+          - pattern-not-inside: |
+              $NONCE[$I] = $V;
+              ...
+      - patterns:
+          - metavariable-regex:
+              metavariable: $AEAD
+              regex: (?i)^(_|this\.)?\w*(gcm|chacha|aead|ccm)\w*$
+          - pattern-either:
+              - pattern-inside: |
+                  byte[] $NONCE = new byte[$N];
+                  ...
+              - pattern-inside: |
+                  var $NONCE = new byte[$N];
+                  ...
+              - pattern-inside: |
+                  Span<byte> $NONCE = stackalloc byte[$N];
+                  ...
+          - pattern: $AEAD.Encrypt($NONCE, $PT, $CT, $TAG, ...)
+          - pattern-not-inside: |
+              $F($NONCE);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE.AsSpan(...));
+              ...
+          - pattern-not-inside: |
+              $F($NONCE, $Y);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE.AsSpan(...), $Y);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE, $Y, $Z);
+              ...
+          - pattern-not-inside: |
+              $F($X, $NONCE);
+              ...
+          - pattern-not-inside: |
+              $F($X, $NONCE, ...);
+              ...
+          - pattern-not-inside: |
+              $F($X, $Y, $NONCE, ...);
+              ...
+          - pattern-not-inside: |
+              $NONCE[$I] = $V;
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $T $AEAD = new $CLS(...);
+                  ...
+              - pattern-inside: |
+                  using ($T $AEAD = new $CLS(...)) { ... }
+              - pattern-inside: |
+                  using var $AEAD = new $CLS(...);
+                  ...
+          - metavariable-regex:
+              metavariable: $CLS
+              regex: ^(System\.Security\.Cryptography\.)?(AesGcm|ChaCha20Poly1305|AesCcm)$
+          - pattern-either:
+              - pattern-inside: |
+                  byte[] $NONCE = Encoding.$ENC.GetBytes("...");
+                  ...
+              - pattern-inside: |
+                  var $NONCE = Encoding.$ENC.GetBytes("...");
+                  ...
+              - pattern-inside: |
+                  byte[] $NONCE = new byte[] {...};
+                  ...
+              - pattern-inside: |
+                  class $C { ... static readonly byte[] $NONCE = $INIT; ... }
+              - pattern-inside: |
+                  class $C { ... static byte[] $NONCE = $INIT; ... }
+          - pattern: $AEAD.Encrypt($NONCE, $PT, $CT, $TAG, ...)
+          - pattern-not-inside: |
+              $F($NONCE);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE.AsSpan(...));
+              ...
+          - pattern-not-inside: |
+              $F($NONCE, $Y);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE.AsSpan(...), $Y);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE, $Y, $Z);
+              ...
+          - pattern-not-inside: |
+              $F($X, $NONCE);
+              ...
+          - pattern-not-inside: |
+              $F($X, $NONCE, ...);
+              ...
+          - pattern-not-inside: |
+              $F($X, $Y, $NONCE, ...);
+              ...
+          - pattern-not-inside: |
+              $NONCE[$I] = $V;
+              ...
+      - patterns:
+          - metavariable-regex:
+              metavariable: $AEAD
+              regex: (?i)^(_|this\.)?\w*(gcm|chacha|aead|ccm)\w*$
+          - pattern-either:
+              - pattern-inside: |
+                  byte[] $NONCE = Encoding.$ENC.GetBytes("...");
+                  ...
+              - pattern-inside: |
+                  var $NONCE = Encoding.$ENC.GetBytes("...");
+                  ...
+              - pattern-inside: |
+                  byte[] $NONCE = new byte[] {...};
+                  ...
+              - pattern-inside: |
+                  class $C { ... static readonly byte[] $NONCE = $INIT; ... }
+              - pattern-inside: |
+                  class $C { ... static byte[] $NONCE = $INIT; ... }
+          - pattern: $AEAD.Encrypt($NONCE, $PT, $CT, $TAG, ...)
+          - pattern-not-inside: |
+              $F($NONCE);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE.AsSpan(...));
+              ...
+          - pattern-not-inside: |
+              $F($NONCE, $Y);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE.AsSpan(...), $Y);
+              ...
+          - pattern-not-inside: |
+              $F($NONCE, $Y, $Z);
+              ...
+          - pattern-not-inside: |
+              $F($X, $NONCE);
+              ...
+          - pattern-not-inside: |
+              $F($X, $NONCE, ...);
+              ...
+          - pattern-not-inside: |
+              $F($X, $Y, $NONCE, ...);
+              ...
+          - pattern-not-inside: |
+              $NONCE[$I] = $V;
+              ...
+    metadata:
+      cwe:
+        - "CWE-323: Reusing a Nonce, Key Pair in Encryption"
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/323.html
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.aesgcm.encrypt
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [dotnet, crypto]

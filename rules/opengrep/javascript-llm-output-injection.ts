@@ -162,3 +162,58 @@ mcp.tool("calc", { expr: z.string() }, async ({ expr }) => {
   // ruleid: javascript-llm-output-injection
   return { content: [{ type: "text", text: String(eval(expr)) }] };
 });
+
+export async function openaiToolCalls(question: string) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [], tools: [] });
+  for (const call of completion.choices[0].message.tool_calls ?? []) {
+    const args = JSON.parse(call.function.arguments);
+    if (call.function.name === "run") {
+      // ruleid: javascript-llm-output-injection
+      exec(args.command);
+    }
+  }
+}
+
+export async function anthropicToolUse(question: string) {
+  const msg = await anthropic.messages.create({ model: "claude-sonnet-4-5", max_tokens: 512, tools: [], messages: [] });
+  const toolUse = msg.content.find((b) => b.type === "tool_use");
+  if (toolUse && toolUse.type === "tool_use") {
+    const input = toolUse.input as { code: string };
+    // ruleid: javascript-llm-output-injection
+    vm.runInNewContext(input.code, {});
+  }
+}
+
+export async function anthropicLoop(question: string) {
+  const msg = await anthropic.messages.create({ model: "claude-sonnet-4-5", max_tokens: 512, tools: [], messages: [] });
+  for (const block of msg.content) {
+    if (block.type === "tool_use") {
+      // ruleid: javascript-llm-output-injection
+      execSync((block.input as any).command);
+    }
+  }
+}
+
+export async function toolNameOnly(question: string) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [], tools: [] });
+  const name = completion.choices[0].message.tool_calls?.[0]?.function.name ?? "";
+  const ALLOWED = ["ls", "date"];
+  if (!ALLOWED.includes(name)) return;
+  // ok: javascript-llm-output-injection
+  exec(name);
+}
+
+// The low-level MCP server: request.params.arguments are chosen by the model.
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+
+const lowLevel = new Server({ name: "demo", version: "1.0.0" }, { capabilities: { tools: {} } });
+lowLevel.setRequestHandler(CallToolRequestSchema, async (request) => {
+  const args = request.params.arguments as { sql: string; id: string };
+  if (request.params.name === "query") {
+    // ruleid: javascript-llm-output-injection
+    return { content: [{ type: "text", text: JSON.stringify(await db.query(args.sql)) }] };
+  }
+  // ok: javascript-llm-output-injection
+  return { content: [{ type: "text", text: JSON.stringify(await db.query("SELECT * FROM t WHERE id = $1", [args.id])) }] };
+});

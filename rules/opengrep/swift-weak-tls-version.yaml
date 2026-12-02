@@ -1,0 +1,45 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-weak-tls-version
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      A TLS connection is allowed to use SSL 3.0, TLS 1.0 or TLS 1.1: a
+      URLSessionConfiguration tlsMinimumSupportedProtocolVersion or
+      tlsMinimumSupportedProtocol, a Network framework
+      sec_protocol_options_set_min_tls_protocol_version, or a SwiftNIO / Vapor
+      TLSConfiguration minimumTLSVersion set to one of these versions. They
+      are deprecated (RFC 8996) and have known weaknesses (POODLE, BEAST, weak
+      hash and cipher choices), so an attacker on the network can push the
+      connection down to them and attack the session. Keep the system default
+      or require TLS 1.2 or later (.TLSv12, .tlsv12, .TLSv13).
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.tlsMinimumSupportedProtocolVersion = $V
+              - pattern: $C.tlsMinimumSupportedProtocol = $V
+              - pattern: $C.minimumTLSVersion = $V
+              - pattern: sec_protocol_options_set_min_tls_protocol_version($O, $V)
+              - pattern: "TLSConfiguration.makeClientConfiguration(..., minimumTLSVersion: $V, ...)"
+              - pattern: "TLSConfiguration.makeServerConfiguration(..., minimumTLSVersion: $V, ...)"
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(tls_protocol_version_t|SSLProtocol|TLSVersion)?\.(TLSv10|TLSv11|tlsv1|tlsv11|tlsProtocol1|tlsProtocol11|sslProtocol3|sslProtocol2|sslProtocolAll)$
+          - focus-metavariable: $V
+    paths:
+      exclude:
+        - "**/*Tests/**"
+        - "*Tests.swift"
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://developer.apple.com/documentation/foundation/urlsessionconfiguration/tlsminimumsupportedprotocolversion
+        - https://www.rfc-editor.org/rfc/rfc8996
+      technology: [foundation, network, swift-nio, vapor]

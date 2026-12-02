@@ -139,3 +139,44 @@ def fixed_command(prompt):
     client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": prompt}])
     # ok: python-llm-output-code-injection
     subprocess.run("uptime", shell=True)
+
+
+def anthropic_tool_use(prompt):
+    msg = claude.messages.create(model="claude-sonnet-4-5", max_tokens=1024, tools=[], messages=[{"role": "user", "content": prompt}])
+    for block in msg.content:
+        if block.type == "tool_use" and block.name == "run_shell":
+            # ruleid: python-llm-output-code-injection
+            subprocess.run(block.input["command"], shell=True)
+
+
+def anthropic_tool_use_next(prompt):
+    msg = claude.messages.create(model="claude-sonnet-4-5", max_tokens=1024, tools=[], messages=[{"role": "user", "content": prompt}])
+    call = next(b for b in msg.content if b.type == "tool_use")
+    # ruleid: python-llm-output-code-injection
+    exec(call.input["code"])
+
+
+def openai_tool_loop(prompt):
+    resp = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": prompt}], tools=[])
+    for tool_call in resp.choices[0].message.tool_calls or []:
+        args = json.loads(tool_call.function.arguments)
+        if tool_call.function.name == "calc":
+            # ruleid: python-llm-output-code-injection
+            return eval(args["expression"])
+
+
+def responses_function_call(prompt):
+    r = client.responses.create(model="gpt-4.1", input=prompt, tools=[])
+    for item in r.output:
+        if item.type == "function_call":
+            args = json.loads(item.arguments)
+            # ruleid: python-llm-output-code-injection
+            os.system(args["cmd"])
+
+
+def tool_name_only(prompt):
+    resp = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": prompt}], tools=[])
+    name = resp.choices[0].message.tool_calls[0].function.name
+    if name in ALLOWED_ACTIONS:
+        # ok: python-llm-output-code-injection
+        subprocess.run(name, shell=True)

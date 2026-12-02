@@ -1,0 +1,81 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-hardcoded-crypto-key
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      An encryption key is built from a value written in the source
+      code: the Key of an Aes, TripleDES or other SymmetricAlgorithm,
+      CreateEncryptor / CreateDecryptor, AesGcm or ChaCha20Poly1305 given the bytes of a string literal, a byte array literal, a
+      decoded Base64 literal or a const string. Anyone with the repository or a
+      decompiled assembly extracts the key, then decrypts every value
+      encrypted with it, and the key cannot be rotated
+      without a release. Generate keys with RandomNumberGenerator, keep them in
+      a key store (Azure Key Vault, DPAPI, ASP.NET Core Data Protection) or
+      configuration backed by a secret store, or derive them from a secret
+      with Rfc2898DeriveBytes.Pbkdf2.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $ALG.Key = $K
+                  - metavariable-regex:
+                      metavariable: $ALG
+                      regex: (?i)^(this\.)?_?\w*(aes|des|alg|algorithm|cipher|crypto|rijndael|provider|symmetric|rc2|encryptor)\w*$
+              - pattern: $ALG.CreateEncryptor($K, $IV)
+              - pattern: $ALG.CreateDecryptor($K, $IV)
+              - pattern: new AesGcm($K, ...)
+              - pattern: new AesCcm($K)
+              - pattern: new ChaCha20Poly1305($K)
+          - metavariable-regex:
+              metavariable: $K
+              regex: ^(System\.Text\.)?Encoding\.\w+\.GetBytes\(@?"[^"]+"\)$|^Convert\.From(Base64|Hex)String\("[^"]+"\)$|^new byte\[\d*\]\s*\{[^}]+\}$|^"[^"]+"u8\.ToArray\(\)$
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  const string $KEY = "...";
+                  ...
+              - pattern-inside: |
+                  static readonly string $KEY = "...";
+                  ...
+              - pattern-inside: |
+                  static readonly byte[] $KEY = { ... };
+                  ...
+              - pattern-inside: |
+                  static readonly byte[] $KEY = new byte[] { ... };
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $ALG.Key = Encoding.$ENC.GetBytes($KEY)
+                      - pattern: $ALG.Key = Convert.FromBase64String($KEY)
+                      - pattern: $ALG.Key = $KEY
+                  - metavariable-regex:
+                      metavariable: $ALG
+                      regex: (?i)^(this\.)?_?\w*(aes|des|alg|algorithm|cipher|crypto|rijndael|provider|symmetric|rc2|encryptor)\w*$
+              - pattern: $ALG.CreateEncryptor(Encoding.$ENC.GetBytes($KEY), $IV)
+              - pattern: $ALG.CreateDecryptor(Encoding.$ENC.GetBytes($KEY), $IV)
+              - pattern: $ALG.CreateEncryptor($KEY, $IV)
+              - pattern: $ALG.CreateDecryptor($KEY, $IV)
+              - pattern: new AesGcm($KEY, ...)
+    paths:
+      exclude:
+        - "**/*Test/**"
+        - "**/*Tests/**"
+        - "**/test/**"
+        - "**/tests/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://learn.microsoft.com/en-us/dotnet/standard/security/cryptography-model
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#key-management
+      technology: [dotnet]

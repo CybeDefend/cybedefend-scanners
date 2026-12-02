@@ -1,0 +1,151 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-mcp-tool-sql-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool (a function registered with the MCP or
+      FastMCP tool decorator, or an agent tool whose arguments the model fills
+      in) is built into the text of an SQL statement (cursor or connection
+      execute, SQLAlchemy text() or exec_driver_sql, pandas.read_sql, an
+      asyncpg fetch). Tool arguments are written by the language model, so a
+      prompt injection in the conversation or in a document, ticket or web
+      page the model reads can turn a filter value into UNION SELECT, DROP or
+      an UPDATE that reads or changes any row the server's database account
+      can reach. Keep the SQL text constant and pass tool arguments as bound
+      parameters (cursor.execute("... WHERE id = %s", (value,)), text(":id")
+      with a parameter dict); when running model-written SQL is the feature,
+      use a read-only account limited to the allowed views and accept a
+      single parsed SELECT.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$SRV.$DEC(...)
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$SRV.$DEC
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$DEC(...)
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$DEC
+                  def $F(...):
+                    ...
+          # MCP servers (mcp, FastMCP: tool, call_tool), agent frameworks whose
+          # tool arguments the model fills in (LangChain and CrewAI tool,
+          # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
+          - metavariable-regex:
+              metavariable: $DEC
+              regex: ^(tool|call_tool|tool_plain|function_tool)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE, ...):
+                            ...
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                            ...
+                  # Numbers, booleans, Literal choices (the SDK validates them
+                  # against the schema) and the injected context objects.
+                  - metavariable-regex:
+                      metavariable: $TYPE
+                      regex: ^(?!(?:(?:typing\.)?(?:Optional|Annotated)\[\s*)*(?:int|float|bool|complex|Decimal|datetime|date|time|timedelta|UUID|uuid\.UUID|(?:typing\.)?Literal\[|Context|RunContext|\w*Context\b|ToolContext|Session|ServerSession|Request|Image|Progress))
+              - patterns:
+                  - pattern: |
+                      def $F(..., $PARAM, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                        ...
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|ctx|context|run_context|wrapper)$)
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+              - pattern: re.fullmatch($RE, $X, ...)
+              - pattern: re.match($RE, $X, ...)
+              - pattern: $PATTERN.fullmatch($X, ...)
+              - pattern: $PATTERN.match($X, ...)
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+          # A plain name or item; a call such as urlparse(url).hostname is
+          # handled by the rules that know what it checks.
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[\w.]+(\[[^\]]+\])?$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CUR.execute($SQL, ...)
+                      - pattern: $CUR.executemany($SQL, ...)
+                      - pattern: $CUR.executescript($SQL, ...)
+                  # A database handle, not a command runner that also has an
+                  # execute method.
+                  - metavariable-regex:
+                      metavariable: $CUR
+                      regex: (?i)^(self\.|await\s+)?(\w+\.)*_*(cur|cursor|conn|connection|db|database|session|engine|tx|transaction|txn|sqlite\w*|pg|pool|duckdb|con|c|client|sql\w*)\d*(\(\))?$
+              - pattern: $CONN.exec_driver_sql($SQL, ...)
+              - pattern: sqlalchemy.text($SQL, ...)
+              - pattern: sqlalchemy.sql.text($SQL, ...)
+              - pattern: sqlalchemy.sql.expression.text($SQL, ...)
+              - pattern: pandas.read_sql($SQL, ...)
+              - pattern: pandas.read_sql_query($SQL, ...)
+              - pattern: $DF.sql($SQL, ...)
+          - focus-metavariable: $SQL
+      - patterns:
+          - pattern: $CONN.$FETCH($SQL, ...)
+          - metavariable-regex:
+              metavariable: $FETCH
+              regex: ^(fetch|fetchrow|fetchval|fetch_all|fetch_one|fetch_val)$
+          - metavariable-regex:
+              metavariable: $CONN
+              regex: (?i)^(self\.)?_?\w*(conn|connection|pool|db|database|cursor|cur|session|tx|transaction)$
+          - focus-metavariable: $SQL
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html
+      technology: [mcp, fastmcp, langchain, sqlalchemy, sqlite3, psycopg]

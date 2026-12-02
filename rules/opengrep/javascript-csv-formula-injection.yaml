@@ -1,0 +1,225 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-csv-formula-injection
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into a CSV or spreadsheet
+      export (csv-stringify, json2csv, Papa.unparse, fast-csv, csv-writer,
+      SheetJS sheet_to_csv, an ExcelJS or SheetJS formula cell). When a cell
+      starts with =, +, -, @, a tab or a carriage return, Excel and
+      LibreOffice run it as a formula, so a value such as =HYPERLINK(...) or a
+      DDE payload sent by an attacker runs on the computer of the employee who
+      opens the export. Neutralise text cells before writing them: prefix a
+      single quote when the value starts with one of those characters, or use
+      the library option (csv-stringify escape_formulas: true, Papa.unparse
+      escapeFormulae: true, json2csv's formula escaping).
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+              - pattern: $REQ.state
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+              - pattern: $CTX.header
+              - pattern: $CTX.url
+              - pattern: $CTX.originalUrl
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - pattern: event.headers
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $H(..., {..., $P, ...}, ...) { ... }
+              - pattern: |
+                  function $H(..., {..., $P, ...}: $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|searchParams|url)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F(..., $FD: FormData, ...) { ... }
+              - pattern: |
+                  ($FD: FormData) => $BODY
+          - focus-metavariable: $FD
+      - patterns:
+          - pattern: |
+              function $F($PARENT, $ARGS, $CTX, ...) { ... }
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(_+\w*|parent|root|obj|source)$
+          - metavariable-regex:
+              metavariable: $ARGS
+              regex: ^(args|_args)$
+          - focus-metavariable: $ARGS
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: await $STORE.$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$CHAIN2(...).$READ(...)
+          - metavariable-regex:
+              metavariable: $READ
+              regex: ^((get|find|fetch|load|read|lookup|select|list|search|query)[A-Z]\w*|get|findOne|findUnique|findFirst|findMany|findAll|findByPk|findById|findOneBy|findBy|find|first|one|oneOrNone|many|manyOrNone|any|all|toArray|exec|lean|getOne|getMany|getRawOne|getRawMany|query|select|where)$
+          - metavariable-regex:
+              metavariable: $STORE
+              regex: ^(?!(req|request|ctx|context|c\.req|event|JSON)$)(?!(req|request|ctx|c\.req)\.)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - pattern: |
+          "'" + $X
+      - pattern: "`'${$X}`"
+      - patterns:
+          - pattern: $X.replace($RE, ...)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: '^/\^?\[?[^/]*[=][^/]*/'
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern: $VAL.startsWith($C)
+          - metavariable-regex:
+              metavariable: $C
+              regex: '[\s\S]*='
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern: $RE.test($VAL)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: '^/\^?\[?[^/]*[=]'
+          - focus-metavariable: $VAL
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              # csv-stringify (csv.stringify / stringify imported from csv-stringify)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CSV.stringify($ROWS, ...)
+                      - pattern: $CSV.stringify($ROWS, $OPTS, ...)
+                  - metavariable-regex:
+                      metavariable: $CSV
+                      regex: (?i)^\w*csv\w*$
+              - patterns:
+                  - pattern-inside: |
+                      import { ..., stringify, ... } from "$MOD";
+                      ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^csv-stringify(/sync|/browser/esm(/sync)?)?$
+                  - pattern: stringify($ROWS, ...)
+              # json2csv / @json2csv/plainjs
+              - patterns:
+                  - pattern-either:
+                      - pattern: new $PARSER(...).parse($ROWS)
+                      - patterns:
+                          - pattern-inside: |
+                              $P = new $PARSER(...);
+                              ...
+                          - pattern: $P.parse($ROWS)
+                  - metavariable-regex:
+                      metavariable: $PARSER
+                      regex: ^(Parser|AsyncParser|Json2csvParser|json2csv\.Parser)$
+              - patterns:
+                  - pattern: $J2C.parse($ROWS, ...)
+                  - metavariable-regex:
+                      metavariable: $J2C
+                      regex: (?i)^\w*json2csv\w*$
+              # Papa Parse
+              - patterns:
+                  - pattern: $PAPA.unparse($ROWS, ...)
+                  - metavariable-regex:
+                      metavariable: $PAPA
+                      regex: (?i)^\w*papa\w*$
+              # fast-csv
+              - pattern: $CSV.writeToString($ROWS, ...)
+              - pattern: $CSV.writeToBuffer($ROWS, ...)
+              - pattern: $CSV.writeToPath($PATH, $ROWS, ...)
+              - pattern: $CSV.writeToStream($STREAM, $ROWS, ...)
+              # csv-writer
+              - pattern: $W.writeRecords($ROWS)
+              - pattern: $W.stringifyRecords($ROWS)
+              # SheetJS export to CSV
+              - pattern: $XLSX.utils.sheet_to_csv($ROWS, ...)
+              # ExcelJS / SheetJS formula cells
+              - pattern: '$CELL.value = {..., formula: $ROWS, ...}'
+          # The library's own formula escaping is on.
+          - pattern-not: '$CSV.stringify($ROWS, {..., escape_formulas: true, ...})'
+          - pattern-not: 'stringify($ROWS, {..., escape_formulas: true, ...})'
+          - pattern-not: '$PAPA.unparse($ROWS, {..., escapeFormulae: true, ...})'
+          - pattern-not: '$PAPA.unparse($ROWS, {..., escapeFormulae: $RE, ...})'
+          - focus-metavariable: $ROWS
+    metadata:
+      cwe:
+        - "CWE-1236: Improper Neutralization of Formula Elements in a CSV File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1236.html
+        - https://owasp.org/www-community/attacks/CSV_Injection
+        - https://csv.js.org/stringify/options/escape_formulas/
+      technology: [node.js, csv-stringify, json2csv, papaparse, fast-csv, csv-writer, exceljs, sheetjs]

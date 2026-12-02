@@ -1,0 +1,99 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-host-header-link-poisoning
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A link built from the Host header of the request (request.get_host(),
+      build_absolute_uri(), request.META HTTP_HOST or X-Forwarded-Host,
+      Flask request.host_url / url_root or url_for(_external=True),
+      Starlette request.base_url or url_for) is put into an e-mail or a
+      password-reset, verification or invitation message. An attacker who
+      asks for a reset of the victim's account while sending their own Host
+      header gets the victim's secret token in a link that points to the
+      attacker's server: one click and the account is taken over. Build
+      links sent to users from a configured base URL (a SITE_URL setting,
+      Django's Sites framework, Flask SERVER_NAME), and keep ALLOWED_HOSTS
+      or the proxy's host allowlist strict.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $REQ.get_host()
+                  - pattern: $REQ.build_absolute_uri(...)
+                  - pattern: $REQ.url_for(...)
+                  - patterns:
+                      - pattern: $REQ.$ATTR
+                      - metavariable-regex:
+                          metavariable: $ATTR
+                          regex: ^(host|host_url|url_root|root_url|base_url|url|origin)$
+              - metavariable-regex:
+                  metavariable: $REQ
+                  regex: ^(request|req|self\.request|flask\.request)$
+          - patterns:
+              - pattern-either:
+                  - pattern: $REQ.META["$H"]
+                  - pattern: $REQ.META.get("$H", ...)
+                  - pattern: $REQ.environ["$H"]
+                  - pattern: $REQ.environ.get("$H", ...)
+                  - pattern: $REQ.headers["$H"]
+                  - pattern: $REQ.headers.get("$H", ...)
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: (?i)^(HTTP_HOST|HTTP_X_FORWARDED_HOST|HTTP_X_FORWARDED_SERVER|HTTP_ORIGIN|host|x-forwarded-host|x-forwarded-server|origin)$
+          - pattern: flask.url_for(..., _external=True, ...)
+    pattern-sanitizers:
+      # What another server answers (an OAuth token exchange that sent a
+      # redirect URI built from the host) carries none of the host.
+      - patterns:
+          - pattern-either:
+              - pattern: requests.$F(...)
+              - pattern: httpx.$F(...)
+              - pattern: await $C.$F(...)
+              - pattern: $C.$F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(get|post|put|patch|request|fetch)$
+          - metavariable-regex:
+              metavariable: $C
+              regex: (?i)^(requests|httpx|session|client|\w*_client|\w*http\w*|self\.\w*(client|session))$
+    pattern-sinks:
+      - pattern-either:
+          # Django, smtplib, Flask-Mail and the e-mail package.
+          - pattern: django.core.mail.send_mail(...)
+          - pattern: django.core.mail.send_mass_mail(...)
+          - pattern: django.core.mail.EmailMessage(...)
+          - pattern: django.core.mail.EmailMultiAlternatives(...)
+          - pattern: $MSG.attach_alternative(...)
+          - pattern: flask_mail.Message(...)
+          - pattern: email.mime.text.MIMEText(...)
+          - pattern: $SMTP.sendmail(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $MSG.set_content(...)
+                  - pattern: $MSG.add_alternative(...)
+                  - pattern: $MSG.body = $X
+                  - pattern: $MSG.html = $X
+              - metavariable-regex:
+                  metavariable: $MSG
+                  regex: (?i)^(self\.)?\w*(msg|message|mail|email)\w*$
+          # Application helpers named after the e-mail or the reset/verification link they send.
+          - patterns:
+              - pattern: $FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^(\w+\.)*((send|deliver|queue|enqueue|dispatch|notify)_?\w*(mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|login_link)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*_(link|url|mail|email|message|notification|sms))(\.(delay|apply_async|send|s|si))?$
+    metadata:
+      cwe:
+        - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"
+        - "CWE-644: Improper Neutralization of HTTP Headers for Scripting Syntax"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/640.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+        - https://docs.djangoproject.com/en/stable/ref/settings/#allowed-hosts
+      technology: [django, flask, starlette, fastapi]

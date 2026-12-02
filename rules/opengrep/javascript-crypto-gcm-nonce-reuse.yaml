@@ -1,0 +1,140 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-crypto-gcm-nonce-reuse
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      An AES-GCM, AES-CCM, OCB or ChaCha20-Poly1305 cipher encrypts with a
+      nonce generated once at module load (a top-level crypto.randomBytes or
+      getRandomValues result) and reused by every call of this function. Every
+      message encrypted with the same key then shares one nonce, which reveals
+      the XOR of the plaintexts and lets an attacker recover the
+      authentication key and forge ciphertexts. Generate the nonce inside the
+      encrypting function, const iv = crypto.randomBytes(12), for every
+      message, and store it next to the ciphertext and the auth tag.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              const $IV = $CR.randomBytes(...);
+              ...
+          - pattern-inside: |
+              const $IV = randomBytes(...);
+              ...
+          - pattern-inside: |
+              const $IV = $CR.getRandomValues(...);
+              ...
+          - pattern-inside: |
+              const $IV = $CR.webcrypto.getRandomValues(...);
+              ...
+          - pattern-inside: |
+              let $IV = $CR.randomBytes(...);
+              ...
+          - pattern-inside: |
+              let $IV = randomBytes(...);
+              ...
+          - pattern-inside: |
+              let $IV = $CR.getRandomValues(...);
+              ...
+          - pattern-inside: |
+              let $IV = $CR.webcrypto.getRandomValues(...);
+              ...
+          - pattern-inside: |
+              var $IV = $CR.randomBytes(...);
+              ...
+          - pattern-inside: |
+              var $IV = randomBytes(...);
+              ...
+          - pattern-inside: |
+              var $IV = $CR.getRandomValues(...);
+              ...
+          - pattern-inside: |
+              var $IV = $CR.webcrypto.getRandomValues(...);
+              ...
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $C.createCipheriv($ALG, $KEY, $IV, ...)
+                  - pattern: createCipheriv($ALG, $KEY, $IV, ...)
+              - metavariable-regex:
+                  metavariable: $ALG
+                  regex: (?i)^["'`](aes-?\d*-?(gcm|ccm|ocb)|chacha20-poly1305)["'`]$
+          - patterns:
+              - pattern: '$SUBTLE.encrypt({..., iv: $IV, ...}, ...)'
+      # the nonce must come from outside the function that encrypts
+      - pattern-either:
+          - pattern-inside: |
+              function $FN(...) { ... }
+          - pattern-inside: |
+              ($ARGS) => { ... }
+          - pattern-inside: |
+              class $CLS { ... }
+      - pattern-not-inside: |
+          function $FN2(...) {
+            ...
+            const $IV = $Y;
+            ...
+          }
+      - pattern-not-inside: |
+          function $FN2(...) {
+            ...
+            let $IV = $Y;
+            ...
+          }
+      - pattern-not-inside: |
+          ($ARGS2) => {
+            ...
+            const $IV = $Y;
+            ...
+          }
+      - pattern-not-inside: |
+          ($ARGS2) => {
+            ...
+            let $IV = $Y;
+            ...
+          }
+      - pattern-not-inside: |
+          $METHOD(...) {
+            ...
+            const $IV = $Y;
+            ...
+          }
+      - pattern-not-inside: |
+          $METHOD(...) {
+            ...
+            let $IV = $Y;
+            ...
+          }
+      - pattern-not-inside: |
+          function $FN2(...) {
+            ...
+            $IV = $Y;
+            ...
+          }
+      - pattern-not-inside: |
+          ($ARGS2) => {
+            ...
+            $IV = $Y;
+            ...
+          }
+      - pattern-not-inside: |
+          $METHOD(...) {
+            ...
+            $IV = $Y;
+            ...
+          }
+      - pattern-not-inside: |
+          $RFS($IV, ...);
+          ...
+    metadata:
+      cwe:
+        - "CWE-323: Reusing a Nonce, Key Pair in Encryption"
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/323.html
+        - https://nodejs.org/api/crypto.html#cryptocreatecipherivalgorithm-key-iv-options
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [node.js, crypto]

@@ -1,0 +1,48 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-crypto-gcm-short-tag
+    languages: [python]
+    severity: WARNING
+    message: >-
+      An AES-GCM or AES-CCM cipher is configured with an authentication tag
+      shorter than 16 bytes (pycryptodome mac_len, or the min_tag_length of
+      cryptography's modes.GCM that lets decryption accept truncated tags).
+      Forgery resistance falls with the tag length (an attacker who can submit
+      many forged messages succeeds after about 2 to the power of the tag
+      length in bits tries, and much faster on long GCM messages), so a short
+      tag weakens the integrity of every message encrypted with this key. Keep
+      the default 16-byte tag (drop mac_len and min_tag_length) on both the
+      encrypting and the decrypting side.
+    pattern-either:
+      - patterns:
+          - pattern: $CIPHER.new(..., mac_len=$N, ...)
+          - metavariable-regex:
+              metavariable: $CIPHER
+              regex: ^(.*\.)?AES$
+          - metavariable-comparison:
+              metavariable: $N
+              comparison: $N < 16
+      - patterns:
+          - pattern-either:
+              - pattern: cryptography.hazmat.primitives.ciphers.modes.GCM($IV, $TAG, $N)
+              - pattern: cryptography.hazmat.primitives.ciphers.modes.GCM($IV, ..., min_tag_length=$N)
+          - metavariable-comparison:
+              metavariable: $N
+              comparison: $N < 16
+      - patterns:
+          - pattern: cryptography.hazmat.primitives.ciphers.aead.AESCCM($KEY, tag_length=$N)
+          - metavariable-comparison:
+              metavariable: $N
+              comparison: $N < 16
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://cryptography.io/en/latest/hazmat/primitives/symmetric-encryption/#cryptography.hazmat.primitives.ciphers.modes.GCM
+        - https://pycryptodome.readthedocs.io/en/latest/src/cipher/modern.html#gcm-mode
+      technology: [cryptography, pycryptodome]

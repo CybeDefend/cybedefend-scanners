@@ -1,0 +1,51 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-ssh-insecure-host-key
+    languages: [java]
+    severity: WARNING
+    message: >-
+      The SSH client does not verify the server's host key: JSch with
+      StrictHostKeyChecking set to "no", sshj with a PromiscuousVerifier, or
+      Apache MINA SSHD with AcceptAllServerKeyVerifier. The client then never
+      checks that it talks to the intended server, so a network attacker can
+      impersonate it, capture the password or key-based login, and read or
+      change everything sent over the session (files, commands, tunnelled
+      traffic). Verify the host key: load a known_hosts file
+      (JSch.setKnownHosts, sshj loadKnownHosts, MINA KnownHostsServerKeyVerifier)
+      and keep StrictHostKeyChecking at "yes", or pin the server's expected
+      public key fingerprint.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $S.setConfig("StrictHostKeyChecking", $V)
+              - pattern: JSch.setConfig("StrictHostKeyChecking", $V)
+              - pattern: $CFG.put("StrictHostKeyChecking", $V)
+              - pattern: $CFG.setProperty("StrictHostKeyChecking", $V)
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^"(no|off|false)"$
+      - pattern: $SSH.addHostKeyVerifier(new PromiscuousVerifier())
+      - pattern: $SSH.addHostKeyVerifier(new net.schmizz.sshj.transport.verification.PromiscuousVerifier())
+      - pattern: $C.setServerKeyVerifier(AcceptAllServerKeyVerifier.INSTANCE)
+      - pattern: $C.setServerKeyVerifier(new AcceptAllServerKeyVerifier())
+      - pattern: |
+          $SSH.addHostKeyVerifier(($H, $P, $K) -> true)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/test/**"
+        - "*Test.java"
+        - "*IT.java"
+    metadata:
+      cwe:
+        - "CWE-322: Key Exchange without Entity Authentication"
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/322.html
+        - https://man.openbsd.org/ssh_config#StrictHostKeyChecking
+        - https://github.com/hierynomus/sshj
+      technology: [java, jsch, sshj, apache-mina-sshd]

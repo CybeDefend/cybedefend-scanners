@@ -1,0 +1,66 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-xml-external-entities
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      An XML parser of libxml2 is set to substitute entities or to load
+      external DTDs: XML_PARSE_NOENT or XML_PARSE_DTDLOAD in the options of
+      xmlReadMemory, xmlReadFile, xmlCtxtReadMemory, xmlCtxtUseOptions or an
+      xmlReader, xmlSubstituteEntitiesDefault(1), xmlLoadExtDtdDefaultValue
+      set, or replaceEntities on a parser context. With these options a
+      document that declares an external entity makes the parser read a local
+      file (file:///etc/passwd) or fetch a URL from the server's network
+      (XXE), and nested entities expand into gigabytes of memory. Parse
+      untrusted XML without these options (libxml2 does not resolve external
+      entities by default), add XML_PARSE_NONET, and use XML_PARSE_NO_XXE on
+      libxml2 2.13 or later when a DTD must be read.
+    pattern-either:
+      - patterns:
+          - pattern: $READ(..., $OPTS)
+          - metavariable-regex:
+              metavariable: $READ
+              regex: ^(xmlReadMemory|xmlReadFile|xmlReadDoc|xmlReadFd|xmlReadIO|xmlCtxtReadMemory|xmlCtxtReadFile|xmlCtxtReadDoc|xmlCtxtReadFd|xmlCtxtReadIO|xmlCtxtUseOptions|xmlCtxtSetOptions|xmlReaderForMemory|xmlReaderForFile|xmlReaderForDoc|xmlReaderForFd|xmlReaderForIO|xmlReaderNewMemory|xmlReaderNewFile|xmlReaderNewDoc|xmlParseInNodeContext|xmlCtxtResetPush)$
+          - metavariable-regex:
+              metavariable: $OPTS
+              regex: .*\b(XML_PARSE_NOENT|XML_PARSE_DTDLOAD)\b
+      - pattern: xmlSubstituteEntitiesDefault(1)
+      - patterns:
+          - pattern: xmlLoadExtDtdDefaultValue = $V
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(?!0$)
+      - patterns:
+          - pattern: xmlLoadExtDtdDefaultValue |= $V
+      - patterns:
+          - pattern-either:
+              - pattern: $CTXT->replaceEntities = $V
+              - pattern: $CTXT->loadsubset = $V
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(?!0$)
+      - patterns:
+          - pattern: xmlTextReaderSetParserProp($R, $PROP, $V)
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(XML_PARSER_SUBST_ENTITIES|XML_PARSER_LOADDTD)$
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(?!0$)
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/fuzz/**"
+    metadata:
+      cwe:
+        - "CWE-611: Improper Restriction of XML External Entity Reference"
+        - "CWE-776: Improper Restriction of Recursive Entity References in DTDs ('XML Entity Expansion')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
+      technology: [libxml2]

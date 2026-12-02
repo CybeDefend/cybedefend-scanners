@@ -1,0 +1,74 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-hardcoded-crypto-key
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An encryption key is written in the source code: the key of
+      PyCryptodome AES.new / DES3.new / ChaCha20.new, of cryptography's Fernet,
+      AESGCM, ChaCha20Poly1305 or algorithms.AES is a bytes or string
+      literal, or a module-level constant holding one. Anyone with the
+      repository or a deployed copy extracts the key, then decrypts every value
+      encrypted with it, and the key cannot be rotated
+      without a release. Load the key at run time from a secret store or an
+      environment variable (os.environ), generate it with
+      Fernet.generate_key() or os.urandom / secrets.token_bytes, and rotate it
+      if this value was ever committed.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $MOD.new($KEY, ...)
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(Crypto\.Cipher\.|Cryptodome\.Cipher\.)?(AES|DES3|DES|ChaCha20|ChaCha20_Poly1305|Salsa20|Blowfish|ARC2|ARC4|CAST)$
+              - pattern: Fernet($KEY)
+              - pattern: AESGCM($KEY)
+              - pattern: AESCCM($KEY, ...)
+              - pattern: AESSIV($KEY)
+              - pattern: ChaCha20Poly1305($KEY)
+              - pattern: algorithms.AES($KEY)
+              - pattern: algorithms.TripleDES($KEY)
+              - pattern: algorithms.ChaCha20($KEY, ...)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(b?"[^"]{8,}"|b?'[^']{8,}')(\.encode\([^)]*\))?$|^(bytes\.fromhex|base64\.b64decode|base64\.urlsafe_b64decode)\(b?("[^"]{8,}"|'[^']{8,}')\)$
+      - patterns:
+          - pattern-inside: |
+              $CONST = "..."
+              ...
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $MOD.new($CONST, ...)
+                      - pattern: $MOD.new($CONST.encode(...), ...)
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(Crypto\.Cipher\.|Cryptodome\.Cipher\.)?(AES|DES3|DES|ChaCha20|ChaCha20_Poly1305|Salsa20|Blowfish|ARC2|ARC4|CAST)$
+              - pattern: Fernet($CONST)
+              - pattern: AESGCM($CONST)
+              - pattern: ChaCha20Poly1305($CONST)
+              - pattern: algorithms.AES($CONST)
+          - metavariable-regex:
+              metavariable: $CONST
+              regex: ^[A-Z][A-Z0-9_]*$
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/test/**"
+        - "test_*.py"
+        - "*_test.py"
+        - "conftest.py"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://cryptography.io/en/latest/fernet/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#key-management
+      technology: [pycryptodome, cryptography]

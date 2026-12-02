@@ -1,0 +1,141 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-crypto-gcm-nonce-reuse
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      An AES-GCM or ChaCha20-Poly1305 cipher is initialised for encryption with
+      a nonce held in an object or companion object property (a
+      GCMParameterSpec, ChaCha20ParameterSpec or ByteArray built once for the
+      whole process), so every message encrypted with the same key reuses the
+      same nonce. Two GCM ciphertexts under one key and nonce reveal the XOR of
+      their plaintexts and let an attacker recover the authentication key and
+      forge messages. Build a new GCMParameterSpec for each encryption from
+      ByteArray(12).also { secureRandom.nextBytes(it) }, or call
+      cipher.init(Cipher.ENCRYPT_MODE, key) and read cipher.iv, and store the
+      nonce next to the ciphertext.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      object $O {
+                        ...
+                        val $F = $INIT
+                        ...
+                      }
+                  - pattern-inside: |
+                      class $C(...) {
+                        ...
+                        companion object {
+                          ...
+                          val $F = $INIT
+                          ...
+                        }
+                        ...
+                      }
+                  - pattern-inside: |
+                      class $C {
+                        ...
+                        companion object {
+                          ...
+                          val $F = $INIT
+                          ...
+                        }
+                        ...
+                      }
+              - metavariable-regex:
+                  metavariable: $INIT
+                  regex: ^(javax\.crypto\.spec\.)?(GCMParameterSpec|ChaCha20ParameterSpec)\(
+              - pattern-either:
+                  - pattern: $CIPHER.init(Cipher.ENCRYPT_MODE, $KEY, $F, ...)
+                  - pattern: init(Cipher.ENCRYPT_MODE, $KEY, $F, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      object $O {
+                        ...
+                        val $F = $INIT
+                        ...
+                      }
+                  - pattern-inside: |
+                      class $C(...) {
+                        ...
+                        companion object {
+                          ...
+                          val $F = $INIT
+                          ...
+                        }
+                        ...
+                      }
+                  - pattern-inside: |
+                      class $C {
+                        ...
+                        companion object {
+                          ...
+                          val $F = $INIT
+                          ...
+                        }
+                        ...
+                      }
+              # literal arrays are reported by kotlin-crypto-static-iv
+              - metavariable-regex:
+                  metavariable: $INIT
+                  regex: '^(?!byteArrayOf\(|"|(javax\.crypto\.spec\.)?(GCMParameterSpec|ChaCha20ParameterSpec|IvParameterSpec)\()'
+              - pattern-either:
+                  - pattern-inside: |
+                      fun $M(...): $R {
+                        ...
+                        $CIPHER.init(Cipher.ENCRYPT_MODE, ...)
+                        ...
+                      }
+                  - pattern-inside: |
+                      fun $M(...) {
+                        ...
+                        $CIPHER.init(Cipher.ENCRYPT_MODE, ...)
+                        ...
+                      }
+              - pattern-either:
+                  - pattern: GCMParameterSpec($TLEN, $F, ...)
+                  - pattern: ChaCha20ParameterSpec($F, ...)
+              - pattern-not-inside: |
+                  $RND.nextBytes($F)
+                  ...
+              - pattern-not-inside: |
+                  $FN(..., $F, ...)
+                  ...
+                  $CIPHER.init(...)
+              - pattern-not-inside: |
+                  $FN(..., $F, ...)
+                  ...
+                  val $SPEC = $INIT2
+                  ...
+              - pattern-not-inside: |
+                  $F[$I] = $V
+                  ...
+      # a local value of the same name shadows the property
+      - pattern-not-inside: |
+          fun $M2(...) {
+            ...
+            val $F = $LOCAL
+            ...
+          }
+      - pattern-not-inside: |
+          fun $M2(...): $R2 {
+            ...
+            val $F = $LOCAL
+            ...
+          }
+    metadata:
+      cwe:
+        - "CWE-323: Reusing a Nonce, Key Pair in Encryption"
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/323.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/javax/crypto/spec/GCMParameterSpec.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [kotlin, crypto]

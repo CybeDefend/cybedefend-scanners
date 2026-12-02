@@ -1,0 +1,147 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-xpath-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request is written into the text of an XPath
+      expression (xpath select or evaluate, fontoxpath evaluateXPath). A quote in the value ends the string literal of the
+      expression, so an attacker adds conditions such as or '1'='1' to read
+      every node of the document or to bypass a login check backed by an XML
+      store. Keep the expression constant and pass the value as an XPath
+      variable (xpath.parse(expr).select({ node, variables }), the variables
+      argument of fontoxpath), or check it against an allowlist or a strict
+      pattern before use.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+              - pattern: $REQ.state
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+              - pattern: $CTX.header
+              - pattern: $CTX.url
+              - pattern: $CTX.originalUrl
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - pattern: event.headers
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $H(..., {..., $P, ...}, ...) { ... }
+              - pattern: |
+                  function $H(..., {..., $P, ...}: $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|searchParams|url)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F(..., $FD: FormData, ...) { ... }
+              - pattern: |
+                  ($FD: FormData) => $BODY
+          - focus-metavariable: $FD
+      - patterns:
+          - pattern: |
+              function $F($PARENT, $ARGS, $CTX, ...) { ... }
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(_+\w*|parent|root|obj|source)$
+          - metavariable-regex:
+              metavariable: $ARGS
+              regex: ^(args|_args)$
+          - focus-metavariable: $ARGS
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Boolean(...)
+      - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RE.test($VAL)
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern: $ESC(...)
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^(\w+\.)*(escape\w*|\w*escape|sanitize\w*|xpathLiteral|quoteXPath\w*)$
+    # Every sink names its library function, so files that never call one are skipped quickly.
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: xpath.select($EXPR, ...)
+              - pattern: xpath.select1($EXPR, ...)
+              - pattern: xpath.selectWithResolver($EXPR, ...)
+              - pattern: xpath.evaluate($EXPR, ...)
+              - pattern: xpath.parse($EXPR)
+              - pattern: xpath.useNamespaces(...)($EXPR, ...)
+              - pattern: evaluateXPath($EXPR, ...)
+              - pattern: evaluateXPathToNodes($EXPR, ...)
+              - pattern: evaluateXPathToFirstNode($EXPR, ...)
+              - pattern: evaluateXPathToString($EXPR, ...)
+              - pattern: evaluateXPathToStrings($EXPR, ...)
+              - pattern: evaluateXPathToBoolean($EXPR, ...)
+              - pattern: evaluateXPathToNumber($EXPR, ...)
+              - pattern: evaluateXPathToArray($EXPR, ...)
+              - pattern: evaluateXPathToMap($EXPR, ...)
+          - focus-metavariable: $EXPR
+    metadata:
+      cwe:
+        - "CWE-643: Improper Neutralization of Data within XPath Expressions ('XPath Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/643.html
+        - https://owasp.org/www-community/attacks/XPATH_Injection
+        - https://github.com/goto100/xpath
+      technology: [node.js, xpath, fontoxpath]

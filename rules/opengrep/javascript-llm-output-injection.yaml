@@ -63,6 +63,12 @@ rules:
                   $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY)
               - pattern: |
                   $SERVER.registerTool($NAME, $SPEC, async ($ARGS, ...) => $BODY)
+              # The low-level MCP CallToolRequestSchema handler
+              # (request.params.arguments).
+              # (A block-bodied arrow function matches the function form.)
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, async ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, async function ($ARGS, ...) { ... })
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, function ($ARGS, ...) { ... })
           - focus-metavariable: $ARGS
     pattern-sanitizers:
       - pattern: parseInt(...)

@@ -1,0 +1,165 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-csv-formula-injection
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into a CSV or spreadsheet
+      export (scala-csv writeRow/writeAll, OpenCSV writeNext, Commons CSV printRecord, Jackson CSV, an Apache POI formula cell). When a cell starts with =, +, -, @, a tab or a
+      carriage return, Excel and LibreOffice run it as a formula, so a value
+      such as =HYPERLINK(...) or a DDE payload sent by an attacker runs on the
+      computer of the employee who opens the export. Neutralise every text
+      cell before writing it: prefix a single quote when it starts with one
+      of those characters, write numbers as numbers, and never pass request
+      text to setCellFormula.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $REQ.$ACC
+                      - pattern: $REQ.$ACC(...)
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                  - metavariable-regex:
+                      metavariable: $ACC
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT.async { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT($BP) { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT.async($BP) { ... }'
+                  - metavariable-regex:
+                      metavariable: $ACT
+                      regex: ^(Action|\w+Action|Open\w*|Auth\w*|Secure\w*|Secured\w*|Scoped\w*|Authenticated\w*|Authorized\w*|UserAware\w*)$
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|BigDecimal|BigInt|UUID|java\.util\.UUID|Call|play\.api\.mvc\.Call|LocalDate|LocalDateTime|Instant|DateTime|Option\[(Int|Long|Boolean|Double|UUID)\]|Seq\[(Int|Long)\]|List\[(Int|Long)\])$)
+                  - focus-metavariable: $P
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$DIR(...) { $X => ... }'
+                      - pattern: '$DIR(...) { ($X, $Y) => ... }'
+                      - pattern: '$DIR(...) { ($Y, $X) => ... }'
+                      - pattern: '$DIR { $X => ... }'
+                  - metavariable-regex:
+                      metavariable: $DIR
+                      regex: ^(parameter|parameters|parameterMap|parameterMultiMap|parameterSeq|formField|formFields|formFieldMap|formFieldMultiMap|formFieldSeq|headerValueByName|optionalHeaderValueByName|headerValue|optionalHeaderValue|headerValuePF|optionalHeaderValuePF|cookie|optionalCookie|entity|path|pathPrefix|pathSuffix|rawPathPrefix|pathPrefixTest|extractUri|extractRequest|extractRequestEntity|extractUnmatchedPath|extractMatchedPath|extractDataBytes|extractStrictEntity|fileUpload|fileUploadAll|storeUploadedFile|storeUploadedFiles|uploadedFile|toStrictEntity)$
+                  - pattern-not: '$DIR(<... IntNumber ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... LongNumber ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... JavaUUID ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Int] ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Long] ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Boolean] ...>) { $X => ... }'
+                  - focus-metavariable: $X
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$REQ.decode[$T] { $X => ... }'
+                      - pattern: '$REQ.as[$T].flatMap { $X => ... }'
+                      - pattern: '$REQ.as[$T].map { $X => ... }'
+                      - pattern: '$REQ.body.file($N).map { $X => ... }'
+                      - pattern: '$REQ.body.file($N).foreach { $X => ... }'
+                      - pattern: '$F.bindFromRequest(...).fold($E, $X => $B)'
+                      - pattern: '$REQ.body.validate[$T].fold($E, $X => $B)'
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                  - focus-metavariable: $X
+              - pattern: $F.bindFromRequest(...)
+              - pattern: params($K)
+              - patterns:
+                  - pattern-either:
+                      - pattern: params.$GET(...)
+                      - pattern: multiParams.$GET(...)
+                      - pattern: fileParams.$GET(...)
+                  - metavariable-regex:
+                      metavariable: $GET
+                      regex: ^(get|getOrElse|getAs|apply|lift|getOrElseUpdate|head|headOption)$
+              - pattern: multiParams($K)
+              - pattern: fileParams($K)
+    pattern-sanitizers:
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $O.$F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$CONV
+              - pattern: $X.$CONV(...)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(toInt|toLong|toDouble|toFloat|toBoolean|toIntOption|toLongOption|toDoubleOption|length|size|isEmpty|nonEmpty|hashCode|contains|startsWith|endsWith|matches|equals)$
+      - pattern: |
+          "'" + $X
+      - pattern: |
+          s"'$X"
+      - patterns:
+          - pattern: $O.$F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(find\w*|lookup\w*|retrieve\w*|get\w*By[A-Z]\w*|list\w*|fetch\w*|select\w*|count\w*)$
+      - by-side-effect: true
+        patterns:
+          - pattern: $X.startsWith($C)
+          - metavariable-regex:
+              metavariable: $C
+              regex: '[\s\S]*='
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              # OpenCSV, univocity, kotlin-csv, scala-csv
+              - pattern: $W.writeNext($ROW, ...)
+              # Apache Commons CSV
+              - pattern: $W.printRecord(..., $ROW, ...)
+              - pattern: $W.printRecords(..., $ROW, ...)
+              # Apache POI / any spreadsheet API: a formula built from request text
+              - pattern: $CELL.setCellFormula($ROW)
+          - focus-metavariable: $ROW
+      - patterns:
+          - pattern-either:
+              - pattern: $W.print($ROW)
+              - pattern: $W.writeAll($ROW, ...)
+              - pattern: $W.writeRow($ROW, ...)
+              - pattern: $W.writeRows($ROW, ...)
+          - metavariable-regex:
+              metavariable: $W
+              regex: (?i)^(this\.)?(\w*(csv|writer|wtr)\w*|csvWriter\(.*\))$
+          - focus-metavariable: $ROW
+      # Jackson CSV: csvMapper.writer(schema).writeValueAsString(value)
+      - patterns:
+          - pattern-either:
+              - pattern: $CM.writer(...).$WV($ROW)
+              - pattern: $CM.writer(...).$WV($OUT, $ROW)
+          - metavariable-regex:
+              metavariable: $CM
+              regex: (?i)^(this\.)?\w*csv\w*$
+          - metavariable-regex:
+              metavariable: $WV
+              regex: ^(writeValue|writeValueAsString|writeValueAsBytes|writeValues)$
+          - focus-metavariable: $ROW
+    metadata:
+      cwe:
+        - "CWE-1236: Improper Neutralization of Formula Elements in a CSV File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1236.html
+        - https://owasp.org/www-community/attacks/CSV_Injection
+        - https://poi.apache.org/apidocs/dev/org/apache/poi/ss/usermodel/Cell.html
+      technology: [play, opencsv, commons-csv, scala-csv, apache-poi]

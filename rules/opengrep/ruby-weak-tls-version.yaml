@@ -1,0 +1,37 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-weak-tls-version
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      A Ruby TLS connection is set to use SSL 3.0, TLS 1.0 or TLS 1.1:
+      ssl_version or min_version of an OpenSSL::SSL::SSLContext, Net::HTTP or
+      a Faraday / HTTParty ssl option set to SSLv3, TLSv1, TLSv1_1, TLS1 or
+      TLS1_1, or the matching OpenSSL::SSL version constant. These protocol
+      versions are deprecated (RFC 8996) and have known weaknesses (POODLE,
+      BEAST, weak hash and cipher choices), so an attacker on the network can
+      push the connection down to them and attack the session. Remove the
+      override to keep OpenSSL's default, or set min_version to
+      OpenSSL::SSL::TLS1_2_VERSION (:TLS1_2) or higher.
+    # A regex keeps this cheap: structural patterns over every hash and
+    # assignment of a large code base are slow, and these names are specific.
+    patterns:
+      - pattern-regex: '(?m)^[^#\n]*?(?:\b(?:ssl_version|min_version|max_version)\s*(?:=|:|=>)\s*|:(?:ssl_version|min_version|max_version)\s*=>\s*|\bversion:\s*(?=:(?:SSLv2|SSLv3|TLSv1|TLSv1_1)\b)|SSLContext\.new\(\s*)((?::|["''])?(?:SSLv2|SSLv3|TLSv1|TLSv1_1|TLS1|TLS1_1)(?:_client|_server)?["'']?(?![\w.])|(?:OpenSSL::SSL::)?(?:SSL2|SSL3|TLS1|TLS1_1)_VERSION\b)'
+      - focus-metavariable: $1
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://docs.ruby-lang.org/en/master/OpenSSL/SSL/SSLContext.html
+        - https://www.rfc-editor.org/rfc/rfc8996
+      technology: [ruby, openssl]

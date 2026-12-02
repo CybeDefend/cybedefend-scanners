@@ -1,0 +1,94 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-host-header-link-poisoning
+    languages: [go]
+    severity: WARNING
+    message: >-
+      A link built from the Host header of the request (r.Host,
+      c.Request.Host in Gin, c.Request().Host in Echo, c.Hostname() or
+      c.BaseURL() in Fiber, or the X-Forwarded-Host or Origin header) is put
+      into an e-mail or a password-reset, verification or invitation
+      message. An attacker who asks for a reset of the victim's account while
+      sending their own Host header gets the victim's secret token in a link
+      that points to the attacker's server: one click and the account is
+      taken over. Build links sent to users from a configured base URL (a
+      PUBLIC_URL setting) instead of the request, and only trust
+      X-Forwarded-Host behind a proxy that overwrites it.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: '($R : *http.Request).Host'
+          - patterns:
+              - pattern: '($R : *http.Request).Header.Get("$H")'
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: (?i)^(x-forwarded-host|x-forwarded-server|x-original-host|origin)$
+          - pattern: '($C : *gin.Context).Request.Host'
+          - pattern: '($C : echo.Context).Request().Host'
+          - pattern: '($C : *fiber.Ctx).Hostname()'
+          - pattern: '($C : *fiber.Ctx).BaseURL()'
+          - pattern: '($C : fiber.Ctx).Hostname()'
+          - pattern: '($C : fiber.Ctx).BaseURL()'
+          - patterns:
+              - pattern-either:
+                  - pattern: '($C : *gin.Context).GetHeader("$H")'
+                  - pattern: '($C : *fiber.Ctx).Get("$H", ...)'
+                  - pattern: '($C : fiber.Ctx).Get("$H", ...)'
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: (?i)^(host|x-forwarded-host|x-forwarded-server|x-original-host|origin)$
+    pattern-propagators:
+      - pattern: $T.Execute(&$W, $DATA)
+        from: $DATA
+        to: $W
+      - pattern: $T.Execute($W, $DATA)
+        from: $DATA
+        to: $W
+      - pattern: $T.ExecuteTemplate(&$W, $NAME, $DATA)
+        from: $DATA
+        to: $W
+      - pattern: $T.ExecuteTemplate($W, $NAME, $DATA)
+        from: $DATA
+        to: $W
+      - pattern: $BUF.WriteString($FROM)
+        from: $FROM
+        to: $BUF
+      - pattern: fmt.Fprintf($BUF, ..., $FROM, ...)
+        from: $FROM
+        to: $BUF
+    pattern-sinks:
+      - pattern-either:
+          # net/smtp, gomail / go-mail, SendGrid.
+          - pattern: smtp.SendMail(...)
+          - pattern: mail.NewSingleEmail(...)
+          - pattern: mail.NewContent(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $M.SetBody(...)
+                  - pattern: $M.AddAlternative(...)
+                  - pattern: $M.SetBodyString(...)
+                  - pattern: $M.AddAlternativeString(...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: (?i)^(m|\w*(msg|message|mail|email)\w*)$
+          # Application helpers named after the e-mail or the reset/verification link they send.
+          - patterns:
+              - pattern-either:
+                  - pattern: $FN(...)
+                  - pattern: $OBJ.$FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^((send|deliver|queue|enqueue|dispatch)\w*(mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|loginlink)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*(link|url|mail|email|message|notification|sms))$
+    metadata:
+      cwe:
+        - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"
+        - "CWE-644: Improper Neutralization of HTTP Headers for Scripting Syntax"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/640.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+        - https://pkg.go.dev/net/http#Request
+      technology: [net/http, gin, echo, fiber]

@@ -1,0 +1,106 @@
+// Annotated test file for java-template-injection. Deliberately vulnerable: do not run.
+package com.example;
+
+import com.hubspot.jinjava.Jinjava;
+import freemarker.cache.StringTemplateLoader;
+import freemarker.template.Configuration;
+import freemarker.template.Template;
+import groovy.text.SimpleTemplateEngine;
+import io.pebbletemplates.pebble.PebbleEngine;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.util.Map;
+import javax.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.*;
+import org.thymeleaf.TemplateEngine;
+import org.thymeleaf.context.Context;
+
+@RestController
+public class TemplateController {
+    private final Configuration cfg = new Configuration(Configuration.VERSION_2_3_32);
+    private final TemplateEngine templateEngine = new TemplateEngine();
+    private final PebbleEngine pebble = new PebbleEngine.Builder().build();
+    private final Jinjava jinjava = new Jinjava();
+    private static final Map<String, String> VIEWS = Map.of("a", "views/a", "b", "views/b");
+
+    @PostMapping("/preview")
+    public String preview(@RequestBody String body) throws Exception {
+        // ruleid: java-template-injection
+        Template t = new Template("preview", new StringReader(body), cfg);
+        StringWriter out = new StringWriter();
+        t.process(Map.of(), out);
+        return out.toString();
+    }
+
+    @GetMapping("/greet")
+    public String greet(@RequestParam String name) throws Exception {
+        String src = "<p>Hello " + name + "</p>";
+        // ruleid: java-template-injection
+        Template t = new Template("greet", src, cfg);
+        return t.toString();
+    }
+
+    @GetMapping("/loader")
+    public void loader(HttpServletRequest request) {
+        StringTemplateLoader loader = new StringTemplateLoader();
+        // ruleid: java-template-injection
+        loader.putTemplate("custom", request.getParameter("tpl"));
+    }
+
+    @GetMapping("/thymeleaf")
+    public String thymeleaf(@RequestParam String view) {
+        Context ctx = new Context();
+        // ruleid: java-template-injection
+        return templateEngine.process(view, ctx);
+    }
+
+    @GetMapping("/pebble")
+    public String pebble(@RequestParam("t") String tpl) throws Exception {
+        StringWriter w = new StringWriter();
+        // ruleid: java-template-injection
+        pebble.getLiteralTemplate(tpl).evaluate(w);
+        return w.toString();
+    }
+
+    @GetMapping("/jinjava")
+    public String jinja(@RequestHeader("X-Template") String tpl) {
+        // ruleid: java-template-injection
+        return jinjava.render(tpl, Map.of());
+    }
+
+    @GetMapping("/groovy")
+    public String groovy(@RequestParam String tpl) throws Exception {
+        // ruleid: java-template-injection
+        return new SimpleTemplateEngine().createTemplate(tpl).make(Map.of()).toString();
+    }
+
+    @GetMapping("/model")
+    public String model(@RequestParam String name) throws Exception {
+        Template t = new Template("greet", new StringReader("<p>Hello ${name}</p>"), cfg);
+        StringWriter out = new StringWriter();
+        // ok: java-template-injection
+        t.process(Map.of("name", name), out);
+        Context ctx = new Context();
+        ctx.setVariable("name", name);
+        // ok: java-template-injection
+        return templateEngine.process("greeting", ctx);
+    }
+
+    @GetMapping("/mapped")
+    public String mapped(@RequestParam String view) {
+        String chosen = VIEWS.getOrDefault(view, "views/a");
+        // ok: java-template-injection
+        return templateEngine.process(chosen, new Context());
+    }
+
+    @GetMapping("/jinja-vars")
+    public String jinjaVars(@RequestParam String name) {
+        // ok: java-template-injection
+        return jinjava.render("Hello {{ name }}", Map.of("name", name));
+    }
+
+    public String fromConfig(String templateText) throws Exception {
+        // ok: java-template-injection
+        return new Template("cfg", new StringReader(templateText), cfg).toString();
+    }
+}

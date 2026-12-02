@@ -1,0 +1,99 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-host-header-link-poisoning
+    languages: [php]
+    severity: WARNING
+    message: >-
+      A link built from the Host header of the request
+      ($_SERVER['HTTP_HOST'], HTTP_X_FORWARDED_HOST, SERVER_NAME, a Symfony
+      or Laravel Request getHost(), getHttpHost(), getSchemeAndHttpHost() or
+      root()) is put into an e-mail or a password-reset, verification or
+      invitation message (mail(), wp_mail, PHPMailer, Symfony Mailer,
+      Laravel Mail or a MailMessage action). An attacker who asks for a reset
+      of the victim's account while sending their own Host header gets the
+      victim's secret token in a link that points to the attacker's server:
+      one click and the account is taken over. Build links sent to users
+      from a configured base URL (APP_URL, a parameter), and restrict the
+      accepted hosts (Symfony trusted_hosts, Laravel TrustHosts).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern: $_SERVER['$H']
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: ^(HTTP_HOST|HTTP_X_FORWARDED_HOST|HTTP_X_FORWARDED_SERVER|HTTP_ORIGIN|SERVER_NAME)$
+          - patterns:
+              - pattern-either:
+                  - pattern: $REQ->$GET()
+                  - pattern: $REQ->$GET($ARG)
+              - metavariable-regex:
+                  metavariable: $GET
+                  regex: ^(getHost|getHttpHost|getSchemeAndHttpHost|getUriForPath|getUri|root|httpHost|schemeAndHttpHost)$
+              - metavariable-regex:
+                  metavariable: $REQ
+                  regex: (?i)^(\$(this->)?\w*request\w*|request\(\)|\$\w*request\w*->getUri\(\))$
+          - patterns:
+              - pattern: Request::$GET(...)
+              - metavariable-regex:
+                  metavariable: $GET
+                  regex: ^(getHost|getHttpHost|getSchemeAndHttpHost|getUriForPath|getUri|root)$
+          - patterns:
+              - pattern-either:
+                  - pattern: $REQ->headers->get('$H', ...)
+                  - pattern: $REQ->header('$H', ...)
+                  - pattern: Request::header('$H', ...)
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: (?i)^(host|x-forwarded-host|x-forwarded-server|origin)$
+    pattern-sinks:
+      - pattern-either:
+          - pattern: mail(...)
+          - pattern: wp_mail(...)
+          - pattern: Mail::raw(...)
+          - pattern: Mail::html(...)
+          - pattern: Mail::send(...)
+          - pattern: Mail::to(...)->send(...)
+          - pattern: Mail::to(...)->queue(...)
+          - pattern: $NOTIFIABLE->notify(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $M->Body = $X
+                  - pattern: $M->AltBody = $X
+                  - pattern: $M->msgHTML(...)
+                  - pattern: $M->html(...)
+                  - pattern: $M->text(...)
+                  - pattern: $M->setBody(...)
+                  - pattern: $M->addPart(...)
+                  - pattern: $M->context(...)
+                  - pattern: $M->action(...)
+                  - pattern: $M->line(...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: (?i)^\$(this->)?\w*(mail|message|msg|email|notification)\w*$
+          - pattern: (new Email())->html(...)
+          - pattern: (new Email())->text(...)
+          - pattern: (new MailMessage)->action(...)
+          - pattern: (new MailMessage())->action(...)
+          # Application helpers named after the e-mail or the reset/verification link they send.
+          - patterns:
+              - pattern-either:
+                  - pattern: $FN(...)
+                  - pattern: $OBJ->$FN(...)
+                  - pattern: $CLS::$FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^((send|deliver|queue|enqueue|dispatch)_?\w*(mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|login_?link)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*_?(link|url|mail|email|message|notification|sms))$
+    metadata:
+      cwe:
+        - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"
+        - "CWE-644: Improper Neutralization of HTTP Headers for Scripting Syntax"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/640.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+        - https://symfony.com/doc/current/reference/configuration/framework.html#trusted-hosts
+      technology: [php, symfony, laravel, wordpress, phpmailer]

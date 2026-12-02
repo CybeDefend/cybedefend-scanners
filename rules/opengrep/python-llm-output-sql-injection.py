@@ -1,4 +1,5 @@
 # Annotated test file for python-llm-output-sql-injection. Deliberately vulnerable: do not run.
+import json
 import sqlite3
 
 import anthropic
@@ -68,3 +69,20 @@ def plain_sql(conn, user_query):
     # Not model output.
     # ok: python-llm-output-sql-injection
     conn.execute("SELECT 1")
+
+
+def anthropic_tool_sql(question, conn):
+    msg = claude.messages.create(model="claude-sonnet-4-5", max_tokens=512, tools=[], messages=[{"role": "user", "content": question}])
+    for block in msg.content:
+        if block.type == "tool_use":
+            # ruleid: python-llm-output-sql-injection
+            conn.execute(block.input["sql"])
+
+
+def openai_tool_sql(question, conn):
+    resp = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": question}], tools=[])
+    args = json.loads(resp.choices[0].message.tool_calls[0].function.arguments)
+    # ruleid: python-llm-output-sql-injection
+    conn.execute(f"SELECT * FROM orders WHERE status = '{args['status']}'")
+    # ok: python-llm-output-sql-injection
+    conn.execute("SELECT * FROM orders WHERE status = ?", (args["status"],))

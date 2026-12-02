@@ -1,0 +1,169 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-llm-prompt-injection-system-message
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into the system or developer
+      instructions of a language model call (a message with the system or
+      developer role, the system option of the Vercel AI SDK or of
+      Anthropic's messages API, the instructions of the OpenAI Responses API
+      or of an agent, Gemini's systemInstruction, a LangChain SystemMessage
+      or system prompt template). Models give these instructions more
+      authority than the user's messages, so whoever sends the request can
+      write "ignore the rules above" there, lift the guardrails, make the
+      model reveal its prompt and tools, or steer the tools it calls. Keep
+      the system prompt constant, send what the user wrote as a user-role
+      message, and when a request value has to shape the instructions, map
+      it onto a fixed set of choices (ALLOWED.includes(value)) instead of
+      copying its text.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+              - pattern: $REQ.state
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+              - pattern: $CTX.header
+              - pattern: $CTX.url
+              - pattern: $CTX.originalUrl
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - pattern: event.headers
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $H(..., {..., $P, ...}, ...) { ... }
+              - pattern: |
+                  function $H(..., {..., $P, ...}: $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|searchParams|url)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F(..., $FD: FormData, ...) { ... }
+              - pattern: |
+                  ($FD: FormData) => $BODY
+          - focus-metavariable: $FD
+      - patterns:
+          - pattern: |
+              function $F($PARENT, $ARGS, $CTX, ...) { ... }
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(_+\w*|parent|root|obj|source)$
+          - metavariable-regex:
+              metavariable: $ARGS
+              regex: ^(args|_args)$
+          - focus-metavariable: $ARGS
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Boolean(...)
+      - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RE.test($VAL)
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+          - focus-metavariable: $VAL
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: '{..., role: $ROLE, ..., content: $PROMPT, ...}'
+              - pattern: '{..., content: $PROMPT, ..., role: $ROLE, ...}'
+          - metavariable-regex:
+              metavariable: $ROLE
+              regex: ^["'`](system|developer)["'`]$
+          - focus-metavariable: $PROMPT
+      - patterns:
+          - pattern-either:
+              # Vercel AI SDK
+              - patterns:
+                  - pattern: '$GEN({..., system: $PROMPT, ...})'
+                  - metavariable-regex:
+                      metavariable: $GEN
+                      regex: ^(generateText|streamText|generateObject|streamObject)$
+              # Anthropic
+              - pattern: '$C.messages.create({..., system: $PROMPT, ...}, ...)'
+              - pattern: '$C.messages.stream({..., system: $PROMPT, ...}, ...)'
+              # OpenAI Responses API, OpenAI Agents SDK and AI SDK agents
+              - pattern: '$C.responses.create({..., instructions: $PROMPT, ...}, ...)'
+              - pattern: '$C.responses.stream({..., instructions: $PROMPT, ...}, ...)'
+              - pattern: 'new Agent({..., instructions: $PROMPT, ...})'
+              - pattern: 'new Agent({..., system: $PROMPT, ...})'
+              # Google Gen AI
+              - pattern: '$AI.getGenerativeModel({..., systemInstruction: $PROMPT, ...}, ...)'
+              - pattern: '$AI.models.generateContent({..., config: {..., systemInstruction: $PROMPT, ...}, ...})'
+              - pattern: '$AI.models.generateContentStream({..., config: {..., systemInstruction: $PROMPT, ...}, ...})'
+              # Ollama
+              - patterns:
+                  - pattern: '$OLLAMA.generate({..., system: $PROMPT, ...})'
+                  - metavariable-regex:
+                      metavariable: $OLLAMA
+                      regex: ^(this\.)?ollama$
+              # LangChain
+              - pattern: new SystemMessage($PROMPT)
+              - pattern: 'new SystemMessage({..., content: $PROMPT, ...})'
+              - pattern: SystemMessagePromptTemplate.fromTemplate($PROMPT, ...)
+              - pattern: '$PT.fromMessages([..., ["system", $PROMPT], ...], ...)'
+          - focus-metavariable: $PROMPT
+    metadata:
+      cwe:
+        - "CWE-1427: Improper Neutralization of Input Used for LLM Prompting"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1427.html
+        - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+        - https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+      technology: [openai, anthropic, vercel-ai-sdk, google-genai, langchain, express, nextjs]

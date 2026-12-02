@@ -1,0 +1,82 @@
+// Annotated test file for java-csv-formula-injection. Deliberately vulnerable: do not run.
+package com.example.export;
+
+import com.opencsv.CSVWriter;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVPrinter;
+import org.apache.poi.ss.usermodel.Cell;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.StringWriter;
+import java.util.List;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+public class ExportController {
+
+    private final OrderRepository orderRepository;
+    private final CsvMapper csvMapper = new CsvMapper();
+
+    @GetMapping("/export")
+    public String export(@RequestParam String name, @RequestParam int count) throws Exception {
+        StringWriter out = new StringWriter();
+        CSVWriter writer = new CSVWriter(out);
+        // ruleid: java-csv-formula-injection
+        writer.writeNext(new String[] {"Name", name});
+        // ruleid: java-csv-formula-injection
+        writer.writeNext(new String[] {"Title", "Report for " + name});
+        // ok: java-csv-formula-injection
+        writer.writeNext(new String[] {"Name", escapeCsvCell(name)});
+        // ok: java-csv-formula-injection
+        writer.writeNext(new String[] {"Name", CsvUtils.sanitizeFormula(name)});
+        // ok: java-csv-formula-injection
+        writer.writeNext(new String[] {"Count", String.valueOf(count)});
+        // ok: java-csv-formula-injection
+        writer.writeNext(new String[] {"Name", "Email"});
+        // ok: java-csv-formula-injection
+        writer.writeNext(new String[] {"Name", "'" + name});
+        return out.toString();
+    }
+
+    @PostMapping("/commons")
+    public String commons(@RequestBody NoteForm form) throws Exception {
+        StringWriter out = new StringWriter();
+        CSVPrinter printer = new CSVPrinter(out, CSVFormat.DEFAULT);
+        // ruleid: java-csv-formula-injection
+        printer.printRecord(form.getTitle(), form.getNote());
+        String comment = form.getComment();
+        if (comment.startsWith("=") || comment.startsWith("+")) {
+            comment = "'" + comment;
+        }
+        // ok: java-csv-formula-injection
+        printer.printRecord("comment", comment);
+        // Stored rows are not request text (known limit of this rule).
+        List<Order> orders = orderRepository.findByCustomer(form.getCustomer());
+        for (Order o : orders) {
+            // ok: java-csv-formula-injection
+            printer.printRecord(o.getReference(), o.getNote());
+        }
+        return out.toString();
+    }
+
+    @PostMapping("/jackson")
+    public String jackson(@RequestBody List<Row> rows) throws Exception {
+        // ruleid: java-csv-formula-injection
+        return csvMapper.writerFor(Row.class).with(schema).writeValueAsString(rows);
+    }
+
+    public void servlet(HttpServletRequest request, Cell cell, CSVWriter csvWriter, BufferedSink sink) throws Exception {
+        String expr = request.getParameter("expr");
+        // ruleid: java-csv-formula-injection
+        cell.setCellFormula(expr);
+        // ok: java-csv-formula-injection
+        cell.setCellFormula("SUM(A1:A3)");
+        // ok: java-csv-formula-injection
+        cell.setCellValue(expr);
+        // ruleid: java-csv-formula-injection
+        csvWriter.writeAll(List.of(new String[] {request.getHeader("X-Label")}));
+        // ok: java-csv-formula-injection
+        sink.writeAll(Okio.source(request.getInputStream()));
+        // ok: java-csv-formula-injection
+        System.out.print(expr);
+    }
+}

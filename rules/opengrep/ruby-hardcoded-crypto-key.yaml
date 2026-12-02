@@ -1,0 +1,64 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-hardcoded-crypto-key
+    languages: [ruby]
+    severity: ERROR
+    message: >-
+      An encryption or message signing key is written in the source code: the key of an
+      OpenSSL::Cipher, of ActiveSupport::MessageEncryptor or
+      MessageVerifier, or of an RbNaCl box is a string literal or a constant
+      holding one. Anyone with the repository or a deployed copy extracts the
+      key, then decrypts every value encrypted with it or forges signed messages,
+      and the key cannot be rotated without a release. Read the key at run time
+      from Rails credentials, a secret store or an environment variable
+      (ENV.fetch), derive purpose-specific keys with
+      Rails.application.key_generator, and rotate the key if this value was
+      ever committed.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $C.key = $KEY
+                  - metavariable-regex:
+                      metavariable: $C
+                      regex: (?i)^@?\w*(cipher|aes|crypt|des|decipher)\w*$
+              - pattern: ActiveSupport::MessageEncryptor.new($KEY, ...)
+              - pattern: ActiveSupport::MessageVerifier.new($KEY, ...)
+              - pattern: RbNaCl::SecretBox.new($KEY)
+              - pattern: RbNaCl::SimpleBox.from_secret_key($KEY)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^("[^"#]{8,}"|'[^']{8,}')(\.b|\.bytes|\.unpack1?\(["'][^"']*["']\))?$|^\[("[^"]{8,}"|'[^']{8,}')\]\.pack\(["'][^"']*["']\)$|^(Base64\.(strict_)?decode64|\[)\(?("[^"]{8,}"|'[^']{8,}')\)?$
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $CONST = "..."
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern: $C.key = $CONST
+                  - metavariable-regex:
+                      metavariable: $C
+                      regex: (?i)^@?\w*(cipher|aes|crypt|des|decipher)\w*$
+              - pattern: ActiveSupport::MessageVerifier.new($CONST, ...)
+              - pattern: ActiveSupport::MessageEncryptor.new($CONST, ...)
+          - metavariable-regex:
+              metavariable: $CONST
+              regex: ^[A-Z][A-Z0-9_]*$
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://docs.ruby-lang.org/en/master/OpenSSL/Cipher.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#key-management
+      technology: [ruby, openssl, rails]

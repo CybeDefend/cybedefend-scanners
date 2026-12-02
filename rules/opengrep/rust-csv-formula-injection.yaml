@@ -1,0 +1,116 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-csv-formula-injection
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into a CSV or spreadsheet
+      export (csv crate Writer write_record, write_field or serialize,
+      rust_xlsxwriter write_formula). The csv crate quotes separators but
+      leaves a leading =, +, -, @, tab or carriage return alone, and Excel and
+      LibreOffice run such a cell as a formula, so a value such as
+      =HYPERLINK(...) or a DDE payload sent by an attacker runs on the
+      computer of the employee who opens the export. Neutralise every text
+      cell before writing it: prefix a single quote when it starts with one
+      of those characters, and never build a formula from request text.
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern: |
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                  - patterns:
+                      - pattern: |
+                          #[$ATTR(...)]
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $ATTR
+                          regex: ^((rocket|actix_web)::)?(get|post|put|patch|delete|head|options|route)$
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^((&\s*(\x27\w+\s+)?)?(str|RawStr)|String|Option<\s*(&\s*(\x27\w+\s+)?)?(str|String)\s*>|Vec<String>|PathBuf|(rocket::)?(http::uri::)?Segments<.*>)$'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-inside: |
+                  while let Some($FLD) = <... $MP.$NEXT() ...> { ... }
+              - metavariable-regex:
+                  metavariable: $MP
+                  regex: (?i)^(mut\s+)?\w*(multipart|payload)\w*$
+              - metavariable-regex:
+                  metavariable: $NEXT
+                  regex: ^(next_field|try_next|next)$
+              - pattern: $FLD
+    pattern-propagators:
+      - pattern: $S.push_str($X)
+        from: $X
+        to: $S
+      - pattern: $S.push($X)
+        from: $X
+        to: $S
+      - pattern: $S.extend($X)
+        from: $X
+        to: $S
+    pattern-sanitizers:
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $O.$F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $X.parse::<$N>()
+              - pattern: $N::from_str(...)
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^([iu](8|16|32|64|128|size)|f32|f64|bool|(uuid::)?Uuid)$'
+      - patterns:
+          - pattern: format!($FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^"'
+      - by-side-effect: true
+        patterns:
+          - pattern: $X.starts_with(...)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $W.write_record($ROW)
+              - pattern: $W.write_field($ROW)
+              - pattern: $W.write_byte_record($ROW)
+              - patterns:
+                  - pattern: $W.serialize($ROW)
+                  - metavariable-regex:
+                      metavariable: $W
+                      regex: (?i)^(self\.)?\w*(wtr|csv|writer)\w*$
+              - pattern: $WS.write_formula($R, $C, $ROW, ...)
+          - focus-metavariable: $ROW
+    metadata:
+      cwe:
+        - "CWE-1236: Improper Neutralization of Formula Elements in a CSV File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1236.html
+        - https://owasp.org/www-community/attacks/CSV_Injection
+        - https://docs.rs/csv/latest/csv/struct.Writer.html
+      technology: [csv, rust_xlsxwriter]

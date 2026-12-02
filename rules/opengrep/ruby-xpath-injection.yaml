@@ -1,0 +1,286 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-xpath-injection
+    languages: [ruby]
+    severity: ERROR
+    message: >-
+      Request input is written into the text of an XPath expression (Nokogiri
+      xpath or at_xpath, REXML::XPath first, match or each). A
+      quote in the value ends the string literal of the expression, so an
+      attacker adds conditions such as or '1'='1' to read every node of the
+      document or to bypass a check backed by an XML store. Keep the expression
+      constant and bind the value as an XPath variable (Nokogiri:
+      doc.xpath("//user[@name=$name]", nil, { "name" => value }); REXML: the
+      variables argument of REXML::XPath.first), or check it against an
+      allowlist first.
+    mode: taint
+    pattern-sources:
+      # `params` is the request only in a controller, a view helper, a controller
+      # concern or a Sinatra/Grape route: elsewhere it is often a local Hash.
+      - patterns:
+          - pattern: params
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      class $CLASS < $PARENT
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $CLASS
+                      regex: ^.*(Controller|API|Api|App|Application)$
+              - patterns:
+                  - pattern-inside: |
+                      module $MOD
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^.*(Helper|Controller|Concern)$
+              - patterns:
+                  - pattern-inside: |
+                      class $CLASS < $PARENT
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $VERB $ROUTE do
+                            ...
+                          end
+                      - pattern-inside: |
+                          $VERB($ROUTE, ...) do
+                            ...
+                          end
+                      - pattern-inside: |
+                          $VERB do
+                            ...
+                          end
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|head|options|route)$
+              # Hanami 1 actions (a class that includes Hanami::Action or the app's
+              # Web::Action) receive the request parameters as the argument of call.
+              - patterns:
+                  - pattern-inside: |
+                      class $CLASS
+                        ...
+                        include $ACTION
+                        ...
+                        def call(params)
+                          ...
+                        end
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $ACTION
+                      regex: ^(::)?(\w+::)*Action$
+      - pattern: cookies[...]
+      - patterns:
+          - pattern: request.$ATTR
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(params|parameters|query_parameters|request_parameters|path_parameters|GET|POST|headers|cookies|env|body|raw_post|query_string|referer|referrer|user_agent|url|original_url|fullpath|original_fullpath)$
+      # Grape endpoints read the request headers through `headers` (in a Rails
+      # controller `headers` is the response, so only Grape classes count).
+      - patterns:
+          - pattern: headers[...]
+          - pattern-inside: |
+              class $CLASS < $PARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(::)?(Grape::API|Grape::API::Instance|API::Base)$
+      # Rack: the env hash of the current request and Rack::Request (Sinatra, Roda, Hanami).
+      - patterns:
+          - pattern: env[$KEY]
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^["'](QUERY_STRING|REQUEST_URI|PATH_INFO|HTTP_[A-Z0-9_]+|rack\.input|rack\.request\.(query_hash|form_hash|cookie_hash))["']$
+      - pattern: Rack::Request.new(...)
+      - pattern: request[...]
+      # Roda: the request yielded to the routing tree.
+      - patterns:
+          - pattern: $R.$ATTR
+          - pattern-inside: |
+              route do |$R|
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
+    pattern-sanitizers:
+      # Conversions, allowlist lookups, booleans and sizes carry no request text.
+      - patterns:
+          - pattern: $X.$CONV(...)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(to_i|to_f|to_r|presence_in|present\?|blank\?|nil\?|empty\?|any\?|size|length|count)$
+      - patterns:
+          - pattern: "$COND ? $A : $B"
+          - metavariable-pattern:
+              metavariable: $COND
+              pattern-either:
+                - pattern: $L.include?(...)
+                - pattern: $L.member?(...)
+                - pattern: $L.key?(...)
+                - pattern: $L.has_key?(...)
+                - pattern: $L.in?(...)
+      # A variable checked against an allowlist or a validation predicate
+      # (ALLOWED.include?(x), Setting.has_setting?(x)) is clean afterwards.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $L.$PRED($X)
+              - pattern: $X.in?(...)
+          - metavariable-regex:
+              metavariable: $PRED
+              regex: ^(?!(exist|exists|file|directory|readable|writable|executable|symlink|present|blank|nil|empty|start_with|end_with|match|any|all)\?$)\w+\?$
+          - focus-metavariable: $X
+      # A value looked up in a constant table is the table's value, not the request's.
+      - patterns:
+          - pattern-either:
+              - pattern: $H[$K]
+              - pattern: $H.fetch($K, ...)
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^([A-Z][A-Za-z0-9_]*::)*[A-Z][A-Z0-9_]*$
+      # The return value of the application's own helper methods (validate_back_url(x),
+      # url_method(x)) is not assumed to be the request value: the analysis is per method.
+      # A call that takes a block (a route, respond_to, a loop) is not a helper:
+      # the code inside the block still runs on the request value. A block call
+      # without arguments escapes the pattern-not, so the usual block-taking
+      # DSL names are also left out of the helper names below.
+      - patterns:
+          - pattern: $HELPER(...)
+          - pattern-not: |
+              $HELPER(...) do |...|
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: ^(?!(declared|get|post|put|patch|delete|head|options|route|route_param|resource|resources|namespace|group|segment|scope|respond_to|helpers|before|after|around|loop|lambda|proc|catch|tap|then|with_options|configure|transaction|params|cookies|request|session|response|format|sprintf|system|exec|spawn|open|eval|instance_eval|class_eval|module_eval|send|public_send|__send__|const_get|render|render_to_string|redirect_to|redirect|link_to|raw|send_file|erb|haml|slim|where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by|find_by_sql|count_by_sql|update_all|delete_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum|calculate|quote|binding|to)$)([a-z_]\w*[?!]?|Integer|Float)$
+      # A request value that the same method checks against an allowlist
+      # (raise unless ALLOWED.include?(params[:sort])) or passes to a validator
+      # (TopTopic.validate_period(period)) is treated as checked.
+      - patterns:
+          - pattern-inside: |
+              def $FN(...)
+                ...
+                <... $CHECK.$PRED(params[$KEY]) ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $PRED
+              regex: ^(?!(exist|exists|file|directory|readable|writable|executable|symlink|absolute_path|start_with|end_with|match|present|blank|nil|empty|any|valid_encoding|ascii_only)\?$)\w+\?$
+          - pattern: params[$KEY]
+      - patterns:
+          - pattern-inside: |
+              def $FN(...)
+                ...
+                <... $CHECK.$PRED(params[$KEY][$SUB]) ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $PRED
+              regex: ^(?!(exist|exists|file|directory|readable|writable|executable|symlink|absolute_path|start_with|end_with|match|present|blank|nil|empty|any|valid_encoding|ascii_only)\?$)\w+\?$
+          - pattern: params[$KEY][$SUB]
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECKER.$VALIDATE($X, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: ^(validate|verify|ensure|check|assert)\w*$
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-inside: |
+              def $FN(...)
+                ...
+                <... params[$KEY].$IN(...) ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $IN
+              regex: ^(in\?|not_in\?|presence_in)$
+          - pattern: params[$KEY]
+      - patterns:
+          - pattern-inside: |
+              def $FN(...)
+                ...
+                <... params[$KEY][$SUB].$IN(...) ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $IN
+              regex: ^(in\?|not_in\?|presence_in)$
+          - pattern: params[$KEY][$SUB]
+      - by-side-effect: true
+        patterns:
+          - pattern: $X.not_in?(...)
+          - focus-metavariable: $X
+      # `case value when "A", "B"` is an allowlist: inside a case whose `when` values
+      # are literals and whose else branch (if any) does not use the value, it is safe.
+      - patterns:
+          - pattern-inside: |
+              case $X
+              when $V, ...
+                ...
+              end
+          - pattern-not-inside: |
+              case $X
+              when ...
+                ...
+              else
+                ...
+                <... $X ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(["':]|%[wi])
+          - pattern: $X
+      # A record loaded from the database is not request text.
+      - pattern-either:
+          - pattern: $M.find(...)
+          - pattern: $M.find_by(...)
+          - pattern: $M.find_by!(...)
+          - pattern: $M.exists?(...)
+      # net-ldap builds these filters as objects and escapes the value
+      # (eq only allows the `*` wildcard, it cannot change the filter's structure).
+      - patterns:
+          - pattern: Net::LDAP::Filter.$BUILD(...)
+          - metavariable-regex:
+              metavariable: $BUILD
+              regex: ^(escape|equals|eq|ne|begins|ends|contains|ge|le|present|pres)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DOC.xpath($EXPR, ...)
+              - pattern: $DOC.at_xpath($EXPR, ...)
+              - pattern: REXML::XPath.first($DOC, $EXPR, ...)
+              - pattern: REXML::XPath.match($DOC, $EXPR, ...)
+              - pattern: REXML::XPath.each($DOC, $EXPR, ...)
+              - pattern: XPath.first($DOC, $EXPR, ...)
+              - pattern: XPath.match($DOC, $EXPR, ...)
+              - pattern: XPath.each($DOC, $EXPR, ...)
+          - focus-metavariable: $EXPR
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
+    metadata:
+      cwe:
+        - "CWE-643: Improper Neutralization of Data within XPath Expressions ('XPath Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/643.html
+        - https://owasp.org/www-community/attacks/XPATH_Injection
+        - https://nokogiri.org/rdoc/Nokogiri/XML/Searchable.html#method-i-xpath
+      technology: [ruby, rails, nokogiri, rexml]

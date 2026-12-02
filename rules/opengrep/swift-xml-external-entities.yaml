@@ -1,0 +1,29 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-xml-external-entities
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      An XMLParser (Foundation) is set to resolve external entities
+      (shouldResolveExternalEntities = true). A document that declares an
+      external entity then makes the parser read a local file of the app or
+      the server (file:///etc/passwd) or fetch a URL from the device's
+      network, and the content ends up in the parsed data (XXE). Leave
+      shouldResolveExternalEntities at its default of false when the XML comes
+      from the network, a file the user picked or any other source you do not
+      control.
+    pattern-either:
+      - pattern: $P.shouldResolveExternalEntities = true
+      - pattern: $P.shouldResolveExternalEntities = !false
+    metadata:
+      cwe:
+        - "CWE-611: Improper Restriction of XML External Entity Reference"
+      category: security
+      confidence: HIGH
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://developer.apple.com/documentation/foundation/xmlparser/shouldresolveexternalentities
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
+      technology: [foundation]

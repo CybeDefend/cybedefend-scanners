@@ -1,0 +1,118 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-zip-slip
+    languages: [ruby]
+    severity: ERROR
+    message: >-
+      The name of an entry read from a ZIP or TAR archive (rubyzip entry.name,
+      Gem::Package::TarReader entry.full_name) decides where a file or
+      directory is written during extraction, and nothing checks before the
+      write that the resolved path stays inside the target directory. An
+      archive with an entry named "../../config/initializers/x.rb" or an
+      absolute path writes a file anywhere the process can write, which
+      usually ends in code execution. Compute File.expand_path(name, target)
+      and refuse the entry unless it starts with File.expand_path(target) +
+      File::SEPARATOR, or keep only File.basename(name); also skip symbolic
+      link entries.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      Zip::File.open(...) do |$Z|
+                        ...
+                      end
+                  - pattern-inside: |
+                      $Z = Zip::File.open(...)
+                      ...
+                  - pattern-inside: |
+                      $Z = Zip::File.new(...)
+                      ...
+                  - pattern-inside: |
+                      Zip::File.foreach(...) do |$E|
+                        ...
+                      end
+                  - pattern-inside: |
+                      Zip::InputStream.open(...) do |$Z|
+                        ...
+                      end
+                  - pattern-inside: |
+                      $Z = Zip::InputStream.new(...)
+                      ...
+              - pattern: $E.name
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      Gem::Package::TarReader.new(...) do |$TAR|
+                        ...
+                      end
+                  - pattern-inside: |
+                      $TAR = Gem::Package::TarReader.new(...)
+                      ...
+                  - pattern-inside: |
+                      Minitar::Reader.open(...) do |$TAR|
+                        ...
+                      end
+              - pattern-either:
+                  - pattern: $E.full_name
+                  - pattern: $E.header.linkname
+                  - pattern: $E.name
+    pattern-sanitizers:
+      - pattern: File.basename(...)
+      - pattern: Pathname.new(...).basename
+      - patterns:
+          - pattern: $FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: (?i)^(sanitize\w*|safe\w*|secure\w*|validate\w*)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.start_with?(...)
+              - pattern: $X.include?("..")
+              - pattern: $X.match?(...)
+              - pattern: Pathname.new($X).absolute?
+              - patterns:
+                  - pattern: $CHECK.$PRED($X, ...)
+                  - metavariable-regex:
+                      metavariable: $PRED
+                      regex: ^\w+\?$
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[a-z_]\w*$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $ENTRY.extract($P, ...)
+              - pattern: File.open($P, $MODE, ...)
+              - pattern: File.write($P, ...)
+              - pattern: File.binwrite($P, ...)
+              - pattern: File.new($P, $MODE, ...)
+              - pattern: IO.copy_stream($SRC, $P, ...)
+              - pattern: File.symlink($T, $P)
+              - pattern: FileUtils.mkdir_p($P, ...)
+              - pattern: FileUtils.mkdir($P, ...)
+              - pattern: Dir.mkdir($P, ...)
+              - pattern: FileUtils.cp($SRC, $P, ...)
+              - pattern: FileUtils.mv($SRC, $P, ...)
+              - pattern: FileUtils.ln_s($T, $P, ...)
+          - focus-metavariable: $P
+    # Test suites extract archives they built themselves.
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://security.snyk.io/research/zip-slip-vulnerability
+        - https://github.com/rubyzip/rubyzip#reading-a-zip-file
+      technology: [ruby, rubyzip]

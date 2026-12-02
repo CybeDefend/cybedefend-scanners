@@ -1,0 +1,53 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-hardcoded-crypto-key
+    languages: [php]
+    severity: ERROR
+    message: >-
+      An encryption key is written in the source code: the key argument
+      of openssl_encrypt / openssl_decrypt, a sodium secretbox or AEAD
+      function, Laravel's Encrypter or defuse/php-encryption's
+      Key::loadFromAsciiSafeString is a string literal or a class constant.
+      Anyone who can read the code or a deployed copy of it extracts the key,
+      then decrypts every value encrypted with it, and the
+      key cannot be rotated without a release. Read the key at run time from
+      the environment or a secret store (getenv, Laravel APP_KEY through
+      config, Symfony secrets), generate it with random_bytes or
+      sodium_crypto_secretbox_keygen, and rotate it if this value was ever
+      committed.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: openssl_encrypt($DATA, $METHOD, $KEY, ...)
+              - pattern: openssl_decrypt($DATA, $METHOD, $KEY, ...)
+              - pattern: sodium_crypto_secretbox($MSG, $NONCE, $KEY)
+              - pattern: sodium_crypto_secretbox_open($MSG, $NONCE, $KEY)
+              - pattern: sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($MSG, $AD, $NONCE, $KEY)
+              - pattern: sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($MSG, $AD, $NONCE, $KEY)
+              - pattern: sodium_crypto_aead_aes256gcm_encrypt($MSG, $AD, $NONCE, $KEY)
+              - pattern: sodium_crypto_aead_aes256gcm_decrypt($MSG, $AD, $NONCE, $KEY)
+              - pattern: new Encrypter($KEY, ...)
+              - pattern: new \Illuminate\Encryption\Encrypter($KEY, ...)
+              - pattern: Key::loadFromAsciiSafeString($KEY)
+              - pattern: \Defuse\Crypto\Key::loadFromAsciiSafeString($KEY)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(['"][^'"]{4,}['"]|(self|static)::[A-Z][A-Z0-9_]*(KEY|SECRET|PASS\w*)[A-Z0-9_]*)$
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/test/**"
+        - "*Test.php"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://www.php.net/manual/en/function.openssl-encrypt.php
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#key-management
+      technology: [php, openssl, sodium]

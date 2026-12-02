@@ -1,0 +1,222 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-unsafe-reflection
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      Request data chooses which type, assembly or member is loaded or called
+      through reflection (Type.GetType, Assembly.Load, Activator.CreateInstance
+      with a type name, GetMethod or InvokeMember by name). An attacker names
+      any type the application can load, so constructors and static
+      initialisers with side effects run, or methods the feature was never
+      meant to expose are called; loading an assembly by name or path can run
+      attacker code. Map the request value to a fixed set of types or handlers
+      with a switch or a Dictionary<string, Type> instead of resolving a name
+      at run time.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $CLS : $BASE { ... }
+                  - pattern-inside: |
+                      class $CLS : $BASE, $I { ... }
+                  - pattern-inside: |
+                      class $CLS : $BASE, $I, $J { ... }
+              - metavariable-regex:
+                  metavariable: $BASE
+                  regex: ^\w*(Controller|ControllerBase|ApiController|PageModel)$
+              - pattern-inside: |
+                  public $R $M(..., $T $P, ...) { ... }
+              - pattern-not-inside: |
+                  public $R $M(..., [FromServices] $T $P, ...) { ... }
+              - metavariable-regex:
+                  metavariable: $T
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, ($T $P, ...) => { ... })
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, ($T $P, ...) => $BODY)
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, async ($T $P, ...) => { ... })
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, async ($T $P, ...) => $BODY)
+              - metavariable-regex:
+                  metavariable: $MAP
+                  regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+              - metavariable-regex:
+                  metavariable: $T
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern: Request.$PROP
+                          - pattern: $CTX.Request.$PROP
+                      - metavariable-regex:
+                          metavariable: $PROP
+                          regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Params|RawUrl|Url|UrlReferrer|UserAgent|Files|InputStream|ServerVariables|Content|RequestUri)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern: Request.$READ(...)
+                          - pattern: Request.$READ<$RT>(...)
+                          - pattern: $CTX.Request.$READ(...)
+                          - pattern: $CTX.Request.$READ<$RT>(...)
+                      - metavariable-regex:
+                          metavariable: $READ
+                          regex: ^(ReadFormAsync|ReadFromJsonAsync|GetDisplayUrl|GetEncodedUrl|GetQueryNameValuePairs)$
+                  - pattern: Request[...]
+                  - pattern: $CTX.Request[...]
+                  - pattern: RouteData.Values[...]
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $R $M(..., [$ATTR] $T $P, ...) { ... }
+                  - pattern-inside: |
+                      $R $M(..., [$ATTR(...)] $T $P, ...) { ... }
+                  - pattern-inside: |
+                      ([$ATTR] $T $P, ...) => { ... }
+                  - pattern-inside: |
+                      async ([$ATTR] $T $P, ...) => { ... }
+                  - pattern-inside: |
+                      ([$ATTR(...)] $T $P, ...) => { ... }
+                  - pattern-inside: |
+                      async ([$ATTR(...)] $T $P, ...) => { ... }
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(FromQuery|FromRoute|FromBody|FromForm|FromHeader)$
+              - metavariable-regex:
+                  metavariable: $T
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-inside: |
+                  $R $M(..., [HttpTrigger(...)] $RT $REQ, ..., string $P, ...) { ... }
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-either:
+                  - pattern: (HttpRequest $REQ).$PROP
+                  - pattern: (HttpRequestData $REQ).$PROP
+              - metavariable-regex:
+                  metavariable: $PROP
+                  regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Url|Files)$
+          - patterns:
+              - pattern-either:
+                  - pattern: (HttpRequest $REQ).$READ(...)
+                  - pattern: (HttpRequest $REQ).$READ<$RT>(...)
+                  - pattern: (HttpRequestData $REQ).$READ(...)
+                  - pattern: (HttpRequestData $REQ).$READ<$RT>(...)
+              - metavariable-regex:
+                  metavariable: $READ
+                  regex: ^(ReadFormAsync|ReadFromJsonAsync|ReadAsStringAsync|ReadAsString|GetDisplayUrl|GetEncodedUrl)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $CLS : $BASE {
+                        ...
+                        [$BATTR] public $PT $PROP { get; set; }
+                        ...
+                      }
+                  - pattern-inside: |
+                      class $CLS : $BASE {
+                        ...
+                        [$BATTR(...)] public $PT $PROP { get; set; }
+                        ...
+                      }
+              - metavariable-regex:
+                  metavariable: $BATTR
+                  regex: ^(BindProperty|FromQuery|FromRoute|FromForm|FromHeader|SupplyParameterFromQuery|SupplyParameterFromForm)$
+              - metavariable-regex:
+                  metavariable: $PT
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+              - pattern-either:
+                  - pattern: $PROP
+                  - pattern: this.$PROP
+    pattern-propagators:
+      - pattern: $SB.Append($FROM)
+        from: $FROM
+        to: $SB
+      - pattern: $SB.AppendFormat(..., $FROM, ...)
+        from: $FROM
+        to: $SB
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: short.Parse(...)
+          - pattern: decimal.Parse(...)
+          - pattern: double.Parse(...)
+          - pattern: Guid.Parse(...)
+          - pattern: Int32.Parse(...)
+          - pattern: Int64.Parse(...)
+          - pattern: Convert.ToInt32(...)
+          - pattern: Convert.ToInt64(...)
+          - pattern: Convert.ToBoolean(...)
+          - pattern: (int)$X
+          - pattern: (long)$X
+          - pattern: $X.Count
+          - pattern: $X.Length
+          - pattern: $X.Count()
+      - patterns:
+          - pattern: $LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(?!\w*(Request|Read|Form|Body|Query|Header|Cookie|Combine|Format|Concat|Join|Replace|Trim|Substring|String|Lower|Upper|Encode|Decode|Escape|Normalize|DisplayUrl|EncodedUrl|Sql|Command))(Get|Find|Load|Resolve|Lookup|Fetch|Process|Handle|Build|Compute|Prepare)\w*$
+      - patterns:
+          - pattern: $SVC.$SVCMETHOD(...)
+          - metavariable-regex:
+              metavariable: $SVC
+              regex: (?i)^(this\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext)$
+      - patterns:
+          - pattern-either:
+              - pattern: $MAP[$KEY]
+              - pattern: $MAP.GetValueOrDefault($KEY, ...)
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: (?i)^(this\.)?_?(?!.*(request|query|form|header|cookie|route|body))\w+$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Type.GetType($NAME, ...)
+              - pattern: System.Type.GetType($NAME, ...)
+              - pattern: Assembly.Load($NAME, ...)
+              - pattern: Assembly.LoadFrom($NAME, ...)
+              - pattern: Assembly.LoadFile($NAME, ...)
+              - pattern: Assembly.UnsafeLoadFrom($NAME)
+              - pattern: (Assembly $A).GetType($NAME, ...)
+              - patterns:
+                  - pattern: $ASM.GetType($NAME, ...)
+                  - metavariable-regex:
+                      metavariable: $ASM
+                      regex: (?i)^(this\.)?_?\w*assembly$
+              # The (assemblyName, typeName) overloads take strings; CreateInstance(Type, args) does not resolve a name.
+              - pattern: Activator.CreateInstance($NAME, "...", ...)
+              - pattern: Activator.CreateInstanceFrom($NAME, ...)
+              - pattern: AppDomain.CurrentDomain.CreateInstanceAndUnwrap($NAME, ...)
+              - pattern: (Type $T).GetMethod($NAME, ...)
+              - pattern: (Type $T).InvokeMember($NAME, ...)
+              - pattern: $X.GetType().GetMethod($NAME, ...)
+              - pattern: $X.GetType().InvokeMember($NAME, ...)
+              - pattern: typeof($C).GetMethod($NAME, ...)
+              - pattern: typeof($C).InvokeMember($NAME, ...)
+          - focus-metavariable: $NAME
+      - patterns:
+          - pattern: Activator.CreateInstance("...", $NAME, ...)
+          - focus-metavariable: $NAME
+    metadata:
+      cwe:
+        - "CWE-470: Use of Externally-Controlled Input to Select Classes or Code ('Unsafe Reflection')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/470.html
+        - https://learn.microsoft.com/en-us/dotnet/api/system.type.gettype
+        - https://learn.microsoft.com/en-us/dotnet/framework/reflection-and-codedom/security-considerations-for-reflection
+      technology: [dotnet, aspnet]

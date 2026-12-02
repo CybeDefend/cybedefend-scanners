@@ -1,0 +1,36 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-ssh-insecure-host-key
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      The SSH client does not verify the server's host key (net-ssh
+      verify_host_key: :never or false, the older paranoid: false, or a
+      Net::SSH::Verifiers::Never verifier). The client then never checks that
+      it talks to the intended server, so a network attacker can impersonate
+      it, capture the password or key-based login, and read or change
+      everything sent over the session, including the files and commands of a
+      deployment. Keep the default verification (verify_host_key: :always, or
+      :accept_new_or_local_tunnel / :accept_new for a first connection), and
+      provide the server's key through a known_hosts file (user_known_hosts_file).
+    # A regex keeps this cheap: these option names only belong to net-ssh, and
+    # matching every hash or call of a large code base with structural patterns is slow.
+    patterns:
+      - pattern-regex: '(?m)^[^#\n]*?((?:verify_host_key:|:verify_host_key\s*=>)\s*(?::never|false|Net::SSH::Verifiers::(?:Never|Null)\.new)\b|(?:paranoid:|:paranoid\s*=>)\s*false\b|Net::SSH::Verifiers::(?:Never|Null)\.new)'
+      - focus-metavariable: $1
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+    metadata:
+      cwe:
+        - "CWE-322: Key Exchange without Entity Authentication"
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/322.html
+        - https://github.com/net-ssh/net-ssh
+      technology: [ruby, net-ssh]

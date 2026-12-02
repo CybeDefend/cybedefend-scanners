@@ -1,0 +1,107 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-mcp-tool-sql-injection
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      A parameter of an MCP tool ([McpServerTool] method or the CallTool
+      handler of the MCP C# SDK, or a Semantic Kernel [KernelFunction]) is
+      built into the text of an SQL command (SqlCommand and the other ADO.NET
+      commands, Dapper, Entity Framework FromSqlRaw or ExecuteSqlRaw). Tool
+      arguments are written by the language model, so a prompt injection in
+      the conversation or in a ticket, document or page the model reads can
+      turn a filter value into UNION SELECT, DROP or an UPDATE that reads or
+      changes any row the server's database account reaches. Keep the SQL
+      text constant and pass tool arguments as parameters (an at-sign
+      placeholder with command.Parameters.AddWithValue, a Dapper parameter
+      object, or Entity Framework FromSql with an interpolated string).
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # MCP C# SDK [McpServerTool] methods and Semantic Kernel
+              # [KernelFunction] methods: the model fills every parameter.
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          [$ATTR]
+                          $RET $M(..., $T $P, ...) { ... }
+                      - pattern: |
+                          [$ATTR(...)]
+                          $RET $M(..., $T $P, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $ATTR
+                      regex: ^(McpServerTool|KernelFunction)$
+                  # Numbers, booleans and the services the SDK injects.
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(int|uint|long|ulong|short|byte|bool|double|float|decimal|Guid|DateTime|DateTimeOffset|TimeSpan|CancellationToken|HttpClient|McpServer|RequestContext<.*>|Kernel|I[A-Z]\w*(<.*>)?)\??$)
+              # The low-level CallTool handler (request.Params.Arguments).
+              - pattern: $B.WithCallToolHandler(async ($P, $CT) => { ... })
+              - pattern: $B.WithCallToolHandler(($P, $CT) => { ... })
+              - pattern: $B.WithCallToolHandler(async ($P, $CT) => $BODY)
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: int.Parse(...)
+              - pattern: long.Parse(...)
+              - pattern: Guid.Parse(...)
+              - pattern: Convert.ToInt32(...)
+              - pattern: $X.Length
+              - pattern: $X.GetInt32()
+              - pattern: $X.GetBoolean()
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.Contains($X)
+              - pattern: $LIST.ContainsKey($X)
+              - pattern: Regex.IsMatch($X, ...)
+              - pattern: $RE.IsMatch($X)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^\w+$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: new $CMD($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $CMD
+                      regex: ^(System\.Data\.\w+\.)?(SqlCommand|SqliteCommand|SQLiteCommand|NpgsqlCommand|MySqlCommand|OracleCommand|OleDbCommand|OdbcCommand|SqlDataAdapter|NpgsqlDataAdapter|MySqlDataAdapter|SqliteDataAdapter)$
+              - pattern: $X.CommandText = $Q
+              - pattern: new $CMD { ..., CommandText = $Q, ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern: $X.$M($Q, ...)
+                      - pattern: $X.$M<$T>($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CONN.$M($Q, ...)
+                      - pattern: $CONN.$M<$T>($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(Query|QueryAsync|QueryFirst|QueryFirstAsync|QueryFirstOrDefault|QueryFirstOrDefaultAsync|QuerySingle|QuerySingleAsync|QueryMultiple|QueryMultipleAsync|Execute|ExecuteAsync|ExecuteScalar|ExecuteScalarAsync|ExecuteReader|ExecuteReaderAsync)$
+                  - metavariable-regex:
+                      metavariable: $CONN
+                      regex: (?i)^(this\.)?_?\w*(conn|connection|cnn|db|database|transaction|tx)$
+          - focus-metavariable: $Q
+          - metavariable-regex:
+              metavariable: $Q
+              regex: '^(?!@?"([^"\\]|\\.)*"$)'
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://learn.microsoft.com/en-us/ef/core/querying/sql-queries
+      technology: [mcp, semantic-kernel, dotnet]

@@ -1,0 +1,182 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-mcp-tool-ssrf
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool (a handler registered with McpServer.tool,
+      registerTool or the CallToolRequestSchema request handler, or an AI SDK
+      or LangChain tool) decides the address of an outgoing HTTP request
+      (fetch, axios, got, http.request). Tool arguments are written by the
+      language model, so a prompt injection in a page or document the model
+      reads can make the server call internal services, the cloud metadata
+      endpoint (169.254.169.254) or a localhost admin port, and return the
+      response to the model or send data to an attacker's host. Build the URL
+      from a fixed base and let the argument fill only a path segment
+      (encodeURIComponent) or a query value, or parse it with new URL() and
+      allow only the hosts and protocols the tool needs, refusing private,
+      loopback and link-local addresses after DNS resolution.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # MCP TypeScript SDK: McpServer.tool / registerTool callbacks and
+              # (a block-bodied arrow function matches the function forms)
+              # the low-level CallToolRequestSchema handler (request.params.arguments).
+              - pattern: $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.tool($NAME, ..., ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.tool($NAME, ..., async function ($ARGS, ...) { ... })
+              - pattern: $SERVER.tool($NAME, ..., function ($ARGS, ...) { ... })
+              - pattern: $SERVER.registerTool($NAME, $SPEC, async ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.registerTool($NAME, $SPEC, ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.registerTool($NAME, $SPEC, async function ($ARGS, ...) { ... })
+              - pattern: $SERVER.registerTool($NAME, $SPEC, function ($ARGS, ...) { ... })
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, async ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, async function ($ARGS, ...) { ... })
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, function ($ARGS, ...) { ... })
+              # Agent tools whose arguments the model fills in (AI SDK, LangChain).
+              - pattern: |
+                  tool({..., execute: async ($ARGS, ...) => $BODY, ...})
+              - pattern: |
+                  tool({..., execute: ($ARGS, ...) => $BODY, ...})
+              - pattern: |
+                  tool({..., async execute($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  tool(async ($ARGS, ...) => $BODY, {...})
+              - pattern: |
+                  new DynamicStructuredTool({..., func: async ($ARGS, ...) => $BODY, ...})
+          - focus-metavariable: $ARGS
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+              - pattern: $LIST.indexOf($VAL)
+              - pattern: $RE.test($VAL)
+          - focus-metavariable: $VAL
+      - pattern: encodeURIComponent(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHECK($VAL, ...)
+              - pattern: $CHECK($VAL.$FIELD, ...)
+              - pattern: $LIST.includes($VAL.$FIELD)
+              - pattern: $LIST.has($VAL.$FIELD)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(this\.)?(\w+\.)*_*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|trusted|permitted|url|uri|host)\w*$
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $V = $HELPER(...)
+              - pattern-inside: $V = await $HELPER(...)
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^(this\.)?(\w+\.)*_*(validate|sanitize|safe|check|ensure|verify)\w*(url|uri|host)\w*$
+      # The path and query of a parsed URL cannot change the host they are
+      # appended to.
+      - pattern: new URL(...).pathname
+      - pattern: new URL(...).search
+      - patterns:
+          - pattern-inside: |
+              const {..., pathname, ...} = new URL(...);
+              ...
+          - pattern: pathname
+      - patterns:
+          - pattern-inside: |
+              const {..., search, ...} = new URL(...);
+              ...
+          - pattern: search
+      # A URL whose scheme and host are fixed in the code: the argument only
+      # fills a path or a query.
+      - patterns:
+          - pattern-either:
+              - pattern: '"$PREFIX" + $VAL'
+              - pattern: '`$PREFIX${$VAL}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(/[^/\\]|https?://[^/]+/|[?#])
+      - patterns:
+          - pattern-either:
+              - pattern: '$BASE + "$PREFIX" + $VAL'
+              - pattern: '$BASE + "$PREFIX"'
+              - pattern: '`${$BASE}$PREFIX`'
+              - pattern: '`${$BASE}$PREFIX${$VAL}...`'
+              - pattern: '`${$BASE}$PREFIX${$VAL}$MID${$VAL2}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^[/?#]
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (^[A-Z][A-Z0-9_]*$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Hh]ost[Uu]rl|[Aa]pi[Uu]rl|API_URL))
+      - patterns:
+          - pattern-either:
+              - pattern: '`${$OBJ.$FIELD}$PREFIX`'
+              - pattern: '`${$OBJ.$FIELD}$PREFIX${$VAL}...`'
+              - pattern: '`${$OBJ.$FIELD}$PREFIX${$VAL}$MID${$VAL2}...`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^[/?#]
+          - metavariable-regex:
+              metavariable: $OBJ
+              regex: (^[A-Z][A-Z0-9_]*$|^this$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Oo]ptions))
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($URL, ...)
+              - pattern: nodeFetch($URL, ...)
+              - pattern: got($URL, ...)
+              - pattern: axios($URL, ...)
+              - pattern: ky($URL, ...)
+              - pattern: 'axios({..., url: $URL, ...})'
+              - pattern: 'axios.request({..., url: $URL, ...})'
+              - pattern: 'got({..., url: $URL, ...})'
+              - patterns:
+                  - pattern: $CLIENT.$VERB($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $CLIENT
+                      regex: ^(axios|got|superagent|needle|ky|undici|request|phin|bent)$
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|del|head|options|request|stream|fetch)$
+              - patterns:
+                  - pattern: $HTTP.$VERB($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $HTTP
+                      regex: ^(http|https)$
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|request)$
+                  - pattern-not: $HTTP.$VERB({...}, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$HTTP.$VERB({..., host: $URL, ...}, ...)'
+                      - pattern: '$HTTP.$VERB({..., hostname: $URL, ...}, ...)'
+                  - metavariable-regex:
+                      metavariable: $HTTP
+                      regex: ^(http|https)$
+          - focus-metavariable: $URL
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [mcp, vercel-ai-sdk, langchain, node]

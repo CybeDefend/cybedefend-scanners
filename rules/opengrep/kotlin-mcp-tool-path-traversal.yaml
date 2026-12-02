@@ -1,0 +1,151 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-mcp-tool-path-traversal
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool call (the CallToolRequest of a Kotlin SDK
+      addTool handler, or a parameter of a Spring AI or LangChain4j @Tool
+      function) is used as a file path to read, write, list or delete a file,
+      without a check that it stays inside an allowed folder. Tool arguments
+      are written by the language model, so a prompt injection hidden in a
+      document, repository or web page the model reads can make it ask for
+      ../../.ssh/id_rsa, a credentials file or the server's configuration,
+      or overwrite a file that later runs. Resolve the path against the
+      allowed root and normalize it (root.resolve(value).normalize(), or
+      File(root, value).canonicalFile), and refuse it unless it startsWith
+      the root; or keep only File(value).name.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # MCP Kotlin SDK: the CallToolRequest given to an addTool handler.
+              - pattern: |
+                  $S.addTool(...) { $P -> ... }
+              - pattern: |
+                  addTool(...) { $P -> ... }
+              # Spring AI @Tool / @McpTool and LangChain4j @Tool functions:
+              # the model fills every parameter.
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          @$ANN(...)
+                          fun $M(..., $P: $T, ...): $R { ... }
+                      - pattern: |
+                          @$ANN(...)
+                          fun $M(..., $P: $T, ...) { ... }
+                      - pattern: |
+                          @$ANN(...)
+                          fun $M(..., $P: $T, ...) = $E
+                  - metavariable-regex:
+                      metavariable: $ANN
+                      regex: ^(Tool|McpTool)$
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(Int|Long|Short|Byte|Double|Float|Boolean|Char|UInt|ULong|BigDecimal|BigInteger|UUID|Instant|LocalDate|LocalDateTime|Duration|ToolContext|McpSyncServerExchange|McpAsyncServerExchange|McpTransportContext)\??$)
+          - focus-metavariable: $P
+      # The implicit parameter of a one-argument handler.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $S.addTool(...) { ... }
+              - pattern-inside: |
+                  addTool(...) { ... }
+          - pattern: it.arguments
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.toInt()
+              - pattern: $X.toLong()
+              - pattern: $X.toIntOrNull()
+              - pattern: $X.toLongOrNull()
+              - pattern: $X.toDouble()
+              - pattern: $X.toBoolean()
+              - pattern: $X.jsonPrimitive.int
+              - pattern: $X.jsonPrimitive.long
+              - pattern: $X.jsonPrimitive.double
+              - pattern: $X.jsonPrimitive.boolean
+              - pattern: $X.jsonPrimitive.intOrNull
+              - pattern: $X.jsonPrimitive.booleanOrNull
+              - pattern: $X?.jsonPrimitive?.int
+              - pattern: $X?.jsonPrimitive?.long
+              - pattern: $X?.jsonPrimitive?.double
+              - pattern: $X?.jsonPrimitive?.boolean
+              - pattern: $X?.jsonPrimitive?.intOrNull
+              - pattern: $X?.jsonPrimitive?.booleanOrNull
+              - pattern: $X?.toIntOrNull()
+              - pattern: $X?.toInt()
+              - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.contains($X)
+              - pattern: $X in $LIST
+              - pattern: $X !in $LIST
+              - pattern: $X.matches($RE)
+              - pattern: $RE.matches($X)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[\w.]+$
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: File(...).name
+          - pattern: $P.fileName
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $P.startsWith(...)
+              - pattern: $P.normalize().startsWith(...)
+              - pattern: $P.canonicalPath.startsWith(...)
+              - pattern: $P.canonicalFile.startsWith(...)
+              - pattern: $P.toRealPath(...).startsWith(...)
+              - pattern: $P.contains("..")
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: val $V = $HELPER(...)
+              - pattern-inside: $V = $HELPER(...)
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^(this\.)?(\w+\.)*_?(validate|verify|check|ensure|sanitiz|secure|safe|confine|restrict|resolveWithin|resolveSafe|isAllowed)\w*$
+      - by-side-effect: true
+        patterns:
+          - pattern: $HELPER(..., $X, ...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^(this\.)?(\w+\.)*_?(validate|verify|check|ensure|assert|isAllowed|isSafe|isWithin|isInside|isSubpath)\w*$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: FileInputStream($P)
+              - pattern: FileOutputStream($P, ...)
+              - pattern: FileReader($P, ...)
+              - pattern: FileWriter($P, ...)
+              - patterns:
+                  - pattern: Files.$OP($P, ...)
+                  - metavariable-regex:
+                      metavariable: $OP
+                      regex: ^(readString|readAllBytes|readAllLines|lines|newInputStream|newBufferedReader|newOutputStream|newBufferedWriter|write|writeString|delete|deleteIfExists|copy|move|list|walk|newDirectoryStream|createFile)$
+              # Kotlin's File and Path extension functions.
+              - patterns:
+                  - pattern: $P.$OP(...)
+                  - metavariable-regex:
+                      metavariable: $OP
+                      regex: ^(readText|readBytes|readLines|writeText|writeBytes|appendText|appendBytes|delete|deleteRecursively|listFiles|inputStream|outputStream|bufferedReader|bufferedWriter|reader|writer|forEachLine|useLines|copyTo|copyRecursively|renameTo|deleteExisting|deleteIfExists|listDirectoryEntries)$
+                  - pattern-not: URL(...).$OP(...)
+                  - pattern-not: URI(...).$OP(...)
+          - focus-metavariable: $P
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.io/java.io.-file/
+      technology: [mcp, spring-ai, langchain4j]

@@ -1,0 +1,118 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-zip-slip
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      The name of an entry read from a ZIP or TAR archive (ZipArchiveEntry
+      FullName, TarEntry Name, SharpZipLib or SharpCompress entry names)
+      decides where a file or directory is written during extraction, and
+      nothing checks before the write that the resolved path stays inside the
+      target directory. An archive with an entry named "../../wwwroot/shell.aspx"
+      or an absolute path writes a file anywhere the process can write, which
+      usually ends in code execution. Use ZipFile.ExtractToDirectory or
+      TarFile.ExtractToDirectory, which refuse such entries, or compute
+      Path.GetFullPath(Path.Combine(target, entry.FullName)) and refuse the
+      entry unless it starts with the full target path followed by a
+      directory separator.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: (ZipArchiveEntry $E).FullName
+          - pattern: (TarEntry $E).Name
+          - pattern: (TarEntry $E).LinkName
+          - pattern: (ZipEntry $E).Name
+          - pattern: (IArchiveEntry $E).Key
+          - pattern: (IEntry $E).Key
+          - pattern: $READER.Entry.Key
+          - patterns:
+              - pattern-inside: |
+                  foreach (var $E in $ARCHIVE.Entries) { ... }
+              - pattern-either:
+                  - pattern: $E.FullName
+                  - pattern: $E.Key
+          - patterns:
+              - pattern-inside: |
+                  while (($E = $TR.GetNextEntry(...)) != null) { ... }
+              - pattern-either:
+                  - pattern: $E.Name
+                  - pattern: $E.LinkName
+    pattern-sanitizers:
+      - pattern: Path.GetFileName(...)
+      - pattern: System.IO.Path.GetFileName(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $CHK.$VALIDATE(..., $CHECKED, ...)
+              - pattern: $VALIDATE(..., $CHECKED, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict|require|isunder|iswithin|issafe|isinside)\w*$
+          - focus-metavariable: $CHECKED
+        by-side-effect: true
+      - patterns:
+          - pattern-either:
+              - pattern: $CHECKED.StartsWith(...)
+              - pattern: $CHECKED.Contains("..")
+              - pattern: $CHECKED.Contains("..", ...)
+              - pattern: Path.IsPathRooted($CHECKED)
+              - pattern: Path.IsPathFullyQualified($CHECKED)
+              - pattern: Path.GetRelativePath($BASE, $CHECKED)
+          - metavariable-regex:
+              metavariable: $CHECKED
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKED
+        by-side-effect: true
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $ENTRY.ExtractToFile($P, ...)
+              - pattern: $ENTRY.WriteToFile($P, ...)
+              - pattern: $ENTRY.WriteEntryToFile($P, ...)
+              - pattern: $READER.WriteEntryToFile($P, ...)
+              - pattern: File.Create($P, ...)
+              - pattern: File.OpenWrite($P)
+              - pattern: File.Open($P, ...)
+              - pattern: File.WriteAllBytes($P, ...)
+              - pattern: File.WriteAllText($P, ...)
+              - pattern: File.WriteAllBytesAsync($P, ...)
+              - pattern: File.WriteAllTextAsync($P, ...)
+              - pattern: File.Copy($SRC, $P, ...)
+              - pattern: File.Move($SRC, $P, ...)
+              - pattern: File.CreateSymbolicLink($P, ...)
+              - pattern: File.CreateSymbolicLink($LINK, $P)
+              - pattern: new FileStream($P, ...)
+              - pattern: new StreamWriter($P, ...)
+              - pattern: new FileInfo($P).Create()
+              - pattern: Directory.CreateDirectory(Path.GetDirectoryName($P))
+              - pattern: Directory.CreateDirectory(Path.GetDirectoryName($P)!)
+              - patterns:
+                  - pattern: Directory.CreateDirectory($P)
+                  - pattern-not: Directory.CreateDirectory(Path.GetDirectoryName($X))
+                  - pattern-not: Directory.CreateDirectory(Path.GetDirectoryName($X)!)
+          # A containment check in a condition that leaves the loop or the method before the write.
+          - pattern-not-inside: |
+              if (<... $P.StartsWith(...) ...>) { ... }
+              ...
+          - pattern-not-inside: |
+              if (<... $P.StartsWith(...) ...>) $STMT;
+              ...
+          - focus-metavariable: $P
+    # Test suites extract archives they built themselves.
+    paths:
+      exclude:
+        - "**/*Test/**"
+        - "**/*Tests/**"
+        - "**/test/**"
+        - "**/tests/**"
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.zipfileextensions.extracttofile
+        - https://security.snyk.io/research/zip-slip-vulnerability
+      technology: [dotnet]

@@ -1,0 +1,64 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-host-header-link-poisoning
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      A link built from the Host header of the request (request.host,
+      host_with_port, base_url, url, original_url, origin, or the Host,
+      X-Forwarded-Host or Origin header) is passed to a mailer or put into
+      a password-reset, verification or invitation message. An attacker who
+      asks for a reset of the victim's account while sending their own Host
+      header gets the victim's secret token in a link that points to the
+      attacker's server: one click and the account is taken over. Build
+      links sent to users from configuration (config.action_mailer
+      default_url_options in the mailer, or an APP_URL setting) rather than
+      from the request, and restrict the accepted hosts with config.hosts.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern: request.$ATTR
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(host|host_with_port|base_url|url|original_url|origin|domain|server_name|authority)$
+          - patterns:
+              - pattern-either:
+                  - pattern: request.headers["$H"]
+                  - pattern: request.env["$H"]
+                  - pattern: request.get_header("$H")
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: (?i)^(host|x-forwarded-host|x-forwarded-server|origin|HTTP_HOST|HTTP_X_FORWARDED_HOST|HTTP_X_FORWARDED_SERVER|HTTP_ORIGIN)$
+    pattern-sinks:
+      - pattern-either:
+          # ActionMailer: UserMailer.with(url: ...).reset.deliver_later, UserMailer.reset(user, url)
+          - patterns:
+              - pattern: $MAILER.$ACTION(...)
+              - metavariable-regex:
+                  metavariable: $MAILER
+                  regex: ^([A-Z]\w*::)*[A-Z]\w*Mailer$
+          - pattern: 'mail(..., body: $X, ...)'
+          - pattern: Mail.deliver(...)
+          - pattern: Mail.new(...)
+          # Application helpers named after the e-mail or the reset/verification link they send.
+          - patterns:
+              - pattern-either:
+                  - pattern: $FN(...)
+                  - pattern: $OBJ.$FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^((send|deliver|queue|enqueue|dispatch|notify)_\w*(mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|login_link)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*_(link|url|mail|email|message|notification|sms))[!?]?$
+    metadata:
+      cwe:
+        - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"
+        - "CWE-644: Improper Neutralization of HTTP Headers for Scripting Syntax"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/640.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+        - https://guides.rubyonrails.org/configuring.html#actiondispatch-hostauthorization
+      technology: [rails, sinatra, actionmailer]

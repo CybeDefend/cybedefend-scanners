@@ -1,0 +1,130 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-mcp-tool-path-traversal
+    languages: [go]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool call (the CallToolRequest of an mcp-go or
+      go-sdk tool handler, or the typed input that mcp.AddTool decodes) is
+      used as a file path to read, write, list, rename or delete a file,
+      without a check that it stays inside an allowed folder. Tool arguments
+      are written by the language model, so a prompt injection hidden in a
+      document, repository or web page the model reads can make it ask for
+      ../../.ssh/id_rsa, a credentials file or the server's configuration,
+      or overwrite a file that later runs. Open files through an os.Root
+      (os.OpenRoot(dir) then root.Open(name)), or make the path absolute with
+      filepath.Abs, resolve links with filepath.EvalSymlinks and refuse it
+      unless filepath.Rel to the allowed root does not start with "..".
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # mark3labs/mcp-go handlers take the request by value; the
+              # official go-sdk passes *mcp.CallToolRequest and, with
+              # mcp.AddTool, the decoded arguments as a typed third parameter.
+              - pattern: |
+                  func $F(..., $REQ mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func(..., $REQ mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func $F(..., $REQ *mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func(..., $REQ *mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func $F(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
+              - pattern: |
+                  func(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
+          - focus-metavariable: $REQ
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CLEANFN(...)
+          - metavariable-regex:
+              metavariable: $CLEANFN
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool)|uuid\.(Parse|MustParse)|len)$
+      # Numeric and boolean accessors of the mcp-go request.
+      - patterns:
+          - pattern: $REQ.$GET(...)
+          - metavariable-regex:
+              metavariable: $GET
+              regex: ^(Get|Require)(Int|Float|Bool|IntSlice|FloatSlice|BoolSlice)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: slices.Contains($LIST, $X)
+              - pattern: $RE.MatchString($X)
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: filepath.Base(...)
+          - pattern: path.Base(...)
+          - pattern: filepath.Clean("/" + $X)
+          - pattern: path.Clean("/" + $X)
+          - pattern: securejoin.SecureJoin(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strings.HasPrefix($X, ...)
+              - pattern: filepath.IsLocal($X)
+              - pattern: strings.Contains($X, "..")
+              - pattern: filepath.Rel($BASE, $X)
+          - focus-metavariable: $X
+      # Helpers whose name says they validate or confine a path: as an
+      # assignment they return the checked path, as a statement they report
+      # an error when it is outside the allowed folders.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $V, $ERR := $HELPER(...)
+              - pattern-inside: $V, $ERR = $HELPER(...)
+              - pattern-inside: $V := $HELPER(...)
+              - pattern-inside: $V = $HELPER(...)
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^([\w.]*\.)?_?(validate|verify|check|ensure|sanitiz|secure|safe|confine|restrict|resolveWithin|resolveSafe|isAllowed)\w*$
+      - by-side-effect: true
+        patterns:
+          - pattern: $HELPER(..., $X, ...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^([\w.]*\.)?_?(validate|verify|check|ensure|isAllowed|isSafe|isWithin|isInside|isSubpath)\w*$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: os.ReadFile($P)
+              - pattern: os.Open($P)
+              - pattern: os.OpenFile($P, ...)
+              - pattern: os.Create($P)
+              - pattern: os.WriteFile($P, ...)
+              - pattern: os.Remove($P)
+              - pattern: os.RemoveAll($P)
+              - pattern: os.ReadDir($P)
+              - pattern: os.Rename($P, $DST)
+              - pattern: os.Rename($SRC, $P)
+              - pattern: os.Truncate($P, ...)
+              - pattern: os.Chmod($P, ...)
+              - pattern: os.Symlink($SRC, $P)
+              - pattern: ioutil.ReadFile($P)
+              - pattern: ioutil.WriteFile($P, ...)
+              - pattern: ioutil.ReadDir($P)
+              - pattern: http.ServeFile($W, $R, $P)
+          # A containment test inside a compound condition
+          # (err != nil || !strings.HasPrefix(abs, root)) before the call.
+          - pattern-not-inside: |
+              if <... strings.HasPrefix($P, ...) ...> { ... }
+              ...
+          - focus-metavariable: $P
+          - metavariable-regex:
+              metavariable: $P
+              regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://pkg.go.dev/os#OpenRoot
+      technology: [mcp, mcp-go]

@@ -1,0 +1,256 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-mongodb-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Request data reaches a MongoDB query (PyMongo or Motor find, update,
+      delete, count or aggregate, MongoEngine raw queries): either a request
+      value is written into a server-side JavaScript $where clause, or a value
+      decoded from a JSON body is used as a filter or a filter value. A JSON
+      body can carry an object instead of a string, such as {"$ne": null} or
+      {"$regex": ".*"}, so an attacker turns an equality test into an operator
+      and logs in without a password or reads other users' documents; a $where
+      string runs attacker JavaScript in the database. Never build $where from
+      input, and convert each filter value to the type you expect (str(),
+      int(), bson.ObjectId()) or validate the body with a schema (a Pydantic
+      model, marshmallow) before querying.
+    mode: taint
+    pattern-sources:
+      - label: REQUEST
+        pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$ATTR
+                  - pattern: request.$ATTR
+                  - pattern: self.request.$ATTR
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$METHOD(...)
+                  - pattern: request.$METHOD(...)
+                  - pattern: self.request.$METHOD(...)
+              - metavariable-regex:
+                  metavariable: $METHOD
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - focus-metavariable: $PARAM
+          - pattern: 'self.get_argument(...)'
+          - pattern: 'self.get_arguments(...)'
+          - pattern: 'self.get_query_argument(...)'
+          - pattern: 'self.get_query_arguments(...)'
+          - pattern: 'self.get_body_argument(...)'
+          - pattern: 'self.get_body_arguments(...)'
+          - pattern: 'self.get_cookie(...)'
+          - pattern: 'req.params'
+          - pattern: 'req.media'
+          - pattern: 'req.bounded_stream'
+          - pattern: 'req.matchdict'
+          - pattern: 'req.json_body'
+          - pattern: 'req.get_param(...)'
+          - pattern: 'req.get_param_as_list(...)'
+          - pattern: 'req.get_param_as_json(...)'
+          - pattern: 'req.get_media(...)'
+          - pattern: 'req.get_header(...)'
+          - pattern: 'event["queryStringParameters"]'
+          - pattern: 'event.get("queryStringParameters", ...)'
+          - pattern: 'event["multiValueQueryStringParameters"]'
+          - pattern: 'event.get("multiValueQueryStringParameters", ...)'
+          - pattern: 'event["pathParameters"]'
+          - pattern: 'event.get("pathParameters", ...)'
+          - pattern: 'event["body"]'
+          - pattern: 'event.get("body", ...)'
+          - pattern: 'event["headers"]'
+          - pattern: 'event.get("headers", ...)'
+          - patterns:
+              - pattern-inside: |
+                  class $HANDLER(..., $BASE, ...):
+                    ...
+                    def $VERB(self, ..., $PARAM, ...):
+                      ...
+              - metavariable-regex:
+                  metavariable: $BASE
+                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+              - metavariable-regex:
+                  metavariable: $VERB
+                  regex: ^(get|post|put|patch|delete)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|request|args|kwargs)$)
+              - focus-metavariable: $PARAM
+      - label: JSONBODY
+        patterns:
+          - pattern-either:
+              - pattern: request.json
+              - pattern: flask.request.json
+              - pattern: request.get_json(...)
+              - pattern: flask.request.get_json(...)
+              - pattern: request.data
+              - pattern: self.request.data
+              - pattern: await request.json()
+              - pattern: request.json_body
+              - pattern: req.media
+              - pattern: await req.get_media(...)
+              - pattern: req.get_media(...)
+              - pattern: json.loads(request.body, ...)
+              - pattern: json.loads(request.data, ...)
+              - pattern: json.loads(request.get_data(...), ...)
+              - pattern: json.loads(self.request.body, ...)
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: str(...)
+          - pattern: len(...)
+          - pattern: ObjectId(...)
+          - pattern: bson.ObjectId(...)
+          - pattern: bson.objectid.ObjectId(...)
+          - pattern: uuid.UUID(...)
+          - pattern: re.escape(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: isinstance($X, $T)
+              - pattern: $X in $ALLOWED
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: $SCHEMA.load(...)
+              - pattern: $SCHEMA.model_validate(...)
+              - pattern: $SCHEMA.parse_obj(...)
+              - pattern: $SCHEMA(**$DATA)
+          - metavariable-regex:
+              metavariable: $SCHEMA
+              regex: ^(?!(dict|json)$)\w*([Ss]chema|Model|Input|Request|Payload|Body|Form|[Dd]ata)\w*(\(\))?$
+    pattern-sinks:
+      # A $where clause runs JavaScript on the server: any request value counts.
+      - requires: REQUEST or JSONBODY
+        patterns:
+          - pattern-either:
+              - pattern: '{..., "$where": $CODE, ...}'
+              - pattern: '{..., "$function": {..., "body": $CODE, ...}, ...}'
+              - pattern: '{..., "$accumulator": {..., "init": $CODE, ...}, ...}'
+          - focus-metavariable: $CODE
+      # A decoded JSON body can hold operators: used as the filter, or as a value inside it.
+      - requires: JSONBODY
+        patterns:
+          - pattern-either:
+              - pattern: $COLL.$FIND($FILTER, ...)
+              - pattern: '$COLL.$FIND({..., $KEY: $FILTER, ...}, ...)'
+              - pattern: '$COLL.$FIND({..., $AND: [..., {..., $KEY: $FILTER, ...}, ...], ...}, ...)'
+              - pattern: '$COLL.$FIND(filter={..., $KEY: $FILTER, ...}, ...)'
+              - pattern: $COLL.$FIND(filter=$FILTER, ...)
+          - pattern-not: '$COLL.$FIND({..., $KEY: {"$eq": $X}, ...}, ...)'
+          - metavariable-regex:
+              metavariable: $FIND
+              regex: ^(find|find_one|find_one_and_update|find_one_and_delete|find_one_and_replace|update_one|update_many|delete_one|delete_many|replace_one|count_documents|distinct|aggregate|watch|find_raw_batches)$
+          - metavariable-regex:
+              metavariable: $COLL
+              regex: (?i)^(self\.)?(\w+\.)*\w*(coll|db|mongo|store)\w*(\.\w+)?(\[[^\]]+\])?$
+          - focus-metavariable: $FILTER
+      - requires: JSONBODY
+        patterns:
+          - pattern: $MODEL.objects(__raw__=$FILTER, ...)
+          - focus-metavariable: $FILTER
+    metadata:
+      cwe:
+        - "CWE-943: Improper Neutralization of Special Elements in Data Query Logic"
+      category: security
+      confidence: MEDIUM
+      security-severity: "8.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/943.html
+        - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05.6-Testing_for_NoSQL_Injection
+        - https://www.mongodb.com/docs/manual/reference/operator/query/where/
+      technology: [pymongo, motor, mongoengine, flask, django, fastapi]

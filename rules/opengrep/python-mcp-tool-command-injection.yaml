@@ -1,0 +1,152 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-mcp-tool-command-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool (a function registered with the MCP or
+      FastMCP tool decorator, or an agent tool whose arguments the model fills
+      in) reaches a shell command (os.system, os.popen, subprocess with
+      shell=True or a sh -c argument, an SSH exec_command). Tool arguments are
+      written by the language model, so whoever controls the prompt, or any
+      document, web page, issue or e-mail the model reads, can use a prompt
+      injection to choose them and run any command on the host with the
+      server's rights. Do not pass tool arguments to a shell: run a fixed
+      program with subprocess.run([...]) and the value as one argument,
+      after an allowlist check (if value in ALLOWED), or quote it with
+      shlex.quote when a shell string cannot be avoided.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$SRV.$DEC(...)
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$SRV.$DEC
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$DEC(...)
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$DEC
+                  def $F(...):
+                    ...
+          # MCP servers (mcp, FastMCP: tool, call_tool), agent frameworks whose
+          # tool arguments the model fills in (LangChain and CrewAI tool,
+          # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
+          - metavariable-regex:
+              metavariable: $DEC
+              regex: ^(tool|call_tool|tool_plain|function_tool)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE, ...):
+                            ...
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                            ...
+                  # Numbers, booleans, Literal choices (the SDK validates them
+                  # against the schema) and the injected context objects.
+                  - metavariable-regex:
+                      metavariable: $TYPE
+                      regex: ^(?!(?:(?:typing\.)?(?:Optional|Annotated)\[\s*)*(?:int|float|bool|complex|Decimal|datetime|date|time|timedelta|UUID|uuid\.UUID|(?:typing\.)?Literal\[|Context|RunContext|\w*Context\b|ToolContext|Session|ServerSession|Request|Image|Progress))
+              - patterns:
+                  - pattern: |
+                      def $F(..., $PARAM, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                        ...
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|ctx|context|run_context|wrapper)$)
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+              - pattern: re.fullmatch($RE, $X, ...)
+              - pattern: re.match($RE, $X, ...)
+              - pattern: $PATTERN.fullmatch($X, ...)
+              - pattern: $PATTERN.match($X, ...)
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+          # A plain name or item; a call such as urlparse(url).hostname is
+          # handled by the rules that know what it checks.
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[\w.]+(\[[^\]]+\])?$
+          - focus-metavariable: $X
+      - exact: true
+        pattern-either:
+          - pattern: shlex.quote(...)
+          - pattern: shlex.join(...)
+          - pattern: pipes.quote(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: os.system($CMD)
+              - pattern: os.popen($CMD, ...)
+              - pattern: commands.getoutput($CMD)
+              - pattern: subprocess.getoutput($CMD)
+              - pattern: subprocess.getstatusoutput($CMD)
+              - pattern: asyncio.create_subprocess_shell($CMD, ...)
+              - pattern: subprocess.$FUNC($CMD, ..., shell=True, ...)
+              - pattern: subprocess.$FUNC(args=$CMD, ..., shell=True, ...)
+              - pattern: subprocess.$FUNC(shlex.split($CMD), ...)
+              - pattern: $SSH.exec_command($CMD, ...)
+              - pattern: pexpect.spawn($CMD, ...)
+              - pattern: pexpect.run($CMD, ...)
+          - focus-metavariable: $CMD
+      - patterns:
+          - pattern-either:
+              - pattern: subprocess.$FUNC([$SH, $FLAG, $CMD, ...], ...)
+              - pattern: subprocess.$FUNC(($SH, $FLAG, $CMD, ...), ...)
+              - pattern: asyncio.create_subprocess_exec($SH, $FLAG, $CMD, ...)
+          - metavariable-regex:
+              metavariable: $SH
+              regex: ^["'](/usr)?(/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)["']$
+          - metavariable-regex:
+              metavariable: $FLAG
+              regex: ^["'](-c|-lc|/c|/C|-Command|-command)["']$
+          - focus-metavariable: $CMD
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.0"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+      technology: [mcp, fastmcp, langchain, openai-agents, pydantic-ai]

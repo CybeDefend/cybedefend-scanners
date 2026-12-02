@@ -1,0 +1,179 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-ldap-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request is written into an LDAP search filter or a
+      bind DN (ldapjs or ldapts search, bind, parseFilter). Characters such as
+      `*`, `(`, `)`, `|` and `,` change the filter or the DN, so an attacker
+      matches every entry, bypasses an LDAP login check or reads attributes of
+      other users. Escape the value for its context before building the string
+      (an RFC 4515 filter escape such as the ldap-escape package's filter tag,
+      or ldapjs EqualityFilter objects, and an RFC 4514 DN escape for a DN), or
+      look the user up by an escaped attribute and bind with the DN the
+      directory returns.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+              - pattern: $REQ.state
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+              - pattern: $CTX.header
+              - pattern: $CTX.url
+              - pattern: $CTX.originalUrl
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - pattern: event.headers
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $H(..., {..., $P, ...}, ...) { ... }
+              - pattern: |
+                  function $H(..., {..., $P, ...}: $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|searchParams|url)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F(..., $FD: FormData, ...) { ... }
+              - pattern: |
+                  ($FD: FormData) => $BODY
+          - focus-metavariable: $FD
+      - patterns:
+          - pattern: |
+              function $F($PARENT, $ARGS, $CTX, ...) { ... }
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(_+\w*|parent|root|obj|source)$
+          - metavariable-regex:
+              metavariable: $ARGS
+              regex: ^(args|_args)$
+          - focus-metavariable: $ARGS
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Boolean(...)
+      - pattern: $X.length
+      - pattern: new $LDAP.EqualityFilter(...)
+      - pattern: new EqualityFilter(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RE.test($VAL)
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern-either:
+              - pattern: $ESC(...)
+              - pattern: $ESC`...`
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: ^(\w+\.)*(escape\w*|\w*Escape\w*|ldapFilter|ldapDn|filter|dn|sanitize\w*)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: '$CLIENT.search($BASE, {..., filter: $FILTER, ...}, ...)'
+              - pattern: $LDAP.parseFilter($FILTER)
+              - pattern: parseFilter($FILTER)
+              - pattern: $CLIENT.bind($FILTER, ...)
+              - pattern: $CLIENT.search($FILTER, ...)
+              - patterns:
+                  - pattern: $CLIENT.search($BASE, $FILTER, ...)
+                  - pattern-not: '$CLIENT.search($BASE, {...}, ...)'
+              - pattern: $CLIENT.compare($FILTER, ...)
+              - pattern: $CLIENT.modify($FILTER, ...)
+              - pattern: $CLIENT.del($FILTER, ...)
+          # The module names give the analysis a cheap test to skip unrelated files.
+          - pattern-either:
+              - pattern-inside: |
+                  $L = require("ldapjs")
+                  ...
+              - pattern-inside: |
+                  const {...} = require("ldapjs")
+                  ...
+              - pattern-inside: |
+                  import $L from "ldapjs"
+                  ...
+              - pattern-inside: |
+                  import * as $L from "ldapjs"
+                  ...
+              - pattern-inside: |
+                  import { ... } from "ldapjs"
+                  ...
+              - pattern-inside: |
+                  $L = require("ldapts")
+                  ...
+              - pattern-inside: |
+                  const {...} = require("ldapts")
+                  ...
+              - pattern-inside: |
+                  import $L from "ldapts"
+                  ...
+              - pattern-inside: |
+                  import * as $L from "ldapts"
+                  ...
+              - pattern-inside: |
+                  import { ... } from "ldapts"
+                  ...
+          - focus-metavariable: $FILTER
+    metadata:
+      cwe:
+        - "CWE-90: Improper Neutralization of Special Elements used in an LDAP Query ('LDAP Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/90.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html
+        - https://github.com/ldapjs/node-ldapjs
+      technology: [node.js, ldapjs, ldapts]

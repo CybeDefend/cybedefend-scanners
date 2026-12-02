@@ -1,0 +1,123 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-csv-formula-injection
+    languages: [elixir]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into a CSV export
+      (NimbleCSV dump_to_iodata or dump_to_stream, CSV.encode). These
+      encoders quote separators but leave a leading =, +, -, @, tab or
+      carriage return alone, and Excel and LibreOffice run such a cell as a
+      formula, so a value such as =HYPERLINK(...) or a DDE payload sent by an
+      attacker runs on the computer of the employee who opens the export.
+      Neutralise every text cell before encoding it: prefix a single quote
+      when it starts with one of those characters (NimbleCSV's
+      escape_formula option, or a small escape_csv_cell function).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      def $F($C, $ARG) do
+                        ...
+                      end
+                  - pattern: |
+                      defp $F($C, $ARG) do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($C, $ARG) when $G do
+                        ...
+                      end
+                  - pattern: |
+                      defp $F($C, $ARG) when $G do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($C, $ARG), do: $BODY
+                  - pattern: |
+                      defp $F($C, $ARG), do: $BODY
+              - metavariable-regex:
+                  metavariable: $C
+                  regex: ^(_?conn|%Plug\.Conn\{.*\}\s*=\s*_?conn)$
+              - metavariable-regex:
+                  metavariable: $ARG
+                  regex: (?s)^(%\{\s*"|\w*params$|%\{\s*".*\}\s*=\s*\w*params$)
+              - focus-metavariable: $ARG
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      def handle_event($E, $ARG, $S) do
+                        ...
+                      end
+                  - pattern: |
+                      def handle_params($ARG, $U, $S) do
+                        ...
+                      end
+                  - pattern: |
+                      def mount($ARG, $SE, $S) do
+                        ...
+                      end
+              - metavariable-regex:
+                  metavariable: $ARG
+                  regex: ^[^:]
+              - focus-metavariable: $ARG
+          - patterns:
+              - pattern: $C.$FLD
+              - metavariable-regex:
+                  metavariable: $C
+                  regex: ^(_?conn|.*\(conn.*\))$
+              - metavariable-regex:
+                  metavariable: $FLD
+                  regex: ^(params|query_params|body_params|path_params|cookies|req_cookies|req_headers|query_string)$
+          - pattern: get_req_header(...)
+          - pattern: Plug.Conn.get_req_header(...)
+          - pattern: read_body(...)
+          - pattern: Plug.Conn.read_body(...)
+    pattern-sanitizers:
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $O.$F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      - patterns:
+          - pattern: $MOD.$FUN(...)
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^(?!(Path|String|Enum|Map|List|Keyword|URI|Base|Kernel|IO|Jason|Poison|Plug\.Conn|Tuple|Stream|NimbleCSV|CSV|[\w.]*CSV\w*|[\w.]*Csv\w*|Phoenix\.HTML|Phoenix\.Controller|:erlang|:binary|:lists|:string|:unicode)$)
+      - patterns:
+          - pattern: $FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(String\.to_integer|String\.to_float|Integer\.parse|Float\.parse|Ecto\.UUID\.cast!?|String\.length|byte_size|length|Enum\.count|is_binary|is_integer|Map\.has_key\?)$
+      - pattern: |
+          "'" <> $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $PARSER.dump_to_iodata($ROW, ...)
+              - pattern: $PARSER.dump_to_stream($ROW, ...)
+              - pattern: CSV.encode($ROW, ...)
+          - focus-metavariable: $ROW
+    metadata:
+      cwe:
+        - "CWE-1236: Improper Neutralization of Formula Elements in a CSV File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1236.html
+        - https://owasp.org/www-community/attacks/CSV_Injection
+        - https://hexdocs.pm/nimble_csv/NimbleCSV.html
+      technology: [phoenix, nimble_csv, csv]
