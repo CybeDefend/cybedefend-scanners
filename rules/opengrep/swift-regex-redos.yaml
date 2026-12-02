@@ -1,0 +1,59 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-regex-redos
+    languages: [swift]
+    severity: INFO
+    message: >-
+      This regular expression repeats a group whose content can itself match the
+      same run of characters in more than one way: a nested quantifier such as
+      (a+)+ or (\w+\s?)*, or overlapping alternatives such as (.|\s)*.
+      NSRegularExpression (ICU) and Swift's Regex backtrack without a time limit
+      by default: on an input that almost matches, the time doubles with each
+      extra character, and a string of a few dozen characters hangs the calling
+      thread for minutes; on a Vapor or Hummingbird server that thread is an
+      event loop serving many connections (regular expression denial of
+      service). Rewrite the pattern so that each character can be consumed in
+      only one way (for example ^\w+(\s\w+)* instead of ^(\w+\s?)*), use a
+      possessive quantifier or an atomic group (a++ or (?>...), supported by
+      both engines), and cap the length of the input before matching.
+    patterns:
+      - pattern-either:
+          - pattern: 'NSRegularExpression(pattern: $P, ...)'
+          - pattern: Regex($P)
+          - pattern: 'Regex($P, as: $T)'
+          - patterns:
+              - pattern-either:
+                  - pattern: '$S.range(of: $P, options: $O, ...)'
+                  - pattern: '$S.replacingOccurrences(of: $P, with: $R, options: $O, ...)'
+              - metavariable-regex:
+                  metavariable: $O
+                  regex: '[\s\S]*\.regularExpression\b'
+      - metavariable-regex:
+          metavariable: $P
+          regex: '^"[\s\S]*?(?:(?<!\\)\((?:\?:|\?P?<\w+>)?(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[+*]\??(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$)|(?<!\\)\((?:\?:)?(?:(?P<br>(?:\\{1,2}[^\n]|[^()|\\\s])+)\|(?P=br)|\.\|\\{1,2}[sSwWdD]|\\{1,2}[sSwWdD]\|\.|\\{1,2}w\|\\{1,2}d|\\{1,2}d\|\\{1,2}w)\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$))'
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/__tests__/**"
+        - "**/spec/**"
+        - "**/src/test/**"
+        - "**/Tests/**"
+        - "**/*_test.*"
+        - "**/*.test.*"
+        - "**/*.spec.*"
+        - "**/*Test.*"
+        - "**/*Tests.*"
+        - "**/*Spec.*"
+    metadata:
+      cwe:
+        - "CWE-1333: Inefficient Regular Expression Complexity"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1333.html
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+        - https://developer.apple.com/documentation/foundation/nsregularexpression
+      technology: [swift]

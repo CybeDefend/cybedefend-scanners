@@ -2,7 +2,7 @@
 rules:
   - id: kotlin-runtime-exec-concat
     languages: [kotlin]
-    severity: ERROR
+    severity: WARNING
     message: >-
       Runtime.exec receives a command string built with a string template,
       concatenation or format, or a shell started with "-c" receives a script
@@ -34,7 +34,7 @@ rules:
         - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
       category: security
       confidence: MEDIUM
-      security-severity: "8.1"
+      security-severity: "6.5"
       license: Apache-2.0
       references:
         - https://cwe.mitre.org/data/definitions/78.html

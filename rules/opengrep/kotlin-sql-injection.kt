@@ -171,3 +171,62 @@ class FrameworkSources(private val jdbcTemplate: JdbcTemplate, private val respo
         jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
     }
 }
+
+
+// --- Vert.x, JAX-RS (UriInfo), Micronaut (HttpRequest) and expression-body handlers ---
+
+fun vertxParam(ctx: io.vertx.ext.web.RoutingContext, jdbc: org.springframework.jdbc.core.JdbcTemplate) {
+    val v = ctx.request().getParam("v")
+    // ruleid: kotlin-sql-injection
+    jdbc.queryForList("SELECT * FROM users WHERE name = '$v'")
+}
+
+fun vertxBody(ctx: io.vertx.ext.web.RoutingContext, jdbc: org.springframework.jdbc.core.JdbcTemplate) {
+    val b = ctx.body().asString()
+    // ruleid: kotlin-sql-injection
+    jdbc.queryForList("SELECT * FROM users WHERE name = '$b'")
+}
+
+fun vertxHeader(rc: io.vertx.ext.web.RoutingContext, jdbc: org.springframework.jdbc.core.JdbcTemplate) {
+    val h = rc.request().getHeader("X-Value")
+    // ruleid: kotlin-sql-injection
+    jdbc.queryForList("SELECT * FROM users WHERE name = '$h'")
+}
+
+fun vertxNumber(ctx: io.vertx.ext.web.RoutingContext, jdbc: org.springframework.jdbc.core.JdbcTemplate) {
+    val n = ctx.request().getParam("n").toInt()
+    // ok: kotlin-sql-injection
+    jdbc.queryForList("SELECT * FROM users WHERE name = '$n'")
+}
+
+@GET
+fun jaxrsUriInfo(@Context uriInfo: jakarta.ws.rs.core.UriInfo, jdbc: org.springframework.jdbc.core.JdbcTemplate) {
+    val q = uriInfo.queryParameters.getFirst("q")
+    // ruleid: kotlin-sql-injection
+    jdbc.queryForList("SELECT * FROM users WHERE name = '$q'")
+}
+
+@Get("/mn")
+fun micronautRequest(request: io.micronaut.http.HttpRequest<*>, jdbc: org.springframework.jdbc.core.JdbcTemplate) {
+    val p = request.parameters.get("p")
+    // ruleid: kotlin-sql-injection
+    jdbc.queryForList("SELECT * FROM users WHERE name = '$p'")
+}
+
+@GET
+fun jaxrsExpressionBody(@QueryParam("e") e: String, jdbc: org.springframework.jdbc.core.JdbcTemplate) =
+    // ruleid: kotlin-sql-injection
+    jdbc.queryForList("SELECT * FROM users WHERE name = '$e'")
+
+@Get("/mn/{id}")
+fun micronautExpressionBody(id: String, jdbc: org.springframework.jdbc.core.JdbcTemplate) =
+    // ruleid: kotlin-sql-injection
+    jdbc.queryForList("SELECT * FROM users WHERE name = '$id'")
+
+fun notAHandler(request: OutgoingCall, jdbc: org.springframework.jdbc.core.JdbcTemplate) {
+    val v = request.label
+    // ok: kotlin-sql-injection
+    jdbc.queryForList("SELECT * FROM users WHERE name = '$v'")
+}
+
+class OutgoingCall(val label: String)

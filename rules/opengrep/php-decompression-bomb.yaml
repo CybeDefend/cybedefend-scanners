@@ -1,0 +1,87 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-decompression-bomb
+    languages: [php]
+    severity: INFO
+    message: >-
+      Compressed data is decompressed in full with no limit on the output
+      size (gzdecode, gzuncompress, gzinflate or zlib_decode without a
+      maximum length, bzdecompress, a compress.zlib:// read, or a zip archive
+      read or extracted with ZipArchive / PharData). A few kilobytes of
+      crafted input can expand to gigabytes, so whoever supplies the
+      compressed data or the archive can exhaust the memory_limit, the disk,
+      or the worker. Pass the max_length argument (a positive byte count) to
+      gzdecode, gzuncompress, gzinflate and zlib_decode, give getFromName /
+      getFromIndex a length, and check the 'size' of every entry from
+      ZipArchive::statIndex (and the number of entries) before extracting.
+    patterns:
+      - pattern-either:
+          - pattern: gzdecode($DATA)
+          - pattern: gzuncompress($DATA)
+          - pattern: gzinflate($DATA)
+          - pattern: zlib_decode($DATA)
+          - pattern: gzdecode($DATA, 0)
+          - pattern: gzuncompress($DATA, 0)
+          - pattern: gzinflate($DATA, 0)
+          - pattern: zlib_decode($DATA, 0)
+          - pattern: bzdecompress($DATA, ...)
+          - pattern: readgzfile(...)
+          - pattern: gzfile(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: file_get_contents($URL, ...)
+                  - pattern: file($URL, ...)
+              - metavariable-regex:
+                  metavariable: $URL
+                  regex: ^["'](compress\.(zlib|bzip2)|zip)://
+          - pattern: $ZIP->getFromName($NAME)
+          - pattern: $ZIP->getFromName($NAME, 0, ...)
+          - pattern: $ZIP->getFromIndex($INDEX)
+          - pattern: $ZIP->getFromIndex($INDEX, 0, ...)
+          - pattern: $ZIP->extractTo(...)
+          - patterns:
+              - pattern-inside: |
+                  $STREAM = $ZIP->getStream(...);
+                  ...
+              - pattern-either:
+                  - pattern: stream_get_contents($STREAM)
+                  - pattern: stream_copy_to_stream($STREAM, $OUT)
+      # A constant is not attacker-controlled.
+      - pattern-not: gzdecode("...", ...)
+      - pattern-not: gzuncompress("...", ...)
+      - pattern-not: gzinflate("...", ...)
+      - pattern-not: zlib_decode("...", ...)
+      - pattern-not: bzdecompress("...", ...)
+      # The declared size of the entries is checked in the same function.
+      - pattern-not-inside: |
+          function $F(...) {
+            ...
+            $ZIP->statIndex(...);
+            ...
+          }
+      - pattern-not-inside: |
+          function $F(...) {
+            ...
+            <... $STAT['size'] ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          if (<... $STAT['size'] ...>) { ... }
+          ...
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/test/**"
+        - "*Test.php"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://www.php.net/manual/en/function.gzdecode.php
+        - https://www.php.net/manual/en/ziparchive.statindex.php

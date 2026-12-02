@@ -1,0 +1,253 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-http-response-splitting
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      Request data is written into an HTTP response header value (Servlet
+      setHeader or addHeader, Spring ResponseEntity.header, Ktor
+      call.response.header, Vert.x putHeader) without removing carriage returns
+      and line feeds. On a server or proxy that passes CR/LF through, an
+      attacker ends the header early and adds headers of their choice
+      (Set-Cookie, a second Location) or a forged body, which leads to cache
+      poisoning, session fixation or cross-site scripting; even without CR/LF
+      the value can rewrite header parameters such as a Content-Disposition file
+      name. Do not copy request values into headers; when you must, allowlist
+      the expected values or strip control characters
+      (value.replace(Regex("[\r\n]"), "")), and build Content-Disposition with
+      ContentDisposition.attachment().filename(name, UTF_8).
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT = $BODY
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Pageable|Sort|Locale)\??$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) = $BODY
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT = $BODY
+          - pattern-either:
+              - pattern: $REQ.getParameter(...)
+              - pattern: $REQ.getParameterValues(...)
+              - pattern: $REQ.getHeader(...)
+              - pattern: $REQ.queryString
+              - pattern: $REQ.inputStream
+              - pattern: $REQ.reader
+              - pattern: $REQ.pathInfo
+              - pattern: $REQ.cookies
+      - pattern-either:
+          - pattern: call.parameters[...]
+          - pattern: call.parameters.get(...)
+          - pattern: call.parameters.getAll(...)
+          - pattern: call.parameters.getOrFail(...)
+          - pattern: call.pathParameters[...]
+          - pattern: call.pathParameters.get(...)
+          - pattern: call.queryParameters[...]
+          - pattern: call.queryParameters.get(...)
+          - pattern: call.request.queryParameters[...]
+          - pattern: call.request.queryParameters.get(...)
+          - pattern: call.request.queryParameters.getAll(...)
+          - pattern: call.request.queryParameters.getOrFail(...)
+          - pattern: call.request.queryString()
+          - pattern: call.request.uri
+          - pattern: call.request.headers[...]
+          - pattern: call.request.headers.get(...)
+          - pattern: call.request.header(...)
+          - pattern: call.request.cookies[...]
+          - pattern: call.receiveText()
+          - pattern: call.receive<$T>()
+          - pattern: call.receive(...)
+          - pattern: call.receiveParameters()
+          - pattern: call.receiveMultipart()
+          - pattern: call.receiveStream()
+          - pattern: call.receiveChannel()
+          - pattern: call.receiveNullable<$T>()
+          - pattern: $CTX.queryParam($KEY)
+          - pattern: $CTX.queryParamOrNull($KEY)
+          - pattern: $CTX.pathParam($KEY)
+          - pattern: $CTX.formParam($KEY)
+          - pattern: $CTX.pathVariable($KEY)
+          - pattern: $CTX.awaitBody<$T>()
+          - pattern: $CTX.awaitBodyOrNull<$T>()
+          - pattern: $CTX.bodyToMono<$T>()
+          - pattern: $CTX.awaitFormData()
+          - pattern: $CTX.bodyAsClass<$T>()
+          - pattern: $CTX.request().getParam(...)
+          - pattern: $CTX.request().getHeader(...)
+          - pattern: $CTX.request().getFormAttribute(...)
+          - pattern: $CTX.request().getCookie(...)
+          - pattern: $CTX.request().params()
+          - pattern: $CTX.request().headers()
+          - pattern: $CTX.request().formAttributes()
+          - pattern: $CTX.request().query()
+          - pattern: $CTX.request().uri()
+          - pattern: $CTX.request().absoluteURI()
+          - pattern: $CTX.queryParams()
+          - pattern: $CTX.pathParams()
+          - pattern: $CTX.body().asString(...)
+          - pattern: $CTX.body().asJsonObject()
+          - pattern: $CTX.body().asJsonArray()
+          - pattern: $CTX.body().asPojo(...)
+          - pattern: $CTX.bodyAsString
+          - pattern: $CTX.getBodyAsString(...)
+          - pattern: $CTX.bodyAsJson
+          - pattern: $CTX.getBodyAsJson()
+          - pattern: $CTX.fileUploads()
+          - pattern: $CTX.getHeaderString(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $HREQ.query($KEY)
+              - pattern: $HREQ.queries($KEY)
+              - pattern: $HREQ.path($KEY)
+              - pattern: $HREQ.form($KEY)
+              - pattern: $HREQ.header($KEY)
+              - pattern: $HREQ.bodyString()
+              - pattern: $HREQ.parameters
+              - pattern: $HREQ.getParameters()
+              - pattern: $HREQ.headers.get(...)
+              - pattern: $HREQ.headers[...]
+              - pattern: $HREQ.cookies.get(...)
+              - pattern: $HREQ.cookies.findCookie(...)
+              - pattern: $HREQ.getBody(...)
+              - pattern: $HREQ.queryParameters
+              - pattern: $HREQ.pathParameters
+              - pattern: $HREQ.getQueryParameters(...)
+              - pattern: $HREQ.getPathParameters(...)
+              - pattern: $HREQ.requestUri
+          - metavariable-regex:
+              metavariable: $HREQ
+              regex: ^(req|request|httpRequest|uriInfo|ui)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$HTTP
+                  fun $F(..., $SRC: String, ...) { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...) { ... }
+              - pattern: |
+                  @$HTTP
+                  fun $F(..., $SRC: String, ...): $RT { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...): $RT { ... }
+              - pattern: |
+                  @$HTTP
+                  fun $F(..., $SRC: String, ...) = $BODY
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...) = $BODY
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...): $RT = $BODY
+          - metavariable-regex:
+              metavariable: $HTTP
+              regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
+          - focus-metavariable: $SRC
+    pattern-sanitizers:
+      - pattern: $X.toInt()
+      - pattern: $X.toLong()
+      - pattern: $X.toIntOrNull()
+      - pattern: $X?.toIntOrNull()
+      - pattern: $X?.toLongOrNull()
+      - pattern: $X?.toInt()
+      - pattern: $X?.toLong()
+      - pattern: $X.toLongOrNull()
+      - pattern: $X.toBoolean()
+      - pattern: Integer.parseInt(...)
+      - pattern: java.lang.Long.parseLong(...)
+      - pattern: UUID.fromString(...)
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
+        exact: true
+      - patterns:
+          - pattern-either:
+              - pattern: $X.replace($RE, ...)
+              - pattern: $X.replace(Regex($RE), ...)
+              - pattern: $X.replace($RE.toRegex(), ...)
+              - pattern: $X.replaceAll($RE, ...)
+              - pattern: $X.filter { ... }
+              - pattern: $X.filterNot { ... }
+          - metavariable-regex:
+              metavariable: $RE
+              regex: .*(\\r|\\n|\r|\n|\\s|\\v|\\R|\\p\{Cntrl\}|\\p\{C\}|\\x0|\\u000|isISOControl|isWhitespace).*
+      - patterns:
+          - pattern-either:
+              - pattern: $CHK.$VALIDATE(...)
+              - pattern: $VALIDATE(...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(validate|sanitize|escape|encode|clean|strip|normalize|safe)\w*$
+      - pattern: URLEncoder.encode(...)
+      - pattern: UriUtils.$ENC(...)
+      - pattern: ContentDisposition.$BUILDER(...).filename(...).build()
+      - pattern: $X.encodeURLParameter()
+      - pattern: $X.encodeURLPathPart()
+      - pattern: Encode.$ENC(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $RESP.setHeader($NAME, $VALUE)
+                      - pattern: $RESP.addHeader($NAME, $VALUE)
+                  - metavariable-regex:
+                      metavariable: $RESP
+                      regex: (?i)^.*(resp|response|res)$
+              - patterns:
+                  - pattern: $ENTITY.header($NAME, $VALUE)
+                  - metavariable-regex:
+                      metavariable: $ENTITY
+                      regex: (?is)^(ResponseEntity\..*|.*response|.*resp)$
+              - pattern: $CTX.response().putHeader($NAME, $VALUE)
+              - pattern: $CTX.response().headers().add($NAME, $VALUE)
+              - pattern: $CTX.response().headers().set($NAME, $VALUE)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: ^(?!"(?i:location|access-control-allow-origin)"$)(?!HttpHeaders\.(LOCATION|ACCESS_CONTROL_ALLOW_ORIGIN|Location|AccessControlAllowOrigin)$)
+          - focus-metavariable: $VALUE
+    metadata:
+      cwe:
+        - "CWE-113: Improper Neutralization of CRLF Sequences in HTTP Headers ('HTTP Request/Response Splitting')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/113.html
+        - https://owasp.org/www-community/attacks/HTTP_Response_Splitting
+        - https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/http/httpservletresponse
+      technology: [kotlin, spring, servlet]

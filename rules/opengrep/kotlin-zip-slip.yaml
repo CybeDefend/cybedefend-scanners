@@ -1,0 +1,140 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-zip-slip
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      The name of an entry read from a ZIP, JAR or TAR archive decides where a
+      file or directory is written during extraction, and nothing checks before
+      the write that the resolved path stays inside the target directory. An
+      archive with an entry named "../../etc/cron.d/x" or an absolute path
+      writes a file anywhere the process can write (on Android, into the app's
+      code or shared preferences), which usually ends in code execution.
+      Resolve the entry against the target directory and refuse it unless the
+      result stays inside, for example
+      val out = dest.resolve(entry.name).normalize() followed by
+      require(out.startsWith(dest.normalize())), or a
+      file.canonicalPath.startsWith(destDir.canonicalPath + File.separator)
+      check, before opening the output stream, copying or creating directories.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: "($E : ZipEntry).name"
+          - pattern: "($E : JarEntry).name"
+          - pattern: "($E : ArchiveEntry).name"
+          - pattern: "($E : ZipArchiveEntry).name"
+          - pattern: "($E : TarArchiveEntry).name"
+          - pattern: "($E : ZipEntry).getName()"
+          - pattern: "($E : TarArchiveEntry).getName()"
+          - pattern: $Z.nextEntry
+          - pattern: $Z.getNextEntry()
+          - pattern: $Z.nextTarEntry
+          - pattern: $Z.getNextTarEntry()
+          - pattern: $Z.nextZipEntry
+          - pattern: $Z.getNextZipEntry()
+          - pattern: $Z.entries()
+          - patterns:
+              - pattern-inside: |
+                  $SEQ.$FN { $E -> ... }
+              - pattern: $E.name
+              - metavariable-regex:
+                  metavariable: $SEQ
+                  regex: (?s).*(\.nextEntry\b|\.getNextEntry\(|\.nextTarEntry\b|\.getNextTarEntry\(|\.entries\(\))
+          - patterns:
+              - pattern-inside: |
+                  $SEQ.$FN { ... }
+              - pattern: it.name
+              - metavariable-regex:
+                  metavariable: $SEQ
+                  regex: (?s).*(\.nextEntry\b|\.getNextEntry\(|\.nextTarEntry\b|\.getNextTarEntry\(|\.entries\(\))
+          - patterns:
+              - pattern-inside: |
+                  $SEQ.$FN { $E -> ... }
+              - pattern: $E.name
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: ^forEach(Zip|Tar|Jar|Archive)?Entry$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: FilenameUtils.getName(...)
+          - pattern: File(...).name
+          - pattern: $X.fileName
+          - pattern: $X.getFileName()
+          - pattern: $S.substringAfterLast("/")
+          - pattern: $S.substringAfterLast('/')
+          - pattern: $S.substringAfterLast(File.separator)
+          - patterns:
+              - pattern-either:
+                  - pattern: $X.also($L)
+                  - pattern: $X.takeIf($L)
+              - metavariable-regex:
+                  metavariable: $L
+                  regex: (?s).*(startsWith|canonical|toRealPath)
+      - patterns:
+          - pattern-either:
+              - pattern: $CHK.$VALIDATE(..., $CHECKED, ...)
+              - pattern: $VALIDATE(..., $CHECKED, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^((check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict)\w*|\w*(safety|slip|traversal)\w*)$
+          - metavariable-regex:
+              metavariable: $CHECKED
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKED
+        by-side-effect: true
+      - patterns:
+          - pattern-either:
+              - pattern: $CHECKED.startsWith(...)
+              - pattern: $CHECKED.normalize().startsWith(...)
+              - pattern: $CHECKED.toAbsolutePath().normalize().startsWith(...)
+              - pattern: $CHECKED.toPath().normalize().startsWith(...)
+              - pattern: $CHECKED.$PROP.startsWith(...)
+              - pattern: $CHECKED.toRealPath(...)
+              - pattern: $CHECKED.canonicalPath
+              - pattern: $CHECKED.canonicalFile
+              - pattern: $CHECKED.getCanonicalPath()
+              - pattern: $CHECKED.getCanonicalFile()
+              - pattern: $CHECKED.contains("..")
+          - metavariable-regex:
+              metavariable: $CHECKED
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKED
+        by-side-effect: true
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: FileOutputStream($P, ...)
+              - pattern: FileWriter($P, ...)
+              - pattern: RandomAccessFile($P, $MODE)
+              - pattern: Files.copy($IN, $P, ...)
+              - pattern: Files.newOutputStream($P, ...)
+              - pattern: Files.newBufferedWriter($P, ...)
+              - pattern: Files.write($P, ...)
+              - pattern: Files.writeString($P, ...)
+              - pattern: Files.createDirectories($P, ...)
+              - pattern: Files.createDirectory($P, ...)
+              - pattern: Files.createFile($P, ...)
+              - pattern: Files.move($SRC, $P, ...)
+              - pattern: FileUtils.copyInputStreamToFile($IN, $P)
+              - pattern: FileUtils.copyToFile($IN, $P)
+              - pattern: $SRC.renameTo($P)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $P.$WRITE(...)
+                      - pattern: $P?.$WRITE(...)
+                  - metavariable-regex:
+                      metavariable: $WRITE
+                      regex: ^(outputStream|bufferedWriter|printWriter|writer|writeBytes|writeText|appendBytes|appendText|mkdirs|mkdir|createNewFile|createDirectories|createDirectory|createFile|createParentDirectories)$
+          - focus-metavariable: $P
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://security.snyk.io/research/zip-slip-vulnerability
+        - https://developer.android.com/privacy-and-security/risks/zip-path-traversal
+      technology: [kotlin, android]

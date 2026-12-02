@@ -1,0 +1,122 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-decompression-bomb
+    languages: [ruby]
+    severity: INFO
+    message: >-
+      Compressed data is decompressed in full with no limit on the output
+      size (Zlib.gunzip, Zlib.inflate, Zlib::Inflate#inflate, a
+      Zlib::GzipReader read to the end, or a rubyzip entry read whole). A few
+      kilobytes of crafted input can expand to gigabytes, so whoever supplies
+      the compressed data or the archive can exhaust the memory or the disk of
+      the process. Read decompressed data in chunks with read(length) or
+      readpartial and stop once a running total passes your limit (or pass a
+      block to Zlib::Inflate#inflate and count the chunks), and check each
+      rubyzip entry's size and the number of entries before reading or
+      extracting an archive.
+    patterns:
+      - pattern-either:
+          # One-shot helpers.
+          - pattern: Zlib.gunzip($DATA)
+          - pattern: Zlib.inflate($DATA)
+          - pattern: Zlib::Inflate.inflate($DATA)
+          - pattern: Zlib::GzipReader.zcat($IO)
+          - pattern: Zlib::Inflate.new(...).inflate($DATA)
+          - patterns:
+              - pattern-inside: |
+                  $INF = Zlib::Inflate.new(...)
+                  ...
+              - pattern: $INF.inflate($DATA)
+              - pattern-not-inside: |
+                  $INF.inflate($DATA) { |$CHUNK| ... }
+              - pattern-not-inside: |
+                  $INF.inflate($DATA) do |$CHUNK|
+                    ...
+                  end
+          # A GzipReader read to the end.
+          - patterns:
+              - pattern-either:
+                  - pattern: Zlib::GzipReader.new(...).$READ
+                  - pattern: Zlib::GzipReader.new(...).$READ(nil)
+                  - pattern: Zlib::GzipReader.wrap(...).$READ
+                  - pattern: Zlib::GzipReader.open(...).$READ
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $GZ = Zlib::GzipReader.$CTOR(...)
+                              ...
+                          - pattern-inside: |
+                              Zlib::GzipReader.$CTOR(...) do |$GZ|
+                                ...
+                              end
+                          - pattern-inside: |
+                              Zlib::GzipReader.$CTOR(...) { |$GZ| ... }
+                      - metavariable-regex:
+                          metavariable: $CTOR
+                          regex: ^(new|open|wrap)$
+                      - pattern-either:
+                          - pattern: $GZ.$READ
+                          - pattern: $GZ.$READ(nil)
+                          - pattern: IO.copy_stream($GZ, ...)
+              - metavariable-regex:
+                  metavariable: $READ
+                  regex: ^(read|readlines|copy_stream)$
+          # A rubyzip entry read whole.
+          - pattern: $ENTRY.get_input_stream.read
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $ENTRY.get_input_stream do |$S|
+                        ...
+                      end
+                  - pattern-inside: |
+                      $ENTRY.get_input_stream { |$S| ... }
+              - pattern-either:
+                  - pattern: $S.read
+                  - pattern: IO.copy_stream($S, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      Zip::File.$OPEN(...) do |$ZIP|
+                        ...
+                      end
+                  - pattern-inside: |
+                      $ZIP = Zip::File.$OPEN(...)
+                      ...
+              - pattern: $ZIP.read($ENTRY)
+      # The declared size of the entry is checked in the same method.
+      - pattern-not-inside: |
+          def $M(...)
+            ...
+            <... $E.size ...>
+            ...
+          end
+      - pattern-not-inside: |
+          if <... $E.size ...>
+            ...
+          end
+          ...
+      - pattern-not-inside: |
+          $STMT if <... $E.size ...>
+          ...
+      # A constant is not attacker-controlled.
+      - pattern-not: Zlib.$F("...")
+      - pattern-not: Zlib::Inflate.inflate("...")
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "*_spec.rb"
+        - "*_test.rb"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://docs.ruby-lang.org/en/master/Zlib/GzipReader.html
+        - https://docs.ruby-lang.org/en/master/Zlib/Inflate.html

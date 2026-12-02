@@ -98,6 +98,28 @@ rules:
           - pattern: $CTX.bodyToMono<$T>()
           - pattern: $CTX.awaitFormData()
           - pattern: $CTX.bodyAsClass<$T>()
+          - pattern: $CTX.request().getParam(...)
+          - pattern: $CTX.request().getHeader(...)
+          - pattern: $CTX.request().getFormAttribute(...)
+          - pattern: $CTX.request().getCookie(...)
+          - pattern: $CTX.request().params()
+          - pattern: $CTX.request().headers()
+          - pattern: $CTX.request().formAttributes()
+          - pattern: $CTX.request().query()
+          - pattern: $CTX.request().uri()
+          - pattern: $CTX.request().absoluteURI()
+          - pattern: $CTX.queryParams()
+          - pattern: $CTX.pathParams()
+          - pattern: $CTX.body().asString(...)
+          - pattern: $CTX.body().asJsonObject()
+          - pattern: $CTX.body().asJsonArray()
+          - pattern: $CTX.body().asPojo(...)
+          - pattern: $CTX.bodyAsString
+          - pattern: $CTX.getBodyAsString(...)
+          - pattern: $CTX.bodyAsJson
+          - pattern: $CTX.getBodyAsJson()
+          - pattern: $CTX.fileUploads()
+          - pattern: $CTX.getHeaderString(...)
       - patterns:
           - pattern-either:
               - pattern: $HREQ.query($KEY)
@@ -106,9 +128,21 @@ rules:
               - pattern: $HREQ.form($KEY)
               - pattern: $HREQ.header($KEY)
               - pattern: $HREQ.bodyString()
+              - pattern: $HREQ.parameters
+              - pattern: $HREQ.getParameters()
+              - pattern: $HREQ.headers.get(...)
+              - pattern: $HREQ.headers[...]
+              - pattern: $HREQ.cookies.get(...)
+              - pattern: $HREQ.cookies.findCookie(...)
+              - pattern: $HREQ.getBody(...)
+              - pattern: $HREQ.queryParameters
+              - pattern: $HREQ.pathParameters
+              - pattern: $HREQ.getQueryParameters(...)
+              - pattern: $HREQ.getPathParameters(...)
+              - pattern: $HREQ.requestUri
           - metavariable-regex:
               metavariable: $HREQ
-              regex: ^(req|request)$
+              regex: ^(req|request|httpRequest|uriInfo|ui)$
       - patterns:
           - pattern-either:
               - pattern: |
@@ -123,6 +157,15 @@ rules:
               - pattern: |
                   @$HTTP(...)
                   fun $F(..., $SRC: String, ...): $RT { ... }
+              - pattern: |
+                  @$HTTP
+                  fun $F(..., $SRC: String, ...) = $BODY
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...) = $BODY
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...): $RT = $BODY
           - metavariable-regex:
               metavariable: $HTTP
               regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$

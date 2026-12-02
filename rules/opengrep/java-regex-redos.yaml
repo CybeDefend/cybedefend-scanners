@@ -1,0 +1,57 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-regex-redos
+    languages: [java]
+    severity: INFO
+    message: >-
+      This regular expression repeats a group whose content can itself match the
+      same run of characters in more than one way: a nested quantifier such as
+      (a+)+ or (\w+\s?)*, or overlapping alternatives such as (.|\s)*.
+      java.util.regex backtracks without any time limit (recent JDKs memoize
+      some simple nested loops, not every form): on an input that almost
+      matches, the engine tries every way of splitting the text, the time
+      doubles with each extra character, and a string of a few dozen characters
+      keeps a request thread busy for minutes (regular expression denial of
+      service). Rewrite the pattern so that each character can be consumed in
+      only one way (for example ^\w+(\s\w+)* instead of ^(\w+\s?)*), use a
+      possessive quantifier or an atomic group (a++ or (?>...)), cap the length
+      of the input before matching, or use RE2/J (com.google.re2j) for a linear-
+      time match.
+    patterns:
+      - pattern-either:
+          - pattern: Pattern.compile($P, ...)
+          - pattern: java.util.regex.Pattern.compile($P, ...)
+          - pattern: Pattern.matches($P, $I)
+          - pattern: $S.matches($P)
+          - pattern: $S.replaceAll($P, $R)
+          - pattern: $S.replaceFirst($P, $R)
+          - pattern: $S.split($P, ...)
+      - metavariable-regex:
+          metavariable: $P
+          regex: '^"[\s\S]*?(?:(?<!\\)\((?:\?:|\?P?<\w+>)?(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[+*]\??(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$)|(?<!\\)\((?:\?:)?(?:(?P<br>(?:\\{1,2}[^\n]|[^()|\\\s])+)\|(?P=br)|\.\|\\{1,2}[sSwWdD]|\\{1,2}[sSwWdD]\|\.|\\{1,2}w\|\\{1,2}d|\\{1,2}d\|\\{1,2}w)\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$))'
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/__tests__/**"
+        - "**/spec/**"
+        - "**/src/test/**"
+        - "**/Tests/**"
+        - "**/*_test.*"
+        - "**/*.test.*"
+        - "**/*.spec.*"
+        - "**/*Test.*"
+        - "**/*Tests.*"
+        - "**/*Spec.*"
+    metadata:
+      cwe:
+        - "CWE-1333: Inefficient Regular Expression Complexity"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1333.html
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/regex/Pattern.html
+      technology: [java]

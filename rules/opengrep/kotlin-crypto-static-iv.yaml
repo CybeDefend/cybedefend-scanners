@@ -1,0 +1,109 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-crypto-static-iv
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      The IV or GCM nonce passed to the cipher is a constant (a byteArrayOf
+      literal, an all-zero ByteArray, the bytes of a string literal, or a
+      property holding one of these). With a fixed IV, CBC leaks which messages
+      share a prefix, and reusing a GCM or CTR nonce with the same key reveals
+      the XOR of the plaintexts and lets an attacker forge GCM tags. Generate a
+      fresh random IV for every encryption, for example
+      ByteArray(12).also { secureRandom.nextBytes(it) } (12 bytes for GCM, 16
+      for CBC), or let the cipher pick one with cipher.init(Cipher.ENCRYPT_MODE,
+      key) and read cipher.iv, and store it next to the ciphertext.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: IvParameterSpec($IV, ...)
+              - pattern: GCMParameterSpec($TLEN, $IV, ...)
+              - pattern: ChaCha20ParameterSpec($IV, ...)
+          - metavariable-regex:
+              metavariable: $IV
+              regex: '^(byteArrayOf\(([-\s0-9a-fA-FxX,]|\.toByte\(\))*\)|"[^"$]*"\.(toByteArray|encodeToByteArray)\([^)]*\)|"[^"$]*"\.(toByteArray|encodeToByteArray)\(\)\.copyOf\(\d+\))|ByteArray\(\s*[\w.]+\s*\)(\s*\{\s*(0|0\.toByte\(\)|it\.toByte\(\))\s*\})?$'
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $IV = $INIT
+                  ...
+              - pattern-inside: |
+                  class $C(...) {
+                    ...
+                    val $IV = $INIT
+                    ...
+                  }
+              - pattern-inside: |
+                  class $C(...) {
+                    ...
+                    object $O {
+                      ...
+                      val $IV = $INIT
+                      ...
+                    }
+                    ...
+                  }
+              - pattern-inside: |
+                  object $O {
+                    ...
+                    val $IV = $INIT
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $INIT
+              regex: '^(byteArrayOf\(([-\s0-9a-fA-FxX,]|\.toByte\(\))*\)|"[^"$]*"\.(toByteArray|encodeToByteArray)\([^)]*\)|"[^"$]*"\.(toByteArray|encodeToByteArray)\(\)\.copyOf\(\d+\))$'
+          - pattern-either:
+              - pattern: IvParameterSpec($IV, ...)
+              - pattern: GCMParameterSpec($TLEN, $IV, ...)
+              - pattern: ChaCha20ParameterSpec($IV, ...)
+      - patterns:
+          - pattern-inside: |
+              fun $F(...) { ... }
+          - pattern-inside: |
+              val $IV = $INIT
+              ...
+          - metavariable-regex:
+              metavariable: $INIT
+              regex: '^ByteArray\(\s*[\w.]+\s*\)(\s*\{\s*(0|0\.toByte\(\)|it\.toByte\(\))\s*\})?$'
+          - pattern-not-inside: |
+              val $IV = $INIT
+              ...
+              $RND.nextBytes($IV)
+              ...
+          - pattern-not-inside: |
+              val $IV = $INIT
+              ...
+              $SRC.$READ($IV, ...)
+              ...
+          - pattern-not-inside: |
+              val $IV = $INIT
+              ...
+              System.arraycopy($A, $B, $IV, ...)
+              ...
+          - pattern-not-inside: |
+              val $IV = $INIT
+              ...
+              $A.copyInto($IV, ...)
+              ...
+          - pattern-not-inside: |
+              val $IV = $INIT
+              ...
+              $IV[$I] = $V
+              ...
+          - pattern-either:
+              - pattern: IvParameterSpec($IV, ...)
+              - pattern: GCMParameterSpec($TLEN, $IV, ...)
+              - pattern: ChaCha20ParameterSpec($IV, ...)
+    metadata:
+      cwe:
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+        - "CWE-1204: Generation of Weak Initialization Vector (IV)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1204.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#cipher-modes
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/javax/crypto/spec/GCMParameterSpec.html
+      technology: [kotlin, crypto]

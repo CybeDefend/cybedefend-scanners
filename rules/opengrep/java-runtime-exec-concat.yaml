@@ -2,7 +2,7 @@
 rules:
   - id: java-runtime-exec-concat
     languages: [java]
-    severity: ERROR
+    severity: WARNING
     message: >-
       Runtime.exec receives a command string built by concatenation or
       formatting, or a shell started with "-c" receives a script built that way.
@@ -48,7 +48,7 @@ rules:
         - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
       category: security
       confidence: MEDIUM
-      security-severity: "8.1"
+      security-severity: "6.5"
       license: Apache-2.0
       references:
         - https://cwe.mitre.org/data/definitions/78.html

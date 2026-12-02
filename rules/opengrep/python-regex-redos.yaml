@@ -1,0 +1,64 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-regex-redos
+    languages: [python]
+    severity: INFO
+    message: >-
+      This regular expression repeats a group whose content can itself match the
+      same run of characters in more than one way: a nested quantifier such as
+      (a+)+ or (\w+\s?)*, or overlapping alternatives such as (.|\s)*. Python's
+      re module, and the third-party regex module when no timeout is given,
+      backtrack without any time limit: on an input that almost matches, the
+      engine tries every way of splitting the text, the time doubles with each
+      extra character, and a string of a few dozen characters keeps a worker
+      busy for minutes (regular expression denial of service). Rewrite the
+      pattern so that each character can be consumed in only one way (for
+      example ^\w+(\s\w+)* instead of ^(\w+\s?)*), use an atomic group or a
+      possessive quantifier ((?>...) and a++ since Python 3.11), cap the length
+      of the input before matching, or use the google-re2 package or regex with
+      timeout= when the pattern cannot be changed.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: re.$F($P, ...)
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(compile|match|fullmatch|search|findall|finditer|sub|subn|split)$
+          - patterns:
+              - pattern-inside: |
+                  import regex
+                  ...
+              - pattern: regex.$F($P, ...)
+              - pattern-not: regex.$F($P, ..., timeout=$T, ...)
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(compile|match|fullmatch|search|findall|finditer|sub|subn|split)$
+      - metavariable-regex:
+          metavariable: $P
+          regex: '^[rRbBuU]{0,2}["''][\s\S]*?(?:(?<!\\)\((?:\?:|\?P?<\w+>)?(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[+*]\??(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$)|(?<!\\)\((?:\?:)?(?:(?P<br>(?:\\{1,2}[^\n]|[^()|\\\s])+)\|(?P=br)|\.\|\\{1,2}[sSwWdD]|\\{1,2}[sSwWdD]\|\.|\\{1,2}w\|\\{1,2}d|\\{1,2}d\|\\{1,2}w)\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$))'
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/__tests__/**"
+        - "**/spec/**"
+        - "**/src/test/**"
+        - "**/Tests/**"
+        - "**/*_test.*"
+        - "**/*.test.*"
+        - "**/*.spec.*"
+        - "**/*Test.*"
+        - "**/*Tests.*"
+        - "**/*Spec.*"
+    metadata:
+      cwe:
+        - "CWE-1333: Inefficient Regular Expression Complexity"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1333.html
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+        - https://docs.python.org/3/library/re.html
+      technology: [python]

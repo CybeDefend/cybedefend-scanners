@@ -136,3 +136,62 @@ class FrameworkSources(private val jdbcTemplate: JdbcTemplate, private val respo
         ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(v))).readObject()
     }
 }
+
+
+// --- Vert.x, JAX-RS (UriInfo), Micronaut (HttpRequest) and expression-body handlers ---
+
+fun vertxParam(ctx: io.vertx.ext.web.RoutingContext) {
+    val v = ctx.request().getParam("v")
+    // ruleid: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(v))).readObject()
+}
+
+fun vertxBody(ctx: io.vertx.ext.web.RoutingContext) {
+    val b = ctx.body().asString()
+    // ruleid: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(b))).readObject()
+}
+
+fun vertxHeader(rc: io.vertx.ext.web.RoutingContext) {
+    val h = rc.request().getHeader("X-Value")
+    // ruleid: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(h))).readObject()
+}
+
+fun vertxNumber(ctx: io.vertx.ext.web.RoutingContext) {
+    val n = ctx.request().getParam("n").toInt()
+    // ok: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(n))).readObject()
+}
+
+@GET
+fun jaxrsUriInfo(@Context uriInfo: jakarta.ws.rs.core.UriInfo) {
+    val q = uriInfo.queryParameters.getFirst("q")
+    // ruleid: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(q))).readObject()
+}
+
+@Get("/mn")
+fun micronautRequest(request: io.micronaut.http.HttpRequest<*>) {
+    val p = request.parameters.get("p")
+    // ruleid: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(p))).readObject()
+}
+
+@GET
+fun jaxrsExpressionBody(@QueryParam("e") e: String) =
+    // ruleid: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(e))).readObject()
+
+@Get("/mn/{id}")
+fun micronautExpressionBody(id: String) =
+    // ruleid: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(id))).readObject()
+
+fun notAHandler(request: OutgoingCall) {
+    val v = request.label
+    // ok: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(Base64.getDecoder().decode(v))).readObject()
+}
+
+class OutgoingCall(val label: String)

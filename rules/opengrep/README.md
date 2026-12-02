@@ -4,7 +4,7 @@ The rules the `opengrep` image bundles at `/opt/cybedefend-scanners/rules/opengr
 Every rule here is CybeDefend's own, written from the CWE it names, under
 Apache-2.0 (`metadata.license`); no third-party rule set is copied in.
 
-439 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby,
+484 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby,
 C and C++, Swift and Elixir.
 
 Rules that report a value from a request reaching a dangerous call run in
@@ -23,7 +23,11 @@ files written without braces are not parsed, the arguments of Rust macros
 branches is analysed as if it ran, and very large Swift files can exceed the
 per-file timeout while they are parsed.
 
-### Python (55)
+Go and Rust have no regular expression denial of service (ReDoS) rule: their
+standard regular expression engines run in linear time, so a crafted input
+cannot make a match backtrack.
+
+### Python (57)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -81,9 +85,11 @@ per-file timeout while they are parsed.
 | `python-cookie-security-disabled` | CWE-614, CWE-1004 | 4.3 | pattern |
 | `python-csrf-protection-disabled` | CWE-352 | 4.3 | pattern |
 | `python-logging-sensitive-data` | CWE-532 | 4.3 | pattern |
+| `python-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
+| `python-regex-redos` | CWE-1333 | 3.7 | pattern |
 | `python-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
 
-### JavaScript and TypeScript (46)
+### JavaScript and TypeScript (48)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -127,14 +133,16 @@ per-file timeout while they are parsed.
 | `javascript-insecure-randomness` | CWE-338 | 5.3 | pattern |
 | `javascript-jwt-expiration-not-verified` | CWE-613 | 5.3 | pattern |
 | `javascript-llm-hardcoded-api-key` | CWE-798, CWE-522 | 5.3 | pattern |
+| `javascript-regex-redos` | CWE-1333 | 5.3 | pattern |
 | `javascript-aws-s3-public-acl` | CWE-732 | 4.3 | pattern |
 | `javascript-cleartext-websocket` | CWE-319 | 4.3 | pattern |
 | `javascript-cookie-insecure-flags` | CWE-1004, CWE-614 | 4.3 | pattern |
 | `javascript-postmessage-origin-check` | CWE-345 | 4.3 | pattern |
+| `javascript-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
 | `javascript-helmet-protection-disabled` | CWE-693, CWE-1021 | 3.7 | pattern |
 | `javascript-postmessage-wildcard-origin` | CWE-201 | 3.7 | pattern |
 
-### Java (48)
+### Java (51)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -147,7 +155,6 @@ per-file timeout while they are parsed.
 | `java-jwt-signature-not-verified` | CWE-347 | 8.1 | pattern |
 | `java-ldap-injection` | CWE-90 | 8.1 | taint |
 | `java-mongodb-injection` | CWE-943 | 8.1 | taint |
-| `java-runtime-exec-concat` | CWE-78 | 8.1 | pattern |
 | `java-xslt-injection` | CWE-94, CWE-611 | 8.1 | taint |
 | `java-jwt-hardcoded-secret` | CWE-798 | 7.5 | pattern |
 | `java-path-traversal` | CWE-22 | 7.5 | taint |
@@ -161,6 +168,7 @@ per-file timeout while they are parsed.
 | `java-cors-origin-reflection` | CWE-942, CWE-346 | 6.5 | taint |
 | `java-jackson-unsafe-default-typing` | CWE-502 | 6.5 | pattern |
 | `java-ldap-returning-objects` | CWE-502 | 6.5 | pattern |
+| `java-runtime-exec-concat` | CWE-78 | 6.5 | pattern |
 | `java-unsafe-reflection` | CWE-470 | 6.5 | taint |
 | `java-android-pending-intent-implicit-mutable` | CWE-927 | 6.1 | pattern |
 | `java-android-webview-file-access` | CWE-200, CWE-1188 | 6.1 | pattern |
@@ -179,45 +187,74 @@ per-file timeout while they are parsed.
 | `java-crypto-static-iv` | CWE-329, CWE-1204 | 5.3 | pattern |
 | `java-crypto-weak-key-size` | CWE-326 | 5.3 | pattern |
 | `java-insecure-random` | CWE-330, CWE-338 | 5.3 | pattern |
+| `java-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
 | `java-spring-actuator-exposed` | CWE-200 | 5.3 | pattern |
 | `java-spring-actuator-permit-all` | CWE-200 | 5.3 | pattern |
 | `java-ldap-anonymous-bind` | CWE-287 | 4.8 | pattern |
 | `java-android-log-sensitive-data` | CWE-532 | 4.4 | pattern |
 | `java-cookie-missing-secure-httponly` | CWE-614, CWE-1004 | 4.3 | pattern |
+| `java-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
+| `java-regex-redos` | CWE-1333 | 3.7 | pattern |
 | `java-weak-hash` | CWE-328 | 3.7 | pattern |
 | `java-weak-tls-protocol` | CWE-327 | 3.7 | pattern |
 
-### Kotlin (25)
+### Kotlin (51)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
 | `kotlin-command-injection` | CWE-78 | 9.8 | taint |
+| `kotlin-expression-injection` | CWE-94, CWE-917 | 9.8 | taint |
 | `kotlin-sql-injection` | CWE-89 | 9.8 | taint |
 | `kotlin-unsafe-deserialization` | CWE-502 | 9.8 | taint |
+| `kotlin-jndi-injection` | CWE-74, CWE-502 | 9.0 | taint |
 | `kotlin-ssrf` | CWE-918 | 8.6 | taint |
-| `kotlin-runtime-exec-concat` | CWE-78 | 8.1 | pattern |
+| `kotlin-jwt-signature-not-verified` | CWE-347 | 8.1 | pattern |
+| `kotlin-ldap-injection` | CWE-90 | 8.1 | taint |
+| `kotlin-mongodb-injection` | CWE-943 | 8.1 | taint |
+| `kotlin-xslt-injection` | CWE-94, CWE-611 | 8.1 | taint |
 | `kotlin-gradle-hardcoded-credentials` | CWE-798 | 7.5 | pattern |
+| `kotlin-jwt-hardcoded-secret` | CWE-798 | 7.5 | pattern |
 | `kotlin-path-traversal` | CWE-22 | 7.5 | taint |
+| `kotlin-weak-password-hash` | CWE-916, CWE-327 | 7.5 | pattern |
+| `kotlin-xpath-injection` | CWE-643 | 7.5 | taint |
+| `kotlin-zip-slip` | CWE-22 | 7.5 | taint |
 | `kotlin-android-webview-ssl-error-proceed` | CWE-295 | 7.4 | pattern |
 | `kotlin-tls-hostname-verification-disabled` | CWE-297 | 7.4 | pattern |
 | `kotlin-tls-trust-all-certificates` | CWE-295 | 7.4 | pattern |
 | `kotlin-spring-cors-credentials-any-origin` | CWE-942, CWE-346 | 7.1 | pattern |
+| `kotlin-cors-origin-reflection` | CWE-942, CWE-346 | 6.5 | taint |
+| `kotlin-jackson-unsafe-default-typing` | CWE-502 | 6.5 | pattern |
+| `kotlin-ldap-returning-objects` | CWE-502 | 6.5 | pattern |
+| `kotlin-runtime-exec-concat` | CWE-78 | 6.5 | pattern |
+| `kotlin-unsafe-reflection` | CWE-470 | 6.5 | taint |
+| `kotlin-android-pending-intent-implicit-mutable` | CWE-927 | 6.1 | pattern |
 | `kotlin-android-webview-file-access` | CWE-200, CWE-1188 | 6.1 | pattern |
 | `kotlin-android-webview-load-intent-url` | CWE-939, CWE-601 | 6.1 | taint |
 | `kotlin-open-redirect` | CWE-601 | 6.1 | taint |
+| `kotlin-reflected-xss` | CWE-79 | 6.1 | taint |
 | `kotlin-crypto-pbkdf2-low-iteration-count` | CWE-916 | 5.9 | pattern |
 | `kotlin-crypto-weak-cipher` | CWE-327 | 5.9 | pattern |
+| `kotlin-xxe-unsafe-parser` | CWE-611 | 5.9 | pattern |
 | `kotlin-android-world-readable-mode` | CWE-732 | 5.5 | pattern |
+| `kotlin-world-writable-file` | CWE-732 | 5.5 | pattern |
 | `kotlin-android-webview-javascript-interface` | CWE-749 | 5.4 | pattern |
+| `kotlin-http-response-splitting` | CWE-113 | 5.4 | taint |
 | `kotlin-spring-csrf-disabled` | CWE-352 | 5.4 | pattern |
 | `kotlin-crypto-insecure-mode` | CWE-327, CWE-780 | 5.3 | pattern |
+| `kotlin-crypto-static-iv` | CWE-329, CWE-1204 | 5.3 | pattern |
 | `kotlin-crypto-weak-key-size` | CWE-326 | 5.3 | pattern |
+| `kotlin-insecure-random` | CWE-330, CWE-338 | 5.3 | pattern |
+| `kotlin-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
+| `kotlin-spring-actuator-permit-all` | CWE-200 | 5.3 | pattern |
 | `kotlin-ldap-anonymous-bind` | CWE-287 | 4.8 | pattern |
 | `kotlin-android-log-sensitive-data` | CWE-532 | 4.4 | pattern |
 | `kotlin-cookie-missing-secure-httponly` | CWE-614, CWE-1004 | 4.3 | pattern |
+| `kotlin-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
+| `kotlin-regex-redos` | CWE-1333 | 3.7 | pattern |
 | `kotlin-weak-hash` | CWE-328 | 3.7 | pattern |
+| `kotlin-weak-tls-protocol` | CWE-327 | 3.7 | pattern |
 
-### Scala (31)
+### Scala (33)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -251,6 +288,8 @@ per-file timeout while they are parsed.
 | `scala-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
 | `scala-cookie-missing-secure-httponly` | CWE-614, CWE-1004 | 4.3 | pattern |
 | `scala-play-insecure-session-cookie` | CWE-614, CWE-1004 | 4.3 | pattern |
+| `scala-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
+| `scala-regex-redos` | CWE-1333 | 3.7 | pattern |
 | `scala-weak-tls-protocol` | CWE-326, CWE-327 | 3.7 | pattern |
 
 ### Go (33)
@@ -291,7 +330,7 @@ per-file timeout while they are parsed.
 | `go-insecure-temp-file` | CWE-377 | 3.3 | pattern |
 | `go-cookie-missing-httponly` | CWE-1004 | 3.1 | pattern |
 
-### Rust (28)
+### Rust (29)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -322,9 +361,10 @@ per-file timeout while they are parsed.
 | `rust-insecure-random-token` | CWE-338, CWE-330 | 5.3 | pattern |
 | `rust-cookie-security-disabled` | CWE-614, CWE-1004 | 4.3 | pattern |
 | `rust-regex-injection` | CWE-1333, CWE-625 | 4.3 | taint |
+| `rust-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
 | `rust-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
 
-### C# (32)
+### C# (33)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -357,11 +397,12 @@ per-file timeout while they are parsed.
 | `csharp-jwt-issuer-audience-validation-disabled` | CWE-287 | 4.8 | pattern |
 | `csharp-antiforgery-disabled` | CWE-352 | 4.3 | pattern |
 | `csharp-cookie-missing-secure` | CWE-614 | 4.3 | pattern |
+| `csharp-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
 | `csharp-directory-browsing-enabled` | CWE-548 | 3.7 | pattern |
 | `csharp-regex-redos` | CWE-1333 | 3.7 | pattern |
 | `csharp-cookie-missing-httponly` | CWE-1004 | 3.1 | pattern |
 
-### PHP (40)
+### PHP (42)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -404,9 +445,11 @@ per-file timeout while they are parsed.
 | `php-tainted-regex-injection` | CWE-625, CWE-1333 | 5.3 | taint |
 | `php-symfony-csrf-protection-disabled` | CWE-352 | 4.3 | pattern |
 | `php-base-convert-random-token` | CWE-190, CWE-331 | 3.7 | pattern |
+| `php-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
 | `php-phpinfo-exposure` | CWE-200 | 3.7 | pattern |
+| `php-regex-redos` | CWE-1333 | 3.1 | pattern |
 
-### Ruby (29)
+### Ruby (31)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -438,7 +481,9 @@ per-file timeout while they are parsed.
 | `ruby-rails-csrf-protection-disabled` | CWE-352 | 4.3 | pattern |
 | `ruby-rails-insecure-cookie` | CWE-1004, CWE-614 | 4.3 | pattern |
 | `ruby-rails-json-html-escape-disabled` | CWE-79 | 4.3 | pattern |
+| `ruby-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
 | `ruby-rails-force-ssl-disabled` | CWE-319 | 3.7 | pattern |
+| `ruby-regex-redos` | CWE-1333 | 2.2 | pattern |
 
 ### C and C++ (28)
 
@@ -473,7 +518,7 @@ per-file timeout while they are parsed.
 | `c-memset-sensitive-dead-store` | CWE-14 | 3.7 | pattern |
 | `c-realloc-same-pointer` | CWE-401 | 3.3 | pattern |
 
-### Swift (23)
+### Swift (25)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -496,12 +541,14 @@ per-file timeout while they are parsed.
 | `swift-webview-insecure-configuration` | CWE-200, CWE-272 | 5.4 | pattern |
 | `swift-insecure-random-token` | CWE-338, CWE-330 | 5.3 | pattern |
 | `swift-predicate-format-injection` | CWE-943 | 5.3 | pattern |
+| `swift-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
 | `swift-logging-sensitive-data` | CWE-532 | 4.3 | pattern |
 | `swift-vapor-cookie-insecure` | CWE-1004, CWE-614 | 4.3 | pattern |
+| `swift-regex-redos` | CWE-1333 | 3.7 | pattern |
 | `swift-uiwebview-usage` | CWE-477, CWE-749 | 3.7 | pattern |
 | `swift-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
 
-### Elixir (21)
+### Elixir (23)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -525,7 +572,9 @@ per-file timeout while they are parsed.
 | `elixir-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
 | `elixir-cookie-security-disabled` | CWE-1004, CWE-614 | 4.3 | pattern |
 | `elixir-phoenix-csrf-protection-missing` | CWE-352 | 4.3 | pattern |
+| `elixir-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
 | `elixir-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
+| `elixir-regex-redos` | CWE-1333 | 3.1 | pattern |
 
 ## Layout
 

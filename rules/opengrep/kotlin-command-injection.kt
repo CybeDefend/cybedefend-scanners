@@ -147,3 +147,62 @@ class FrameworkSources(private val jdbcTemplate: JdbcTemplate, private val respo
         Runtime.getRuntime().exec("ping -c 1 $v")
     }
 }
+
+
+// --- Vert.x, JAX-RS (UriInfo), Micronaut (HttpRequest) and expression-body handlers ---
+
+fun vertxParam(ctx: io.vertx.ext.web.RoutingContext) {
+    val v = ctx.request().getParam("v")
+    // ruleid: kotlin-command-injection
+    Runtime.getRuntime().exec("ping -c 1 $v")
+}
+
+fun vertxBody(ctx: io.vertx.ext.web.RoutingContext) {
+    val b = ctx.body().asString()
+    // ruleid: kotlin-command-injection
+    Runtime.getRuntime().exec("ping -c 1 $b")
+}
+
+fun vertxHeader(rc: io.vertx.ext.web.RoutingContext) {
+    val h = rc.request().getHeader("X-Value")
+    // ruleid: kotlin-command-injection
+    Runtime.getRuntime().exec("ping -c 1 $h")
+}
+
+fun vertxNumber(ctx: io.vertx.ext.web.RoutingContext) {
+    val n = ctx.request().getParam("n").toInt()
+    // ok: kotlin-command-injection
+    Runtime.getRuntime().exec("ping -c 1 $n")
+}
+
+@GET
+fun jaxrsUriInfo(@Context uriInfo: jakarta.ws.rs.core.UriInfo) {
+    val q = uriInfo.queryParameters.getFirst("q")
+    // ruleid: kotlin-command-injection
+    Runtime.getRuntime().exec("ping -c 1 $q")
+}
+
+@Get("/mn")
+fun micronautRequest(request: io.micronaut.http.HttpRequest<*>) {
+    val p = request.parameters.get("p")
+    // ruleid: kotlin-command-injection
+    Runtime.getRuntime().exec("ping -c 1 $p")
+}
+
+@GET
+fun jaxrsExpressionBody(@QueryParam("e") e: String) =
+    // ruleid: kotlin-command-injection
+    Runtime.getRuntime().exec("ping -c 1 $e")
+
+@Get("/mn/{id}")
+fun micronautExpressionBody(id: String) =
+    // ruleid: kotlin-command-injection
+    Runtime.getRuntime().exec("ping -c 1 $id")
+
+fun notAHandler(request: OutgoingCall) {
+    val v = request.label
+    // ok: kotlin-command-injection
+    Runtime.getRuntime().exec("ping -c 1 $v")
+}
+
+class OutgoingCall(val label: String)

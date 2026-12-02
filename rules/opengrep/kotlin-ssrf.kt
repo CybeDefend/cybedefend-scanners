@@ -153,3 +153,62 @@ class FrameworkSources(private val jdbcTemplate: JdbcTemplate, private val respo
         URL(v).readText()
     }
 }
+
+
+// --- Vert.x, JAX-RS (UriInfo), Micronaut (HttpRequest) and expression-body handlers ---
+
+fun vertxParam(ctx: io.vertx.ext.web.RoutingContext) {
+    val v = ctx.request().getParam("v")
+    // ruleid: kotlin-ssrf
+    URL(v).readText()
+}
+
+fun vertxBody(ctx: io.vertx.ext.web.RoutingContext) {
+    val b = ctx.body().asString()
+    // ruleid: kotlin-ssrf
+    URL(b).readText()
+}
+
+fun vertxHeader(rc: io.vertx.ext.web.RoutingContext) {
+    val h = rc.request().getHeader("X-Value")
+    // ruleid: kotlin-ssrf
+    URL(h).readText()
+}
+
+fun vertxNumber(ctx: io.vertx.ext.web.RoutingContext) {
+    val n = ctx.request().getParam("n").toInt()
+    // ok: kotlin-ssrf
+    URL(n).readText()
+}
+
+@GET
+fun jaxrsUriInfo(@Context uriInfo: jakarta.ws.rs.core.UriInfo) {
+    val q = uriInfo.queryParameters.getFirst("q")
+    // ruleid: kotlin-ssrf
+    URL(q).readText()
+}
+
+@Get("/mn")
+fun micronautRequest(request: io.micronaut.http.HttpRequest<*>) {
+    val p = request.parameters.get("p")
+    // ruleid: kotlin-ssrf
+    URL(p).readText()
+}
+
+@GET
+fun jaxrsExpressionBody(@QueryParam("e") e: String) =
+    // ruleid: kotlin-ssrf
+    URL(e).readText()
+
+@Get("/mn/{id}")
+fun micronautExpressionBody(id: String) =
+    // ruleid: kotlin-ssrf
+    URL(id).readText()
+
+fun notAHandler(request: OutgoingCall) {
+    val v = request.label
+    // ok: kotlin-ssrf
+    URL(v).readText()
+}
+
+class OutgoingCall(val label: String)

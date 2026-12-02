@@ -162,3 +162,62 @@ fun Route.typedLocations(dao: Dao) {
         call.redirect(UserPage(userId))
     }
 }
+
+
+// --- Vert.x, JAX-RS (UriInfo), Micronaut (HttpRequest) and expression-body handlers ---
+
+fun vertxParam(ctx: io.vertx.ext.web.RoutingContext, response: jakarta.servlet.http.HttpServletResponse) {
+    val v = ctx.request().getParam("v")
+    // ruleid: kotlin-open-redirect
+    response.sendRedirect(v)
+}
+
+fun vertxBody(ctx: io.vertx.ext.web.RoutingContext, response: jakarta.servlet.http.HttpServletResponse) {
+    val b = ctx.body().asString()
+    // ruleid: kotlin-open-redirect
+    response.sendRedirect(b)
+}
+
+fun vertxHeader(rc: io.vertx.ext.web.RoutingContext, response: jakarta.servlet.http.HttpServletResponse) {
+    val h = rc.request().getHeader("X-Value")
+    // ruleid: kotlin-open-redirect
+    response.sendRedirect(h)
+}
+
+fun vertxNumber(ctx: io.vertx.ext.web.RoutingContext, response: jakarta.servlet.http.HttpServletResponse) {
+    val n = ctx.request().getParam("n").toInt()
+    // ok: kotlin-open-redirect
+    response.sendRedirect(n)
+}
+
+@GET
+fun jaxrsUriInfo(@Context uriInfo: jakarta.ws.rs.core.UriInfo, response: jakarta.servlet.http.HttpServletResponse) {
+    val q = uriInfo.queryParameters.getFirst("q")
+    // ruleid: kotlin-open-redirect
+    response.sendRedirect(q)
+}
+
+@Get("/mn")
+fun micronautRequest(request: io.micronaut.http.HttpRequest<*>, response: jakarta.servlet.http.HttpServletResponse) {
+    val p = request.parameters.get("p")
+    // ruleid: kotlin-open-redirect
+    response.sendRedirect(p)
+}
+
+@GET
+fun jaxrsExpressionBody(@QueryParam("e") e: String, response: jakarta.servlet.http.HttpServletResponse) =
+    // ruleid: kotlin-open-redirect
+    response.sendRedirect(e)
+
+@Get("/mn/{id}")
+fun micronautExpressionBody(id: String, response: jakarta.servlet.http.HttpServletResponse) =
+    // ruleid: kotlin-open-redirect
+    response.sendRedirect(id)
+
+fun notAHandler(request: OutgoingCall, response: jakarta.servlet.http.HttpServletResponse) {
+    val v = request.label
+    // ok: kotlin-open-redirect
+    response.sendRedirect(v)
+}
+
+class OutgoingCall(val label: String)
