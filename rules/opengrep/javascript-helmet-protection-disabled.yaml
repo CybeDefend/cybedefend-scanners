@@ -1,0 +1,39 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-helmet-protection-disabled
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      Helmet is configured with one of its browser protections switched off
+      (contentSecurityPolicy, frameguard / xFrameOptions,
+      hsts / strictTransportSecurity or noSniff / xContentTypeOptions set to
+      false). Without them the browser may render the site inside an
+      attacker's frame (clickjacking), fall back to plain HTTP on a hostile
+      network, guess a script type for an uploaded file, or run injected
+      script that a Content-Security-Policy would have blocked. Keep the
+      protection on and tune it instead: give contentSecurityPolicy the
+      directives the pages need, use frameguard { action: "sameorigin" } or
+      a frame-ancestors directive when framing is required, and only turn a
+      header off for a route that serves no HTML (a pure JSON API).
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: 'helmet({..., $OPT: false, ...})'
+              - pattern: '$APP.register($HELMET, {..., $OPT: false, ...})'
+          - metavariable-regex:
+              metavariable: $OPT
+              regex: ^(contentSecurityPolicy|frameguard|xFrameOptions|hsts|strictTransportSecurity|noSniff|xContentTypeOptions)$
+      - pattern: '$APP.use(helmet.frameguard({..., action: "allow-from", ...}))'
+    metadata:
+      cwe:
+        - "CWE-693: Protection Mechanism Failure"
+        - "CWE-1021: Improper Restriction of Rendered UI Layers or Frames"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      technology: [express, fastify, helmet]
+      references:
+        - https://helmetjs.github.io/
+        - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
+        - https://cwe.mitre.org/data/definitions/1021.html

@@ -182,3 +182,104 @@ app.get("/stored-filter/:id", async (req, res) => {
   const more = await pool.query("SELECT * FROM items WHERE name = '" + req.params.id + "'");
   res.json([rows, more]);
 });
+
+// Next.js App Router route handler: route segment params and search params
+export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  // ruleid: javascript-sql-injection
+  const rows = await pool.query(`SELECT * FROM posts WHERE slug = '${slug}'`);
+  const q = request.nextUrl.searchParams.get("q");
+  // ruleid: javascript-sql-injection
+  const found = await prisma.$queryRawUnsafe(`SELECT * FROM posts WHERE title LIKE '%${q}%'`);
+  return Response.json({ rows, found });
+}
+
+export async function DELETE(request: Request, { params }) {
+  // ok: javascript-sql-injection
+  await pool.query("DELETE FROM posts WHERE id = $1", [params.id]);
+  return new Response(null, { status: 204 });
+}
+
+// Next.js page (server component) props
+export default async function SearchPage({ searchParams }: { searchParams: { q?: string } }) {
+  // ruleid: javascript-sql-injection
+  const rows = await db.query("SELECT * FROM products WHERE name LIKE '%" + searchParams.q + "%'");
+  return rows;
+}
+
+// Server Action receiving a form
+export async function createTag(formData: FormData) {
+  "use server";
+  const name = formData.get("name");
+  // ruleid: javascript-sql-injection
+  await db.execute(`INSERT INTO tags (name) VALUES ('${name}')`);
+  // ok: javascript-sql-injection
+  await db.execute("INSERT INTO tags (name) VALUES (?)", [name]);
+}
+
+// Remix / React Router loader
+export async function loader({ request, params }: LoaderFunctionArgs) {
+  const sort = new URL(request.url).searchParams.get("sort");
+  // ruleid: javascript-sql-injection
+  const list = await knex.raw(`SELECT * FROM notes WHERE owner = '${params.userId}' ORDER BY ${sort}`);
+  return json(list);
+}
+
+// SvelteKit server load
+export const load = async function load({ url, locals }) {
+  const tag = url.searchParams.get("tag");
+  // ruleid: javascript-sql-injection
+  const posts = await sql.unsafe(`SELECT * FROM posts WHERE tag = '${tag}'`);
+  // ok: javascript-sql-injection
+  const mine = await pool.query("SELECT * FROM posts WHERE author = '" + locals.user.id + "'");
+  return { posts, mine };
+};
+
+// Hapi: request.state holds the cookies
+server.route({
+  method: "GET",
+  path: "/prefs",
+  handler: async (request, h) => {
+    // ruleid: javascript-sql-injection
+    return pool.query("SELECT * FROM prefs WHERE theme = '" + request.state.theme + "'");
+  },
+});
+
+// Koa
+router.get("/legacy", async (ctx) => {
+  // ruleid: javascript-sql-injection
+  ctx.body = await pool.query(`SELECT * FROM hits WHERE url = '${ctx.url}'`);
+});
+
+// AWS Lambda: headers
+exports.tenant = async (event) => {
+  const tenant = event.headers["x-tenant"];
+  // ruleid: javascript-sql-injection
+  return pool.query(`SELECT * FROM accounts WHERE tenant = '${tenant}'`);
+};
+
+// GraphQL resolver (parent, args, context, info)
+const resolvers = {
+  Query: {
+    user: async function user(_parent, args, context) {
+      // ruleid: javascript-sql-injection
+      return context.db.query("SELECT * FROM users WHERE login = '" + args.login + "'");
+    },
+    safeUser: async function safeUser(_parent, args, context) {
+      // ok: javascript-sql-injection
+      return context.db.query("SELECT * FROM users WHERE login = $1", [args.login]);
+    },
+  },
+};
+
+// A helper that merely destructures a "params" option is not a route handler.
+function buildReport({ params }) {
+  // ok: javascript-sql-injection
+  return pool.query(`SELECT * FROM ${params.table}`);
+}
+
+// A three-argument function whose first parameter is not a resolver parent.
+function apply(table, args, cb) {
+  // ok: javascript-sql-injection
+  return pool.query("SELECT * FROM " + table + " WHERE id = " + args.id, cb);
+}

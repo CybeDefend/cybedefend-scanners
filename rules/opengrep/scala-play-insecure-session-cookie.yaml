@@ -1,0 +1,35 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-play-insecure-session-cookie
+    languages: [generic]
+    severity: INFO
+    message: >-
+      The Play configuration weakens the session or flash cookie:
+      play.http.session.secure or play.http.flash.secure is set to false,
+      httpOnly is set to false, or sameSite is set to null. Without Secure the
+      browser also sends the session cookie over plain HTTP, where anyone on
+      the network reads it and takes over the session; without HttpOnly a
+      script injected into the page reads it; without SameSite the cookie
+      accompanies cross-site requests. Set secure = true for every deployment
+      served over HTTPS (overriding it only in a development configuration),
+      keep httpOnly = true and sameSite = "lax" or "strict".
+    paths:
+      include:
+        - "*.conf"
+    pattern-either:
+      - pattern-regex: (?m)^\s*play\.http\.(session|flash)\.(secure|httpOnly)\s*[=:]\s*false\b
+      - pattern-regex: (?m)^\s*play\.http\.(session|flash)\.sameSite\s*[=:]\s*null\b
+      - pattern-regex: (?ms)^\s*play\.http\.session\s*\{[^}]*?\b(secure|httpOnly)\s*[=:]\s*false\b
+    metadata:
+      cwe:
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+        - https://www.playframework.com/documentation/latest/SettingsSession
+      technology: [scala, play]

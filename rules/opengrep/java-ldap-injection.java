@@ -69,3 +69,109 @@ public class DirectoryController {
         return ctx.search("ou=groups", groupFilter, new SearchControls());
     }
 }
+
+// Request inputs of JAX-RS / Quarkus / Micronaut / Vert.x / Javalin / Spark handlers.
+class FrameworkSources_java_ldap_injection {
+    HttpServletResponse resp;
+    JdbcTemplate jdbcTemplate;
+    DirContext dirCtx;
+    MongoCollection<Document> users;
+    XPath xpathEngine;
+    org.w3c.dom.Document doc;
+
+    @GET
+    @Path("/quarkus")
+    public void quarkusQuery(@RestQuery String v) throws Exception {
+        // ruleid: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    @Get("/micronaut")
+    public void micronautQuery(@QueryValue String v) throws Exception {
+        // ruleid: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    @POST
+    @Consumes("text/plain")
+    public void jaxrsEntity(String v) throws Exception {
+        // ruleid: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    public void jaxrsUriInfo(@Context UriInfo info) throws Exception {
+        String v = info.getQueryParameters().getFirst("q");
+        // ruleid: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    public void micronautRequest(HttpRequest<?> request) throws Exception {
+        String v = request.getParameters().get("q");
+        // ruleid: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    public void vertxParam(RoutingContext rc) throws Exception {
+        String v = rc.request().getParam("q");
+        // ruleid: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    public void vertxJsonBody(RoutingContext rc) throws Exception {
+        String v = rc.body().asJsonObject().getString("q");
+        // ruleid: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    public void vertxLambda(Router router) {
+        router.get("/v").handler(ctx -> {
+            String v = ctx.request().getParam("q");
+            // ruleid: java-ldap-injection
+            dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+        });
+    }
+
+    public void javalinLambda(Javalin app) {
+        app.get("/j", ctx -> {
+            String v = ctx.queryParam("q");
+            // ruleid: java-ldap-injection
+            dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+        });
+    }
+
+    public void sparkRoute(Request req) throws Exception {
+        String v = req.queryParams("q");
+        // ruleid: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    @GET
+    @Path("/count")
+    public void numericParameter(int v) throws Exception {
+        // ok: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    public void configValue(RoutingContext rc, JsonObject config) throws Exception {
+        String v = config.getString("q");
+        // ok: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    public void uriBuilderIsNotARequest() throws Exception {
+        String v = UriComponentsBuilder.fromPath("/a").queryParam("x", "y").build().toString();
+        // ok: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    public void vertxNumeric(RoutingContext rc) throws Exception {
+        int v = Integer.parseInt(rc.request().getParam("n"));
+        // ok: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+
+    public void unannotatedHelper(String v) throws Exception {
+        // ok: java-ldap-injection
+        dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
+    }
+}

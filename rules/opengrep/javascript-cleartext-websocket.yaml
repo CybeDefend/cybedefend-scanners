@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-cleartext-websocket
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      A WebSocket connection is opened to a remote host with the unencrypted
+      ws:// scheme. Every message, including session tokens sent at
+      connection time and the data exchanged afterwards, crosses the network
+      in clear text, and anyone on the path (public Wi-Fi, a compromised
+      router) can read or change it. Use wss:// so the connection is protected
+      by TLS; derive the scheme from the page (location.protocol ===
+      "https:" ? "wss:" : "ws:") only when the same code also serves local
+      development.
+    patterns:
+      - pattern-either:
+          - pattern: new WebSocket("$URL", ...)
+          - pattern: new $WS.WebSocket("$URL", ...)
+          - pattern: new ReconnectingWebSocket("$URL", ...)
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^ws://(?!(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|[\w-]+\.local|[\w-]+\.test|host\.docker\.internal)([:/]|$))[\w.-]+
+    metadata:
+      cwe:
+        - "CWE-319: Cleartext Transmission of Sensitive Information"
+      category: security
+      confidence: HIGH
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/319.html
+        - https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/WebSocket
+        - https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#websockets

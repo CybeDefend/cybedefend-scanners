@@ -1,0 +1,88 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-grpc-insecure-connection
+    languages: [go]
+    severity: WARNING
+    message: >-
+      The gRPC client connects without transport security (grpc.WithInsecure
+      or insecure.NewCredentials), so every call, its metadata and any bearer
+      token or API key it carries cross the network in clear text, and the
+      client cannot tell whether it reached the real server. Anyone on the
+      path can read or change the calls. Use TLS credentials
+      (grpc.WithTransportCredentials(credentials.NewTLS(cfg)) or
+      credentials.NewClientTLSFromFile); keep plaintext only for a loopback or
+      Unix-socket target, or behind a mesh sidecar that adds mutual TLS.
+    patterns:
+      - pattern-either:
+          - pattern: grpc.WithInsecure()
+          - pattern: grpc.WithTransportCredentials(insecure.NewCredentials())
+      - pattern-not-inside: grpc.Dial("=~/^(localhost|127\.0\.0\.1|\[::1\]|unix:|passthrough:|bufnet|bufconn)/", ...)
+      - pattern-not-inside: grpc.DialContext($CTX, "=~/^(localhost|127\.0\.0\.1|\[::1\]|unix:|passthrough:|bufnet|bufconn)/", ...)
+      - pattern-not-inside: grpc.NewClient("=~/^(localhost|127\.0\.0\.1|\[::1\]|unix:|passthrough:|bufnet|bufconn)/", ...)
+      - pattern-not-inside: |
+          if $C {
+            ...
+          } else {
+            ...
+            $X = <... credentials.$TLSF(...) ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          if $C {
+            ...
+            $X = <... credentials.$TLSF(...) ...>;
+            ...
+          } else {
+            ...
+          }
+      - pattern-not-inside: |
+          if $C {
+            ...
+          } else {
+            ...
+            $X := <... credentials.$TLSF(...) ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          if $C {
+            ...
+            $X := <... credentials.$TLSF(...) ...>;
+            ...
+          } else {
+            ...
+          }
+      - pattern-not-inside: |
+          if $C {
+            ...
+          } else {
+            ...
+            $X, $E := <... credentials.$TLSF(...) ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          if $C {
+            ...
+            $X, $E := <... credentials.$TLSF(...) ...>;
+            ...
+          } else {
+            ...
+          }
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+        - "**/test/**"
+        - "**/testutil/**"
+        - "**/e2e/**"
+    metadata:
+      cwe:
+        - "CWE-319: Cleartext Transmission of Sensitive Information"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/319.html
+        - https://grpc.io/docs/guides/auth/
+        - https://pkg.go.dev/google.golang.org/grpc/credentials/insecure
+      technology: [grpc]

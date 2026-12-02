@@ -1,0 +1,174 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-command-injection
+    languages: [c, cpp]
+    severity: ERROR
+    message: >-
+      A value from a network request (a CGI or FastCGI variable, a socket or
+      TLS read, or a parameter read through libmicrohttpd, civetweb,
+      mongoose, libevent, cpp-httplib, Crow or Drogon) reaches system(),
+      popen(), a "sh -c" exec call or the program path of an exec or
+      posix_spawn call. The shell treats characters such as ; | & and
+      backquotes in that value as command separators, so the sender runs any
+      command with the privileges of the service. Do not build shell command
+      lines from request data: call execv() or posix_spawn() with a fixed
+      program path and an argument array, and accept only values that match
+      a strict allowlist (for example digits, or names from a fixed set).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: getenv($NAME)
+                  - pattern: secure_getenv($NAME)
+                  - pattern: std::getenv($NAME)
+                  - pattern: FCGX_GetParam($NAME, ...)
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: '^"(QUERY_STRING|REQUEST_URI|PATH_INFO|PATH_TRANSLATED|CONTENT_TYPE|HTTP_(?!PROXY")[A-Z0-9_]+|REMOTE_USER|REMOTE_IDENT|AUTH_USER|SCRIPT_URL|REDIRECT_URL|REDIRECT_QUERY_STRING)"$'
+          - patterns:
+              - pattern: $WEBGET(...)
+              - metavariable-regex:
+                  metavariable: $WEBGET
+                  regex: ^(MHD_lookup_connection_value|evhttp_find_header|evhttp_request_get_uri|evhttp_uri_get_query|evhttp_uri_get_path|mg_get_header|mg_http_get_header)$
+          - patterns:
+              - pattern: mg_get_request_info($CONN)->$FIELD
+              - metavariable-regex:
+                  metavariable: $FIELD
+                  regex: ^(request_uri|local_uri|local_uri_raw|query_string|remote_user)$
+          - patterns:
+              - pattern-inside: |
+                  struct mg_http_message *$HM = $INIT;
+                  ...
+              - pattern: $HM->$FIELD
+              - metavariable-regex:
+                  metavariable: $FIELD
+                  regex: ^(uri|query|body|head|message)$
+          - patterns:
+              - pattern: $REQ.$GETTER(...)
+              - metavariable-regex:
+                  metavariable: $GETTER
+                  regex: ^(get_param_value|get_header_value|get_file_value)$
+          - pattern: $REQ.url_params.get(...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      [...](const httplib::Request &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const httplib::Request &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      [...](const crow::request &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const crow::request &$REQ, ...) { ... }
+              - pattern: $REQ.$FIELD
+              - metavariable-regex:
+                  metavariable: $FIELD
+                  regex: ^(body|path|target|url|raw_url|params|matches|headers)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      [...](const HttpRequestPtr &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      [...](const drogon::HttpRequestPtr &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const HttpRequestPtr &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const drogon::HttpRequestPtr &$REQ, ...) { ... }
+              - pattern: $REQ->$GETTER(...)
+              - metavariable-regex:
+                  metavariable: $GETTER
+                  regex: ^(getParameter|getOptionalParameter|getParameters|getHeader|getHeaders|getCookie|getCookies|getBody|body|getPath|path|getQuery|query|getJsonObject|getOriginalPath)$
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $READ($SOCK, $BUF, ...)
+                  - metavariable-regex:
+                      metavariable: $READ
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+              - pattern: mg_get_var($DATA, $LEN, $NAME, $BUF, ...)
+              - pattern: mg_get_cookie($CK, $NAME, $BUF, ...)
+              - pattern: mg_http_get_var($QS, $NAME, $BUF, ...)
+              - pattern: http_argument_get_string($R, $NAME, &$BUF)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RN = $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          if (<... $RD2($SOCK, $BUF, ...) ...>) $RBODY;
+                          ...
+                      - pattern-inside: |
+                          while (<... $RD2($SOCK, $BUF, ...) ...>) $RBODY;
+                  - pattern: $BUF[$IDX] = $VAL
+                  - metavariable-regex:
+                      metavariable: $RD2
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read)$
+          - focus-metavariable: $BUF
+    pattern-propagators:
+      - patterns:
+          - pattern: $COPY($DST, ..., $SRC, ...)
+          - metavariable-regex:
+              metavariable: $COPY
+              regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$
+        from: $SRC
+        to: $DST
+      - pattern: sscanf($SRC, $FMT, ..., $DST, ...)
+        from: $SRC
+        to: $DST
+      - pattern: $STR.append($SRC)
+        from: $SRC
+        to: $STR
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CONV(...)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(std::)?(atoi|atol|atoll|atof|strtol|strtoul|strtoll|strtoull|strtod|strtof|strtoimax|strtoumax|stoi|stol|stoul|stoll|stoull|stod)$
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK(..., $VAL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^\w*(valid|allowed|allowlist|whitelist|is_safe|safe_name|sanitiz|escape|quote)\w*$
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern: $ESC(...)
+          - pattern-not-inside: $ESC(...);
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^\w*(sanitiz|escape|quote)\w*$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $SHELL($CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $SHELL
+                      regex: ^(std::)?(system|popen|_popen|_wpopen|_wsystem|g_spawn_command_line_sync|g_spawn_command_line_async|execl|execlp|execle|execv|execvp|execve|execvpe)$
+              - patterns:
+                  - pattern: $EXECL($SH, $ARG0, "-c", $CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $EXECL
+                      regex: ^(execl|execlp|execle)$
+              - pattern: posix_spawn($PID, $CMD, ...)
+              - pattern: posix_spawnp($PID, $CMD, ...)
+          - focus-metavariable: $CMD
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/ENV33-C.+Do+not+call+system%28%29
+      technology: [cgi, libmicrohttpd, civetweb, mongoose, libevent, cpp-httplib, crow, drogon]

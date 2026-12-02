@@ -1,0 +1,74 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-chroot-without-chdir
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      chroot() changes the root directory but not the current working
+      directory. If the process does not chdir() into the new root, its
+      working directory stays outside the jail, and relative paths such as
+      "../../etc/shadow" still reach the real file system, so the jail does
+      not confine an attacker who later controls a path. Call chdir("/")
+      right after a successful chroot(), or chdir() into the directory first
+      and then chroot("."), and drop root privileges afterwards.
+    patterns:
+      - pattern: chroot($DIR)
+      - pattern-not: chroot(".")
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    <... chroot($DIR) ...>;
+                    ...
+                    <... $CHDIR(...) ...>;
+                - pattern-inside: |
+                    if (<... chroot($DIR) ...>) $S1;
+                    ...
+                    <... $CHDIR(...) ...>;
+                - pattern-inside: |
+                    if (<... chroot($DIR) ...>) $S1;
+                    ...
+                    if (<... $CHDIR(...) ...>) $S2;
+                - pattern-inside: |
+                    if (<... chroot($DIR) ...>) $S1; else $S3;
+                    ...
+                    <... $CHDIR(...) ...>;
+            - metavariable-regex:
+                metavariable: $CHDIR
+                regex: (?i)^\w*chdir\w*$
+            - pattern: chroot($DIR)
+      - pattern-not-inside: |
+          <... chroot($DIR) ...>;
+          ...
+          <... chdir(...) ...>;
+      - pattern-not-inside: |
+          if (<... chroot($DIR) ...>) $S1;
+          ...
+          if (<... chdir(...) ...>) $S2;
+      - pattern-not-inside: |
+          if (<... chroot($DIR) ...>) $S1;
+          ...
+          <... chdir(...) ...>;
+      - pattern-not-inside: |
+          <... chroot($DIR) ...>;
+          ...
+          if (<... chdir(...) ...>) $S2;
+      - pattern-not-inside: |
+          <... chdir(...) ...>;
+          ...
+      - pattern-not-inside: |
+          if (<... chdir(...) ...>) $S1;
+          ...
+      - pattern-not-inside: |
+          if (<... chdir(...) ...>) $S1; else $S2;
+          ...
+    metadata:
+      cwe:
+        - "CWE-243: Creation of chroot Jail Without Changing Working Directory"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/243.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/POS05-C.+Limit+access+to+files+by+creating+a+jail

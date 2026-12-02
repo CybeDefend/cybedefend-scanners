@@ -1,0 +1,48 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-tls-hostname-verification-disabled
+    languages: [scala]
+    severity: ERROR
+    message: >-
+      TLS hostname verification is turned off: a HostnameVerifier that always
+      returns true, Apache HttpClient's NoopHostnameVerifier or
+      ALLOW_ALL_HOSTNAME_VERIFIER, or Lightbend ssl-config with
+      disableHostnameVerification (Play WS, Akka HTTP). The client then accepts
+      a valid certificate issued for any other domain, so an attacker on the
+      network path who owns any certificate intercepts the connection, reads
+      credentials and changes responses. Keep the default verifier; if a
+      service is reached under another name, add that name to its certificate
+      instead of disabling the check.
+    pattern-either:
+      - pattern: |
+          new HostnameVerifier { def verify($H: String, $S: SSLSession): Boolean = true }
+      - pattern: |
+          new HostnameVerifier { override def verify($H: String, $S: SSLSession): Boolean = true }
+      - pattern: |
+          new HostnameVerifier { def verify($H: String, $S: SSLSession) = true }
+      - pattern: |
+          def verify($H: String, $S: SSLSession): Boolean = true
+      - pattern: |
+          override def verify($H: String, $S: SSLSession): Boolean = true
+      - pattern: $C.setHostnameVerifier(($H, $S) => true)
+      - pattern: $C.setDefaultHostnameVerifier(($H, $S) => true)
+      - pattern: HttpsURLConnection.setDefaultHostnameVerifier(($H, $S) => true)
+      - pattern: NoopHostnameVerifier.INSTANCE
+      - pattern: new NoopHostnameVerifier()
+      - pattern: new NoopHostnameVerifier
+      - pattern: SSLConnectionSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER
+      - pattern: $L.withDisableHostnameVerification(true)
+      - pattern: $L.copy(..., disableHostnameVerification = true, ...)
+    metadata:
+      cwe:
+        - "CWE-297: Improper Validation of Certificate with Host Mismatch"
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/297.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+        - https://lightbend.github.io/ssl-config/LooseSSL.html
+      technology: [scala, tls]

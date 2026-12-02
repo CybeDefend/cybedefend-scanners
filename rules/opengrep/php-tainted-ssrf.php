@@ -72,3 +72,32 @@ class WebhookController
         return [$a, $b, $c];
     }
 }
+
+// WordPress HTTP API
+function wp_fetch_feed(WP_REST_Request $request)
+{
+    $url = $request->get_param('feed');
+    // ruleid: php-tainted-ssrf
+    $res = wp_remote_get($url);
+    // ruleid: php-tainted-ssrf
+    wp_remote_post(esc_url_raw($_POST['webhook']), ['body' => ['ok' => 1]]);
+    // wp_safe_remote_*() refuse local and private hosts.
+    // ok: php-tainted-ssrf
+    $safe = wp_safe_remote_get($url);
+    // ok: php-tainted-ssrf
+    wp_remote_get('https://api.example.com/feed?q=' . rawurlencode($url));
+    return [$res, $safe];
+}
+
+// CodeIgniter 4 and Laminas sources
+class FetchController
+{
+    public function preview()
+    {
+        // ruleid: php-tainted-ssrf
+        $ch = curl_init($this->request->getVar('url'));
+        // ruleid: php-tainted-ssrf
+        $headers = get_headers($this->params()->fromQuery('target'));
+        return [$ch, $headers];
+    }
+}

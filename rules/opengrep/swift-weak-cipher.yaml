@@ -1,0 +1,37 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-weak-cipher
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      Data is encrypted with a broken or obsolete CommonCrypto algorithm (DES,
+      triple DES, RC2, RC4, CAST or Blowfish). These ciphers have small keys or
+      64-bit blocks, so an attacker who obtains the ciphertext can brute-force
+      the key or recover plaintext from repeated blocks (Sweet32), and RC4 leaks
+      its key stream. Use CryptoKit AES.GCM.seal / AES.GCM.open or
+      ChaChaPoly.seal with a 256-bit SymmetricKey, which also authenticate the
+      data.
+    pattern-either:
+      - pattern: kCCAlgorithmDES
+      - pattern: kCCAlgorithm3DES
+      - pattern: kCCAlgorithmRC2
+      - pattern: kCCAlgorithmRC4
+      - pattern: kCCAlgorithmCAST
+      - pattern: kCCAlgorithmBlowfish
+      - patterns:
+          - pattern: CCAlgorithm($ALG)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^kCCAlgorithm(DES|3DES|RC2|RC4|CAST|Blowfish)$
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://developer.apple.com/documentation/cryptokit/aes/gcm
+      technology: [commoncrypto, ios]

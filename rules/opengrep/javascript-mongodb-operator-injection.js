@@ -97,3 +97,44 @@ app.post("/files", async (req, res) => {
   // ok: javascript-mongodb-operator-injection
   res.json(await this.filesService.findOne({ name: req.body.name }));
 });
+
+// Next.js App Router route handler: the JSON body can carry operator objects.
+async function POST(request) {
+  const { email, password } = await request.json();
+  // ruleid: javascript-mongodb-operator-injection
+  const user = await User.findOne({ email, password });
+  return Response.json({ ok: !!user });
+}
+
+async function PATCH(request) {
+  const body = await request.json();
+  // ok: javascript-mongodb-operator-injection
+  const user = await User.findOne({ email: String(body.email) });
+  return Response.json({ ok: !!user });
+}
+
+// Hapi: request.payload is parsed JSON.
+server.route({
+  method: "POST",
+  path: "/login",
+  handler: async (request, h) => {
+    // ruleid: javascript-mongodb-operator-injection
+    return User.findOne({ username: request.payload.username });
+  },
+});
+
+// AWS Lambda proxy integration
+exports.handler = async (event) => {
+  const body = JSON.parse(event.body);
+  // ruleid: javascript-mongodb-operator-injection
+  const item = await Item.findOne({ owner: body.owner });
+  return { statusCode: 200, body: JSON.stringify(item) };
+};
+
+// Form fields are always strings.
+async function action(request) {
+  const form = await request.formData();
+  const email = form.get("email");
+  // ok: javascript-mongodb-operator-injection
+  return User.findOne({ email });
+}

@@ -1,0 +1,68 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-crypto-weak-key-size
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      A key is generated with a size that is too small: an RSA, DSA or
+      Diffie-Hellman key under 2048 bits, an elliptic-curve key under 224 bits,
+      or a symmetric key under 128 bits. Keys this short can be factored or
+      brute-forced with today's hardware, which lets an attacker forge
+      signatures or decrypt the traffic and data they protect. Use at least
+      2048 bits (3072 for data that must stay protected beyond 2030) for RSA,
+      DSA and DH, 256 bits for elliptic curves, and 128 or 256 bits for AES.
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              val $G = KeyPairGenerator.getInstance("$ALG", ...)
+              ...
+          - pattern: $G.initialize($BITS, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(?i)(RSA|DSA|DH|DiffieHellman|RSASSA-PSS)$
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 2048
+      - patterns:
+          - pattern-inside: |
+              val $G = KeyPairGenerator.getInstance("$ALG", ...)
+              ...
+          - pattern: $G.initialize($BITS, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(?i)(EC|ECDSA|ECDH)$
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 224
+      - patterns:
+          - pattern-inside: |
+              val $G = KeyGenerator.getInstance("$ALG", ...)
+              ...
+          - pattern: $G.init($BITS, ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(?i)(AES|HmacSHA\d+)$
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 128
+      - patterns:
+          - pattern: new RSAKeyGenParameterSpec($BITS, ...)
+          - metavariable-comparison:
+              metavariable: $BITS
+              comparison: $BITS < 2048
+      - patterns:
+          - pattern: new ECGenParameterSpec("$CURVE")
+          - metavariable-regex:
+              metavariable: $CURVE
+              regex: ^(?i)(secp1[0-9]{2}[rk]1|prime1[0-9]{2}v[0-9]|sect1[0-9]{2}[rk][12]|P-192|c2tnb\w+)$
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#algorithms
+      technology: [scala, crypto]

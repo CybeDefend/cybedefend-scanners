@@ -1,0 +1,72 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-decompression-bomb
+    languages: [go]
+    severity: INFO
+    message: >-
+      The output of a decompressing reader (gzip, zlib, flate, bzip2, or a file
+      inside a zip archive) is read to the end with io.Copy or io.ReadAll and no
+      size limit. A small compressed input can expand to gigabytes, so whoever
+      supplies the archive or the compressed body can fill the memory or the
+      disk of this process. Bound the amount read: wrap the reader in
+      io.LimitReader(r, max) or use io.CopyN, and reject the input when the
+      limit is reached; check the declared size of zip entries before opening
+      them.
+    patterns:
+      - pattern-either:
+          - pattern: io.Copy($DST, $R)
+          - pattern: io.ReadAll($R)
+          - pattern: ioutil.ReadAll($R)
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $R, $ERR := $DECOMP.NewReader(...)
+                      ...
+                  - pattern-inside: |
+                      $R, $ERR = $DECOMP.NewReader(...)
+                      ...
+                  - pattern-inside: |
+                      $R := $DECOMP.NewReader(...)
+                      ...
+              - metavariable-regex:
+                  metavariable: $DECOMP
+                  regex: ^(gzip|zlib|flate|bzip2|lzw|pgzip)$
+          - patterns:
+              - pattern-inside: |
+                  $R, $ERR := $ZF.Open()
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      for $I, $ZF := range $ZR.File {
+                        ...
+                      }
+                  - pattern-inside: |
+                      func $FN(..., $ZF *zip.File, ...) {
+                        ...
+                      }
+      - pattern-not-inside: |
+          $R, $ERR := $FILE.Open()
+          ...
+          <... $FILE.UncompressedSize64 ...>
+      - pattern-not-inside: |
+          if <... $FILE.UncompressedSize64 ...> {
+            ...
+          }
+          ...
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://pkg.go.dev/io#LimitReader
+        - https://pkg.go.dev/archive/zip#File

@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-jwt-expiry-validation-disabled
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      The jsonwebtoken Validation sets validate_exp to false, so the exp claim
+      of a token is ignored and a token stays valid forever. A token that
+      leaks (logs, browser history, a stolen device, a former employee) can
+      then be replayed indefinitely, and logging out or expiring a session no
+      longer limits its use. Keep validate_exp at its default (true), issue
+      short-lived access tokens with refresh tokens, and use the leeway field
+      if clock skew is the problem.
+    pattern-either:
+      - pattern: $V.validate_exp = false
+      - pattern-regex: \bValidation\s*\{[^{}]*\bvalidate_exp\s*:\s*false\b
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-613: Insufficient Session Expiration"
+      category: security
+      confidence: HIGH
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/613.html
+        - https://docs.rs/jsonwebtoken/latest/jsonwebtoken/struct.Validation.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+      technology: [jsonwebtoken]

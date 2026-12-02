@@ -106,3 +106,30 @@ class LinkPreview
     Net::HTTP.get(URI(params[:url]))
   end
 end
+
+# Sinatra, Roda and Rack sources.
+class Fetcher < Sinatra::Base
+  post "/preview", provides: :json do
+    # ruleid: ruby-ssrf
+    Net::HTTP.get_response(URI(params[:url]))
+  end
+end
+
+class PreviewApp < Roda
+  route do |r|
+    r.post "preview" do
+      # ruleid: ruby-ssrf
+      HTTParty.get(r.params["url"])
+    end
+  end
+end
+
+class ProxyApp
+  def call(env)
+    # ruleid: ruby-ssrf
+    Faraday.get(env["HTTP_X_FORWARD_TO"])
+    # ok: ruby-ssrf
+    Faraday.get("https://status.example.com/#{env['SCRIPT_NAME']}")
+    [200, {}, []]
+  end
+end

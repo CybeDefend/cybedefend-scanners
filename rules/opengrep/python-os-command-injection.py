@@ -1,4 +1,5 @@
 # Annotated test file for python-os-command-injection. Deliberately vulnerable: do not run.
+import json
 import asyncio
 import os
 import shlex
@@ -116,3 +117,79 @@ def fixed_remote():
     # ok: python-os-command-injection
     client.exec_command("uptime")
     return "ok"
+
+
+# --- Tornado, aiohttp, Pyramid, Falcon, Sanic, Bottle and AWS Lambda ---
+class PingHandler(RequestHandler):
+    def get(self):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + self.get_argument("host"))
+
+    def post(self, target):
+        # The path argument of a Tornado handler comes from the URL.
+        # ruleid: python-os-command-injection
+        os.system("dig " + target)
+
+
+class CacheHelper:
+    def get(self, key):
+        # Not a request handler: key is not request data.
+        # ok: python-os-command-injection
+        os.system("echo " + key)
+
+
+async def aio_ping(request):
+    host = request.match_info["host"]
+    # ruleid: python-os-command-injection
+    os.system("ping -c 1 " + host)
+
+
+async def aio_whois(request):
+    # ruleid: python-os-command-injection
+    return os.popen("whois " + request.query["domain"]).read()
+
+
+async def aio_convert(request):
+    form = await request.post()
+    # ruleid: python-os-command-injection
+    os.system("convert " + form["file"] + " out.png")
+
+
+def pyramid_host(request):
+    # ruleid: python-os-command-injection
+    os.system("host " + request.matchdict["name"])
+
+
+def bottle_view():
+    # ruleid: python-os-command-injection
+    os.system("finger " + request.forms.get("user"))
+
+
+class PrinterResource:
+    def on_get(self, req, resp, name):
+        # Falcon path parameters are not sources: anchoring on every responder signature costs too much scan time.
+        # todoruleid: python-os-command-injection
+        os.system("lpstat -p " + name)
+
+    def on_post(self, req, resp):
+        # ruleid: python-os-command-injection
+        os.system("lp -d " + req.get_param("printer"))
+        # ruleid: python-os-command-injection
+        os.system("lpq -P " + req.media["queue"])
+
+
+def lambda_handler(event, context):
+    params = event["queryStringParameters"]
+    # ruleid: python-os-command-injection
+    os.system("nslookup " + params["domain"])
+    body = json.loads(event["body"])
+    # ruleid: python-os-command-injection
+    os.popen("echo " + body["msg"]).read()
+    # ok: python-os-command-injection
+    os.system("nslookup " + shlex.quote(params["domain"]))
+
+
+def worker(record):
+    # A dict that is not the Lambda event.
+    # ok: python-os-command-injection
+    os.system("echo " + record["body"])

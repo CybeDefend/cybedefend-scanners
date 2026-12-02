@@ -37,7 +37,7 @@ rules:
                   fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT = $BODY
           - metavariable-regex:
               metavariable: $ANN
-              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam)$
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
           - metavariable-regex:
               metavariable: $TYPE
               regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Pageable|Sort|Locale)\??$)
@@ -61,26 +61,80 @@ rules:
               - pattern: $REQ.reader
               - pattern: $REQ.pathInfo
               - pattern: $REQ.cookies
-      - pattern: call.parameters[...]
-      - pattern: call.parameters.get(...)
-      - pattern: call.parameters.getAll(...)
-      - pattern: call.parameters.getOrFail(...)
-      - pattern: call.request.queryParameters[...]
-      - pattern: call.request.queryParameters.get(...)
-      - pattern: call.request.queryParameters.getAll(...)
-      - pattern: call.request.headers[...]
-      - pattern: call.request.cookies[...]
-      - pattern: call.receiveText()
-      - pattern: call.receive<$T>()
-      - pattern: call.receive(...)
-      - pattern: call.receiveParameters()
-      - pattern: call.receiveStream()
-      - pattern: call.receiveChannel()
-      - pattern: call.receiveNullable<$T>()
+      - pattern-either:
+          - pattern: call.parameters[...]
+          - pattern: call.parameters.get(...)
+          - pattern: call.parameters.getAll(...)
+          - pattern: call.parameters.getOrFail(...)
+          - pattern: call.pathParameters[...]
+          - pattern: call.pathParameters.get(...)
+          - pattern: call.queryParameters[...]
+          - pattern: call.queryParameters.get(...)
+          - pattern: call.request.queryParameters[...]
+          - pattern: call.request.queryParameters.get(...)
+          - pattern: call.request.queryParameters.getAll(...)
+          - pattern: call.request.queryParameters.getOrFail(...)
+          - pattern: call.request.queryString()
+          - pattern: call.request.uri
+          - pattern: call.request.headers[...]
+          - pattern: call.request.headers.get(...)
+          - pattern: call.request.header(...)
+          - pattern: call.request.cookies[...]
+          - pattern: call.receiveText()
+          - pattern: call.receive<$T>()
+          - pattern: call.receive(...)
+          - pattern: call.receiveParameters()
+          - pattern: call.receiveMultipart()
+          - pattern: call.receiveStream()
+          - pattern: call.receiveChannel()
+          - pattern: call.receiveNullable<$T>()
+          - pattern: $CTX.queryParam($KEY)
+          - pattern: $CTX.queryParamOrNull($KEY)
+          - pattern: $CTX.pathParam($KEY)
+          - pattern: $CTX.formParam($KEY)
+          - pattern: $CTX.pathVariable($KEY)
+          - pattern: $CTX.awaitBody<$T>()
+          - pattern: $CTX.awaitBodyOrNull<$T>()
+          - pattern: $CTX.bodyToMono<$T>()
+          - pattern: $CTX.awaitFormData()
+          - pattern: $CTX.bodyAsClass<$T>()
+      - patterns:
+          - pattern-either:
+              - pattern: $HREQ.query($KEY)
+              - pattern: $HREQ.queries($KEY)
+              - pattern: $HREQ.path($KEY)
+              - pattern: $HREQ.form($KEY)
+              - pattern: $HREQ.header($KEY)
+              - pattern: $HREQ.bodyString()
+          - metavariable-regex:
+              metavariable: $HREQ
+              regex: ^(req|request)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$HTTP
+                  fun $F(..., $SRC: String, ...) { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...) { ... }
+              - pattern: |
+                  @$HTTP
+                  fun $F(..., $SRC: String, ...): $RT { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...): $RT { ... }
+          - metavariable-regex:
+              metavariable: $HTTP
+              regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
+          - focus-metavariable: $SRC
     pattern-sanitizers:
       - pattern: $X.toInt()
       - pattern: $X.toLong()
       - pattern: $X.toIntOrNull()
+      - pattern: $X?.toIntOrNull()
+      - pattern: $X?.toLongOrNull()
+      - pattern: $X?.toInt()
+      - pattern: $X?.toLong()
       - pattern: $X.toLongOrNull()
       - pattern: $X.toBoolean()
       - pattern: Integer.parseInt(...)

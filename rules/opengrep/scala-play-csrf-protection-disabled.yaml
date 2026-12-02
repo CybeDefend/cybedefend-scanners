@@ -1,0 +1,37 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-play-csrf-protection-disabled
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      The Play configuration turns off cross-site request forgery protection:
+      the CSRF filter is removed from play.filters.enabled or added to
+      play.filters.disabled, or play.filters.csrf.header.bypassHeaders lets any
+      request that carries a given header (with the value "*") skip the token
+      check. A malicious page visited by a logged-in user then submits forms
+      or API calls to your application with the user's session cookie, and
+      changes their data, e-mail address or password. Keep
+      play.filters.csrf.CSRFFilter enabled, include the token in forms with
+      the CSRF.formField helper, exempt only stateless API routes with the
+      nocsrf route modifier, and do not bypass the check on a header value.
+    paths:
+      include:
+        - "*.conf"
+    pattern-either:
+      - pattern-regex: (?m)^\s*play\.filters\.disabled\s*\+=\s*"?play\.filters\.csrf\.CSRFFilter"?
+      - pattern-regex: (?m)^\s*play\.filters\.enabled\s*-=\s*"?play\.filters\.csrf\.CSRFFilter"?
+      - pattern-regex: (?m)^\s*play\.filters\.csrf\.header\.bypassHeaders\s*\{[^}]*=\s*"\*"
+      - pattern-regex: (?m)^\s*play\.filters\.csrf\.header\.bypassHeaders\.[\w-]+\s*=\s*"\*"
+      - pattern-regex: (?ms)^\s*bypassHeaders\s*\{[^}]*=\s*"\*"
+    metadata:
+      cwe:
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+        - https://www.playframework.com/documentation/latest/ScalaCsrf
+      technology: [scala, play]

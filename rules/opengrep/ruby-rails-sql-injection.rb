@@ -274,3 +274,43 @@ class UserQuery
     User.where(params[:filter])
   end
 end
+
+# Grape and Sinatra sources.
+module API
+  class Reports < Grape::API
+    get "/by_owner" do
+      # ruleid: ruby-rails-sql-injection
+      Report.where("owner = '#{headers['X-Owner']}'")
+    end
+
+    params do
+      requires :status, type: String
+    end
+    get do
+      # ruleid: ruby-rails-sql-injection
+      Report.where("status = '#{declared(params)[:status]}'")
+      # ok: ruby-rails-sql-injection
+      Report.where(status: declared(params)[:status])
+    end
+  end
+end
+
+get "/items/:sort" do
+  # ruleid: ruby-rails-sql-injection
+  Item.order("#{params[:sort]} DESC")
+end
+
+class SortedProjectsController < ApplicationController
+  def index
+    order_options = { name: :asc }
+    order_options["id"] ||= params[:sort] || "asc"
+    # ok: ruby-rails-sql-injection
+    Project.reorder(order_options)
+    conditions = { status: params[:status] }
+    # ok: ruby-rails-sql-injection
+    Project.where(conditions)
+    clause = "name LIKE '%#{params[:q]}%'"
+    # ruleid: ruby-rails-sql-injection
+    Project.where(clause)
+  end
+end

@@ -120,3 +120,138 @@ function caller(PDO $pdo)
     // Cross-function flows are not followed (intraprocedural analysis).
     return runQuery($pdo, $_GET['where']);
 }
+
+// WordPress: REST callbacks, query vars and the esc_sql() trap.
+function wp_rest_search(WP_REST_Request $request)
+{
+    global $wpdb;
+    $term = $request->get_param('term');
+    // ruleid: php-tainted-sql-injection
+    $wpdb->get_results("SELECT * FROM {$wpdb->posts} WHERE post_title LIKE '%$term%'");
+    // ok: php-tainted-sql-injection
+    $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->posts} WHERE post_title LIKE %s", '%' . $wpdb->esc_like($term) . '%'));
+    $body = $request->get_json_params();
+    // ruleid: php-tainted-sql-injection
+    $wpdb->query("DELETE FROM {$wpdb->prefix}acme WHERE slug = '" . $body['slug'] . "'");
+}
+
+function wp_query_var_lookup()
+{
+    global $wpdb;
+    $city = get_query_var('city');
+    // ruleid: php-tainted-sql-injection
+    return $wpdb->get_var("SELECT id FROM {$wpdb->prefix}cities WHERE name = '$city'");
+}
+
+function wp_esc_sql_contexts()
+{
+    global $wpdb;
+    // esc_sql() escapes quotes only: an unquoted number position stays injectable.
+    // ruleid: php-tainted-sql-injection
+    $wpdb->get_row("SELECT * FROM {$wpdb->users} WHERE ID = " . esc_sql($_GET['id']));
+    // ruleid: php-tainted-sql-injection
+    $wpdb->get_results("SELECT * FROM t WHERE a = '" . esc_sql($_GET['a']) . "' AND b = " . esc_sql($_GET['b']));
+    // ok: php-tainted-sql-injection
+    $wpdb->get_row("SELECT * FROM {$wpdb->users} WHERE user_login = '" . esc_sql($_GET['login']) . "'");
+    // ok: php-tainted-sql-injection
+    $wpdb->get_row("SELECT * FROM {$wpdb->users} WHERE ID = " . absint($_GET['id']));
+    // ok: php-tainted-sql-injection
+    $wpdb->get_row("SELECT * FROM t WHERE id = " . esc_sql(get_option('acme_default_id')));
+}
+
+// Drupal
+function drupal_legacy_lookup()
+{
+    $name = \Drupal::request()->query->get('name');
+    // ruleid: php-tainted-sql-injection
+    db_query("SELECT nid FROM {node} WHERE title = '" . $name . "'");
+    // ok: php-tainted-sql-injection
+    db_query("SELECT nid FROM {node} WHERE title = :title", [':title' => $name]);
+}
+
+class DrupalReportForm
+{
+    public function submitForm(array &$form, $form_state)
+    {
+        $type = $form_state->getValue('type');
+        // ruleid: php-tainted-sql-injection
+        $this->database->query("SELECT * FROM {node_field_data} WHERE type = '$type'");
+        // ok: php-tainted-sql-injection
+        $this->database->query("SELECT * FROM {node_field_data} WHERE type = :type", [':type' => $type]);
+    }
+}
+
+// Yii 2
+class YiiPostController
+{
+    public function actionSearch()
+    {
+        $q = Yii::$app->request->get('q');
+        // ruleid: php-tainted-sql-injection
+        Yii::$app->db->createCommand("SELECT * FROM post WHERE title = '$q'")->queryAll();
+        // ok: php-tainted-sql-injection
+        Yii::$app->db->createCommand('SELECT * FROM post WHERE title = :q', [':q' => $q])->queryAll();
+        $tag = Yii::$app->request->getBodyParam('tag');
+        // ruleid: php-tainted-sql-injection
+        Post::findBySql('SELECT * FROM post WHERE tag = ' . $tag)->all();
+    }
+}
+
+// CodeIgniter 3 and 4
+class CiNews
+{
+    public function show()
+    {
+        $slug = $this->input->get('slug');
+        // ruleid: php-tainted-sql-injection
+        $this->db->query("SELECT * FROM news WHERE slug = '" . $slug . "'");
+        // ok: php-tainted-sql-injection
+        $this->db->query('SELECT * FROM news WHERE slug = ?', [$slug]);
+        // ruleid: php-tainted-sql-injection
+        $this->db->simple_query('DELETE FROM news WHERE id = ' . $this->input->post('id'));
+    }
+
+    public function view4()
+    {
+        $id = $this->request->getGet('id');
+        // ruleid: php-tainted-sql-injection
+        $this->db->query("SELECT * FROM news WHERE id = $id");
+        // ok: php-tainted-sql-injection
+        $this->db->query('SELECT * FROM news WHERE id = :id:', ['id' => $id]);
+    }
+}
+
+// CakePHP
+class CakeArticlesController
+{
+    public function index()
+    {
+        $sort = $this->request->getQuery('sort');
+        // ruleid: php-tainted-sql-injection
+        $this->connection->query('SELECT * FROM articles ORDER BY ' . $sort);
+        $data = $this->request->getData('title');
+        // ruleid: php-tainted-sql-injection
+        $this->connection->query("SELECT * FROM articles WHERE title = '$data'");
+    }
+}
+
+// Slim / PSR-7
+function slim_route($request, $response, array $args)
+{
+    $params = $request->getQueryParams();
+    // ruleid: php-tainted-sql-injection
+    $this->pdo->query("SELECT * FROM items WHERE color = '" . $params['color'] . "'");
+    $id = $request->getAttribute('id');
+    // ruleid: php-tainted-sql-injection
+    $this->pdo->query('SELECT * FROM items WHERE id = ' . $id);
+    // Attributes set by middleware (the authenticated user) are not request text.
+    $userId = $request->getAttribute('user_id');
+    // ok: php-tainted-sql-injection
+    $this->pdo->query('SELECT * FROM items WHERE owner = ' . $userId);
+    $body = $request->getParsedBody();
+    // ok: php-tainted-sql-injection
+    $this->pdo->query('SELECT * FROM items WHERE id = ' . (int) $body['id']);
+    // Route arguments arrive as a callable parameter (not followed).
+    // todoruleid: php-tainted-sql-injection
+    $this->pdo->query('SELECT * FROM items WHERE slug = ' . $args['slug']);
+}

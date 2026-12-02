@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-world-writable-file
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      A file or directory is made writable by every user of the system
+      (PosixFilePermissions "rwxrwxrwx" or any mode with the "others write"
+      bit, OTHERS_WRITE, or setWritable(true, false)). Any local account or
+      compromised process can then replace its content: a script or
+      configuration file becomes a way to run code as the application, and data
+      files can be tampered with. Give write access to the owner only (for
+      example "rw-r-----" or "rwx------") and create sensitive files with
+      restrictive attributes from the start.
+    pattern-either:
+      - patterns:
+          - pattern: PosixFilePermissions.fromString("$PERM")
+          - metavariable-regex:
+              metavariable: $PERM
+              regex: ^[r-][w-][xsS-][r-][w-][xsS-][r-]w[xtT-]$
+      - pattern: PosixFilePermission.OTHERS_WRITE
+      - pattern: $F.setWritable(true, false)
+    metadata:
+      cwe:
+        - "CWE-732: Incorrect Permission Assignment for Critical Resource"
+        - "CWE-276: Incorrect Default Permissions"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/732.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/attribute/PosixFilePermissions.html
+      technology: [scala]

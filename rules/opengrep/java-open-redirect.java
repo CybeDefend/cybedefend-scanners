@@ -109,3 +109,179 @@ public class LoginController {
     }
 
 }
+
+// Request inputs of JAX-RS / Quarkus / Micronaut / Vert.x / Javalin / Spark handlers.
+class FrameworkSources_java_open_redirect {
+    HttpServletResponse resp;
+    JdbcTemplate jdbcTemplate;
+    DirContext dirCtx;
+    MongoCollection<Document> users;
+    XPath xpathEngine;
+    org.w3c.dom.Document doc;
+
+    @GET
+    @Path("/quarkus")
+    public void quarkusQuery(@RestQuery String v) throws Exception {
+        // ruleid: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    @Get("/micronaut")
+    public void micronautQuery(@QueryValue String v) throws Exception {
+        // ruleid: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    @POST
+    @Consumes("text/plain")
+    public void jaxrsEntity(String v) throws Exception {
+        // ruleid: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    public void jaxrsUriInfo(@Context UriInfo info) throws Exception {
+        String v = info.getQueryParameters().getFirst("q");
+        // ruleid: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    public void micronautRequest(HttpRequest<?> request) throws Exception {
+        String v = request.getParameters().get("q");
+        // ruleid: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    public void vertxParam(RoutingContext rc) throws Exception {
+        String v = rc.request().getParam("q");
+        // ruleid: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    public void vertxJsonBody(RoutingContext rc) throws Exception {
+        String v = rc.body().asJsonObject().getString("q");
+        // ruleid: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    public void vertxLambda(Router router) {
+        router.get("/v").handler(ctx -> {
+            String v = ctx.request().getParam("q");
+            // ruleid: java-open-redirect
+            resp.sendRedirect(v);
+        });
+    }
+
+    public void javalinLambda(Javalin app) {
+        app.get("/j", ctx -> {
+            String v = ctx.queryParam("q");
+            // ruleid: java-open-redirect
+            resp.sendRedirect(v);
+        });
+    }
+
+    public void sparkRoute(Request req) throws Exception {
+        String v = req.queryParams("q");
+        // ruleid: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    @GET
+    @Path("/count")
+    public void numericParameter(int v) throws Exception {
+        // ok: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    public void configValue(RoutingContext rc, JsonObject config) throws Exception {
+        String v = config.getString("q");
+        // ok: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    public void uriBuilderIsNotARequest() throws Exception {
+        String v = UriComponentsBuilder.fromPath("/a").queryParam("x", "y").build().toString();
+        // ok: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    public void vertxNumeric(RoutingContext rc) throws Exception {
+        int v = Integer.parseInt(rc.request().getParam("n"));
+        // ok: java-open-redirect
+        resp.sendRedirect(v);
+    }
+
+    public void unannotatedHelper(String v) throws Exception {
+        // ok: java-open-redirect
+        resp.sendRedirect(v);
+    }
+}
+
+// Redirect helpers of JAX-RS, Micronaut, Javalin and Vert.x.
+class FrameworkRedirects {
+    @GET
+    public Response jaxrs(@QueryParam("next") String next) {
+        // ruleid: java-open-redirect
+        return Response.status(302).location(URI.create(next)).build();
+    }
+
+    @Get("/login")
+    public HttpResponse<?> micronaut(@QueryValue String next) {
+        // ruleid: java-open-redirect
+        return HttpResponse.redirect(URI.create(next));
+    }
+
+    public void javalin(Javalin app) {
+        app.get("/go", ctx -> {
+            // ruleid: java-open-redirect
+            ctx.redirect(ctx.queryParam("to"));
+        });
+    }
+
+    public void vertx(RoutingContext rc) {
+        String target = rc.request().getParam("to");
+        // ruleid: java-open-redirect
+        rc.response().putHeader("Location", target).setStatusCode(302).end();
+    }
+
+    public HttpResponse<?> micronautConstant() {
+        // ok: java-open-redirect
+        return HttpResponse.redirect(URI.create("/home"));
+    }
+
+    public void javalinRelative(Javalin app) {
+        app.get("/go", ctx -> {
+            // ok: java-open-redirect
+            ctx.redirect("/dashboard/" + ctx.pathParam("id"));
+        });
+    }
+
+    @GET
+    public Response verified(@QueryParam("redirect_uri") String redirectUri, ClientModel client) {
+        String checked = RedirectUtils.verifyRedirectUri(session, redirectUri, client);
+        UriBuilder builder = UriBuilder.fromUri(checked).queryParam("error", "denied");
+        // ok: java-open-redirect
+        return Response.status(302).location(builder.build()).build();
+    }
+
+    @GET
+    public Response verifiedSession(@QueryParam("session") String sessionId) {
+        AuthSession auth = new SessionChecks(sessionId).initialVerifyAuthSession();
+        URI next = flowUrl(auth.getTabId());
+        // ok: java-open-redirect
+        return Response.status(Response.Status.FOUND).location(next).build();
+    }
+
+    @GET
+    public Response queryValueOnly(@QueryParam("nonce") String nonce) {
+        UriBuilder builder = UriBuilder.fromUri("https://app.example.com/linked").queryParam("nonce", nonce);
+        // ok: java-open-redirect
+        return Response.status(302).location(builder.build()).build();
+    }
+
+    @GET
+    public Response baseFromRequest(@QueryParam("redirect_uri") String redirectUri, @QueryParam("state") String state) {
+        UriBuilder builder = UriBuilder.fromUri(redirectUri).queryParam("state", state);
+        // ruleid: java-open-redirect
+        return Response.status(302).location(builder.build()).build();
+    }
+}

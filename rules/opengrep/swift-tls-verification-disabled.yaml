@@ -1,0 +1,70 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-tls-verification-disabled
+    languages: [swift]
+    severity: ERROR
+    message: >-
+      TLS certificate checking is turned off: a URLSession delegate answers the
+      server-trust challenge with URLCredential(trust:) without evaluating the
+      trust, an Alamofire DisabledTrustEvaluator is installed, or a SwiftNIO /
+      AsyncHTTPClient TLSConfiguration sets certificateVerification to .none.
+      Anyone on the network path (public Wi-Fi, a malicious proxy, a compromised
+      router) can present their own certificate, read and change the traffic and
+      steal the tokens sent over it. Answer the challenge with
+      .performDefaultHandling, or evaluate the trust first
+      (SecTrustEvaluateWithError, then compare the certificate or public key
+      for pinning); for a private CA, add it as an anchor with
+      SecTrustSetAnchorCertificates or the TLSConfiguration trustRoots.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: "$H(.useCredential, URLCredential(trust: $T))"
+                  - pattern: "(.useCredential, URLCredential(trust: $T))"
+              - pattern-either:
+                  - pattern-inside: |
+                      func urlSession(..., didReceive $C: URLAuthenticationChallenge, ...) { ... }
+                  - pattern-inside: |
+                      func urlSession(..., didReceive $C: URLAuthenticationChallenge, ...) async -> $RT { ... }
+              # the trust was evaluated (or pinned) before it is accepted
+              - pattern-not-inside: |
+                  if SecTrustEvaluateWithError(...) { ... }
+              - pattern-not-inside: |
+                  if $A, SecTrustEvaluateWithError(...) { ... }
+              - pattern-not-inside: |
+                  guard SecTrustEvaluateWithError(...) else { ... }
+                  ...
+              - pattern-not-inside: |
+                  guard $A, SecTrustEvaluateWithError(...) else { ... }
+                  ...
+              - pattern-not-inside: |
+                  $R = SecTrustEvaluateWithError(...)
+                  ...
+              - pattern-not-inside: |
+                  let $R = SecTrustEvaluateWithError(...)
+                  ...
+              - pattern-not-inside: |
+                  $S = SecTrustEvaluate(...)
+                  ...
+              - pattern-not-inside: |
+                  if $FN(...) { ... }
+              - pattern-not-inside: |
+                  guard $FN(...) else { ... }
+                  ...
+          - pattern: $TLS.certificateVerification = .none
+          - pattern: "$INIT(..., certificateVerification: .none, ...)"
+          - pattern: DisabledTrustEvaluator()
+          - pattern: DisabledEvaluator()
+          - pattern: $WS.disableSSLCertValidation = true
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://developer.apple.com/documentation/foundation/url_loading_system/handling_an_authentication_challenge/performing_manual_server_trust_authentication
+        - https://mas.owasp.org/MASVS/controls/MASVS-NETWORK-1/
+      technology: [urlsession, alamofire, swift-nio, async-http-client]

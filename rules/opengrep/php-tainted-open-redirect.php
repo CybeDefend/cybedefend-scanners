@@ -50,3 +50,44 @@ function safe()
     // ok: php-tainted-open-redirect
     header('Location: https://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']);
 }
+
+// Slim / PSR-7, Drupal and Yii redirects.
+function psr7_redirect($request, $response)
+{
+    $next = $request->getQueryParams()['next'];
+    // ruleid: php-tainted-open-redirect
+    return $response->withHeader('Location', $next)->withStatus(302);
+}
+
+function psr7_redirect_slim3($request, $response)
+{
+    // ruleid: php-tainted-open-redirect
+    return $response->withRedirect($request->getParam('return'));
+}
+
+function psr7_redirect_fixed($request, $response)
+{
+    // ok: php-tainted-open-redirect
+    return $response->withHeader('Location', '/dashboard')->withStatus(302);
+    // ok: php-tainted-open-redirect
+    return $response->withHeader('X-Next', $request->getQueryParams()['next']);
+}
+
+function drupal_trusted_redirect()
+{
+    $dest = \Drupal::request()->query->get('destination');
+    // ruleid: php-tainted-open-redirect
+    return new TrustedRedirectResponse($dest);
+}
+
+function yii_redirect()
+{
+    // ruleid: php-tainted-open-redirect
+    return Yii::$app->response->redirect(Yii::$app->request->get('url'));
+}
+
+function wp_safe_redirect_is_fine()
+{
+    // ok: php-tainted-open-redirect
+    wp_safe_redirect(wp_unslash($_GET['redirect_to']));
+}

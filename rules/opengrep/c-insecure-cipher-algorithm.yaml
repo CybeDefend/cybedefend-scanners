@@ -1,0 +1,47 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-insecure-cipher-algorithm
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      Data is encrypted with a broken or obsolete cipher: DES, two- or
+      three-key 3DES, RC4, RC2, Blowfish, CAST5 or IDEA (through OpenSSL
+      EVP, the low-level DES/RC4/BF APIs, mbed TLS or wolfSSL). DES keys are
+      brute-forced in hours, RC4 output has exploitable biases, and the
+      64-bit block ciphers leak plaintext after a few gigabytes (Sweet32),
+      so an attacker who captures the ciphertext can recover or forge it.
+      Use AES-256-GCM or ChaCha20-Poly1305 through the EVP AEAD interface
+      (EVP_aes_256_gcm(), EVP_chacha20_poly1305()), with a fresh random
+      nonce per message.
+    pattern-either:
+      - patterns:
+          - pattern: $ALG(...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(EVP_des_\w+|EVP_desx_cbc|EVP_rc4\w*|EVP_rc2_\w+|EVP_bf_\w+|EVP_cast5_\w+|EVP_idea_\w+|DES_set_key\w*|DES_key_sched|DES_ecb_encrypt|DES_ecb3_encrypt|DES_ncbc_encrypt|DES_cbc_encrypt|DES_ede3_cbc_encrypt|DES_ede2_cbc_encrypt|RC4|RC4_set_key|RC2_set_key|BF_set_key|CAST_set_key|IDEA_set_encrypt_key|mbedtls_des_setkey_enc|mbedtls_des_setkey_dec|mbedtls_des3_set2key_enc|mbedtls_des3_set3key_enc|mbedtls_des_crypt_ecb|mbedtls_des_crypt_cbc|mbedtls_arc4_setup|mbedtls_arc4_crypt|mbedtls_blowfish_setkey|wc_Des_SetKey|wc_Des3_SetKey|wc_Arc4SetKey)$
+      - patterns:
+          - pattern-either:
+              - pattern: EVP_CIPHER_fetch($LIBCTX, $NAME, ...)
+              - pattern: EVP_get_cipherbyname($NAME)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^"(des|des-|des3|des-ede|rc4|rc2|bf|blowfish|cast|cast5|idea)[^"]*"$
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/testing/**"
+        - "**/unittest/**"
+        - "**/fuzz/**"
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://docs.openssl.org/master/man7/EVP_CIPHER-DES/
+      technology: [openssl, mbedtls, wolfssl]

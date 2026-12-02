@@ -40,6 +40,30 @@ rules:
               metavariable: $D
               regex: ^(Deserialize|UnsafeDeserialize|UnsafeDeserializeMethodResponse|ReadObject)$
       - pattern: new JavaScriptSerializer(new SimpleTypeResolver())
+      - patterns:
+          - pattern-either:
+              - pattern: $PICKLER.$CREATE(...).$D(...)
+              - pattern: $PICKLER.$CREATE(...).$D<$T>(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          var $X = $PICKLER.$CREATE(...);
+                          ...
+                      - pattern-inside: |
+                          $X = $PICKLER.$CREATE(...);
+                          ...
+                  - pattern-either:
+                      - pattern: $X.$D(...)
+                      - pattern: $X.$D<$T>(...)
+          - metavariable-regex:
+              metavariable: $PICKLER
+              regex: ^(MBrace\.FsPickler\.)?(FsPickler|CsPickler)$
+          - metavariable-regex:
+              metavariable: $CREATE
+              regex: ^Create\w*Serializer$
+          - metavariable-regex:
+              metavariable: $D
+              regex: ^(Deserialize|DeserializeSequence|UnPickle)\w*$
       - pattern: TypeFilterLevel.Full
     paths:
       exclude:

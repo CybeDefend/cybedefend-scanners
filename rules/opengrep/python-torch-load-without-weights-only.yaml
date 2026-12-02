@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-torch-load-without-weights-only
+    languages: [python]
+    severity: WARNING
+    message: >-
+      torch.load reads this checkpoint with the full pickle loader
+      (weights_only=False, or no weights_only argument on PyTorch releases
+      before 2.6, where False was the default). A pickle runs any Python it
+      describes while loading, so a checkpoint downloaded from a model hub, a
+      URL, a shared bucket or a user upload runs its author's code in this
+      process. Pass weights_only=True (tensors, primitive types and classes
+      allowed with torch.serialization.add_safe_globals), or store weights as
+      safetensors and load them with safetensors.torch.load_file.
+    pattern-either:
+      - pattern: torch.load(..., weights_only=False, ...)
+      - pattern: torch.hub.load_state_dict_from_url(..., weights_only=False, ...)
+      - patterns:
+          - pattern: torch.load(...)
+          - pattern-not: torch.load(..., weights_only=$W, ...)
+          - pattern-not: torch.load(..., **$KW)
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.0"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://pytorch.org/docs/stable/generated/torch.load.html
+        - https://huggingface.co/docs/safetensors/index
+      technology: [pytorch]

@@ -148,3 +148,109 @@ public class UserController {
     }
 
 }
+
+// Request inputs of JAX-RS / Quarkus / Micronaut / Vert.x / Javalin / Spark handlers.
+class FrameworkSources_java_sql_injection {
+    HttpServletResponse resp;
+    JdbcTemplate jdbcTemplate;
+    DirContext dirCtx;
+    MongoCollection<Document> users;
+    XPath xpathEngine;
+    org.w3c.dom.Document doc;
+
+    @GET
+    @Path("/quarkus")
+    public void quarkusQuery(@RestQuery String v) throws Exception {
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    @Get("/micronaut")
+    public void micronautQuery(@QueryValue String v) throws Exception {
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    @POST
+    @Consumes("text/plain")
+    public void jaxrsEntity(String v) throws Exception {
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    public void jaxrsUriInfo(@Context UriInfo info) throws Exception {
+        String v = info.getQueryParameters().getFirst("q");
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    public void micronautRequest(HttpRequest<?> request) throws Exception {
+        String v = request.getParameters().get("q");
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    public void vertxParam(RoutingContext rc) throws Exception {
+        String v = rc.request().getParam("q");
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    public void vertxJsonBody(RoutingContext rc) throws Exception {
+        String v = rc.body().asJsonObject().getString("q");
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    public void vertxLambda(Router router) {
+        router.get("/v").handler(ctx -> {
+            String v = ctx.request().getParam("q");
+            // ruleid: java-sql-injection
+            jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+        });
+    }
+
+    public void javalinLambda(Javalin app) {
+        app.get("/j", ctx -> {
+            String v = ctx.queryParam("q");
+            // ruleid: java-sql-injection
+            jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+        });
+    }
+
+    public void sparkRoute(Request req) throws Exception {
+        String v = req.queryParams("q");
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    @GET
+    @Path("/count")
+    public void numericParameter(int v) throws Exception {
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    public void configValue(RoutingContext rc, JsonObject config) throws Exception {
+        String v = config.getString("q");
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    public void uriBuilderIsNotARequest() throws Exception {
+        String v = UriComponentsBuilder.fromPath("/a").queryParam("x", "y").build().toString();
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    public void vertxNumeric(RoutingContext rc) throws Exception {
+        int v = Integer.parseInt(rc.request().getParam("n"));
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+
+    public void unannotatedHelper(String v) throws Exception {
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
+    }
+}

@@ -1,0 +1,214 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-template-injection
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      Template source text built from the HTTP request is compiled by a template
+      engine (Tera one_off, render_str or add_raw_template, Handlebars
+      render_template or register_template_string, MiniJinja render_str,
+      add_template or template_from_str). The sender writes template syntax
+      instead of data: they can print every variable and function result
+      available in the template context (secrets, configuration, other users'
+      data), produce HTML that is not escaped, or make the engine loop until the
+      server is exhausted. Keep templates as fixed files or constants in the
+      code and pass request values only as context variables (tera::Context, a
+      serializable struct or minijinja context!).
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern: |
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                  - patterns:
+                      - pattern: |
+                          #[$ATTR(...)]
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $ATTR
+                          regex: ^((rocket|actix_web)::)?(get|post|put|patch|delete|head|options|route)$
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^((&\s*(\x27\w+\s+)?)?(str|RawStr)|String|Option<\s*(&\s*(\x27\w+\s+)?)?(str|String)\s*>|Vec<String>|PathBuf|(rocket::)?(http::uri::)?Segments<.*>)$'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-inside: |
+                  while let Some($FLD) = <... $MP.$NEXT() ...> { ... }
+              - metavariable-regex:
+                  metavariable: $MP
+                  regex: (?i)^(mut\s+)?\w*(multipart|payload)\w*$
+              - metavariable-regex:
+                  metavariable: $NEXT
+                  regex: ^(next_field|try_next|next)$
+              - pattern: $FLD
+    pattern-propagators:
+      - pattern: $S.push_str($X)
+        from: $X
+        to: $S
+      - pattern: $S.push($X)
+        from: $X
+        to: $S
+      - pattern: $S.extend($X)
+        from: $X
+        to: $S
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.parse::<$N>()
+              - pattern: $N::from_str(...)
+              - pattern: $N::parse_str(...)
+              - pattern: $N::try_from(...)
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)$'
+      - patterns:
+          - pattern: "let $V: $N = $E;"
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^(Option<|Vec<)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)>?$'
+          - focus-metavariable: $E
+      - pattern-either:
+          - pattern: $X.len()
+          - pattern: $X.is_empty()
+          - pattern: $X.count()
+          - pattern: $X.app_data(...)
+          - pattern: $X.app_data::<$T>()
+          - pattern: $X.extensions()
+          - pattern: $X.extensions_mut()
+          - pattern: $X.peer_addr()
+          - pattern: $X.app_config()
+          - pattern: $X.method()
+          - pattern: $X.version()
+          - pattern: $X.conn_data::<$T>()
+          - pattern: $X.is_some()
+          - pattern: $X.is_none()
+          - pattern: $X.is_ok()
+          - pattern: $X.is_err()
+          - pattern: $X.read_to_end(...)
+          - pattern: $X.limit
+          - pattern: $X.offset
+          - pattern: $X.page
+          - pattern: $X.page_size
+          - pattern: $X.per_page
+          - pattern: $X.page_number
+          - pattern: $X.page_num
+          - pattern: $X.count
+          - pattern: $X.skip
+          - pattern: $X.take
+          - pattern: $X.size
+          - pattern: $X.max_results
+          - pattern: $X.year
+          - pattern: $X.month
+          - pattern: $X.day
+          - pattern: $X.hour
+          - pattern: $X.minute
+          - pattern: $X.timestamp
+          - pattern: $X.since
+          - pattern: $X.until
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X)
+          - pattern-not: $SET.$C(&$Y.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C($X)
+          - pattern-not: $SET.$C(&$Y)
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $F(..., $X, ...)
+              - pattern: $F(..., &$X, ...)
+              - pattern: $F(..., $X.clone().$CONV(), ...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: '(?i)^([\w:]*::|[\w.]*\.)?\w*(validat|verif|sanitiz|check|is_safe|is_allowed|is_valid|ensure_)\w*$'
+          - metavariable-regex:
+              metavariable: $X
+              regex: '^[A-Za-z_][\w.]*$'
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $O.$M(...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(fetch_one|fetch_all|fetch_optional|get_result|get_results|load|first|one|all|query_row|find_by_id|get_one)$
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^([A-Z]\w*::)+(read|find|get|fetch|load|select|lookup|query)(_\w+)?$
+      - patterns:
+          - pattern-either:
+              - pattern: $O.read_to_string(...)
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^((std|tokio)::)?fs::(read|read_to_string)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Tera::one_off($T, ...)
+              - pattern: tera::Tera::one_off($T, ...)
+              - pattern: $E.render_str($T, ...)
+              - pattern: $E.add_raw_template($N, $T)
+              - pattern: $E.add_raw_templates(...)
+              - pattern: $E.render_template($T, ...)
+              - pattern: $E.register_template_string($N, $T)
+              - pattern: $E.template_from_str($T)
+              - pattern: $E.template_from_named_str($N, $T)
+              - patterns:
+                  - pattern: $E.add_template($N, $T)
+                  - metavariable-regex:
+                      metavariable: $E
+                      regex: (?i)^&?(mut\s+)?(self\.)?\w*(env|jinja|tera|template|tpl|hbs|handlebars|registry|engine)\w*$
+          - focus-metavariable: $T
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1336.html
+        - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/18-Testing_for_Server-side_Template_Injection
+        - https://docs.rs/tera/latest/tera/struct.Tera.html#method.one_off
+      technology: [actix-web, axum, rocket, tera, handlebars, minijinja]

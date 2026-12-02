@@ -1,0 +1,36 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-weak-cipher
+    languages: [elixir]
+    severity: WARNING
+    message: >-
+      Data is encrypted with a broken or obsolete cipher through the Erlang
+      :crypto module (DES, triple DES, RC2, RC4, Blowfish or CAST5). These
+      ciphers have small keys or 64-bit blocks, so an attacker who obtains the
+      ciphertext can brute-force the key or recover plaintext from repeated
+      blocks (Sweet32), and RC4 leaks its key stream. Use an AEAD cipher:
+      :crypto.crypto_one_time_aead(:aes_256_gcm, key, iv, plaintext, aad, true)
+      or :chacha20_poly1305, with a random 12-byte nonce per message, or
+      Plug.Crypto.MessageEncryptor.
+    patterns:
+      - pattern-either:
+          - pattern: :crypto.$FN($CIPHER, ...)
+          - pattern: :crypto.$FN($MODE, $CIPHER, ...)
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(crypto_one_time|crypto_init|crypto_dyn_iv_init|block_encrypt|block_decrypt|stream_init|crypto_one_time_aead)$
+      - metavariable-regex:
+          metavariable: $CIPHER
+          regex: ^:(des_\w+|des3_\w+|des_ede3\w*|rc2_\w+|rc4|blowfish_\w+|bf_\w+|cast5_\w+)$
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://www.erlang.org/doc/apps/crypto/crypto.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [crypto]

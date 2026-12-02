@@ -95,3 +95,34 @@ function ping(host) {
   // todoruleid: javascript-child-process-exec-concat
   cp.exec("ping -c 1 " + host, () => {}); // host comes from a caller: cross-function flow is not followed
 }
+
+// Next.js Server Action
+async function convert(formData) {
+  "use server";
+  const name = formData.get("name");
+  // An untyped Server Action parameter is not known to be a FormData from the client.
+  // todoruleid: javascript-child-process-exec-concat
+  exec(`convert uploads/${name} out.png`);
+}
+
+// AWS Lambda
+exports.ping = async (event) => {
+  const host = event.queryStringParameters.host;
+  // ruleid: javascript-child-process-exec-concat
+  return cp.execSync("ping -c 1 " + host).toString();
+};
+
+exports.pingSafe = async (event) => {
+  const host = event.queryStringParameters.host;
+  // ok: javascript-child-process-exec-concat
+  return cp.execFileSync("ping", ["-c", "1", host]).toString();
+};
+
+// SvelteKit form action
+const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    // ruleid: javascript-child-process-exec-concat
+    exec("git clone " + data.get("repo"));
+  },
+};

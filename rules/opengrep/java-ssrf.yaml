@@ -23,7 +23,7 @@ rules:
                   $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
           - metavariable-regex:
               metavariable: $ANN
-              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam)$
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
           - metavariable-regex:
               metavariable: $TYPE
               regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
@@ -36,9 +36,20 @@ rules:
               - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).$GETTER(...)
               - pattern: (StaplerRequest $REQ).$GETTER(...)
               - pattern: (StaplerRequest2 $REQ).$GETTER(...)
+              - pattern: (UriInfo $REQ).$GETTER(...)
+              - pattern: (HttpHeaders $REQ).$GETTER(...)
+              - pattern: (ContainerRequestContext $REQ).$GETTER(...)
+              - pattern: $REQ.getUriInfo().$GETTER(...)
+              - pattern: (HttpRequest<?> $REQ).$GETTER(...)
+              - pattern: (HttpRequest<$T> $REQ).$GETTER(...)
+              - pattern: (HttpRequest $REQ).$GETTER(...)
+              - pattern: (HttpServerRequest $REQ).$GETTER(...)
+              - pattern: (RoutingContext $REQ).$GETTER(...)
+              - pattern: (RoutingContext $REQ).request().$GETTER(...)
+              - pattern: (Context $REQ).$GETTER(...)
           - metavariable-regex:
               metavariable: $GETTER
-              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts)$
+              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
       - patterns:
           - pattern-either:
               - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
@@ -49,6 +60,35 @@ rules:
       - pattern: (Cookie $COOKIE).getValue()
       - pattern: (Part $PART).getSubmittedFileName()
       - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+      - pattern-either:
+          - pattern: $CTX.queryParam($KEY)
+          - pattern: $CTX.pathParam($KEY)
+          - pattern: $CTX.formParam($KEY)
+          - pattern: $CTX.request().getParam($KEY)
+          - pattern: $CTX.request().getFormAttribute($KEY)
+          - pattern: $CTX.body().asString(...)
+          - pattern: $CTX.body().asJsonObject()
+          - pattern: $CTX.body().asJsonArray()
+          - pattern: $CTX.body().asPojo(...)
+          - pattern: $CTX.getBodyAsString(...)
+          - pattern: $CTX.getBodyAsJson()
+          - pattern: $CTX.bodyAsClass(...)
+          - pattern: (Request $SPARKREQ).queryParams(...)
+          - pattern: (Request $SPARKREQ).params(...)
+          - pattern: (Request $SPARKREQ).queryMap(...)
+          - pattern: (Request $SPARKREQ).queryParamsValues(...)
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$HTTP
+                  $RET $METHOD(..., String $SRC, ...) { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  $RET $METHOD(..., String $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $HTTP
+              regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
+          - focus-metavariable: $SRC
     options:
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
@@ -72,7 +112,10 @@ rules:
           - pattern: $OBJ.$GETTER($KEY, ...)
           - metavariable-regex:
               metavariable: $GETTER
-              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection)$)[A-Z]\w*$
+              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$)[A-Z]\w*$
+          - pattern-not: $JSONBODY.asJsonObject().$GETTER(...)
+          - pattern-not: $JSONBODY.getBodyAsJson().$GETTER(...)
+          - pattern-not: (JsonObject $JSONBODY).$GETTER(...)
         exact: true
       - patterns:
           - pattern: '"$PREFIX" + $X'
@@ -127,6 +170,21 @@ rules:
               - pattern: (Request.Builder $B).url($U)
               - pattern: new Request.Builder().url($U)
               - pattern: Jsoup.connect($U)
+              - pattern: (Client $C).target($U)
+              - pattern: ClientBuilder.newClient(...).target($U)
+              - pattern: ClientBuilder.newBuilder().build().target($U)
+              - pattern: HttpRequest.GET($U, ...)
+              - pattern: HttpRequest.POST($U, ...)
+              - pattern: HttpRequest.PUT($U, ...)
+              - pattern: HttpRequest.PATCH($U, ...)
+              - pattern: HttpRequest.DELETE($U, ...)
+              - pattern: $VXCLIENT.getAbs($U, ...)
+              - pattern: $VXCLIENT.postAbs($U, ...)
+              - pattern: $VXCLIENT.putAbs($U, ...)
+              - pattern: $VXCLIENT.patchAbs($U, ...)
+              - pattern: $VXCLIENT.deleteAbs($U, ...)
+              - pattern: $VXCLIENT.headAbs($U, ...)
+              - pattern: $VXCLIENT.requestAbs($VXMETHOD, $U, ...)
           - focus-metavariable: $U
     metadata:
       cwe:

@@ -1,0 +1,46 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-template-autoescape-disabled
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      HTML autoescaping of a template engine is turned off: Tera
+      autoescape_on(vec![]) or Tera::one_off with autoescape set to false,
+      Handlebars register_escape_fn(no_escape), MiniJinja
+      set_auto_escape_callback returning AutoEscape::None, or an askama
+      template on an .html file declared with escape = "none". Every value the
+      template prints is then inserted as raw HTML, so any user-supplied text
+      that reaches it can carry a script that runs in the victim's browser
+      (cross-site scripting). Keep autoescaping on for HTML templates and mark
+      only trusted, already-sanitized fragments as safe in the template
+      itself; to render non-HTML output, give those templates a non-HTML
+      extension instead of disabling escaping globally.
+    pattern-either:
+      - pattern: $T.autoescape_on(vec![])
+      - pattern: Tera::one_off($TPL, $CTX, false)
+      - pattern: tera::Tera::one_off($TPL, $CTX, false)
+      - pattern: $H.register_escape_fn(no_escape)
+      - pattern: $H.register_escape_fn(handlebars::no_escape)
+      - pattern: $H.register_escape_fn(|$S| $S.to_string())
+      - pattern: $H.register_escape_fn(|$S| $S.to_owned())
+      - pattern: $E.set_auto_escape_callback(|$N| AutoEscape::None)
+      - pattern: $E.set_auto_escape_callback(|$N| minijinja::AutoEscape::None)
+      - pattern-regex: '#\[template\([^)\]]*\.html?"[^)\]]*\bescape\s*=\s*"none"|#\[template\([^)\]]*\bescape\s*=\s*"none"[^)\]]*\.html?"'
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+        - "CWE-116: Improper Encoding or Escaping of Output"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://keats.github.io/tera/docs/#auto-escaping
+        - https://docs.rs/handlebars/latest/handlebars/fn.no_escape.html
+      technology: [tera, handlebars, minijinja, askama]

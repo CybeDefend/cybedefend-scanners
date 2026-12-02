@@ -129,3 +129,89 @@ app.post("/hooks/:id/test2", async (req, res) => {
   await axios.post(req.body.url || hook.url, { ping: true });
   res.end();
 });
+
+// Next.js App Router route handler
+async function GET(request) {
+  const target = request.nextUrl.searchParams.get("url");
+  // ruleid: javascript-ssrf
+  const r = await fetch(target);
+  return new Response(await r.text());
+}
+
+async function POST(request) {
+  const { webhookUrl } = await request.json();
+  // ruleid: javascript-ssrf
+  await axios.post(webhookUrl, { ok: true });
+  return Response.json({ ok: true });
+}
+
+async function PUT(request) {
+  const { id } = await request.json();
+  // ok: javascript-ssrf
+  await fetch(`${API_BASE}/items/${encodeURIComponent(id)}`, { method: "PUT" });
+  return Response.json({ ok: true });
+}
+
+// Fastify
+fastify.get("/fetch", async (request, reply) => {
+  // ruleid: javascript-ssrf
+  const res = await got(request.query.src);
+  return res.body;
+});
+
+// Hapi
+server.route({
+  method: "POST",
+  path: "/preview",
+  handler: async (request, h) => {
+    // ruleid: javascript-ssrf
+    const page = await fetch(request.payload.link);
+    return page.text();
+  },
+});
+
+// GraphQL resolver
+const resolvers = {
+  Mutation: {
+    importFeed: async function importFeed(parent, args, ctx) {
+      // ruleid: javascript-ssrf
+      const feed = await fetch(args.feedUrl);
+      return feed.text();
+    },
+  },
+};
+
+// AWS Lambda
+exports.preview = async (event) => {
+  const { url } = JSON.parse(event.body);
+  // ruleid: javascript-ssrf
+  const r = await fetch(url);
+  return { statusCode: 200, body: await r.text() };
+};
+
+async function proxyFixedHost(request) {
+  const url = new URL(request.url);
+  const hostname = url.pathname.startsWith("/static/") ? ASSET_HOST : API_HOST;
+  const target = new URL(url);
+  target.protocol = "https";
+  target.hostname = hostname;
+  // ok: javascript-ssrf
+  return fetch(target, { method: request.method });
+}
+
+async function proxyRequestHost(request) {
+  const url = new URL(request.url);
+  const target = new URL("https://api.example.com/");
+  target.hostname = url.searchParams.get("host");
+  // ruleid: javascript-ssrf
+  return fetch(target);
+}
+
+async function proxyRequestHostVar(request) {
+  const url = new URL(request.url);
+  const host = url.searchParams.get("host");
+  const target = new URL(url);
+  target.host = host;
+  // ruleid: javascript-ssrf
+  return fetch(target);
+}

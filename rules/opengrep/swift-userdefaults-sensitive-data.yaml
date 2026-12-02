@@ -1,0 +1,70 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-userdefaults-sensitive-data
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      A password, token, API key or other secret is written to UserDefaults
+      (or an @AppStorage property, which is backed by UserDefaults).
+      UserDefaults is a plain property list in the app container: it is not
+      encrypted beyond the device's file protection, is copied into
+      unencrypted backups and can be read by anyone with access to the device
+      file system or a backup, who can then reuse the credential. Store
+      secrets in the Keychain (SecItemAdd with an accessibility class such as
+      kSecAttrAccessibleWhenUnlockedThisDeviceOnly) and keep only
+      non-sensitive preferences in UserDefaults.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: "$UD.set($VAL, forKey: $KEY)"
+              - pattern: "$UD.setValue($VAL, forKey: $KEY)"
+          - metavariable-regex:
+              metavariable: $UD
+              regex: ^(UserDefaults\.standard|UserDefaults\(suiteName:.*\)!?|(self\.)?(defaults|userDefaults|sharedDefaults|standardDefaults|groupDefaults|ud))$
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i)^(?!.*(expir|date|time|count|length|enabled|disabled|shown|seen|prompt|hint|policy|last|did|has|should|was|type|kind|mode|url|endpoint|name|version|attempt|requir|status|state|reminder|setting|flag|migrat)).*
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!(true|false|nil|\d+|""|\[\]|\[:\])$)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i)^"[\w.\-]*(password|passwd|passcode|secret|api_?key|apikey|access_?token|refresh_?token|auth_?token|session_?token|id_?token|bearer|private_?key|credential|jwt)[\w.\-]*"$
+      - patterns:
+          - pattern-either:
+              - pattern: "$UD.set($VAL, forKey: $KEY)"
+              - pattern: "$UD.setValue($VAL, forKey: $KEY)"
+          - metavariable-regex:
+              metavariable: $UD
+              regex: ^(UserDefaults\.standard|UserDefaults\(suiteName:.*\)!?|(self\.)?(defaults|userDefaults|sharedDefaults|standardDefaults|groupDefaults|ud))$
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i)^(?!.*(expir|date|time|count|length|enabled|disabled|shown|seen|prompt|hint|policy|last|did|has|should|was|type|kind|mode|url|endpoint|name|version|attempt|requir|status|state|reminder|setting|flag|migrat)).*
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!(true|false|nil|\d+|""|\[\]|\[:\])$)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: (?i)^(self\.)?([\w.]+\.)?(password|passwd|passcode|secret|clientSecret|apiKey|accessToken|refreshToken|authToken|sessionToken|idToken|bearerToken|privateKey|credentials?|jwt|token)$
+      - patterns:
+          - pattern: |
+              @AppStorage($KEY) var $V: $T = $INIT
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i)^"[\w.\-]*(password|passwd|secret|api_?key|apikey|access_?token|refresh_?token|auth_?token|session_?token|private_?key|jwt)[\w.\-]*"$
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^String\??$
+    metadata:
+      cwe:
+        - "CWE-312: Cleartext Storage of Sensitive Information"
+        - "CWE-922: Insecure Storage of Sensitive Information"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/312.html
+        - https://mas.owasp.org/MASVS/controls/MASVS-STORAGE-1/
+        - https://developer.apple.com/documentation/security/keychain_services
+      technology: [ios, userdefaults]

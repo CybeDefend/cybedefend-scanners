@@ -1,0 +1,46 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-regex-redos
+    languages: [csharp]
+    severity: INFO
+    message: >-
+      This regular expression nests a repeated group inside another repetition
+      (for example (\w+)* or (a+)+) and runs with the backtracking engine and
+      no match timeout. On a crafted input that almost matches, the number of
+      ways to split the text grows exponentially, so a single string of a few
+      dozen characters can keep a thread busy for minutes (regular expression
+      denial of service). Rewrite the pattern so that each character can be
+      matched in only one way (remove the nested quantifier), and pass a match
+      timeout (new Regex(pattern, options, TimeSpan.FromSeconds(1))) or use
+      RegexOptions.NonBacktracking on .NET 7 and later.
+    patterns:
+      - pattern-either:
+          - pattern: new Regex($PAT)
+          - pattern: new Regex($PAT, $OPTIONS)
+          - pattern: new System.Text.RegularExpressions.Regex($PAT)
+          - pattern: new System.Text.RegularExpressions.Regex($PAT, $OPTIONS)
+          - pattern: Regex.$M($INPUT, $PAT)
+          - pattern: Regex.$M($INPUT, $PAT, $OPTIONS)
+          - pattern: Regex.Replace($INPUT, $PAT, $REPLACEMENT)
+          - pattern: Regex.Replace($INPUT, $PAT, $REPLACEMENT, $OPTIONS)
+      - pattern-not: new Regex($PAT, <... RegexOptions.NonBacktracking ...>)
+      - pattern-not: Regex.$M($INPUT, $PAT, <... RegexOptions.NonBacktracking ...>)
+      - pattern-not: Regex.Replace($INPUT, $PAT, $REPLACEMENT, <... RegexOptions.NonBacktracking ...>)
+      - metavariable-regex:
+          metavariable: $PAT
+          regex: ^@?"[^"]*\((\?:)?((\\{1,2}.|\[(\\{1,2}.|[^\]\\])*\]|[^()\\\[\]|"])[+*?])+\)([+*]|\{\d+,\d*\})
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+    metadata:
+      cwe:
+        - "CWE-1333: Inefficient Regular Expression Complexity"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1333.html
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+        - https://learn.microsoft.com/dotnet/standard/base-types/best-practices-regex

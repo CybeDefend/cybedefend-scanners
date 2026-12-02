@@ -1,0 +1,250 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-hardcoded-crypto-key
+    languages: [c, cpp]
+    severity: ERROR
+    message: >-
+      An encryption or MAC key passed to OpenSSL, mbed TLS or wolfSSL is a
+      constant written in the source (a string literal or an array
+      initialised with fixed bytes). Everyone who can read the code or the
+      binary (strings and a disassembler are enough) has the key, so they
+      can decrypt the data, forge MACs or tokens, and the key cannot be
+      rotated without a new release. Load keys at run time from a key store,
+      a secrets manager or a protected file, derive them from a secret with
+      a KDF (PKCS5_PBKDF2_HMAC(), HKDF), or generate them with RAND_bytes()
+      for data that only this process needs.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: EVP_EncryptInit_ex($C, $CIPHER, $ENG, $KEY, ...)
+              - pattern: EVP_DecryptInit_ex($C, $CIPHER, $ENG, $KEY, ...)
+              - pattern: EVP_CipherInit_ex($C, $CIPHER, $ENG, $KEY, ...)
+              - pattern: EVP_EncryptInit($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_DecryptInit($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_CipherInit($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_EncryptInit_ex2($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_DecryptInit_ex2($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_CipherInit_ex2($C, $CIPHER, $KEY, ...)
+              - pattern: AES_set_encrypt_key($KEY, ...)
+              - pattern: AES_set_decrypt_key($KEY, ...)
+              - pattern: HMAC($MD, $KEY, ...)
+              - pattern: HMAC_Init_ex($C, $KEY, ...)
+              - pattern: EVP_PKEY_new_mac_key($TYPE, $ENG, $KEY, ...)
+              - pattern: EVP_PKEY_new_raw_private_key($TYPE, $ENG, $KEY, ...)
+              - pattern: mbedtls_aes_setkey_enc($C, $KEY, ...)
+              - pattern: mbedtls_aes_setkey_dec($C, $KEY, ...)
+              - pattern: mbedtls_cipher_setkey($C, $KEY, ...)
+              - pattern: mbedtls_md_hmac($MD, $KEY, ...)
+              - pattern: mbedtls_md_hmac_starts($C, $KEY, ...)
+              - pattern: mbedtls_gcm_setkey($C, $CIPHER, $KEY, ...)
+              - pattern: wc_AesSetKey($C, $KEY, ...)
+              - pattern: wc_HmacSetKey($C, $TYPE, $KEY, ...)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(\([^()]*\)\s*)?(L|u8)?"
+      - patterns:
+          - pattern-either:
+              - pattern: EVP_EncryptInit_ex($C, $CIPHER, $ENG, $KEY, ...)
+              - pattern: EVP_DecryptInit_ex($C, $CIPHER, $ENG, $KEY, ...)
+              - pattern: EVP_CipherInit_ex($C, $CIPHER, $ENG, $KEY, ...)
+              - pattern: EVP_EncryptInit($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_DecryptInit($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_CipherInit($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_EncryptInit_ex2($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_DecryptInit_ex2($C, $CIPHER, $KEY, ...)
+              - pattern: EVP_CipherInit_ex2($C, $CIPHER, $KEY, ...)
+              - pattern: AES_set_encrypt_key($KEY, ...)
+              - pattern: AES_set_decrypt_key($KEY, ...)
+              - pattern: HMAC($MD, $KEY, ...)
+              - pattern: HMAC_Init_ex($C, $KEY, ...)
+              - pattern: EVP_PKEY_new_mac_key($TYPE, $ENG, $KEY, ...)
+              - pattern: EVP_PKEY_new_raw_private_key($TYPE, $ENG, $KEY, ...)
+              - pattern: mbedtls_aes_setkey_enc($C, $KEY, ...)
+              - pattern: mbedtls_aes_setkey_dec($C, $KEY, ...)
+              - pattern: mbedtls_cipher_setkey($C, $KEY, ...)
+              - pattern: mbedtls_md_hmac($MD, $KEY, ...)
+              - pattern: mbedtls_md_hmac_starts($C, $KEY, ...)
+              - pattern: mbedtls_gcm_setkey($C, $CIPHER, $KEY, ...)
+              - pattern: wc_AesSetKey($C, $KEY, ...)
+              - pattern: wc_HmacSetKey($C, $TYPE, $KEY, ...)
+          - pattern-either:
+              - pattern-inside: |
+                  $AT $KEY[$AN] = $AINIT;
+                  ...
+              - pattern-inside: |
+                  $AT $KEY[] = $AINIT;
+                  ...
+          - metavariable-regex:
+              metavariable: $AINIT
+              regex: ^(L|u8)?("|\{\s*['"0-9A-Za-z])
+          - metavariable-regex:
+              metavariable: $AINIT
+              regex: ^(?!\{\s*0+\s*\}$)(?!""$)
+          - pattern-not-inside: |
+              RAND_bytes($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... RAND_bytes($KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = RAND_bytes($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              RAND_priv_bytes($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... RAND_priv_bytes($KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = RAND_priv_bytes($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              getrandom($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... getrandom($KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = getrandom($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              getentropy($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... getentropy($KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = getentropy($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              arc4random_buf($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... arc4random_buf($KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = arc4random_buf($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              memcpy($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... memcpy($KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = memcpy($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              memmove($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... memmove($KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = memmove($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              strncpy($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... strncpy($KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = strncpy($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              fread($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... fread($KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = fread($KEY, ...);
+              ...
+          - pattern-not-inside: |
+              read($FD, $KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... read($FD, $KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = read($FD, $KEY, ...);
+              ...
+          - pattern-not-inside: |
+              PKCS5_PBKDF2_HMAC(..., $KEY);
+              ...
+          - pattern-not-inside: |
+              if (<... PKCS5_PBKDF2_HMAC(..., $KEY) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = PKCS5_PBKDF2_HMAC(..., $KEY);
+              ...
+          - pattern-not-inside: |
+              EVP_BytesToKey(..., $KEY, $IV);
+              ...
+          - pattern-not-inside: |
+              if (<... EVP_BytesToKey(..., $KEY, $IV) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = EVP_BytesToKey(..., $KEY, $IV);
+              ...
+          - pattern-not-inside: |
+              EVP_KDF_derive($KCTX, $KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... EVP_KDF_derive($KCTX, $KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = EVP_KDF_derive($KCTX, $KEY, ...);
+              ...
+          - pattern-not-inside: |
+              EVP_PKEY_derive($KCTX, $KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... EVP_PKEY_derive($KCTX, $KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = EVP_PKEY_derive($KCTX, $KEY, ...);
+              ...
+          - pattern-not-inside: |
+              mbedtls_ctr_drbg_random($RNG, $KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... mbedtls_ctr_drbg_random($RNG, $KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = mbedtls_ctr_drbg_random($RNG, $KEY, ...);
+              ...
+          - pattern-not-inside: |
+              wc_RNG_GenerateBlock($RNG, $KEY, ...);
+              ...
+          - pattern-not-inside: |
+              if (<... wc_RNG_GenerateBlock($RNG, $KEY, ...) ...>) $WBODY;
+              ...
+          - pattern-not-inside: |
+              $WRES = wc_RNG_GenerateBlock($RNG, $KEY, ...);
+              ...
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/testing/**"
+        - "**/unittest/**"
+        - "**/fuzz/**"
+        - "**/*_test.c"
+        - "**/*_test.cpp"
+        - "**/test_*.c"
+        - "**/test_*.cpp"
+        - "**/*test*.c"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html
+      technology: [openssl, mbedtls, wolfssl]

@@ -107,3 +107,40 @@ def read_cache(path):
         # A file written by this application, not request data.
         # ok: python-pickle-loads
         return pickle.load(f)
+
+
+@app.route("/zipped", methods=["POST"])
+def zipped():
+    blob = zlib.decompress(request.get_data())
+    # ruleid: python-pickle-loads
+    return pickle.loads(blob)
+
+
+@app.route("/stream", methods=["POST"])
+def stream():
+    buf = io.BytesIO(request.files["state"].read())
+    # ruleid: python-pickle-loads
+    return pickle.load(buf)
+
+
+@app.route("/quoted")
+def quoted():
+    raw = urllib.parse.unquote_to_bytes(request.args.get("s"))
+    # ruleid: python-pickle-loads
+    return pickle.loads(raw)
+
+
+@app.route("/cancel/<int:trans_id>")
+def cancel(trans_id):
+    # The id only selects a server-side session entry.
+    grid_data = _load_transaction(trans_id)
+    session_obj = grid_data[str(trans_id)]
+    # ok: python-pickle-loads
+    return pickle.loads(session_obj["command_obj"])
+
+
+@app.route("/cached/<key>")
+def cached(key):
+    blob = cache.get(f"state:{key}")
+    # ok: python-pickle-loads
+    return pickle.loads(blob)

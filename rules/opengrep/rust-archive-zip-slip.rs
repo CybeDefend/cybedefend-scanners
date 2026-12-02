@@ -1,0 +1,112 @@
+// Annotated test file for rust-archive-zip-slip. Deliberately vulnerable: do not run.
+use std::fs::{self, File};
+use std::io;
+use std::path::{Path, PathBuf};
+
+fn extract_zip(archive: &mut zip::ZipArchive<File>, dest: &Path) {
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i).unwrap();
+        let out = dest.join(file.name());
+        // ruleid: rust-archive-zip-slip
+        let mut f = File::create(&out).unwrap();
+        io::copy(&mut file, &mut f).unwrap();
+    }
+}
+
+fn extract_zip_var(archive: &mut zip::ZipArchive<File>, dest: &Path) {
+    for i in 0..archive.len() {
+        let file = archive.by_index(i).unwrap();
+        let name = file.name().to_string();
+        let out = PathBuf::from(&name);
+        // ruleid: rust-archive-zip-slip
+        fs::create_dir_all(dest.join(out)).unwrap();
+    }
+}
+
+fn extract_tar(archive_reader: File, dest: &Path) {
+    let mut archive = tar::Archive::new(archive_reader);
+    for entry in archive.entries().unwrap() {
+        let mut entry = entry.unwrap();
+        let path = entry.path().unwrap().into_owned();
+        // ruleid: rust-archive-zip-slip
+        entry.unpack(dest.join(&path)).unwrap();
+    }
+}
+
+// ---- negatives ----
+
+fn extract_enclosed(archive: &mut zip::ZipArchive<File>, dest: &Path) {
+    for i in 0..archive.len() {
+        let file = archive.by_index(i).unwrap();
+        let Some(rel) = file.enclosed_name() else { continue };
+        let out = dest.join(rel);
+        // ok: rust-archive-zip-slip
+        File::create(&out).unwrap();
+    }
+}
+
+fn extract_unpack_in(archive_reader: File, dest: &Path) {
+    let mut archive = tar::Archive::new(archive_reader);
+    for entry in archive.entries().unwrap() {
+        let mut entry = entry.unwrap();
+        // ok: rust-archive-zip-slip
+        entry.unpack_in(dest).unwrap();
+    }
+}
+
+fn extract_checked(archive: &mut zip::ZipArchive<File>, dest: &Path) {
+    for i in 0..archive.len() {
+        let file = archive.by_index(i).unwrap();
+        let out = dest.join(file.name());
+        if !out.starts_with(dest) {
+            continue;
+        }
+        // ok: rust-archive-zip-slip
+        File::create(&out).unwrap();
+    }
+}
+
+fn checked_by_helper(archive_reader: File, dest: &Path, root: &str) {
+    let mut archive = tar::Archive::new(archive_reader);
+    for entry in archive.entries().unwrap() {
+        let mut entry = entry.unwrap();
+        let path = entry.path().unwrap().into_owned();
+        let Some(relative) = path_below_root(&path, root) else { continue };
+        let target = dest.join(relative);
+        // ok: rust-archive-zip-slip
+        fs::create_dir_all(&target).unwrap();
+    }
+}
+
+fn whole_archive(archive: &mut zip::ZipArchive<File>, dest: &Path) {
+    // ok: rust-archive-zip-slip
+    archive.extract(dest).unwrap();
+}
+
+fn file_name_only(archive: &mut zip::ZipArchive<File>, dest: &Path) {
+    let file = archive.by_index(0).unwrap();
+    let base = Path::new(file.name()).file_name().unwrap();
+    // ok: rust-archive-zip-slip
+    fs::write(dest.join(base), b"").unwrap();
+}
+
+fn extract_by_name(archive: &mut zip::ZipArchive<File>, dest: &Path, wanted: &str) {
+    let file = archive.by_name(wanted).unwrap();
+    let out = dest.join(file.name());
+    // ruleid: rust-archive-zip-slip
+    std::fs::write(&out, b"").unwrap();
+}
+
+fn mangled(archive: &mut zip::ZipArchive<File>, dest: &Path) {
+    let file = archive.by_index(0).unwrap();
+    let out = dest.join(file.mangled_name());
+    // ok: rust-archive-zip-slip
+    std::fs::write(&out, b"").unwrap();
+}
+
+fn size_only(archive: &mut zip::ZipArchive<File>, dest: &Path) {
+    let file = archive.by_index(0).unwrap();
+    let report = dest.join(format!("{}.txt", file.size()));
+    // ok: rust-archive-zip-slip
+    std::fs::write(&report, b"").unwrap();
+}

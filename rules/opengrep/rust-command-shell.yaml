@@ -1,0 +1,85 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-command-shell
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      std::process::Command (or tokio::process::Command) starts a shell (sh -c,
+      bash -c, cmd /C, powershell -Command) and hands it a command line that is
+      not a constant string. The shell parses that line, so a quote, a
+      semicolon, a pipe, command substitution or a newline in any value spliced
+      into it runs commands of the attacker's choice with this process's
+      rights. Run the program directly instead, Command::new(program).arg(a).arg(b),
+      with each value as its own argument and no shell; if a shell script is
+      really needed, keep the script constant and pass the values after it as
+      positional parameters, which the script reads by position.
+    patterns:
+      - pattern-either:
+          - pattern: Command::new($SH).arg($FLAG).arg($X)
+          - pattern: Command::new($SH).args([$FLAG, $X, ...])
+          - pattern: Command::new($SH).args(&[$FLAG, $X, ...])
+          - pattern: std::process::Command::new($SH).arg($FLAG).arg($X)
+          - pattern: std::process::Command::new($SH).args([$FLAG, $X, ...])
+          - pattern: std::process::Command::new($SH).args(&[$FLAG, $X, ...])
+          - pattern: process::Command::new($SH).arg($FLAG).arg($X)
+          - pattern: process::Command::new($SH).args([$FLAG, $X, ...])
+          - pattern: process::Command::new($SH).args(&[$FLAG, $X, ...])
+          - pattern: tokio::process::Command::new($SH).arg($FLAG).arg($X)
+          - pattern: tokio::process::Command::new($SH).args([$FLAG, $X, ...])
+          - pattern: tokio::process::Command::new($SH).args(&[$FLAG, $X, ...])
+          - pattern: async_std::process::Command::new($SH).arg($FLAG).arg($X)
+          - pattern: async_std::process::Command::new($SH).args([$FLAG, $X, ...])
+          - pattern: async_std::process::Command::new($SH).args(&[$FLAG, $X, ...])
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      let mut $C = Command::new($SH);
+                      ...
+                  - pattern-inside: |
+                      let mut $C = std::process::Command::new($SH);
+                      ...
+                  - pattern-inside: |
+                      let mut $C = process::Command::new($SH);
+                      ...
+                  - pattern-inside: |
+                      let mut $C = tokio::process::Command::new($SH);
+                      ...
+                  - pattern-inside: |
+                      let mut $C = async_std::process::Command::new($SH);
+                      ...
+              - pattern-either:
+                  - pattern: $C.arg($FLAG).arg($X)
+                  - pattern: $C.args([$FLAG, $X, ...])
+                  - pattern: $C.args(&[$FLAG, $X, ...])
+      - metavariable-regex:
+          metavariable: $SH
+          regex: ^"((/usr)?/(local/)?bin/)?(sh|bash|zsh|dash|ksh|ash|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)"$
+      - metavariable-regex:
+          metavariable: $FLAG
+          regex: ^"(-[a-z]*c|/[cCkK]|-Command|-command|-EncodedCommand)"$
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: '&"..."'
+            - pattern-not: r"..."
+      - focus-metavariable: $X
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+        - "**/build.rs"
+        - "**/xtask/**"
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+        - https://doc.rust-lang.org/std/process/struct.Command.html
+      technology: [std::process, tokio]

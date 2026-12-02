@@ -1,0 +1,161 @@
+// Annotated test file for c-command-injection. Deliberately vulnerable: do not run.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <microhttpd.h>
+#include <civetweb.h>
+#include <fcgiapp.h>
+#include <evhttp.h>
+#include <openssl/ssl.h>
+
+/* CGI program: the query string is the request. */
+void cgi_ping(void) {
+    char cmd[256];
+    const char *host = getenv("QUERY_STRING");
+    snprintf(cmd, sizeof cmd, "ping -c 1 %s", host);
+    // ruleid: c-command-injection
+    system(cmd);
+}
+
+void cgi_header(void) {
+    char cmd[256];
+    strcpy(cmd, "echo ");
+    strcat(cmd, getenv("HTTP_USER_AGENT"));
+    // ruleid: c-command-injection
+    FILE *p = popen(cmd, "r");
+    pclose(p);
+}
+
+void socket_command(int sock) {
+    char buf[128];
+    char cmd[256];
+    ssize_t n = recv(sock, buf, sizeof buf - 1, 0);
+    buf[n] = 0;
+    sprintf(cmd, "/usr/bin/lookup %s", buf);
+    // ruleid: c-command-injection
+    system(cmd);
+}
+
+void tls_command(SSL *ssl) {
+    char line[64];
+    SSL_read(ssl, line, sizeof line);
+    // ruleid: c-command-injection
+    execl("/bin/sh", "sh", "-c", line, (char *)NULL);
+}
+
+void tls_program(SSL *ssl) {
+    char prog[64];
+    SSL_read(ssl, prog, sizeof prog);
+    char *args[] = {prog, NULL};
+    // ruleid: c-command-injection
+    execvp(prog, args);
+}
+
+enum MHD_Result answer(void *cls, struct MHD_Connection *conn, const char *url) {
+    const char *file = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "file");
+    char cmd[512];
+    snprintf(cmd, sizeof cmd, "gzip -c %s", file);
+    // ruleid: c-command-injection
+    FILE *out = popen(cmd, "r");
+    pclose(out);
+    return MHD_YES;
+}
+
+int civet_handler(struct mg_connection *conn, void *data) {
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    char name[64], cmd[128];
+    mg_get_var(ri->query_string, strlen(ri->query_string), "name", name, sizeof name);
+    snprintf(cmd, sizeof cmd, "id %s", name);
+    // ruleid: c-command-injection
+    system(cmd);
+    // ruleid: c-command-injection
+    system(mg_get_request_info(conn)->query_string);
+    return 200;
+}
+
+void fcgi_loop(FCGX_Request *req) {
+    char *q = FCGX_GetParam("QUERY_STRING", req->envp);
+    char cmd[300];
+    snprintf(cmd, sizeof cmd, "convert %s out.png", q);
+    // ruleid: c-command-injection
+    system(cmd);
+}
+
+void libevent_cb(struct evhttp_request *req, void *arg) {
+    const char *uri = evhttp_request_get_uri(req);
+    // ruleid: c-command-injection
+    system(uri);
+}
+
+/* ---- negatives ---- */
+
+void constant_command(void) {
+    // ok: c-command-injection
+    system("ls -l /var/log");
+}
+
+void numeric_only(int sock) {
+    char buf[32], cmd[64];
+    recv(sock, buf, sizeof buf, 0);
+    snprintf(cmd, sizeof cmd, "kill -HUP %d", atoi(buf));
+    // ok: c-command-injection
+    system(cmd);
+}
+
+void numeric_strtol(void) {
+    char cmd[64];
+    long pid = strtol(getenv("QUERY_STRING"), NULL, 10);
+    snprintf(cmd, sizeof cmd, "kill %ld", pid);
+    // ok: c-command-injection
+    system(cmd);
+}
+
+void validated(int sock) {
+    char name[64], cmd[128];
+    recv(sock, name, sizeof name, 0);
+    if (!is_valid_hostname(name))
+        return;
+    snprintf(cmd, sizeof cmd, "ping -c 1 %s", name);
+    // ok: c-command-injection
+    system(cmd);
+}
+
+void escaped(void) {
+    char cmd[512];
+    char *q = shell_quote(getenv("QUERY_STRING"));
+    snprintf(cmd, sizeof cmd, "grep %s /var/log/app.log", q);
+    // ok: c-command-injection
+    system(cmd);
+}
+
+void argv_array_exec(int sock) {
+    char name[64];
+    recv(sock, name, sizeof name, 0);
+    char *args[] = {"/usr/bin/host", name, NULL};
+    /* an argument array is not parsed by a shell */
+    // ok: c-command-injection
+    execv("/usr/bin/host", args);
+}
+
+void non_cgi_env(void) {
+    char cmd[256];
+    /* the editor the local user chose: not a network input */
+    snprintf(cmd, sizeof cmd, "%s /tmp/notes", getenv("EDITOR"));
+    // ok: c-command-injection
+    system(cmd);
+}
+
+void config_value(struct config *cfg) {
+    char cmd[256];
+    snprintf(cmd, sizeof cmd, "/usr/sbin/sendmail %s", cfg->admin_mail);
+    // ok: c-command-injection
+    system(cmd);
+}
+
+void request_method_compare(void) {
+    const char *m = getenv("REQUEST_METHOD");
+    // ok: c-command-injection
+    if (strcmp(m, "POST") == 0) system("/usr/bin/handle-post");
+}

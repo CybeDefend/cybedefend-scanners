@@ -150,3 +150,99 @@ app.get("/value-first", (req, res) => {
   // ruleid: javascript-open-redirect
   res.redirect(`${req.query.base}/home`);
 });
+
+// Next.js App Router route handlers and middleware
+export async function GET(request: NextRequest) {
+  const next = request.nextUrl.searchParams.get("next");
+  // ruleid: javascript-open-redirect
+  return NextResponse.redirect(new URL(next, request.url));
+}
+
+export async function middleware(request: NextRequest) {
+  // ok: javascript-open-redirect
+  return NextResponse.redirect(new URL("/login", request.url));
+}
+
+export async function middleware2(request: NextRequest) {
+  const url = request.nextUrl.clone();
+  url.pathname = "/login";
+  // ok: javascript-open-redirect
+  return NextResponse.redirect(url);
+}
+
+export async function middleware3(request: NextRequest) {
+  const id = request.nextUrl.searchParams.get("id");
+  // ok: javascript-open-redirect
+  return NextResponse.redirect(new URL(`/items/${encodeURIComponent(id)}`, request.url));
+}
+
+export async function POST(request: Request) {
+  const form = await request.formData();
+  const returnTo = form.get("returnTo") as string;
+  // ruleid: javascript-open-redirect
+  return Response.redirect(returnTo, 303);
+}
+
+export async function PUT(request: Request) {
+  const form = await request.formData();
+  // A FormData getter called inline is not followed under assume-safe-functions.
+  // todoruleid: javascript-open-redirect
+  return Response.redirect(String(form.get("returnTo")), 303);
+}
+
+// Server Action
+export async function signIn(formData: FormData) {
+  "use server";
+  const callbackUrl = formData.get("callbackUrl") as string;
+  // ruleid: javascript-open-redirect
+  redirect(callbackUrl);
+}
+
+export async function signIn2(formData: FormData) {
+  "use server";
+  // ok: javascript-open-redirect
+  redirect("/dashboard");
+}
+
+// Remix / React Router loader
+export async function loader({ request }: LoaderFunctionArgs) {
+  const returnTo = new URL(request.url).searchParams.get("returnTo");
+  // ruleid: javascript-open-redirect
+  throw redirect(returnTo);
+}
+
+// SvelteKit server load
+export async function load({ url }) {
+  const redirectTo = url.searchParams.get("redirectTo");
+  // ruleid: javascript-open-redirect
+  throw redirect(303, redirectTo);
+}
+
+export async function load2({ url }) {
+  // ok: javascript-open-redirect
+  throw redirect(303, "/login");
+}
+
+// Hono
+honoApp.get("/go", (c) => {
+  // ruleid: javascript-open-redirect
+  return c.redirect(c.req.query("to"));
+});
+
+// AWS Lambda proxy integration
+export const handler = async (event) => {
+  const target = event.queryStringParameters.target;
+  // ruleid: javascript-open-redirect
+  return { statusCode: 302, headers: { Location: target } };
+};
+
+export const handler2 = async (event) => {
+  // ok: javascript-open-redirect
+  return { statusCode: 302, headers: { Location: "/home" } };
+};
+
+// Fastify
+fastifyApp.get("/out", async (request, reply) => {
+  // ruleid: javascript-open-redirect
+  return reply.redirect(request.query.url);
+});

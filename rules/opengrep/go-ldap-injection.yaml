@@ -1,0 +1,307 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-ldap-injection
+    languages: [go]
+    severity: ERROR
+    message: >-
+      Data from the HTTP request is placed into an LDAP search filter or a
+      distinguished name (ldap.NewSearchRequest, conn.Bind) without escaping.
+      Characters such as *, (, ) and \ change the meaning of the filter, so the
+      sender can match every entry, read attributes of other users or turn a
+      login check into one that accepts any password. Escape the value with
+      ldap.EscapeFilter before putting it into a filter, and with ldap.EscapeDN
+      before putting it into a distinguished name, or look the entry up by a
+      value you validated against a strict pattern.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|FormFile|UserAgent|Referer|MultipartReader)$
+          - pattern-either:
+              - pattern: mux.Vars(...)
+              - pattern: chi.URLParam(...)
+              - pattern: chi.URLParamFromCtx(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          func $HFN(..., $P httprouter.Params, ...) { ... }
+                      - pattern-inside: |
+                          func(..., $P httprouter.Params, ...) { ... }
+                  - pattern: $P.ByName(...)
+          - patterns:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *gin.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *gin.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|DefaultQuery|GetQuery|QueryArray|GetQueryArray|QueryMap|Param|PostForm|DefaultPostForm|GetPostForm|PostFormArray|PostFormMap|GetHeader|Cookie|FormFile|GetRawData)$
+                  - patterns:
+                      - pattern: "$C.Request.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v4"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v5"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C echo.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C echo.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(QueryParam|QueryParams|QueryString|Param|ParamValues|FormValue|FormParams|FormFile|Cookie|Cookies)$
+                  - patterns:
+                      - pattern: "$C.Request().$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request().$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v2"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v3"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func $HFN(..., $C fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C fiber.Ctx, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|Params|FormValue|Get|GetReqHeaders|Cookies|Body|BodyRaw|Queries|AllParams|OriginalURL|FormFile)$
+          - patterns:
+              - pattern-inside: |
+                  import "github.com/kataras/iris/v12"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C iris.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C iris.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URLParam|URLParamDefault|URLParamTrim|URLParamEscape|URLParams|URLParamSlice|FormValue|FormValueDefault|FormValues|PostValue|PostValueDefault|PostValueTrim|PostValues|GetHeader|GetCookie|GetBody|FullRequestURI|FormFile)$
+                  - patterns:
+                      - pattern: "$C.Params().$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Get|GetString|GetDefault|GetTrim|GetEscape)$
+                  - patterns:
+                      - pattern: "$C.Request().$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/beego/beego/v2/server/web"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/astaxie/beego"
+                      ...
+              - pattern-inside: |
+                  func ($C *$CTRL) $ACTION() { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(GetString|GetStrings|GetFile)$
+                  - patterns:
+                      - pattern: "$C.Ctx.Input.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Param|Query|Header|Cookie|URI|URL|Referer|Refer|UserAgent)$
+                  - pattern: $C.Ctx.Input.RequestBody
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $EV events.$ET, ...) { ... }
+                  - pattern-inside: |
+                      func $HFN(..., $EV *events.$ET, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $EV events.$ET, ...) { ... }
+              - metavariable-regex:
+                  metavariable: $ET
+                  regex: ^(APIGatewayProxyRequest|APIGatewayV2HTTPRequest|APIGatewayWebsocketProxyRequest|ALBTargetGroupRequest|LambdaFunctionURLRequest)$
+              - pattern: $EV.$F
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(Body|QueryStringParameters|MultiValueQueryStringParameters|PathParameters|Headers|MultiValueHeaders|Path|RawPath|RawQueryString|Cookies)$
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v4"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v5"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v2"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v3"
+                  ...
+              - pattern-inside: |
+                  import "github.com/kataras/iris/v12"
+                  ...
+          - pattern-either:
+              - pattern-inside: |
+                  func $HFN(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C iris.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C iris.Context, ...) { ... }
+          - pattern-either:
+              - patterns:
+                  - pattern: $C.$BIND(&$X)
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^((Must|Should)?Bind(JSON|XML|Query|YAML|TOML|Uri|Header|With|BodyWith|BodyWithJSON)?|BodyParser|QueryParser|ParamsParser|ReqHeaderParser|CookieParser|Read(JSON|XML|YAML|Form|Query|Body|Params|Headers|Protobuf|MsgPack))$
+              - patterns:
+                  - pattern: $C.Bind().$BIND(&$X)
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^(Body|Query|JSON|XML|Form|URI|Header|Cookie|All)$
+          - focus-metavariable: $X
+    pattern-propagators:
+      - pattern: $DEC.Decode(&$TO)
+        from: $DEC
+        to: $TO
+      - pattern: $PKG.Unmarshal($FROM, &$TO)
+        from: $FROM
+        to: $TO
+      - pattern: $BUF.WriteString($FROM)
+        from: $FROM
+        to: $BUF
+      - pattern: fmt.Fprintf($BUF, ..., $FROM, ...)
+        from: $FROM
+        to: $BUF
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CLEANFN(...)
+          - metavariable-regex:
+              metavariable: $CLEANFN
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool)|uuid\.(Parse|MustParse)|len|\w+\.(EscapeFilter|EscapeDN|QuoteFilter)|(?i:([\w.]*\.)?\w*(escape|sanitiz)\w*))$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/go-ldap/ldap/v3"
+                  ...
+              - pattern-inside: |
+                  import "github.com/go-ldap/ldap"
+                  ...
+              - pattern-inside: |
+                  import "gopkg.in/ldap.v3"
+                  ...
+              - pattern-inside: |
+                  import "gopkg.in/ldap.v2"
+                  ...
+          - pattern-either:
+              - pattern: ldap.NewSearchRequest($BASE, $SCOPE, $DEREF, $SIZE, $TIME, $TYPES, $Q, ...)
+              - pattern: ldap.NewSearchRequest($Q, ...)
+              - pattern: '&ldap.SearchRequest{..., Filter: $Q, ...}'
+              - pattern: '&ldap.SearchRequest{..., BaseDN: $Q, ...}'
+              - pattern: 'ldap.SearchRequest{..., Filter: $Q, ...}'
+              - pattern: $CONN.Bind($Q, $PASSWORD)
+              - pattern: ldap.NewSimpleBindRequest($Q, ...)
+              - pattern: ldap.NewDelRequest($Q, ...)
+              - pattern: ldap.NewModifyRequest($Q, ...)
+              - pattern: ldap.NewAddRequest($Q, ...)
+          - focus-metavariable: $Q
+          - metavariable-regex:
+              metavariable: $Q
+              regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    metadata:
+      cwe:
+        - "CWE-90: Improper Neutralization of Special Elements used in an LDAP Query ('LDAP Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/90.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html
+        - https://pkg.go.dev/github.com/go-ldap/ldap/v3#EscapeFilter
+      technology: [go-ldap, net/http, gin, echo, fiber]

@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-file-permissions-world-writable
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      A file or directory is created or changed with a Unix mode that lets
+      every local user write to it (for example 0o777, 0o666 or 0o766 through
+      Permissions::from_mode, set_mode, OpenOptionsExt::mode or
+      DirBuilderExt::mode). Any other account or compromised service on the
+      host can then replace or alter it: inject code into a script or binary,
+      change configuration, or tamper with data this program trusts. Grant
+      write access to the owner only (0o644 or 0o600 for files, 0o755 or 0o700
+      for directories) and use group permissions when several accounts really
+      must share the file.
+    pattern-regex: '(?:(?<![\w:])(?:std::)?(?:fs::)?Permissions::from_mode|\.set_mode|\.mode|(?<![\w:])(?:nix::sys::stat::)?Mode::from_bits_truncate)\(\s*0o[0-7]?[0-7][0-7][2367](?:_?u32)?\s*\)'
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-732: Incorrect Permission Assignment for Critical Resource"
+        - "CWE-276: Incorrect Default Permissions"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/732.html
+        - https://doc.rust-lang.org/std/os/unix/fs/trait.PermissionsExt.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/FIO06-C.+Create+files+with+appropriate+access+permissions
+      technology: [std::fs]

@@ -1,0 +1,38 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-webview-insecure-configuration
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      A WKWebView is configured to let pages loaded from file URLs read other
+      files or any origin (the private allowFileAccessFromFileURLs /
+      allowUniversalAccessFromFileURLs preferences set through setValue), or to
+      let JavaScript open windows without a user gesture
+      (javaScriptCanOpenWindowsAutomatically). A local HTML file that shows
+      untrusted content can then read files of the app container and send them
+      to a remote server, or a page can open pop-up windows for phishing. Keep
+      these settings at their defaults; load local content with
+      loadFileURL(_:allowingReadAccessTo:) limited to the folder it needs.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: "$PREFS.setValue(true, forKey: $KEY)"
+              - pattern: "$PREFS.setValue(NSNumber(value: true), forKey: $KEY)"
+              - pattern: "$PREFS.setValue(1, forKey: $KEY)"
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^"(allowFileAccessFromFileURLs|allowUniversalAccessFromFileURLs)"$
+      - pattern: $PREFS.javaScriptCanOpenWindowsAutomatically = true
+    metadata:
+      cwe:
+        - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+        - "CWE-272: Least Privilege Violation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/200.html
+        - https://mas.owasp.org/MASVS/controls/MASVS-PLATFORM-2/
+        - https://developer.apple.com/documentation/webkit/wkwebview/loadfileurl(_:allowingreadaccessto:)
+      technology: [wkwebview, ios]

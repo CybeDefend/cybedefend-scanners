@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-jackson-unsafe-default-typing
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      Jackson polymorphic typing is enabled for any class: enableDefaultTyping,
+      activateDefaultTyping with LaissezFaireSubTypeValidator, or a
+      @JsonTypeInfo annotation that uses class names (JsonTypeInfo.Id.CLASS or
+      MINIMAL_CLASS). The JSON then names the Java class to instantiate, so an
+      attacker who controls a document sends a gadget class from the classpath
+      and runs code during deserialization. Use JsonTypeInfo.Id.NAME with
+      explicit @JsonSubTypes, or a BasicPolymorphicTypeValidator that allows
+      only your own packages.
+    pattern-either:
+      - pattern: $M.enableDefaultTyping(...)
+      - pattern: $M.enableDefaultTypingAsProperty(...)
+      - pattern: $M.activateDefaultTyping(LaissezFaireSubTypeValidator.instance, ...)
+      - pattern: $M.activateDefaultTypingAsProperty(LaissezFaireSubTypeValidator.instance, ...)
+      - pattern: |
+          @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, ...)
+          trait $T
+      - pattern: |
+          @JsonTypeInfo(use = JsonTypeInfo.Id.MINIMAL_CLASS, ...)
+          trait $T
+      - pattern: |
+          @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, ...)
+          abstract class $T
+      - pattern: |
+          @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, ...)
+          sealed trait $T
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+        - https://github.com/FasterXML/jackson-docs/wiki/JacksonPolymorphicDeserialization
+      technology: [scala, jackson]

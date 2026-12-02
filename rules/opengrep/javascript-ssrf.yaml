@@ -35,6 +35,8 @@ rules:
               - pattern: $REQ.query(...)
               - pattern: $REQ.json()
               - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+              - pattern: $REQ.state
               - patterns:
                   - pattern: $REQ.get("$HEADER")
                   - metavariable-regex:
@@ -50,6 +52,9 @@ rules:
               - pattern: $CTX.querystring
               - pattern: $CTX.headers
               - pattern: $CTX.cookies.get(...)
+              - pattern: $CTX.header
+              - pattern: $CTX.url
+              - pattern: $CTX.originalUrl
           - metavariable-regex:
               metavariable: $CTX
               regex: ^(ctx|context)$
@@ -57,8 +62,39 @@ rules:
       - pattern: $EVENT.multiValueQueryStringParameters
       - pattern: $EVENT.pathParameters
       - pattern: event.body
+      - pattern: event.headers
       - patterns:
-          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - pattern-either:
+              - pattern: |
+                  function $H(..., {..., $P, ...}, ...) { ... }
+              - pattern: |
+                  function $H(..., {..., $P, ...}: $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|searchParams|url)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F(..., $FD: FormData, ...) { ... }
+              - pattern: |
+                  ($FD: FormData) => $BODY
+          - focus-metavariable: $FD
+      - patterns:
+          - pattern: |
+              function $F($PARENT, $ARGS, $CTX, ...) { ... }
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(_+\w*|parent|root|obj|source)$
+          - metavariable-regex:
+              metavariable: $ARGS
+              regex: ^(args|_args)$
+          - focus-metavariable: $ARGS
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
           - focus-metavariable: $1
     pattern-sanitizers:
       - patterns:
@@ -119,6 +155,34 @@ rules:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
           - focus-metavariable: $VAL
+      # A URL object whose host is overwritten with a constant (a proxy that
+      # keeps the path but always calls a fixed host) no longer points where
+      # the request says. Only constants count: a literal, an UPPER_CASE
+      # constant, or a choice between two of them.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $U.hostname = $H
+              - pattern: $U.host = $H
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^([A-Z][A-Z0-9_]*|"[^"]*"|'[^']*')$
+          - focus-metavariable: $U
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $U.hostname = $H
+              - pattern: $U.host = $H
+          - pattern-inside: |
+              $H = $C ? $A : $B;
+              ...
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^([A-Z][A-Z0-9_]*|"[^"]*"|'[^']*')$
+          - metavariable-regex:
+              metavariable: $B
+              regex: ^([A-Z][A-Z0-9_]*|"[^"]*"|'[^']*')$
+          - focus-metavariable: $U
       - by-side-effect: true
         patterns:
           - pattern-either:

@@ -16,110 +16,154 @@ rules:
     options:
       taint_assume_safe_indexes: true
     pattern-sources:
-      - patterns:
-          - pattern-either:
-              - pattern: flask.request.$ATTR
-              - pattern: request.$ATTR
-              - pattern: self.request.$ATTR
-          - metavariable-regex:
-              metavariable: $ATTR
-              regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string)$
-      - patterns:
-          - pattern-either:
-              - pattern: flask.request.$METHOD(...)
-              - pattern: request.$METHOD(...)
-              - pattern: self.request.$METHOD(...)
-          - metavariable-regex:
-              metavariable: $METHOD
-              regex: ^(get_json|get_data|json|body|form|stream|read)$
-      - patterns:
-          - pattern-inside: |
-              @$APP.$ROUTE(...)
-              def $HANDLER(..., $PARAM, ...):
-                ...
-          - metavariable-regex:
-              metavariable: $ROUTE
-              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
-          - metavariable-regex:
-              metavariable: $APP
-              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
-          - metavariable-regex:
-              metavariable: $PARAM
-              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
-          - pattern-not-inside: |
-              @$APP.$ROUTE(...)
-              def $HANDLER(..., $PARAM: $TYPE, ...):
-                ...
-          - pattern-not-inside: |
-              @$APP.$ROUTE(...)
-              def $HANDLER(..., $PARAM = $DEFAULT, ...):
-                ...
-          - focus-metavariable: $PARAM
-      - patterns:
-          - pattern-inside: |
-              @$APP.$ROUTE(...)
-              def $HANDLER(..., $PARAM = $DEFAULT, ...):
-                ...
-          - metavariable-regex:
-              metavariable: $ROUTE
-              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
-          - metavariable-regex:
-              metavariable: $APP
-              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
-          - metavariable-regex:
-              metavariable: $PARAM
-              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
-          - metavariable-regex:
-              metavariable: $DEFAULT
-              regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
-          - pattern-not-inside: |
-              @$APP.$ROUTE(...)
-              def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
-                ...
-          - focus-metavariable: $PARAM
-      - patterns:
-          - pattern-inside: |
-              @$APP.$ROUTE(...)
-              def $HANDLER(..., $PARAM: $TYPE, ...):
-                ...
-          - metavariable-regex:
-              metavariable: $ROUTE
-              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
-          - metavariable-regex:
-              metavariable: $APP
-              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
-          - metavariable-regex:
-              metavariable: $PARAM
-              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
-          - metavariable-regex:
-              metavariable: $TYPE
-              regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
-          - pattern-not-inside: |
-              @$APP.$ROUTE(...)
-              def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
-                ...
-          - focus-metavariable: $PARAM
-      - patterns:
-          - pattern-inside: |
-              @$APP.$ROUTE(...)
-              def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
-                ...
-          - metavariable-regex:
-              metavariable: $ROUTE
-              regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
-          - metavariable-regex:
-              metavariable: $APP
-              regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
-          - metavariable-regex:
-              metavariable: $PARAM
-              regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
-          - metavariable-regex:
-              metavariable: $TYPE
-              regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
-          - metavariable-regex:
-              metavariable: $DEFAULT
-              regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
-          - focus-metavariable: $PARAM
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$ATTR
+                  - pattern: request.$ATTR
+                  - pattern: self.request.$ATTR
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$METHOD(...)
+                  - pattern: request.$METHOD(...)
+                  - pattern: self.request.$METHOD(...)
+              - metavariable-regex:
+                  metavariable: $METHOD
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - focus-metavariable: $PARAM
+          - pattern: 'self.get_argument(...)'
+          - pattern: 'self.get_arguments(...)'
+          - pattern: 'self.get_query_argument(...)'
+          - pattern: 'self.get_query_arguments(...)'
+          - pattern: 'self.get_body_argument(...)'
+          - pattern: 'self.get_body_arguments(...)'
+          - pattern: 'self.get_cookie(...)'
+          - pattern: 'req.params'
+          - pattern: 'req.media'
+          - pattern: 'req.bounded_stream'
+          - pattern: 'req.matchdict'
+          - pattern: 'req.json_body'
+          - pattern: 'req.get_param(...)'
+          - pattern: 'req.get_param_as_list(...)'
+          - pattern: 'req.get_param_as_json(...)'
+          - pattern: 'req.get_media(...)'
+          - pattern: 'req.get_header(...)'
+          - pattern: 'event["queryStringParameters"]'
+          - pattern: 'event.get("queryStringParameters", ...)'
+          - pattern: 'event["multiValueQueryStringParameters"]'
+          - pattern: 'event.get("multiValueQueryStringParameters", ...)'
+          - pattern: 'event["pathParameters"]'
+          - pattern: 'event.get("pathParameters", ...)'
+          - pattern: 'event["body"]'
+          - pattern: 'event.get("body", ...)'
+          - pattern: 'event["headers"]'
+          - pattern: 'event.get("headers", ...)'
+          - patterns:
+              - pattern-inside: |
+                  class $HANDLER(..., $BASE, ...):
+                    ...
+                    def $VERB(self, ..., $PARAM, ...):
+                      ...
+              - metavariable-regex:
+                  metavariable: $BASE
+                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+              - metavariable-regex:
+                  metavariable: $VERB
+                  regex: ^(get|post|put|patch|delete)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|request|args|kwargs)$)
+              - focus-metavariable: $PARAM
     pattern-sanitizers:
       - exact: true
         pattern-either:
@@ -161,6 +205,14 @@ rules:
               - pattern: $X.isalnum()
               - pattern: $X.isidentifier()
           - focus-metavariable: $X
+      # Application helpers whose name says they confine or check a path
+      # (safe_path, secure_path, resolve_within_path, *_file_manager_path).
+      - exact: true
+        patterns:
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: ^(\w+\.)*\w*(safe|secure|confined|checked|validated|allowed|within|file_manager|sandbox)\w*_path$
       - exact: true
         pattern-either:
           - pattern: os.path.basename(...)
@@ -187,7 +239,7 @@ rules:
           - pattern: $HELPER(...)
           - metavariable-regex:
               metavariable: $HELPER
-              regex: ^(?!(join|abspath|realpath|normpath|expanduser|joinpath|Path|PurePath|PosixPath|str|fspath|unquote|unquote_plus|loads|list|tuple|sorted|format|bytes|open|open|open|open|remove|unlink|rmdir|rename|replace|rmtree|copy|copyfile|copy2|move|send_file|FileResponse|FileResponse|save)$)(?!.*(valid|allow|safe|whitelist|allowlist|permit|trusted|check|verify|escape|sanitiz|quote|redirect|response|send_file|open|copy|move|remove|unlink|rmtree|urlopen|request))([a-z_]\w*|self(\.\w+)+)$
+              regex: ^(?!self\.(get_argument|get_arguments|get_query_argument|get_query_arguments|get_body_argument|get_body_arguments|get_cookie)$)(?!(join|abspath|realpath|normpath|expanduser|joinpath|Path|PurePath|PosixPath|str|fspath|unquote|unquote_plus|loads|list|tuple|sorted|format|bytes|open|open|open|open|remove|unlink|rmdir|rename|replace|rmtree|copy|copyfile|copy2|move|send_file|FileResponse|FileResponse|save)$)(?!.*(valid|allow|safe|whitelist|allowlist|permit|trusted|check|verify|escape|sanitiz|quote|redirect|response|send_file|open|copy|move|remove|unlink|rmtree|urlopen|request))([a-z_]\w*|self(\.\w+)+)$
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -213,7 +265,15 @@ rules:
               - pattern: shutil.move($SRC, $PATH, ...)
               - pattern: flask.send_file($PATH, ...)
               - pattern: starlette.responses.FileResponse($PATH, ...)
+              - pattern: aiohttp.web.FileResponse($PATH, ...)
+              - pattern: aiohttp.web.FileResponse(path=$PATH, ...)
+              - pattern: pyramid.response.FileResponse($PATH, ...)
+              - pattern: sanic.response.file($PATH, ...)
+              - pattern: sanic.response.file_stream($PATH, ...)
               - pattern: fastapi.responses.FileResponse($PATH, ...)
+          # A file object in memory is not a path.
+          - pattern-not: flask.send_file(io.BytesIO(...), ...)
+          - pattern-not: flask.send_file(io.StringIO(...), ...)
           - focus-metavariable: $PATH
       - patterns:
           - pattern-either:

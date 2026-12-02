@@ -1,0 +1,71 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-insecure-temp-file
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      tmpnam(), tempnam() and mktemp() only return a file name that does not
+      exist yet; the program creates the file later, in a separate step. In
+      that gap another local user can create a file or a symbolic link with
+      the same name in the shared temporary directory, so the program then
+      writes to a file the attacker controls or overwrites a file the
+      attacker points it to. Create and open the file in one atomic call:
+      mkstemp() (or mkostemp()) for a file, mkdtemp() for a directory,
+      tmpfile() for an anonymous file, or open() with O_CREAT | O_EXCL on a
+      name you generated.
+    patterns:
+      - pattern-either:
+          - pattern: tmpnam(...)
+          - pattern: std::tmpnam(...)
+          - pattern: tmpnam_r(...)
+          - pattern: std::tmpnam_r(...)
+          - pattern: tempnam(...)
+          - pattern: std::tempnam(...)
+          - pattern: mktemp(...)
+          - pattern: std::mktemp(...)
+          - pattern: _mktemp(...)
+          - pattern: std::_mktemp(...)
+          - pattern: _tempnam(...)
+          - pattern: std::_tempnam(...)
+          - pattern: _wtempnam(...)
+          - pattern: std::_wtempnam(...)
+          - pattern: _wtmpnam(...)
+          - pattern: std::_wtmpnam(...)
+          - pattern: _wmktemp(...)
+          - pattern: std::_wmktemp(...)
+      - pattern: $TMP(...)
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          $FD = open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          $FDT $FD = open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          if (<... open(..., <... O_EXCL ...>, ...) ...>) $BODY;
+      - pattern-not-inside: |
+          $V = $TMP(...);
+          ...
+          $FD = open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $V = $TMP(...);
+          ...
+          $FDT $FD = open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          if (<... $TMP(...) ...>) $BODY;
+          ...
+          $FD = open(..., <... O_EXCL ...>, ...);
+    metadata:
+      cwe:
+        - "CWE-377: Insecure Temporary File"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/377.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/FIO21-C.+Do+not+create+temporary+files+in+shared+directories
+        - https://man7.org/linux/man-pages/man3/mkstemp.3.html

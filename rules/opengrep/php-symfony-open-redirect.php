@@ -79,3 +79,20 @@ class LoginController extends AbstractController
         return $this->redirect('https://example.com/docs');
     }
 }
+
+// Yii 2 controller: an array is a route of the application, a string is a URL.
+class YiiGroupController
+{
+    public function actionEdit()
+    {
+        $group = Group::findOne(['id' => Yii::$app->request->get('id')]);
+        // ok: php-symfony-open-redirect
+        return $this->redirect(['/admin/group/edit', 'id' => Yii::$app->request->get('id')]);
+    }
+
+    public function actionBack()
+    {
+        // ruleid: php-symfony-open-redirect
+        return $this->redirect(Yii::$app->request->get('returnUrl'));
+    }
+}

@@ -43,6 +43,39 @@ rules:
           - pattern: Input::all(...)
           - pattern: request($KEY, ...)
           - pattern: $UPLOAD->getClientOriginalName()
+          - pattern: $this->input->raw_input_stream
+      # WordPress query vars, except the core ones WP_Query reduces to numbers.
+      - patterns:
+          - pattern: get_query_var($QV, ...)
+          - metavariable-regex:
+              metavariable: $QV
+              regex: ^(?!["'](m|year|monthnum|day|hour|minute|second|w|p|page_id|paged|page|cpage|cat|author|attachment_id|subpost_id|posts_per_page|preview_id|comments_per_page)["']$)
+      - patterns:
+          - pattern: $this->input->$IM(...)
+          - metavariable-regex:
+              metavariable: $IM
+              regex: ^(get|post|cookie|get_post|post_get|request_headers|get_request_header|input_stream|user_agent)$
+      - patterns:
+          - pattern: $this->params()->$PM(...)
+          - metavariable-regex:
+              metavariable: $PM
+              regex: ^(fromQuery|fromPost|fromRoute|fromHeader|fromFiles)$
+      - patterns:
+          - pattern: $FS->$FM(...)
+          - metavariable-regex:
+              metavariable: $FM
+              regex: ^(getValue|getValues|getUserInput)$
+          - metavariable-regex:
+              metavariable: $FS
+              regex: ^\$(form_state|formState)$
+      - patterns:
+          - pattern: $R->getAttribute($ATTR, ...)
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: (?i)^['"](?!.*(user|session|route|identity|auth|token|csrf|locale|lang|flash|tenant|account|member|principal|jwt|claim|middleware|handler|context|client|^_|ip['"]))[\w.-]+['"]$
+          - metavariable-regex:
+              metavariable: $R
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|Yii::\$app->request|Yii::\$app->getRequest\(\))$'
       - patterns:
           - pattern: $_FILES[$FIELD][$PART]
           - metavariable-regex:
@@ -63,30 +96,20 @@ rules:
               regex: ^(query|request|cookies|headers|files)$
           - metavariable-regex:
               metavariable: $R
-              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\))$'
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|Yii::\$app->request|Yii::\$app->getRequest\(\))$'
       - patterns:
           - pattern-either:
-              - pattern: $R->get(...)
-              - pattern: $R->getContent(...)
-              - pattern: $R->toArray(...)
-              - pattern: $R->getPayload(...)
-              - pattern: $R->getQueryString(...)
-              - pattern: $R->input(...)
-              - pattern: $R->query(...)
-              - pattern: $R->post(...)
-              - pattern: $R->all(...)
-              - pattern: $R->only(...)
-              - pattern: $R->except(...)
-              - pattern: $R->cookie(...)
-              - pattern: $R->header(...)
-              - pattern: $R->string(...)
-              - pattern: $R->str(...)
-              - pattern: $R->json(...)
+              - patterns:
+                  - pattern: $R->$RM(...)
+                  - metavariable-regex:
+                      metavariable: $RM
+                      regex: ^(get|getContent|toArray|getPayload|getQueryString|input|query|post|all|only|except|cookie|header|string|str|json|collect|getQueryParams|getParsedBody|getCookieParams|getHeaderLine|getHeader|getBody|getQueryParam|getParsedBodyParam|getParam|getParams|get_param|get_params|get_json_params|get_body_params|get_query_params|get_url_params|get_file_params|get_body|get_header|get_headers|getGet|getPost|getVar|getJSON|getJsonVar|getRawInput|getRawInputVar|getPostGet|getGetPost|getCookie|getQuery|getData|getBodyParams|getBodyParam|getRawBody|getReferrer)$
               - pattern: $R->route($ROUTEKEY, ...)
-              - pattern: $R->collect(...)
+              - pattern: $R->getBody()->getContents()
+              - pattern: (string) $R->getBody()
           - metavariable-regex:
               metavariable: $R
-              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\))$'
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|Yii::\$app->request|Yii::\$app->getRequest\(\))$'
       - patterns:
           - pattern-either:
               - pattern-inside: function $FUNC(..., Request $R, ...) { ... }
@@ -258,7 +281,6 @@ rules:
           - pattern: pg_escape_identifier(...)
           - pattern: sqlite_escape_string(...)
           - pattern: addslashes(...)
-          - pattern: esc_sql(...)
           - pattern: DB::getPdo()->quote(...)
     pattern-sinks:
       - patterns:

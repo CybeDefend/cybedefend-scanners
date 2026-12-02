@@ -1,0 +1,64 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-weak-hash-algorithm
+    languages: [rust]
+    severity: INFO
+    message: >-
+      MD5, MD4 or SHA-1 is used (md5, md-5, md4, sha1, sha1_smol, openssl
+      MessageDigest or ring SHA1_FOR_LEGACY_USE_ONLY). These digests are broken
+      for collision resistance: an attacker can build two different inputs with
+      the same hash, which defeats signatures, integrity checks, deduplication
+      or cache keys that rely on the hash to identify content, and their output
+      must not protect secrets. Use SHA-256 or SHA-3 (sha2, sha3, ring
+      SHA256) or BLAKE3 for integrity and identification, HMAC-SHA256 for
+      message authentication, and keep MD5 or SHA-1 only where an external
+      protocol demands it, with a comment saying so.
+    pattern-either:
+      - pattern: md5::compute(...)
+      - pattern: md5::Context::new(...)
+      - pattern: Md5::new(...)
+      - pattern: Md5::digest(...)
+      - pattern: md5::Md5::new(...)
+      - pattern: md5::Md5::digest(...)
+      - pattern: md_5::Md5::new(...)
+      - pattern: Md4::new(...)
+      - pattern: md4::Md4::new(...)
+      - pattern: Sha1::new(...)
+      - pattern: Sha1::digest(...)
+      - pattern: Sha1::from(...)
+      - pattern: sha1::Sha1::new(...)
+      - pattern: sha1::Sha1::digest(...)
+      - pattern: sha1_smol::Sha1::new(...)
+      - pattern: sha1_smol::Sha1::from(...)
+      - pattern: Sha1::new_with_prefix(...)
+      - pattern: MessageDigest::md5(...)
+      - pattern: MessageDigest::sha1(...)
+      - pattern: MessageDigest::md4(...)
+      - pattern: openssl::hash::MessageDigest::md5(...)
+      - pattern: openssl::hash::MessageDigest::sha1(...)
+      - pattern: openssl::sha::sha1(...)
+      - pattern: ring::digest::SHA1_FOR_LEGACY_USE_ONLY
+      - pattern: digest::SHA1_FOR_LEGACY_USE_ONLY
+      - pattern: hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY
+      - pattern: ring::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY
+      - pattern: Hmac::<Sha1>::new_from_slice(...)
+      - pattern: Hmac::<Md5>::new_from_slice(...)
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+        - "**/build.rs"
+    metadata:
+      cwe:
+        - "CWE-328: Use of Weak Hash"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://docs.rs/sha2/latest/sha2/
+      technology: [md5, sha1, openssl, ring]

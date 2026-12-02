@@ -159,4 +159,124 @@ namespace Samples
             return Ok();
         }
     }
+
+    public static class OrdersApi
+    {
+        public static void MapOrders(this IEndpointRouteBuilder app)
+        {
+            app.MapGet("/orders/search", ([FromQuery] string q, AppDbContext db) =>
+                // ruleid: csharp-sql-injection
+                db.Orders.FromSqlRaw("SELECT * FROM Orders WHERE Note = '" + q + "'").ToList());
+
+            app.MapGet("/orders/raw", async (HttpRequest request, SqlConnection conn) =>
+            {
+                var status = request.Query["status"];
+                // ruleid: csharp-sql-injection
+                return await conn.QueryAsync<Order>($"SELECT * FROM Orders WHERE Status = '{status}'");
+            });
+
+            app.MapGet("/orders/safe", async ([FromQuery] string q, SqlConnection conn) =>
+                // ok: csharp-sql-injection
+                await conn.QueryAsync<Order>("SELECT * FROM Orders WHERE Note = @q", new { q }));
+
+            app.MapGet("/orders/by-number", ([FromQuery] int number, AppDbContext db) =>
+                // ok: csharp-sql-injection
+                db.Orders.FromSqlRaw("SELECT * FROM Orders WHERE Number = " + number).ToList());
+
+            app.MapGet("/orders/{id}", GetOrder);
+        }
+
+        public static IResult GetOrder([FromRoute] string id, [FromServices] AppDbContext db)
+        {
+            // ruleid: csharp-sql-injection
+            db.Database.ExecuteSqlRaw("UPDATE Orders SET Seen = 1 WHERE Id = '" + id + "'");
+            // ok: csharp-sql-injection
+            db.Database.ExecuteSqlInterpolated($"UPDATE Orders SET Seen = 1 WHERE Id = {id}");
+            return Results.Ok();
+        }
+    }
+
+    public class EditModel : PageModel
+    {
+        private readonly AppDbContext _db;
+
+        [BindProperty]
+        public string Title { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public string Filter { get; set; }
+
+        [BindProperty]
+        public int Year { get; set; }
+
+        public string SortColumn { get; set; } = "Title";
+
+        public IActionResult OnPost()
+        {
+            // ruleid: csharp-sql-injection
+            _db.Database.ExecuteSqlRaw("UPDATE Books SET Title = '" + Title + "'");
+            // ruleid: csharp-sql-injection
+            _db.Books.FromSqlRaw("SELECT * FROM Books WHERE Genre = '" + this.Filter + "'");
+            // ok: csharp-sql-injection
+            _db.Books.FromSqlRaw("SELECT * FROM Books WHERE Year = " + Year);
+            // A property without a binding attribute is not request data.
+            // ok: csharp-sql-injection
+            _db.Books.FromSqlRaw("SELECT * FROM Books ORDER BY " + SortColumn);
+            // ok: csharp-sql-injection
+            _db.Books.FromSqlInterpolated($"SELECT * FROM Books WHERE Genre = {Filter}");
+            return Page();
+        }
+    }
+
+    public static class DriverFunctions
+    {
+        [FunctionName("GetDriver")]
+        public static async Task<IActionResult> GetDriver(
+            [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "drivers/{code}")] HttpRequest req,
+            string code,
+            ILogger log)
+        {
+            using var conn = new SqlConnection(Environment.GetEnvironmentVariable("Db"));
+            // ruleid: csharp-sql-injection
+            var a = await conn.QueryAsync<Driver>("SELECT * FROM Drivers WHERE Code = '" + code + "'");
+            // ruleid: csharp-sql-injection
+            var b = await conn.QueryAsync<Driver>("SELECT * FROM Drivers WHERE Name = '" + req.Query["name"] + "'");
+            string body = await new StreamReader(req.Body).ReadToEndAsync();
+            // ruleid: csharp-sql-injection
+            await conn.ExecuteAsync("INSERT INTO Log VALUES ('" + body + "')");
+            // ok: csharp-sql-injection
+            var c = await conn.QueryAsync<Driver>("SELECT * FROM Drivers WHERE Code = @code", new { code });
+            return new OkObjectResult(a);
+        }
+
+        [Function("Search")]
+        public static async Task<HttpResponseData> Search(
+            [HttpTrigger(AuthorizationLevel.Function, "post")] HttpRequestData req)
+        {
+            var term = await req.ReadAsStringAsync();
+            using var conn = new SqlConnection("...");
+            // ruleid: csharp-sql-injection
+            using var cmd = new SqlCommand("SELECT * FROM Items WHERE Name LIKE '%" + term + "%'", conn);
+            return req.CreateResponse();
+        }
+
+        // Not an HTTP function: a queue message trigger is out of scope of these sources.
+        public static void Helper(string name, SqlConnection conn)
+        {
+            // ok: csharp-sql-injection
+            conn.Execute("DELETE FROM Cache WHERE Key = '" + name + "'");
+        }
+    }
+
+    public class LegacyController : ApiController
+    {
+        public IHttpActionResult Get()
+        {
+            var pairs = Request.GetQueryNameValuePairs();
+            var conn = new SqlConnection("...");
+            // ruleid: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM T WHERE K = '" + pairs.First().Value + "'", conn);
+            return Ok();
+        }
+    }
 }

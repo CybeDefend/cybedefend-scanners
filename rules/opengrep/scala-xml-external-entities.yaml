@@ -1,0 +1,138 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-xml-external-entities
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      An XML parser (DocumentBuilderFactory, SAXParserFactory, XMLInputFactory
+      or a SAXParser handed to scala.xml.XML.withSAXParser) is created and used
+      in this method without disabling DTDs or external entities, which the JDK
+      parsers resolve by default. When the parsed XML can come from a user, an
+      upload or another system, a DOCTYPE with an external entity reads local
+      files (file:///etc/passwd), makes the server send requests to internal
+      hosts, or exhausts memory with nested entities. Before creating the
+      parser, call
+      setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+      on the factory, or for StAX
+      setProperty(XMLInputFactory.SUPPORT_DTD, false).
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: DocumentBuilderFactory.newInstance().newDocumentBuilder()
+              - pattern: SAXParserFactory.newInstance().newSAXParser()
+              - pattern: DocumentBuilderFactory.newInstance.newDocumentBuilder
+              - pattern: SAXParserFactory.newInstance.newSAXParser
+              - pattern: DocumentBuilderFactory.newInstance().newDocumentBuilder
+              - pattern: SAXParserFactory.newInstance().newSAXParser
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $F = DocumentBuilderFactory.$NEW(...)
+                  ...
+              - pattern-inside: |
+                  val $F = DocumentBuilderFactory.$NEW
+                  ...
+          - pattern-either:
+              - pattern: $F.newDocumentBuilder()
+              - pattern: $F.newDocumentBuilder
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^(newInstance|newDefaultInstance|newNSInstance|newDefaultNSInstance)$
+          - pattern-not-inside: |
+              val $F = DocumentBuilderFactory.$NEW(...)
+              ...
+              $F.setFeature(...)
+              ...
+          - pattern-not-inside: |
+              val $F = DocumentBuilderFactory.$NEW
+              ...
+              $F.setFeature(...)
+              ...
+          - pattern-not-inside: |
+              val $F = DocumentBuilderFactory.$NEW(...)
+              ...
+              $F.setAttribute(...)
+              ...
+          - pattern-not-inside: |
+              val $F = DocumentBuilderFactory.$NEW(...)
+              ...
+              $F.setExpandEntityReferences(false)
+              ...
+          - pattern-not-inside: |
+              val $F = DocumentBuilderFactory.$NEW(...)
+              ...
+              $HELPER(..., $F, ...)
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $F = SAXParserFactory.$NEW(...)
+                  ...
+              - pattern-inside: |
+                  val $F = SAXParserFactory.$NEW
+                  ...
+          - pattern-either:
+              - pattern: $F.newSAXParser()
+              - pattern: $F.newSAXParser
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^(newInstance|newDefaultInstance|newNSInstance|newDefaultNSInstance)$
+          - pattern-not-inside: |
+              val $F = SAXParserFactory.$NEW(...)
+              ...
+              $F.setFeature(...)
+              ...
+          - pattern-not-inside: |
+              val $F = SAXParserFactory.$NEW
+              ...
+              $F.setFeature(...)
+              ...
+          - pattern-not-inside: |
+              val $F = SAXParserFactory.$NEW(...)
+              ...
+              $HELPER(..., $F, ...)
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $F = XMLInputFactory.$NEW(...)
+                  ...
+              - pattern-inside: |
+                  val $F = XMLInputFactory.$NEW
+                  ...
+          - pattern-either:
+              - pattern: $F.createXMLStreamReader(...)
+              - pattern: $F.createXMLEventReader(...)
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^(newInstance|newFactory|newDefaultFactory)$
+          - pattern-not-inside: |
+              val $F = XMLInputFactory.$NEW(...)
+              ...
+              $F.setProperty(...)
+              ...
+          - pattern-not-inside: |
+              val $F = XMLInputFactory.$NEW
+              ...
+              $F.setProperty(...)
+              ...
+          - pattern-not-inside: |
+              val $F = XMLInputFactory.$NEW(...)
+              ...
+              $HELPER(..., $F, ...)
+              ...
+      - pattern: XMLInputFactory.newInstance().createXMLStreamReader(...)
+      - pattern: XMLInputFactory.newFactory().createXMLStreamReader(...)
+    metadata:
+      cwe:
+        - "CWE-611: Improper Restriction of XML External Entity Reference"
+        - "CWE-776: Improper Restriction of Recursive Entity References in DTDs ('XML Entity Expansion')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html#java
+        - https://docs.oracle.com/en/java/javase/21/security/java-api-xml-processing-jaxp-security-guide.html
+      technology: [scala, xml]

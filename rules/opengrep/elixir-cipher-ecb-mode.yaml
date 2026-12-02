@@ -1,0 +1,35 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-cipher-ecb-mode
+    languages: [elixir]
+    severity: WARNING
+    message: >-
+      The Erlang :crypto module is asked for a cipher in ECB mode (for example
+      :aes_256_ecb). ECB encrypts identical plaintext blocks to identical
+      ciphertext blocks, so the structure of the data shows through and blocks
+      can be cut, reordered or replayed without the key. Use an authenticated
+      mode instead: :crypto.crypto_one_time_aead(:aes_256_gcm, key, iv,
+      plaintext, aad, true) with a random 12-byte nonce per message, or
+      Plug.Crypto.MessageEncryptor.
+    patterns:
+      - pattern-either:
+          - pattern: :crypto.$FN($CIPHER, ...)
+          - pattern: :crypto.$FN($MODE, $CIPHER, ...)
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(crypto_one_time|crypto_init|block_encrypt|block_decrypt)$
+      - metavariable-regex:
+          metavariable: $CIPHER
+          regex: ^:(aes_\d*_?ecb|aes_ecb|sm4_ecb|camellia_\w*ecb)$
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://www.erlang.org/doc/apps/crypto/crypto.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [crypto]

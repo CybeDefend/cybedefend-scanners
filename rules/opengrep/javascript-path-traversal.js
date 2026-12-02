@@ -149,3 +149,146 @@ app.get("/body-file", async (req, res) => {
   // ruleid: javascript-path-traversal
   fs.readFile(body.file, (e, d) => res.send(d));
 });
+
+// multer: the client-supplied original name chosen as the stored file name
+const multer = require("multer");
+const storage = multer.diskStorage({
+  destination: UPLOADS,
+  filename: (req, file, cb) => {
+    // ruleid: javascript-path-traversal
+    cb(null, file.originalname);
+  },
+});
+const storage2 = multer.diskStorage({
+  destination: UPLOADS,
+  filename(req, file, cb) {
+    // ruleid: javascript-path-traversal
+    cb(null, Date.now() + "-" + file.originalname);
+  },
+});
+const storage3 = multer.diskStorage({
+  destination: UPLOADS,
+  filename: function (req, file, cb) {
+    // ok: javascript-path-traversal
+    cb(null, crypto.randomUUID() + path.extname(path.basename(file.originalname)));
+  },
+});
+const storage4 = multer.diskStorage({
+  destination: UPLOADS,
+  filename: (req, file, cb) => {
+    // ok: javascript-path-traversal
+    cb(null, path.basename(file.originalname));
+  },
+});
+
+app.post("/upload-multer", upload.single("doc"), (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.renameSync(req.file.path, path.join(UPLOADS, req.file.originalname));
+  res.end();
+});
+
+// express-fileupload
+app.post("/upload-fu", (req, res) => {
+  const doc = req.files.doc;
+  // ruleid: javascript-path-traversal
+  doc.mv(path.join(UPLOADS, doc.name), (err) => res.end());
+});
+
+app.post("/upload-fu-safe", (req, res) => {
+  const doc = req.files.doc;
+  // ok: javascript-path-traversal
+  doc.mv(path.join(UPLOADS, crypto.randomUUID()), (err) => res.end());
+});
+
+// Next.js App Router route handler
+async function GET(request, { params }) {
+  // ruleid: javascript-path-traversal
+  const data = await fsp.readFile(path.join(UPLOADS, params.file));
+  return new Response(data);
+}
+
+// Remix resource route loader written as an arrow function
+const loader = async ({ params }) => {
+  // ruleid: javascript-path-traversal
+  return new Response(fs.createReadStream(path.join(UPLOADS, params["*"])));
+};
+
+// Server Action with an uploaded file
+async function saveAvatar(formData) {
+  "use server";
+  const file = formData.get("avatar");
+  // todoruleid: javascript-path-traversal
+  await fsp.writeFile(path.join(UPLOADS, file.name), Buffer.from(await file.arrayBuffer()));
+}
+
+// NestJS uploaded file
+class FilesController {
+  @Post("upload")
+  @UseInterceptors(FileInterceptor("file"))
+  async upload(@UploadedFile() file) {
+    // ruleid: javascript-path-traversal
+    await fsp.writeFile(path.join(UPLOADS, file.originalname), file.buffer);
+  }
+}
+
+app.get("/await-read", async (req, res) => {
+  // ruleid: javascript-path-traversal
+  const data = await fsp.readFile(path.join(UPLOADS, req.query.file));
+  res.send(data);
+});
+
+// multer's stored path is chosen by the server, not by the client.
+app.post("/avatar-tmp", upload.single("avatar"), async (req, res) => {
+  // ok: javascript-path-traversal
+  const input = await fsp.readFile(req.file.path);
+  // ok: javascript-path-traversal
+  await fsp.unlink(req.file.path);
+  res.send(input.length);
+});
+
+app.post("/fu-tmp", async (req, res) => {
+  const doc = req.files.doc;
+  // ok: javascript-path-traversal
+  const data = await fsp.readFile(doc.tempFilePath);
+  res.send(data.length);
+});
+
+app.post("/body-path", async (req, res) => {
+  // ruleid: javascript-path-traversal
+  const data = await fsp.readFile(req.body.file.path);
+  res.send(data);
+});
+
+function serveFixtures(root) {
+  return http.createServer((req, res) => {
+    const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+    const filePath = path.resolve(root, urlPath.replace(/^\/+/, ""));
+    const inRoot = filePath === root || filePath.startsWith(root + path.sep);
+    if (!inRoot) {
+      res.writeHead(403);
+      return res.end();
+    }
+    // ok: javascript-path-traversal
+    fs.createReadStream(filePath).pipe(res);
+  });
+}
+
+async function sendSavedRequest(item, collectionPath) {
+  const request = item?.request;
+  let filePath = request.body.file;
+  filePath = path.join(collectionPath, filePath);
+  // ok: javascript-path-traversal
+  return fs.readFileSync(filePath);
+}
+
+async function sendDraftRequest(item) {
+  const request = item.draft ? item.draft.request : item.request;
+  // ok: javascript-path-traversal
+  return fs.createReadStream(request.body.filePath);
+}
+
+function koaAlias(ctx) {
+  const request = ctx.request;
+  // ruleid: javascript-path-traversal
+  return fs.readFileSync(request.body.path);
+}

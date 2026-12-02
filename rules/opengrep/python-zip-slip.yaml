@@ -1,0 +1,90 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-zip-slip
+    languages: [python]
+    severity: WARNING
+    message: >-
+      The name of an entry read from a ZIP archive (namelist(), infolist() or
+      ZipInfo.filename) is joined to a destination directory and the result
+      is opened for writing, created or moved to. zipfile.extract and
+      extractall clean such names, but this hand-written loop does not: an
+      archive from a user or a download can hold entries named
+      ../../.ssh/authorized_keys or /etc/cron.d/job and overwrite any file the
+      process can write. Let ZipFile.extract / extractall write the files, or
+      resolve the joined path (os.path.realpath or Path.resolve) and refuse it
+      unless it stays inside the destination directory (os.path.commonpath or
+      Path.is_relative_to); os.path.basename also removes the directory part.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $ZIP.namelist()
+          - pattern: $ZIP.infolist()
+          - pattern: $ZIP.getinfo(...).filename
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: os.path.basename(...)
+          - pattern: werkzeug.utils.secure_filename(...)
+          - pattern: pathlib.Path(...).name
+          - pattern: $ZIP.read(...)
+          - pattern: $ZIP.open(...)
+          - pattern: $INFO.is_dir()
+          - pattern: $INFO.file_size
+          - pattern: $INFO.compress_size
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: os.path.commonpath([..., $P, ...])
+              - pattern: os.path.commonprefix([..., $P, ...])
+              - pattern: os.path.realpath($P).startswith(...)
+              - pattern: os.path.abspath($P).startswith(...)
+              - pattern: os.path.normpath($P).startswith(...)
+              - pattern: $P.startswith(...)
+              - pattern: $P.is_relative_to(...)
+              - pattern: $P.resolve().is_relative_to(...)
+              - pattern: $P.relative_to(...)
+              - pattern: $P.resolve().relative_to(...)
+              - pattern: pathlib.Path($P).resolve().is_relative_to(...)
+          - focus-metavariable: $P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($PATH, $MODE, ...)
+              - pattern: io.open($PATH, $MODE, ...)
+          - metavariable-regex:
+              metavariable: $MODE
+              regex: ^["'][rb]*[wax+][a-z+]*["']$
+          - focus-metavariable: $PATH
+      - patterns:
+          - pattern-either:
+              - pattern: os.makedirs($PATH, ...)
+              - pattern: os.mkdir($PATH, ...)
+              - pattern: shutil.copyfileobj($SRC, open($PATH, ...), ...)
+              - pattern: shutil.move($SRC, $PATH, ...)
+              - pattern: shutil.copy($SRC, $PATH, ...)
+              - pattern: shutil.copyfile($SRC, $PATH, ...)
+              - pattern: os.rename($SRC, $PATH)
+              - pattern: os.replace($SRC, $PATH)
+              - pattern: pathlib.Path($PATH).write_bytes(...)
+              - pattern: pathlib.Path($PATH).write_text(...)
+          - focus-metavariable: $PATH
+      - patterns:
+          - pattern-either:
+              - pattern: $PATH.write_bytes(...)
+              - pattern: $PATH.write_text(...)
+              - pattern: $PATH.mkdir(...)
+              - pattern: $PATH.open($MODE, ...)
+          - focus-metavariable: $PATH
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+        - "CWE-23: Relative Path Traversal"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://docs.python.org/3/library/zipfile.html#zipfile.ZipFile.extract
+        - https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+      technology: [zipfile]

@@ -1,0 +1,238 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-path-traversal
+    languages: [scala]
+    severity: ERROR
+    message: >-
+      Request data (a query, form or route parameter, a header, or the name of
+      an uploaded file) is used to build a file system path that is then opened,
+      written, deleted or served: java.io.File, Paths.get, Files.*,
+      scala.io.Source.fromFile, Akka HTTP getFromFile or Play sendResource. An
+      attacker who sends ../ sequences or an absolute path reads or overwrites
+      files outside the intended directory, such as configuration files, keys or
+      the application itself. Keep only the file name (FilenameUtils.getName or
+      Paths.get(name).getFileName), or resolve the path against the base
+      directory, normalize it and check that it still starts with that directory
+      before using it; better, map user input to identifiers of files you stored
+      yourself.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $REQ.$ACC
+                      - pattern: $REQ.$ACC(...)
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                  - metavariable-regex:
+                      metavariable: $ACC
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT.async { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT($BP) { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT.async($BP) { ... }'
+                  - metavariable-regex:
+                      metavariable: $ACT
+                      regex: ^(Action|\w+Action|Open\w*|Auth\w*|Secure\w*|Secured\w*|Scoped\w*|Authenticated\w*|Authorized\w*|UserAware\w*)$
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|BigDecimal|BigInt|UUID|java\.util\.UUID|Call|play\.api\.mvc\.Call|LocalDate|LocalDateTime|Instant|DateTime|Option\[(Int|Long|Boolean|Double|UUID)\]|Seq\[(Int|Long)\]|List\[(Int|Long)\])$)
+                  - focus-metavariable: $P
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$DIR(...) { $X => ... }'
+                      - pattern: '$DIR(...) { ($X, $Y) => ... }'
+                      - pattern: '$DIR(...) { ($Y, $X) => ... }'
+                      - pattern: '$DIR { $X => ... }'
+                  - metavariable-regex:
+                      metavariable: $DIR
+                      regex: ^(parameter|parameters|parameterMap|parameterMultiMap|parameterSeq|formField|formFields|formFieldMap|formFieldMultiMap|formFieldSeq|headerValueByName|optionalHeaderValueByName|headerValue|optionalHeaderValue|headerValuePF|optionalHeaderValuePF|cookie|optionalCookie|entity|path|pathPrefix|pathSuffix|rawPathPrefix|pathPrefixTest|extractUri|extractRequest|extractRequestEntity|extractUnmatchedPath|extractMatchedPath|extractDataBytes|extractStrictEntity|fileUpload|fileUploadAll|storeUploadedFile|storeUploadedFiles|uploadedFile|toStrictEntity)$
+                  - pattern-not: '$DIR(<... IntNumber ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... LongNumber ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... JavaUUID ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Int] ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Long] ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Boolean] ...>) { $X => ... }'
+                  - focus-metavariable: $X
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$REQ.decode[$T] { $X => ... }'
+                      - pattern: '$REQ.as[$T].flatMap { $X => ... }'
+                      - pattern: '$REQ.as[$T].map { $X => ... }'
+                      - pattern: '$REQ.body.file($N).map { $X => ... }'
+                      - pattern: '$REQ.body.file($N).foreach { $X => ... }'
+                      - pattern: '$F.bindFromRequest(...).fold($E, $X => $B)'
+                      - pattern: '$REQ.body.validate[$T].fold($E, $X => $B)'
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                  - focus-metavariable: $X
+              - pattern: $F.bindFromRequest(...)
+              - pattern: params($K)
+              - patterns:
+                  - pattern-either:
+                      - pattern: params.$GET(...)
+                      - pattern: multiParams.$GET(...)
+                      - pattern: fileParams.$GET(...)
+                  - metavariable-regex:
+                      metavariable: $GET
+                      regex: ^(get|getOrElse|getAs|apply|lift|getOrElseUpdate|head|headOption)$
+              - pattern: multiParams($K)
+              - pattern: fileParams($K)
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$CONV
+              - pattern: $X.$CONV(...)
+              - pattern: $O.$HOF(_.$CONV)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(toInt|toLong|toShort|toByte|toDouble|toFloat|toBoolean|toIntOption|toLongOption|toDoubleOption|toBooleanOption|toShortOption|length|size|isEmpty|nonEmpty|isDefined|hashCode|contains|startsWith|endsWith|matches|equals|equalsIgnoreCase|exists|forall|count|indexOf)$
+      - patterns:
+          - pattern: $N.$PARSE(...)
+          - metavariable-regex:
+              metavariable: $N
+              regex: ^(Integer|Long|java\.lang\.Long|java\.lang\.Integer|Short|Double|java\.lang\.Double|UUID|java\.util\.UUID|BigInt|BigDecimal|Instant|LocalDate)$
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(parseInt|parseLong|parseShort|parseDouble|valueOf|fromString|parse|apply)$
+      - patterns:
+          - pattern-either:
+              - pattern: $M.get($K)
+              - pattern: $M.getOrElse($K, ...)
+              - pattern: $M.apply($K)
+              - pattern: $M($K)
+          - metavariable-regex:
+              metavariable: $M
+              regex: (?i)^\w*(allow|permit|valid|whitelist|safe|known|column|sort|order|mapping|supported|lookup)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $M.get($K)
+              - pattern: $M.getOrElse($K, $D)
+          - metavariable-regex:
+              metavariable: $K
+              regex: ^[a-z_][\w.]*$
+          - metavariable-regex:
+              metavariable: $M
+              regex: (?i)^(?!.*(params|querystring|headers|cookies|body|form|data|query|args|fields|request|req|requests|client|http|ws|sttp|backend)$)[\w.]+$
+      - patterns:
+          - pattern-either:
+              - pattern-inside: if (<... $S.contains($A) ...>) $T
+              - pattern-inside: if (<... $S.contains($A) ...>) $T else $E
+              - pattern-inside: if (<... $S.exists(...) ...>) $T
+              - pattern-inside: |
+                  $V match { case $P if <... $S.contains($A) ...> => $B }
+          - metavariable-regex:
+              metavariable: $S
+              regex: (?i)^\w*(allow|white|permit|valid|whitelist|safe|known|trusted|supported|accepted|column|sort|order|mapping|options|choices)\w*$
+          - pattern: $Y
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(\w+\.)*(check|validat|sanitiz|safe|clean|verify|ensure)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $F($A)
+              - pattern: $F($A, $B)
+              - pattern: $F($A, $B, $C)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(?!getFrom)(get|build|make|create|resolve|compute|find|lookup|load|fetch|read)[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^[\w.]+$
+      - patterns:
+          - pattern: $O.$F(...)
+          - metavariable-regex:
+              metavariable: $O
+              regex: ^[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^[a-z]\w*(Path|Url|Uri|Link|Dir|Directory)$
+
+      - pattern-either:
+          - pattern: FilenameUtils.getName(...)
+          - pattern: FilenameUtils.getBaseName(...)
+          - pattern: $X.getFileName
+          - pattern: $X.getFileName()
+          - pattern: $X.getName
+          - pattern: $X.getName()
+          - pattern: $X.filter(_.isLetterOrDigit)
+      - patterns:
+          - pattern: $X.replaceAll("$RE", ...)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: ^\[\^
+
+      - patterns:
+          - pattern: $O.$M(...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(export|generate)\w*$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new File($P, ...)
+              - pattern: new java.io.File($P, ...)
+              - pattern: new File($D, $P)
+              - pattern: new java.io.File($D, $P)
+              - pattern: File($P)
+              - pattern: better.files.File($P, ...)
+              - pattern: Paths.get($P, ...)
+              - pattern: Paths.get($D, ..., $P, ...)
+              - pattern: Path.of($P, ...)
+              - pattern: Path.of($D, ..., $P, ...)
+              - pattern: new FileInputStream($P)
+              - pattern: new FileOutputStream($P, ...)
+              - pattern: new FileReader($P, ...)
+              - pattern: new FileWriter($P, ...)
+              - pattern: new RandomAccessFile($P, ...)
+              - pattern: Source.fromFile($P, ...)
+              - pattern: scala.io.Source.fromFile($P, ...)
+              - pattern: io.Source.fromFile($P, ...)
+              - pattern: Files.readAllBytes($P)
+              - pattern: Files.readAllLines($P, ...)
+              - pattern: Files.readString($P, ...)
+              - pattern: Files.lines($P, ...)
+              - pattern: Files.newInputStream($P, ...)
+              - pattern: Files.newOutputStream($P, ...)
+              - pattern: Files.newBufferedReader($P, ...)
+              - pattern: Files.newBufferedWriter($P, ...)
+              - pattern: Files.write($P, ...)
+              - pattern: Files.writeString($P, ...)
+              - pattern: Files.delete($P)
+              - pattern: Files.deleteIfExists($P)
+              - pattern: Files.createDirectories($P, ...)
+              - pattern: Files.copy($S, $P, ...)
+              - pattern: Files.move($S, $P, ...)
+              - pattern: Files.move($P, $S, ...)
+              - pattern: getFromFile($P, ...)
+              - pattern: getFromResource($P, ...)
+              - pattern: $R.sendResource($P, ...)
+              - patterns:
+                  - pattern: $BASE.resolve($P)
+                  - metavariable-regex:
+                      metavariable: $BASE
+                      regex: (?i)^\w*(path|dir|directory|root|base|folder|home|upload|storage)\w*$
+          - pattern-not-inside: $Y.getFileName
+          - pattern-not-inside: $Y.getFileName()
+          - pattern-not-inside: $Y.getName
+          - pattern-not-inside: $Y.getName()
+          - focus-metavariable: $P
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://owasp.org/www-community/attacks/Path_Traversal
+        - https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+      technology: [scala, play, akka-http, http4s, scalatra]

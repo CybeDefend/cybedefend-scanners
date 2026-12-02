@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-android-world-readable-mode
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A file, SharedPreferences, database or directory is created with
+      MODE_WORLD_READABLE or MODE_WORLD_WRITEABLE. Every other app on the device
+      can then read it (tokens, personal data) or replace its content (settings
+      or code the app loads). Both modes are deprecated and throw a
+      SecurityException from Android 7.0, so the code is also broken on current
+      devices. Use MODE_PRIVATE and share data with other apps through a
+      FileProvider or a ContentProvider that checks permissions.
+    pattern-either:
+      - pattern: Context.MODE_WORLD_READABLE
+      - pattern: Context.MODE_WORLD_WRITEABLE
+      - pattern: android.content.Context.MODE_WORLD_READABLE
+      - pattern: android.content.Context.MODE_WORLD_WRITEABLE
+      - pattern: $CALL(..., MODE_WORLD_READABLE, ...)
+      - pattern: $CALL(..., MODE_WORLD_WRITEABLE, ...)
+      - pattern: $OBJ.$CALL(..., MODE_WORLD_READABLE, ...)
+      - pattern: $OBJ.$CALL(..., MODE_WORLD_WRITEABLE, ...)
+    metadata:
+      cwe:
+        - "CWE-732: Incorrect Permission Assignment for Critical Resource"
+      category: security
+      confidence: HIGH
+      security-severity: "5.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/732.html
+        - https://developer.android.com/reference/android/content/Context#MODE_WORLD_READABLE
+        - https://developer.android.com/training/secure-file-sharing
+      technology: [android]

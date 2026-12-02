@@ -97,3 +97,77 @@ fun Application.routes(jdbc: JdbcTemplate) {
         }
     }
 }
+
+// Request inputs of Ktor 3 / WebFlux / http4k / Javalin / Micronaut / Quarkus handlers.
+class FrameworkSources(private val jdbcTemplate: JdbcTemplate, private val response: HttpServletResponse) {
+    fun Route.ktorRoutes() {
+        get("/a/{id}") {
+            val v = call.pathParameters["id"]
+            // ruleid: kotlin-sql-injection
+            jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+        }
+        get("/b") {
+            val v = call.request.header("X-Name")
+            // ruleid: kotlin-sql-injection
+            jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+        }
+        get("/c") {
+            val v = call.request.header("X-Count")?.toIntOrNull()
+            // ok: kotlin-sql-injection
+            jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+        }
+    }
+
+    suspend fun webfluxQuery(request: ServerRequest): ServerResponse {
+        val v = request.queryParamOrNull("q")
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+        return ServerResponse.ok().buildAndAwait()
+    }
+
+    fun webfluxPath(request: ServerRequest) {
+        val v = request.pathVariable("id")
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+    }
+
+    fun http4kHandler(): HttpHandler = { req: Request ->
+        val v = req.query("q")
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+        Response(OK)
+    }
+
+    fun javalin(app: Javalin) {
+        app.get("/x") { ctx ->
+            val v = ctx.queryParam("q")
+            // ruleid: kotlin-sql-injection
+            jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+        }
+    }
+
+    @Get("/hello/{v}")
+    fun micronaut(v: String): String {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+        return "ok"
+    }
+
+    @GET
+    fun quarkus(@RestQuery v: String) {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+    }
+
+    @Get("/n/{v}")
+    fun micronautNumber(v: Int) {
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+    }
+
+    fun notARequest(client: SearchClient) {
+        val v = client.query("q")
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$v'")
+    }
+}

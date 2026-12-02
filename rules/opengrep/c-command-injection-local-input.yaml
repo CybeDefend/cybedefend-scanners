@@ -1,0 +1,111 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-command-injection-local-input
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      A command-line argument (argv or getopt's optarg) or a line read from
+      standard input is built into a command that system(), popen() or "sh
+      -c" runs. A file name or argument containing ; | & or backquotes then
+      runs extra commands: this matters when the program is setuid, runs
+      from a script that passes untrusted names (downloaded files, uploaded
+      archives), or is called by another service. Run the program with
+      execv() or posix_spawn() and pass each value as its own argument
+      instead of composing a shell string, or reject values outside a strict
+      allowlist.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $MT main(int $AC, char **$AV, ...) { ... }
+                  - pattern-inside: |
+                      $MT main(int $AC, char *$AV[], ...) { ... }
+              - pattern: $AV[$I]
+          - pattern: optarg
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - pattern: fgets($BUF, $N, stdin)
+              - pattern: gets($BUF)
+              - pattern: getline(&$BUF, $N, stdin)
+              - pattern: std::cin >> $BUF
+              - pattern: std::getline(std::cin, $BUF)
+              - pattern: read(0, $BUF, ...)
+              - pattern: read(STDIN_FILENO, $BUF, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          fgets($BUF, $RN2, stdin);
+                          ...
+                      - pattern-inside: |
+                          $RN = fgets($BUF, $RN2, stdin);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = fgets($BUF, $RN2, stdin);
+                          ...
+                      - pattern-inside: |
+                          if (<... fgets($BUF, $RN2, stdin) ...>) $RBODY;
+                          ...
+                      - pattern-inside: |
+                          while (<... fgets($BUF, $RN2, stdin) ...>) $RBODY;
+                  - pattern: $BUF[$IDX] = $VAL
+          - focus-metavariable: $BUF
+    pattern-propagators:
+      - patterns:
+          - pattern: $COPY($DST, ..., $SRC, ...)
+          - metavariable-regex:
+              metavariable: $COPY
+              regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$
+        from: $SRC
+        to: $DST
+      - pattern: sscanf($SRC, $FMT, ..., $DST, ...)
+        from: $SRC
+        to: $DST
+      - pattern: $STR.append($SRC)
+        from: $SRC
+        to: $STR
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CONV(...)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(std::)?(atoi|atol|atoll|atof|strtol|strtoul|strtoll|strtoull|strtod|strtof|strtoimax|strtoumax|stoi|stol|stoul|stoll|stoull|stod)$
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK(..., $VAL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^\w*(valid|allowed|allowlist|whitelist|is_safe|safe_name|sanitiz|escape|quote)\w*$
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern: $ESC(...)
+          - pattern-not-inside: $ESC(...);
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^\w*(sanitiz|escape|quote)\w*$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $SHELL($CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $SHELL
+                      regex: ^(std::)?(system|popen|_popen|_wpopen|_wsystem|g_spawn_command_line_sync|g_spawn_command_line_async)$
+              - patterns:
+                  - pattern: $EXECL($SH, $ARG0, "-c", $CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $EXECL
+                      regex: ^(execl|execlp|execle)$
+          - focus-metavariable: $CMD
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.6"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/ENV33-C.+Do+not+call+system%28%29

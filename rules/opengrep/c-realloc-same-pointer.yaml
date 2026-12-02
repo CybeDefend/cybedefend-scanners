@@ -1,0 +1,31 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-realloc-same-pointer
+    languages: [c, cpp]
+    severity: INFO
+    message: >-
+      The result of realloc() is assigned straight back to the pointer it
+      resizes. When realloc() fails it returns NULL and leaves the old block
+      allocated, so this assignment loses the only reference to it (a memory
+      leak) and the next use of the pointer dereferences NULL. An attacker
+      who can make allocations fail (large inputs, memory limits) turns this
+      into a denial of service. Assign the result to a temporary, check it,
+      and only then replace the pointer: tmp = realloc(p, n); if (tmp ==
+      NULL) handle the error; p = tmp;
+    pattern-either:
+      - pattern: $PTR = realloc($PTR, ...)
+      - pattern: $PTR = ($TY)realloc($PTR, ...)
+      - pattern: $PTR = reallocarray($PTR, ...)
+      - pattern: $PTR = ($TY)reallocarray($PTR, ...)
+      - pattern: $PTR = std::realloc($PTR, ...)
+      - pattern: $PTR = ($TY)std::realloc($PTR, ...)
+    metadata:
+      cwe:
+        - "CWE-401: Missing Release of Memory after Effective Lifetime"
+      category: security
+      confidence: HIGH
+      security-severity: "3.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/401.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/MEM31-C.+Free+dynamically+allocated+memory+when+no+longer+needed

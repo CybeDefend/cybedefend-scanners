@@ -105,4 +105,18 @@ namespace Samples
             });
         }
     }
+
+    public static class ConvertFunction
+    {
+        [FunctionName("Convert")]
+        public static IActionResult Run([HttpTrigger(AuthorizationLevel.Function, "get")] HttpRequest req, ILogger log)
+        {
+            string format = req.Query["format"];
+            // ruleid: csharp-command-injection
+            Process.Start("/bin/sh", "-c \"convert in.png out." + format + "\"");
+            // ok: csharp-command-injection
+            Process.Start(new ProcessStartInfo("convert") { ArgumentList = { "in.png", "out.png" } });
+            return new OkResult();
+        }
+    }
 }

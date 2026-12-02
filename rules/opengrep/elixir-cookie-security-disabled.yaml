@@ -1,0 +1,44 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-cookie-security-disabled
+    languages: [elixir]
+    severity: INFO
+    message: >-
+      A session or response cookie explicitly turns off a protection:
+      Plug.Session, put_resp_cookie or the endpoint session options set
+      http_only: false or secure: false. Without HttpOnly, any injected script
+      reads the cookie through document.cookie and steals the session; without
+      Secure, the browser also sends it over plain HTTP where anyone on the
+      network path can read it. Remove these options (Plug keeps http_only
+      true by default) and set secure: true in production, or serve the site
+      only over HTTPS with force_ssl.
+    pattern-either:
+      - pattern: "plug(Plug.Session, ..., http_only: false, ...)"
+      - pattern: "plug(Plug.Session, ..., secure: false, ...)"
+      - pattern: "put_resp_cookie($CONN, $KEY, $VALUE, ..., http_only: false, ...)"
+      - pattern: "put_resp_cookie($CONN, $KEY, $VALUE, ..., secure: false, ...)"
+      - pattern: "Plug.Conn.put_resp_cookie($CONN, $KEY, $VALUE, ..., http_only: false, ...)"
+      - pattern: "Plug.Conn.put_resp_cookie($CONN, $KEY, $VALUE, ..., secure: false, ...)"
+      - patterns:
+          - pattern: "@$ATTR [..., http_only: false, ...]"
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^session_options$
+      - patterns:
+          - pattern: "@$ATTR [..., secure: false, ...]"
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^session_options$
+    metadata:
+      cwe:
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+      category: security
+      confidence: HIGH
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://hexdocs.pm/plug/Plug.Session.html
+        - https://hexdocs.pm/plug/Plug.Conn.html#put_resp_cookie/4
+      technology: [plug, phoenix]

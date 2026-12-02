@@ -62,6 +62,15 @@ app.get("/timer", (req, res) => {
   setTimeout(() => res.send("done"), delay);
 });
 
+app.get("/stream", (req, res) => {
+  const { pipe, abort } = renderToPipeableStream(req.url, { timeout: req.query.t });
+  pipe(res);
+  // ok: javascript-eval
+  setTimeout(abort, Number(req.query.t) + 1000);
+  // ok: javascript-eval
+  setInterval(abort, 500);
+});
+
 app.get("/timer2", (req, res) => {
   // ok: javascript-eval
   setTimeout(function () { res.send(req.query.msg); }, 10);

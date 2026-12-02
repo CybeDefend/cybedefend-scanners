@@ -95,3 +95,142 @@ public class FetchController {
         return restTemplate.getForObject("https://status.example.com/health", String.class);
     }
 }
+
+// Request inputs of JAX-RS / Quarkus / Micronaut / Vert.x / Javalin / Spark handlers.
+class FrameworkSources_java_ssrf {
+    HttpServletResponse resp;
+    JdbcTemplate jdbcTemplate;
+    DirContext dirCtx;
+    MongoCollection<Document> users;
+    XPath xpathEngine;
+    org.w3c.dom.Document doc;
+
+    @GET
+    @Path("/quarkus")
+    public void quarkusQuery(@RestQuery String v) throws Exception {
+        // ruleid: java-ssrf
+        new URL(v).openStream();
+    }
+
+    @Get("/micronaut")
+    public void micronautQuery(@QueryValue String v) throws Exception {
+        // ruleid: java-ssrf
+        new URL(v).openStream();
+    }
+
+    @POST
+    @Consumes("text/plain")
+    public void jaxrsEntity(String v) throws Exception {
+        // ruleid: java-ssrf
+        new URL(v).openStream();
+    }
+
+    public void jaxrsUriInfo(@Context UriInfo info) throws Exception {
+        String v = info.getQueryParameters().getFirst("q");
+        // ruleid: java-ssrf
+        new URL(v).openStream();
+    }
+
+    public void micronautRequest(HttpRequest<?> request) throws Exception {
+        String v = request.getParameters().get("q");
+        // ruleid: java-ssrf
+        new URL(v).openStream();
+    }
+
+    public void vertxParam(RoutingContext rc) throws Exception {
+        String v = rc.request().getParam("q");
+        // ruleid: java-ssrf
+        new URL(v).openStream();
+    }
+
+    public void vertxJsonBody(RoutingContext rc) throws Exception {
+        String v = rc.body().asJsonObject().getString("q");
+        // ruleid: java-ssrf
+        new URL(v).openStream();
+    }
+
+    public void vertxLambda(Router router) {
+        router.get("/v").handler(ctx -> {
+            String v = ctx.request().getParam("q");
+            // ruleid: java-ssrf
+            new URL(v).openStream();
+        });
+    }
+
+    public void javalinLambda(Javalin app) {
+        app.get("/j", ctx -> {
+            String v = ctx.queryParam("q");
+            // ruleid: java-ssrf
+            new URL(v).openStream();
+        });
+    }
+
+    public void sparkRoute(Request req) throws Exception {
+        String v = req.queryParams("q");
+        // ruleid: java-ssrf
+        new URL(v).openStream();
+    }
+
+    @GET
+    @Path("/count")
+    public void numericParameter(int v) throws Exception {
+        // ok: java-ssrf
+        new URL(v).openStream();
+    }
+
+    public void configValue(RoutingContext rc, JsonObject config) throws Exception {
+        String v = config.getString("q");
+        // ok: java-ssrf
+        new URL(v).openStream();
+    }
+
+    public void uriBuilderIsNotARequest() throws Exception {
+        String v = UriComponentsBuilder.fromPath("/a").queryParam("x", "y").build().toString();
+        // ok: java-ssrf
+        new URL(v).openStream();
+    }
+
+    public void vertxNumeric(RoutingContext rc) throws Exception {
+        int v = Integer.parseInt(rc.request().getParam("n"));
+        // ok: java-ssrf
+        new URL(v).openStream();
+    }
+
+    public void unannotatedHelper(String v) throws Exception {
+        // ok: java-ssrf
+        new URL(v).openStream();
+    }
+}
+
+// Outbound clients of JAX-RS, Micronaut and Vert.x.
+class FrameworkClients {
+    @GET
+    public String jaxrs(@QueryParam("url") String url) {
+        Client client = ClientBuilder.newClient();
+        // ruleid: java-ssrf
+        return client.target(url).request().get(String.class);
+    }
+
+    @Get("/fetch")
+    public String micronaut(@QueryValue String url, HttpClient http) {
+        // ruleid: java-ssrf
+        return http.toBlocking().retrieve(HttpRequest.GET(url));
+    }
+
+    public void vertx(RoutingContext rc, WebClient client) {
+        String target = rc.request().getParam("target");
+        // ruleid: java-ssrf
+        client.getAbs(target).send(ar -> rc.response().end("done"));
+    }
+
+    public String jaxrsFixed(@QueryParam("id") String id) {
+        Client client = ClientBuilder.newClient();
+        // ok: java-ssrf
+        return client.target("https://api.example.com/items").path(id).request().get(String.class);
+    }
+
+    public void vertxRelative(RoutingContext rc, WebClient client) {
+        // ok: java-ssrf
+        client.get(443, "api.example.com", "/status").send(ar -> rc.response().end("done"));
+    }
+}

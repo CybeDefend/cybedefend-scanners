@@ -1,5 +1,7 @@
 # Annotated test file for python-path-traversal. Deliberately vulnerable: do not run.
+import io
 import os
+from io import BytesIO
 import shutil
 from pathlib import Path
 
@@ -155,3 +157,69 @@ def dump_csv(name):
 
 def build_path(name):
     return os.path.join(BASE, name)
+
+
+# --- Tornado, aiohttp, Pyramid, Falcon, Sanic, Bottle and AWS Lambda ---
+class DownloadHandler(RequestHandler):
+    def get(self, name):
+        # ruleid: python-path-traversal
+        with open("/srv/files/" + name, "rb") as fh:
+            self.write(fh.read())
+
+    def post(self):
+        # ok: python-path-traversal
+        with open(os.path.join("/srv/files", os.path.basename(self.get_body_argument("name"))), "rb") as fh:
+            self.write(fh.read())
+
+
+async def aio_download(request):
+    from aiohttp import web
+    # ruleid: python-path-traversal
+    return web.FileResponse(os.path.join("/srv/files", request.match_info["name"]))
+
+
+def pyramid_download(request):
+    from pyramid.response import FileResponse as PyramidFileResponse
+    # ruleid: python-path-traversal
+    return PyramidFileResponse("/srv/files/" + request.params["f"], request=request)
+
+
+async def sanic_download(request):
+    from sanic import response as sanic_response
+    # ruleid: python-path-traversal
+    return await sanic_response.file("/srv/files/" + request.args.get("f"))
+
+
+def lambda_read(event, context):
+    # ruleid: python-path-traversal
+    return open("/tmp/" + event["queryStringParameters"]["file"]).read()
+
+
+def lambda_safe(event, context):
+    # ok: python-path-traversal
+    return open("/tmp/" + os.path.basename(event["queryStringParameters"]["file"])).read()
+
+
+@app.route("/cloud/secret", methods=["POST"])
+def cloud_secret():
+    client_secret_path = request.form.get("secret_path")
+    client_secret_path = filename_with_file_manager_path(client_secret_path)
+    # ok: python-path-traversal
+    with open(client_secret_path, "r", encoding="utf-8") as fh:
+        return fh.read()
+
+
+@app.route("/cloud/raw", methods=["POST"])
+def cloud_raw():
+    p = os.path.join(BASE, request.form.get("secret_path"))
+    # ruleid: python-path-traversal
+    with open(p) as fh:
+        return fh.read()
+
+
+@app.route("/cell", methods=["POST"])
+def cell():
+    data = request.values
+    blob = conn.download_binary_data(cur, data)
+    # ok: python-path-traversal
+    return send_file(BytesIO(blob), as_attachment=True, download_name="binary_data")

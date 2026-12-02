@@ -10,8 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"context"
+	"github.com/aws/aws-lambda-go/events"
 	"github.com/gin-gonic/gin"
 	"github.com/gofiber/fiber/v2"
+	"github.com/kataras/iris/v12"
 	"github.com/labstack/echo/v4"
 )
 
@@ -137,4 +140,21 @@ func serviceBuiltPath(c *Context, w http.ResponseWriter, r *http.Request) {
 	reportPath, _ := c.App.GenerateReport(r.FormValue("post_id"))
 	// ok: go-path-traversal
 	os.Open(reportPath)
+}
+
+func lambdaFile(ctx context.Context, req events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+	// ruleid: go-path-traversal
+	data, _ := os.ReadFile(filepath.Join("/srv/files", req.PathParameters["name"]))
+	// ok: go-path-traversal
+	safe, _ := os.ReadFile(filepath.Join("/srv/files", filepath.Base(req.PathParameters["name"])))
+	_, _ = data, safe
+	return events.APIGatewayV2HTTPResponse{}, nil
+}
+
+func irisDownload(ctx iris.Context) {
+	name := ctx.URLParam("file")
+	// ruleid: go-path-traversal
+	os.Remove(filepath.Join("/var/uploads", name))
+	// ok: go-path-traversal
+	os.Remove(filepath.Join("/var/uploads", filepath.Base(name)))
 }

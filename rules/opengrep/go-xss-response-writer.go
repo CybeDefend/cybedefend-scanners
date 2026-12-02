@@ -13,6 +13,8 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v2"
 	"github.com/labstack/echo/v4"
 )
 
@@ -135,4 +137,11 @@ func htmlTypeSet(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// ruleid: go-xss-response-writer
 	fmt.Fprint(w, "<b>"+r.FormValue("v")+"</b>")
+}
+
+func chiHello(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-xss-response-writer
+	fmt.Fprintf(w, "<p>%s</p>", chi.URLParam(r, "name"))
+	// ok: go-xss-response-writer
+	fmt.Fprintf(w, "<p>%s</p>", html.EscapeString(chi.URLParam(r, "name")))
 }

@@ -95,3 +95,59 @@ class SearchController
         echo format_title($_GET['t']);
     }
 }
+
+// WordPress REST callback echoing a parameter.
+function wp_rest_echo(WP_REST_Request $request)
+{
+    // ruleid: php-tainted-xss
+    echo '<h1>' . $request->get_param('title') . '</h1>';
+    // ok: php-tainted-xss
+    echo '<h1>' . esc_html($request->get_param('title')) . '</h1>';
+}
+
+// Drupal: Markup::create() marks a string as already safe.
+function drupal_build($form_state)
+{
+    $name = $form_state->getValue('name');
+    // ruleid: php-tainted-xss
+    $build['greeting'] = ['#markup' => Markup::create('Hello ' . $name)];
+    // ok: php-tainted-xss
+    $build['plain'] = ['#plain_text' => 'Hello ' . $name];
+    // ok: php-tainted-xss
+    $build['safe'] = ['#markup' => Markup::create('<p>' . Html::escape($name) . '</p>')];
+    return $build;
+}
+
+// Slim / PSR-7 response body.
+function slim_hello($request, $response)
+{
+    $name = $request->getQueryParams()['name'];
+    // ruleid: php-tainted-xss
+    $response->getBody()->write("<p>Hello $name</p>");
+    // ok: php-tainted-xss
+    $response->getBody()->write('<p>Hello ' . htmlspecialchars($name, ENT_QUOTES) . '</p>');
+    return $response;
+}
+
+// CodeIgniter output class.
+class CiPage
+{
+    public function show()
+    {
+        // ruleid: php-tainted-xss
+        $this->output->set_output('<div>' . $this->input->get('msg') . '</div>');
+        // ok: php-tainted-xss
+        $this->output->set_output('<div>' . html_escape($this->input->get('msg')) . '</div>');
+    }
+}
+
+// WordPress query vars: WP_Query turns the core date and ID vars into numbers.
+function wp_archive_heading()
+{
+    $year = get_query_var('year');
+    // ok: php-tainted-xss
+    echo '<h2>' . $year . '</h2>';
+    $color = get_query_var('acme_color');
+    // ruleid: php-tainted-xss
+    echo '<h2>' . $color . '</h2>';
+}

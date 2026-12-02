@@ -129,3 +129,37 @@ def session_request():
     with requests.Session() as session:
         # ruleid: python-ssrf
         return session.request("GET", request.args["target"], timeout=5).text
+
+
+# --- Tornado, aiohttp, Pyramid, Falcon, Sanic, Bottle and AWS Lambda ---
+class FetchHandler(RequestHandler):
+    def get(self):
+        # ruleid: python-ssrf
+        return requests.get(self.get_argument("url"), timeout=5).text
+
+
+async def aio_fetch(request):
+    # ruleid: python-ssrf
+    return requests.get(request.query["url"], timeout=5).text
+
+
+class WebhookResource:
+    def on_post(self, req, resp):
+        # ruleid: python-ssrf
+        requests.post(req.media["callback"], json={}, timeout=5)
+
+    def on_get(self, req, resp):
+        # ok: python-ssrf
+        requests.get("https://api.example.com/status", params={"q": req.get_param("q")}, timeout=5)
+
+
+def lambda_fetch(event, context):
+    # ruleid: python-ssrf
+    return urllib.request.urlopen(event["queryStringParameters"]["url"]).read()
+
+
+def follow_api():
+    req = requests.get("https://api.example.com/next", timeout=5)
+    # A response named req is not an incoming request.
+    # ok: python-ssrf
+    return requests.get(req.json()["next"], timeout=5).text

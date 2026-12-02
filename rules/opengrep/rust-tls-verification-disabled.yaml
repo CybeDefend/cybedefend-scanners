@@ -1,0 +1,67 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-tls-verification-disabled
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      TLS certificate or host name verification is switched off: a reqwest,
+      native-tls or ureq client calls danger_accept_invalid_certs(true),
+      danger_accept_invalid_hostnames(true) or disable_verification(true), an
+      OpenSSL context uses SslVerifyMode::NONE or a callback that accepts every
+      certificate, or a rustls ServerCertVerifier accepts any server
+      certificate. Anyone on the network path (public Wi-Fi, a compromised
+      router, a malicious proxy) can then present their own certificate, read
+      and change the traffic, and steal the credentials and tokens sent over it.
+      Keep the default verification; for a private CA, add its certificate with
+      add_root_certificate (reqwest) or a rustls RootCertStore, and for pinning
+      check the certificate inside verify_server_cert after the normal
+      WebPkiServerVerifier has accepted it.
+    patterns:
+      - pattern-either:
+          - pattern: $B.danger_accept_invalid_certs(true)
+          - pattern: $B.danger_accept_invalid_hostnames(true)
+          - pattern: $B.disable_verification(true)
+          - pattern: $B.accept_invalid_certs(true)
+          - pattern: $B.accept_invalid_hostnames(true)
+          - pattern: $C.set_verify(SslVerifyMode::NONE)
+          - pattern: $C.set_verify(openssl::ssl::SslVerifyMode::NONE)
+          - pattern: $C.set_verify(ssl::SslVerifyMode::NONE)
+          - pattern: $C.set_verify_callback($MODE, |$A, $X| true)
+          - pattern: $C.set_verify_hostname(false)
+          - pattern: $C.verify_hostname(false)
+          - pattern: |
+              fn verify_server_cert(...) -> $R {
+                  Ok($SCV::assertion())
+              }
+          - pattern: |
+              fn verify_server_cert(...) -> $R {
+                  Ok(rustls::client::danger::ServerCertVerified::assertion())
+              }
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    if $COND { ... }
+                - pattern-inside: |
+                    if $COND { ... } else { ... }
+            - metavariable-regex:
+                metavariable: $COND
+                regex: (?i).*(skip|insecure|verif|noverify|self_?signed|allow_?invalid|accept_?invalid|trust_?all|danger|unsafe|dev|debug|test|local).*
+            - pattern: $X
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://docs.rs/reqwest/latest/reqwest/struct.ClientBuilder.html#method.danger_accept_invalid_certs
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+      technology: [reqwest, native-tls, openssl, rustls, ureq]

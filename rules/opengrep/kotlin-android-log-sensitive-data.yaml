@@ -1,0 +1,62 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-android-log-sensitive-data
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      A password, token, API key or similar secret is written to the Android log
+      (Log.d/i/v/w/e or Timber). Log output is kept in the device log buffer,
+      copied into bug reports and crash reports, shown by adb logcat to anyone
+      with USB access, and on older Android versions readable by other apps with
+      READ_LOGS, so the secret leaks outside the app's private storage. Do not
+      log secrets: log a fixed placeholder or a short non-reversible
+      fingerprint, and keep debug logging behind BuildConfig.DEBUG and stripped
+      from release builds (R8 rules or Timber trees planted only in debug).
+    patterns:
+      - pattern-either:
+          - pattern: Log.$LVL($TAG, $MSG, ...)
+          - pattern: android.util.Log.$LVL($TAG, $MSG, ...)
+          - pattern: Timber.$LVL($MSG, ...)
+          - pattern: Timber.$LVL($FIRST, ..., $MSG)
+          - pattern: Timber.tag($TAG).$LVL($MSG, ...)
+      - pattern-not-inside: if (BuildConfig.DEBUG) { ... }
+      - pattern-not-inside: if (BuildConfig.DEBUG) $STMT
+      - metavariable-regex:
+          metavariable: $LVL
+          regex: ^(v|d|i|w|e|wtf)$
+      - metavariable-pattern:
+          metavariable: $MSG
+          patterns:
+            - pattern-either:
+                - pattern: $V
+                - pattern: $O.$V
+                - pattern: $O.$V()
+            - metavariable-regex:
+                metavariable: $V
+                regex: ^(?i)(get)?(password|passwd|passwort|pwd|passphrase|secret|clientsecret|client_secret|apikey|api_key|accesstoken|access_token|authtoken|auth_token|refreshtoken|refresh_token|idtoken|id_token|bearertoken|sessiontoken|session_token|privatekey|private_key|pincode|pin_code|cvv|cardnumber|card_number|creditcard|credit_card)$
+            - pattern-not-inside: $V.$CALL(...)
+            - pattern-not-inside: $O.$V.$CALL(...)
+            - pattern-not-inside: $O.$V().$CALL(...)
+            - pattern-not-inside: $F(..., $V, ...) != $X
+            - pattern-not-inside: $V == null
+            - pattern-not-inside: $V != null
+            - pattern-not-inside: $O.$V == null
+            - pattern-not-inside: $O.$V != null
+            - pattern-not-inside: $O.$V() == null
+            - pattern-not-inside: $O.$V() != null
+            - pattern-not-inside: TextUtils.isEmpty(...)
+            - pattern-not-inside: $V?.$CALL(...)
+            - pattern-not-inside: $V.$PROP
+            - pattern-not-inside: $V?.$PROP
+    metadata:
+      cwe:
+        - "CWE-532: Insertion of Sensitive Information into Log File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/532.html
+        - https://developer.android.com/privacy-and-security/risks/log-info-disclosure
+        - https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0003/
+      technology: [android]

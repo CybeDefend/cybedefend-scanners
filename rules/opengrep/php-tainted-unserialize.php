@@ -46,3 +46,15 @@ class ImportController
         return unserialize($cache->get('key'));
     }
 }
+
+// WordPress maybe_unserialize() unserializes any serialized string it receives.
+function wp_restore_state()
+{
+    // ruleid: php-tainted-unserialize
+    $state = maybe_unserialize(wp_unslash($_COOKIE['acme_state']));
+    // ok: php-tainted-unserialize
+    $saved = maybe_unserialize(get_option('acme_state'));
+    // ok: php-tainted-unserialize
+    $json = json_decode(wp_unslash($_COOKIE['acme_state']), true);
+    return [$state, $saved, $json];
+}

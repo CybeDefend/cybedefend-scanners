@@ -1,0 +1,48 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-world-writable-permissions
+    languages: [go]
+    severity: INFO
+    message: >-
+      A file or directory is given permissions that let every local user write
+      to it (the last octal digit contains 2, for example 0777 or 0666 passed
+      to os.Chmod, or 0777 when creating a file). Any other account or process
+      on the host can then replace its content, plant a script that this
+      program later runs, or tamper with configuration and keys. Grant only
+      what is needed: 0600 or 0640 for data and secrets, 0700 or 0750 for
+      directories, 0755 for executables. Note that os.Chmod is not reduced by
+      the process umask.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: os.Chmod($P, $MODE)
+              - pattern: $F.Chmod($MODE)
+          - metavariable-regex:
+              metavariable: $MODE
+              regex: ^(os\.FileMode\()?0[oO]?[0-7]?[0-7][0-7][2367]\)?$
+      - patterns:
+          - pattern-either:
+              - pattern: os.WriteFile($P, $D, $MODE)
+              - pattern: ioutil.WriteFile($P, $D, $MODE)
+              - pattern: os.OpenFile($P, $FLAG, $MODE)
+          - metavariable-regex:
+              metavariable: $MODE
+              regex: ^(os\.FileMode\()?0[oO]?[0-7]?[0-7][0-7][2367]\)?$
+          - metavariable-regex:
+              metavariable: $MODE
+              regex: ^(?!(os\.FileMode\()?0[oO]?666\)?$)
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-732: Incorrect Permission Assignment for Critical Resource"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/732.html
+        - https://pkg.go.dev/os#Chmod
+        - https://pkg.go.dev/io/fs#FileMode

@@ -4,7 +4,8 @@ The rules the `opengrep` image bundles at `/opt/cybedefend-scanners/rules/opengr
 Every rule here is CybeDefend's own, written from the CWE it names, under
 Apache-2.0 (`metadata.license`); no third-party rule set is copied in.
 
-245 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Go, C#, PHP and Ruby.
+439 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby,
+C and C++, Swift and Elixir.
 
 Rules that report a value from a request reaching a dangerous call run in
 Opengrep's taint mode: the finding needs a flow from a real request input of
@@ -16,7 +17,13 @@ rules favour precision: each was run on real open-source applications and its
 false positives became `ok:` cases in its test file. The taint analysis stays
 within one function; a flow through another function is not reported.
 
-### Python (46)
+Some limits come from Opengrep's parsers rather than from the rules: Scala 3
+files written without braces are not parsed, the arguments of Rust macros
+(`format!`, `html!`) are not followed, C code in inactive `#if`/`#else`
+branches is analysed as if it ran, and very large Swift files can exceed the
+per-file timeout while they are parsed.
+
+### Python (55)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -30,6 +37,7 @@ within one function; a flow through another function is not reported.
 | `python-sql-string-format` | CWE-89 | 8.8 | taint |
 | `python-sqlalchemy-text-injection` | CWE-89 | 8.8 | taint |
 | `python-jwt-none-algorithm` | CWE-347, CWE-327 | 8.1 | pattern |
+| `python-llm-output-code-injection` | CWE-94, CWE-78, CWE-1426 | 8.1 | taint |
 | `python-django-mass-assignment` | CWE-915 | 7.5 | taint |
 | `python-hardcoded-framework-secret-key` | CWE-798, CWE-321 | 7.5 | pattern |
 | `python-jwt-hardcoded-secret` | CWE-798, CWE-321 | 7.5 | pattern |
@@ -39,14 +47,20 @@ within one function; a flow through another function is not reported.
 | `python-xpath-injection` | CWE-643 | 7.5 | taint |
 | `python-yaml-unsafe-load` | CWE-502 | 7.5 | pattern |
 | `python-cors-wildcard-with-credentials` | CWE-942, CWE-346 | 7.1 | pattern |
+| `python-untrusted-model-deserialization` | CWE-502, CWE-494 | 6.8 | taint |
 | `python-format-string-injection` | CWE-134 | 6.5 | taint |
 | `python-jwt-decode-without-verification` | CWE-347 | 6.5 | pattern |
 | `python-unsafe-reflection` | CWE-470 | 6.5 | taint |
 | `python-weak-password-hash` | CWE-916, CWE-759 | 6.5 | pattern |
 | `python-xml-external-entities` | CWE-611, CWE-776 | 6.5 | pattern |
+| `python-zip-slip` | CWE-22, CWE-23 | 6.5 | taint |
+| `python-llm-output-sql-injection` | CWE-89, CWE-1426 | 6.4 | taint |
+| `python-huggingface-trust-remote-code` | CWE-494, CWE-829 | 6.3 | pattern |
 | `python-django-xss` | CWE-79 | 6.1 | taint |
 | `python-flask-xss` | CWE-79 | 6.1 | taint |
 | `python-open-redirect` | CWE-601 | 6.1 | taint |
+| `python-xss-html-response` | CWE-79 | 6.1 | taint |
+| `python-langchain-dangerous-tools` | CWE-94, CWE-1426 | 6.0 | pattern |
 | `python-cipher-ecb-mode` | CWE-327 | 5.9 | pattern |
 | `python-crypto-static-iv` | CWE-329, CWE-323 | 5.9 | pattern |
 | `python-insecure-cipher-algorithm` | CWE-327 | 5.9 | pattern |
@@ -57,17 +71,19 @@ within one function; a flow through another function is not reported.
 | `python-weak-tls-version` | CWE-326, CWE-327 | 5.9 | pattern |
 | `python-tarfile-unsafe-extraction` | CWE-22 | 5.5 | pattern |
 | `python-template-autoescape-disabled` | CWE-79, CWE-116 | 5.4 | pattern |
+| `python-django-insecure-settings` | CWE-489, CWE-20 | 5.3 | pattern |
 | `python-file-permissions-world-writable` | CWE-732, CWE-276 | 5.3 | pattern |
 | `python-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
 | `python-tempfile-mktemp` | CWE-377 | 5.3 | pattern |
 | `python-flask-debug-true` | CWE-489, CWE-215 | 5.0 | pattern |
+| `python-torch-load-without-weights-only` | CWE-502 | 5.0 | pattern |
 | `python-cleartext-transport` | CWE-319, CWE-523 | 4.8 | pattern |
 | `python-cookie-security-disabled` | CWE-614, CWE-1004 | 4.3 | pattern |
 | `python-csrf-protection-disabled` | CWE-352 | 4.3 | pattern |
 | `python-logging-sensitive-data` | CWE-532 | 4.3 | pattern |
 | `python-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
 
-### JavaScript and TypeScript (34)
+### JavaScript and TypeScript (46)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -82,31 +98,43 @@ within one function; a flow through another function is not reported.
 | `javascript-require-injection` | CWE-706, CWE-95 | 8.1 | taint |
 | `javascript-hardcoded-secret` | CWE-798, CWE-321 | 7.5 | pattern |
 | `javascript-headless-browser-injection` | CWE-918 | 7.5 | taint |
+| `javascript-llm-output-injection` | CWE-94, CWE-78, CWE-89 | 7.5 | taint |
 | `javascript-path-traversal` | CWE-22 | 7.5 | taint |
 | `javascript-regex-injection` | CWE-1333, CWE-625 | 7.5 | taint |
 | `javascript-ssrf` | CWE-918 | 7.5 | taint |
 | `javascript-xxe-libxml-noent` | CWE-611 | 7.5 | pattern |
 | `javascript-prototype-pollution` | CWE-1321, CWE-915 | 7.3 | taint |
 | `javascript-cors-permissive-origin` | CWE-942, CWE-346 | 6.5 | pattern |
+| `javascript-electron-insecure-webpreferences` | CWE-1188, CWE-693 | 6.5 | pattern |
+| `javascript-electron-open-external-untrusted` | CWE-610 | 6.5 | taint |
 | `javascript-jwt-decode-without-verify` | CWE-345, CWE-347 | 6.5 | taint |
 | `javascript-mongodb-operator-injection` | CWE-943 | 6.5 | taint |
 | `javascript-browser-open-redirect` | CWE-601 | 6.1 | taint |
 | `javascript-express-reflected-xss` | CWE-79 | 6.1 | taint |
 | `javascript-innerhtml-assignment` | CWE-79 | 6.1 | taint |
+| `javascript-llm-output-xss` | CWE-79 | 6.1 | taint |
 | `javascript-open-redirect` | CWE-601 | 6.1 | taint |
 | `javascript-react-xss` | CWE-79 | 6.1 | taint |
 | `javascript-template-autoescape-disabled` | CWE-79, CWE-116 | 6.1 | pattern |
+| `javascript-crypto-static-iv` | CWE-329, CWE-323 | 5.9 | pattern |
 | `javascript-tls-verification-disabled` | CWE-295 | 5.9 | pattern |
 | `javascript-weak-cipher` | CWE-327 | 5.9 | pattern |
+| `javascript-weak-crypto-key-size` | CWE-326 | 5.9 | pattern |
 | `javascript-weak-password-hash` | CWE-916 | 5.9 | pattern |
 | `javascript-angular-bypass-sanitizer` | CWE-79 | 5.4 | pattern |
 | `javascript-aws-cdk-s3-public-access` | CWE-284 | 5.3 | pattern |
+| `javascript-electron-permission-handler-allow-all` | CWE-276, CWE-862 | 5.3 | pattern |
 | `javascript-insecure-randomness` | CWE-338 | 5.3 | pattern |
+| `javascript-jwt-expiration-not-verified` | CWE-613 | 5.3 | pattern |
+| `javascript-llm-hardcoded-api-key` | CWE-798, CWE-522 | 5.3 | pattern |
+| `javascript-aws-s3-public-acl` | CWE-732 | 4.3 | pattern |
+| `javascript-cleartext-websocket` | CWE-319 | 4.3 | pattern |
 | `javascript-cookie-insecure-flags` | CWE-1004, CWE-614 | 4.3 | pattern |
 | `javascript-postmessage-origin-check` | CWE-345 | 4.3 | pattern |
+| `javascript-helmet-protection-disabled` | CWE-693, CWE-1021 | 3.7 | pattern |
 | `javascript-postmessage-wildcard-origin` | CWE-201 | 3.7 | pattern |
 
-### Java (34)
+### Java (48)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -114,38 +142,52 @@ within one function; a flow through another function is not reported.
 | `java-expression-injection` | CWE-94, CWE-917 | 9.8 | taint |
 | `java-sql-injection` | CWE-89 | 9.8 | taint |
 | `java-unsafe-deserialization` | CWE-502 | 9.8 | taint |
+| `java-jndi-injection` | CWE-74, CWE-502 | 9.0 | taint |
 | `java-ssrf` | CWE-918 | 8.6 | taint |
 | `java-jwt-signature-not-verified` | CWE-347 | 8.1 | pattern |
 | `java-ldap-injection` | CWE-90 | 8.1 | taint |
 | `java-mongodb-injection` | CWE-943 | 8.1 | taint |
 | `java-runtime-exec-concat` | CWE-78 | 8.1 | pattern |
+| `java-xslt-injection` | CWE-94, CWE-611 | 8.1 | taint |
 | `java-jwt-hardcoded-secret` | CWE-798 | 7.5 | pattern |
 | `java-path-traversal` | CWE-22 | 7.5 | taint |
 | `java-weak-password-hash` | CWE-916, CWE-327 | 7.5 | pattern |
 | `java-xpath-injection` | CWE-643 | 7.5 | taint |
 | `java-zip-slip` | CWE-22 | 7.5 | taint |
+| `java-android-webview-ssl-error-proceed` | CWE-295 | 7.4 | pattern |
 | `java-tls-hostname-verification-disabled` | CWE-297 | 7.4 | pattern |
 | `java-tls-trust-all-certificates` | CWE-295 | 7.4 | pattern |
+| `java-spring-cors-credentials-any-origin` | CWE-942, CWE-346 | 7.1 | pattern |
 | `java-cors-origin-reflection` | CWE-942, CWE-346 | 6.5 | taint |
 | `java-jackson-unsafe-default-typing` | CWE-502 | 6.5 | pattern |
 | `java-ldap-returning-objects` | CWE-502 | 6.5 | pattern |
 | `java-unsafe-reflection` | CWE-470 | 6.5 | taint |
+| `java-android-pending-intent-implicit-mutable` | CWE-927 | 6.1 | pattern |
+| `java-android-webview-file-access` | CWE-200, CWE-1188 | 6.1 | pattern |
+| `java-android-webview-load-intent-url` | CWE-939, CWE-601 | 6.1 | taint |
 | `java-open-redirect` | CWE-601 | 6.1 | taint |
 | `java-reflected-xss` | CWE-79 | 6.1 | taint |
+| `java-crypto-pbkdf2-low-iteration-count` | CWE-916 | 5.9 | pattern |
 | `java-crypto-weak-cipher` | CWE-327 | 5.9 | pattern |
 | `java-xxe-unsafe-parser` | CWE-611 | 5.9 | pattern |
+| `java-android-world-readable-mode` | CWE-732 | 5.5 | pattern |
 | `java-world-writable-file` | CWE-732 | 5.5 | pattern |
+| `java-android-webview-javascript-interface` | CWE-749 | 5.4 | pattern |
+| `java-http-response-splitting` | CWE-113 | 5.4 | taint |
 | `java-spring-csrf-disabled` | CWE-352 | 5.4 | pattern |
 | `java-crypto-insecure-mode` | CWE-327, CWE-780 | 5.3 | pattern |
 | `java-crypto-static-iv` | CWE-329, CWE-1204 | 5.3 | pattern |
 | `java-crypto-weak-key-size` | CWE-326 | 5.3 | pattern |
 | `java-insecure-random` | CWE-330, CWE-338 | 5.3 | pattern |
 | `java-spring-actuator-exposed` | CWE-200 | 5.3 | pattern |
+| `java-spring-actuator-permit-all` | CWE-200 | 5.3 | pattern |
 | `java-ldap-anonymous-bind` | CWE-287 | 4.8 | pattern |
+| `java-android-log-sensitive-data` | CWE-532 | 4.4 | pattern |
 | `java-cookie-missing-secure-httponly` | CWE-614, CWE-1004 | 4.3 | pattern |
+| `java-weak-hash` | CWE-328 | 3.7 | pattern |
 | `java-weak-tls-protocol` | CWE-327 | 3.7 | pattern |
 
-### Kotlin (16)
+### Kotlin (25)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -156,26 +198,73 @@ within one function; a flow through another function is not reported.
 | `kotlin-runtime-exec-concat` | CWE-78 | 8.1 | pattern |
 | `kotlin-gradle-hardcoded-credentials` | CWE-798 | 7.5 | pattern |
 | `kotlin-path-traversal` | CWE-22 | 7.5 | taint |
+| `kotlin-android-webview-ssl-error-proceed` | CWE-295 | 7.4 | pattern |
 | `kotlin-tls-hostname-verification-disabled` | CWE-297 | 7.4 | pattern |
 | `kotlin-tls-trust-all-certificates` | CWE-295 | 7.4 | pattern |
+| `kotlin-spring-cors-credentials-any-origin` | CWE-942, CWE-346 | 7.1 | pattern |
+| `kotlin-android-webview-file-access` | CWE-200, CWE-1188 | 6.1 | pattern |
+| `kotlin-android-webview-load-intent-url` | CWE-939, CWE-601 | 6.1 | taint |
 | `kotlin-open-redirect` | CWE-601 | 6.1 | taint |
+| `kotlin-crypto-pbkdf2-low-iteration-count` | CWE-916 | 5.9 | pattern |
 | `kotlin-crypto-weak-cipher` | CWE-327 | 5.9 | pattern |
+| `kotlin-android-world-readable-mode` | CWE-732 | 5.5 | pattern |
+| `kotlin-android-webview-javascript-interface` | CWE-749 | 5.4 | pattern |
 | `kotlin-spring-csrf-disabled` | CWE-352 | 5.4 | pattern |
 | `kotlin-crypto-insecure-mode` | CWE-327, CWE-780 | 5.3 | pattern |
 | `kotlin-crypto-weak-key-size` | CWE-326 | 5.3 | pattern |
 | `kotlin-ldap-anonymous-bind` | CWE-287 | 4.8 | pattern |
+| `kotlin-android-log-sensitive-data` | CWE-532 | 4.4 | pattern |
 | `kotlin-cookie-missing-secure-httponly` | CWE-614, CWE-1004 | 4.3 | pattern |
+| `kotlin-weak-hash` | CWE-328 | 3.7 | pattern |
 
-### Go (26)
+### Scala (31)
+
+| Rule id | CWE | `security-severity` | Mode |
+|---|---|---|---|
+| `scala-code-injection` | CWE-94, CWE-95 | 9.8 | taint |
+| `scala-command-injection` | CWE-78 | 9.8 | taint |
+| `scala-sql-injection` | CWE-89 | 9.8 | taint |
+| `scala-unsafe-deserialization` | CWE-502 | 9.8 | taint |
+| `scala-template-injection` | CWE-1336, CWE-94 | 9.0 | taint |
+| `scala-ldap-injection` | CWE-90 | 8.1 | taint |
+| `scala-jwt-hardcoded-secret` | CWE-798, CWE-321 | 7.5 | pattern |
+| `scala-path-traversal` | CWE-22 | 7.5 | taint |
+| `scala-ssrf` | CWE-918 | 7.5 | taint |
+| `scala-weak-password-hash` | CWE-916, CWE-327 | 7.5 | pattern |
+| `scala-xpath-injection` | CWE-643 | 7.5 | taint |
+| `scala-zip-slip` | CWE-22 | 7.5 | taint |
+| `scala-tls-hostname-verification-disabled` | CWE-297, CWE-295 | 7.4 | pattern |
+| `scala-tls-trust-all-certificates` | CWE-295 | 7.4 | pattern |
+| `scala-jackson-unsafe-default-typing` | CWE-502 | 6.5 | pattern |
+| `scala-jwt-signature-not-verified` | CWE-347 | 6.5 | pattern |
+| `scala-unsafe-reflection` | CWE-470 | 6.5 | taint |
+| `scala-open-redirect` | CWE-601 | 6.1 | taint |
+| `scala-xss-raw-html` | CWE-79 | 6.1 | taint |
+| `scala-crypto-weak-cipher` | CWE-327 | 5.9 | pattern |
+| `scala-xml-external-entities` | CWE-611, CWE-776 | 5.9 | pattern |
+| `scala-world-writable-file` | CWE-732, CWE-276 | 5.5 | pattern |
+| `scala-play-csrf-protection-disabled` | CWE-352 | 5.4 | pattern |
+| `scala-crypto-insecure-mode` | CWE-327, CWE-780 | 5.3 | pattern |
+| `scala-crypto-static-iv` | CWE-329, CWE-1204 | 5.3 | pattern |
+| `scala-crypto-weak-key-size` | CWE-326 | 5.3 | pattern |
+| `scala-insecure-random` | CWE-330, CWE-338 | 5.3 | pattern |
+| `scala-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
+| `scala-cookie-missing-secure-httponly` | CWE-614, CWE-1004 | 4.3 | pattern |
+| `scala-play-insecure-session-cookie` | CWE-614, CWE-1004 | 4.3 | pattern |
+| `scala-weak-tls-protocol` | CWE-326, CWE-327 | 3.7 | pattern |
+
+### Go (33)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
 | `go-exec-command-injection` | CWE-78 | 9.8 | taint |
 | `go-exec-command-shell` | CWE-78 | 9.8 | pattern |
+| `go-code-injection` | CWE-94 | 9.0 | taint |
 | `go-sql-injection` | CWE-89 | 8.8 | taint |
 | `go-jwt-none-algorithm` | CWE-347, CWE-327 | 8.1 | pattern |
 | `go-archive-zip-slip` | CWE-22 | 7.5 | taint |
 | `go-jwt-hardcoded-key` | CWE-798 | 7.5 | pattern |
+| `go-ldap-injection` | CWE-90 | 7.5 | taint |
 | `go-path-traversal` | CWE-22 | 7.5 | taint |
 | `go-ssrf` | CWE-918 | 7.5 | taint |
 | `go-tls-insecure-skip-verify` | CWE-295 | 7.4 | pattern |
@@ -191,13 +280,51 @@ within one function; a flow through another function is not reported.
 | `go-weak-password-hash` | CWE-916, CWE-327 | 5.9 | pattern |
 | `go-weak-rsa-key` | CWE-326 | 5.9 | pattern |
 | `go-text-template-http-response` | CWE-79 | 5.4 | pattern |
+| `go-grpc-insecure-connection` | CWE-319 | 5.3 | pattern |
+| `go-jwt-parse-unverified` | CWE-347 | 5.3 | pattern |
 | `go-math-rand-secret` | CWE-338 | 5.3 | pattern |
 | `go-pprof-exposed` | CWE-489, CWE-200 | 5.3 | pattern |
+| `go-world-writable-permissions` | CWE-732 | 4.4 | pattern |
 | `go-cookie-missing-secure` | CWE-614 | 4.3 | pattern |
+| `go-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
 | `go-http-server-no-timeout` | CWE-400 | 3.7 | pattern |
+| `go-insecure-temp-file` | CWE-377 | 3.3 | pattern |
 | `go-cookie-missing-httponly` | CWE-1004 | 3.1 | pattern |
 
-### C# (27)
+### Rust (28)
+
+| Rule id | CWE | `security-severity` | Mode |
+|---|---|---|---|
+| `rust-command-injection` | CWE-78 | 9.8 | taint |
+| `rust-sql-injection` | CWE-89 | 8.8 | taint |
+| `rust-archive-zip-slip` | CWE-22 | 7.5 | taint |
+| `rust-hardcoded-cookie-key` | CWE-321, CWE-798 | 7.5 | pattern |
+| `rust-jwt-hardcoded-secret` | CWE-798, CWE-321 | 7.5 | pattern |
+| `rust-ldap-injection` | CWE-90 | 7.5 | taint |
+| `rust-path-traversal` | CWE-22 | 7.5 | taint |
+| `rust-ssrf` | CWE-918 | 7.5 | taint |
+| `rust-tls-verification-disabled` | CWE-295 | 7.4 | pattern |
+| `rust-cors-credentials-any-origin` | CWE-942, CWE-346 | 7.1 | pattern |
+| `rust-jwt-verification-disabled` | CWE-347 | 6.5 | pattern |
+| `rust-template-injection` | CWE-1336 | 6.5 | taint |
+| `rust-weak-password-hash` | CWE-916, CWE-759 | 6.5 | pattern |
+| `rust-command-shell` | CWE-78 | 6.3 | pattern |
+| `rust-open-redirect` | CWE-601 | 6.1 | taint |
+| `rust-xss` | CWE-79 | 6.1 | taint |
+| `rust-crypto-static-nonce` | CWE-329, CWE-323 | 5.9 | pattern |
+| `rust-insecure-cipher-algorithm` | CWE-327 | 5.9 | pattern |
+| `rust-ssh-host-key-not-verified` | CWE-322, CWE-295 | 5.9 | pattern |
+| `rust-weak-crypto-key-size` | CWE-326 | 5.9 | pattern |
+| `rust-weak-tls-version` | CWE-326, CWE-327 | 5.9 | pattern |
+| `rust-jwt-expiry-validation-disabled` | CWE-613 | 5.4 | pattern |
+| `rust-template-autoescape-disabled` | CWE-79, CWE-116 | 5.4 | pattern |
+| `rust-file-permissions-world-writable` | CWE-732, CWE-276 | 5.3 | pattern |
+| `rust-insecure-random-token` | CWE-338, CWE-330 | 5.3 | pattern |
+| `rust-cookie-security-disabled` | CWE-614, CWE-1004 | 4.3 | pattern |
+| `rust-regex-injection` | CWE-1333, CWE-625 | 4.3 | taint |
+| `rust-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
+
+### C# (32)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -220,16 +347,21 @@ within one function; a flow through another function is not reported.
 | `csharp-weak-password-hash` | CWE-916, CWE-327 | 5.9 | pattern |
 | `csharp-weak-rsa-key` | CWE-326 | 5.9 | pattern |
 | `csharp-jwt-lifetime-validation-disabled` | CWE-613 | 5.4 | pattern |
+| `csharp-mass-assignment` | CWE-915 | 5.4 | pattern |
 | `csharp-developer-exception-page` | CWE-209 | 5.3 | pattern |
 | `csharp-identity-lockout-disabled` | CWE-307 | 5.3 | pattern |
 | `csharp-regex-injection` | CWE-1333 | 5.3 | taint |
 | `csharp-weak-random-secret` | CWE-338 | 5.3 | pattern |
+| `csharp-weak-rsa-padding` | CWE-780 | 5.3 | pattern |
 | `csharp-xml-dtd-processing-enabled` | CWE-776, CWE-611 | 5.3 | pattern |
+| `csharp-jwt-issuer-audience-validation-disabled` | CWE-287 | 4.8 | pattern |
+| `csharp-antiforgery-disabled` | CWE-352 | 4.3 | pattern |
 | `csharp-cookie-missing-secure` | CWE-614 | 4.3 | pattern |
 | `csharp-directory-browsing-enabled` | CWE-548 | 3.7 | pattern |
+| `csharp-regex-redos` | CWE-1333 | 3.7 | pattern |
 | `csharp-cookie-missing-httponly` | CWE-1004 | 3.1 | pattern |
 
-### PHP (37)
+### PHP (40)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -251,6 +383,9 @@ within one function; a flow through another function is not reported.
 | `php-laravel-unique-rule-ignore-injection` | CWE-89 | 7.3 | taint |
 | `php-tainted-variable-extraction` | CWE-621, CWE-473 | 6.5 | taint |
 | `php-weak-password-hash` | CWE-916, CWE-327 | 6.5 | pattern |
+| `php-wordpress-ajax-missing-capability-check` | CWE-862 | 6.5 | pattern |
+| `php-wordpress-ajax-missing-nonce` | CWE-352 | 6.5 | pattern |
+| `php-wordpress-privilege-escalation` | CWE-269, CWE-915 | 6.5 | taint |
 | `php-xxe-entity-substitution` | CWE-611 | 6.5 | pattern |
 | `php-tainted-xss` | CWE-79 | 6.1 | taint |
 | `php-loose-hash-comparison` | CWE-697, CWE-1254 | 5.9 | pattern |
@@ -271,7 +406,7 @@ within one function; a flow through another function is not reported.
 | `php-base-convert-random-token` | CWE-190, CWE-331 | 3.7 | pattern |
 | `php-phpinfo-exposure` | CWE-200 | 3.7 | pattern |
 
-### Ruby (25)
+### Ruby (29)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -282,6 +417,7 @@ within one function; a flow through another function is not reported.
 | `ruby-rails-sql-injection` | CWE-89 | 8.8 | taint |
 | `ruby-unsafe-reflection` | CWE-470 | 8.1 | taint |
 | `ruby-jwt-hardcoded-secret` | CWE-798 | 7.5 | pattern |
+| `ruby-ldap-injection` | CWE-90 | 7.5 | taint |
 | `ruby-path-traversal` | CWE-22 | 7.5 | taint |
 | `ruby-rails-hardcoded-http-basic-auth` | CWE-798 | 7.5 | pattern |
 | `ruby-rails-render-path-injection` | CWE-22, CWE-73 | 7.5 | taint |
@@ -294,16 +430,107 @@ within one function; a flow through another function is not reported.
 | `ruby-rails-cookie-serializer-marshal` | CWE-502 | 5.9 | pattern |
 | `ruby-ssl-verify-disabled` | CWE-295 | 5.9 | pattern |
 | `ruby-weak-password-hash` | CWE-916 | 5.9 | pattern |
+| `ruby-insecure-random-token` | CWE-338 | 5.3 | pattern |
+| `ruby-rails-detailed-exceptions` | CWE-209 | 5.3 | pattern |
 | `ruby-regex-injection` | CWE-1333 | 5.3 | taint |
 | `ruby-rsa-weak-key-size` | CWE-326 | 5.3 | pattern |
 | `ruby-weak-cipher` | CWE-327 | 5.3 | pattern |
 | `ruby-rails-csrf-protection-disabled` | CWE-352 | 4.3 | pattern |
 | `ruby-rails-insecure-cookie` | CWE-1004, CWE-614 | 4.3 | pattern |
 | `ruby-rails-json-html-escape-disabled` | CWE-79 | 4.3 | pattern |
+| `ruby-rails-force-ssl-disabled` | CWE-319 | 3.7 | pattern |
+
+### C and C++ (28)
+
+| Rule id | CWE | `security-severity` | Mode |
+|---|---|---|---|
+| `c-command-injection` | CWE-78 | 9.8 | taint |
+| `c-sql-injection` | CWE-89 | 8.8 | taint |
+| `c-buffer-overflow-tainted-length` | CWE-805, CWE-130 | 8.1 | taint |
+| `c-buffer-overflow-tainted-copy` | CWE-120, CWE-121 | 7.8 | taint |
+| `c-gets` | CWE-242, CWE-120 | 7.5 | pattern |
+| `c-hardcoded-crypto-key` | CWE-321, CWE-798 | 7.5 | pattern |
+| `c-path-traversal` | CWE-22 | 7.5 | taint |
+| `c-tls-verification-disabled` | CWE-295 | 7.4 | pattern |
+| `c-format-string-injection` | CWE-134 | 7.3 | taint |
+| `c-double-free` | CWE-415 | 6.5 | pattern |
+| `c-scanf-unbounded-string` | CWE-120, CWE-676 | 6.5 | pattern |
+| `c-use-after-free` | CWE-416 | 6.5 | pattern |
+| `c-setuid-unchecked-return` | CWE-252, CWE-273 | 6.4 | pattern |
+| `c-insecure-cipher-algorithm` | CWE-327 | 5.9 | pattern |
+| `c-insecure-random` | CWE-338, CWE-330 | 5.9 | pattern |
+| `c-weak-hash-signature` | CWE-328, CWE-327 | 5.9 | pattern |
+| `c-weak-rsa-key` | CWE-326 | 5.9 | pattern |
+| `c-weak-tls-config` | CWE-327, CWE-326 | 5.9 | pattern |
+| `c-command-injection-local-input` | CWE-78 | 5.6 | taint |
+| `c-unbounded-string-copy` | CWE-120, CWE-676 | 5.6 | pattern |
+| `c-chroot-without-chdir` | CWE-243 | 5.3 | pattern |
+| `c-cipher-ecb-mode` | CWE-327 | 5.3 | pattern |
+| `c-insecure-temp-file` | CWE-377 | 5.3 | pattern |
+| `c-format-string-non-literal` | CWE-134 | 5.0 | pattern |
+| `c-access-toctou` | CWE-367 | 4.7 | pattern |
+| `c-alloca-variable-size` | CWE-770, CWE-121 | 4.7 | pattern |
+| `c-memset-sensitive-dead-store` | CWE-14 | 3.7 | pattern |
+| `c-realloc-same-pointer` | CWE-401 | 3.3 | pattern |
+
+### Swift (23)
+
+| Rule id | CWE | `security-severity` | Mode |
+|---|---|---|---|
+| `swift-command-injection` | CWE-78 | 9.8 | taint |
+| `swift-sql-injection` | CWE-89 | 8.8 | taint |
+| `swift-hardcoded-crypto-key` | CWE-321, CWE-798 | 7.5 | pattern |
+| `swift-jwt-hardcoded-secret` | CWE-798, CWE-321 | 7.5 | pattern |
+| `swift-path-traversal` | CWE-22 | 7.5 | taint |
+| `swift-ssrf` | CWE-918 | 7.5 | taint |
+| `swift-tls-verification-disabled` | CWE-295 | 7.4 | pattern |
+| `swift-vapor-cors-credentials-any-origin` | CWE-942, CWE-346 | 7.1 | pattern |
+| `swift-weak-password-hash` | CWE-916, CWE-759 | 6.5 | pattern |
+| `swift-open-redirect` | CWE-601 | 6.1 | taint |
+| `swift-webview-script-injection` | CWE-79, CWE-749 | 6.1 | taint |
+| `swift-cipher-ecb-mode` | CWE-327 | 5.9 | pattern |
+| `swift-insecure-deserialization` | CWE-502 | 5.9 | pattern |
+| `swift-weak-cipher` | CWE-327 | 5.9 | pattern |
+| `swift-keychain-accessible-always` | CWE-311, CWE-922 | 5.5 | pattern |
+| `swift-userdefaults-sensitive-data` | CWE-312, CWE-922 | 5.5 | pattern |
+| `swift-webview-insecure-configuration` | CWE-200, CWE-272 | 5.4 | pattern |
+| `swift-insecure-random-token` | CWE-338, CWE-330 | 5.3 | pattern |
+| `swift-predicate-format-injection` | CWE-943 | 5.3 | pattern |
+| `swift-logging-sensitive-data` | CWE-532 | 4.3 | pattern |
+| `swift-vapor-cookie-insecure` | CWE-1004, CWE-614 | 4.3 | pattern |
+| `swift-uiwebview-usage` | CWE-477, CWE-749 | 3.7 | pattern |
+| `swift-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
+
+### Elixir (21)
+
+| Rule id | CWE | `security-severity` | Mode |
+|---|---|---|---|
+| `elixir-code-injection` | CWE-94, CWE-95 | 9.8 | taint |
+| `elixir-command-injection` | CWE-78 | 9.8 | taint |
+| `elixir-sql-injection` | CWE-89 | 8.8 | taint |
+| `elixir-insecure-deserialization` | CWE-502 | 8.1 | taint |
+| `elixir-unsafe-reflection` | CWE-470 | 8.1 | taint |
+| `elixir-atom-exhaustion` | CWE-770, CWE-400 | 7.5 | taint |
+| `elixir-jwt-hardcoded-secret` | CWE-798, CWE-321 | 7.5 | pattern |
+| `elixir-path-traversal` | CWE-22 | 7.5 | taint |
+| `elixir-phoenix-hardcoded-secret-key-base` | CWE-798, CWE-321 | 7.5 | pattern |
+| `elixir-ssrf` | CWE-918 | 7.5 | taint |
+| `elixir-tls-verification-disabled` | CWE-295 | 7.4 | pattern |
+| `elixir-weak-password-hash` | CWE-916, CWE-759 | 6.5 | pattern |
+| `elixir-open-redirect` | CWE-601 | 6.1 | taint |
+| `elixir-phoenix-xss` | CWE-79 | 6.1 | taint |
+| `elixir-cipher-ecb-mode` | CWE-327 | 5.9 | pattern |
+| `elixir-weak-cipher` | CWE-327 | 5.9 | pattern |
+| `elixir-insecure-random-token` | CWE-338, CWE-330 | 5.3 | pattern |
+| `elixir-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
+| `elixir-cookie-security-disabled` | CWE-1004, CWE-614 | 4.3 | pattern |
+| `elixir-phoenix-csrf-protection-missing` | CWE-352 | 4.3 | pattern |
+| `elixir-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
 
 ## Layout
 
-Each rule is one file, `<id>.yaml`, next to its annotated test file `<id>.<ext>`:
+Each rule is one file, `<id>.yaml`, next to its annotated test file `<id>.<ext>`
+(a C/C++ rule may have both a `.c` and a `.cpp` one):
 a `ruleid: <id>` comment marks the line below it as a finding the rule must
 report, an `ok: <id>` comment a line it must not. The test files are
 deliberately vulnerable code: never run them.

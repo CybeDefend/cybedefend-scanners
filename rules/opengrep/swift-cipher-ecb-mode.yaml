@@ -1,0 +1,26 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-cipher-ecb-mode
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      CommonCrypto is asked for ECB mode (kCCOptionECBMode or kCCModeECB). ECB
+      encrypts identical plaintext blocks to identical ciphertext blocks, so the
+      structure of the data shows through and blocks can be cut, reordered or
+      replayed without the key. Use an authenticated mode instead: CryptoKit
+      AES.GCM.seal or ChaChaPoly.seal with a fresh random nonce per message.
+    pattern-either:
+      - pattern: kCCOptionECBMode
+      - pattern: kCCModeECB
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://developer.apple.com/documentation/cryptokit/aes/gcm
+      technology: [commoncrypto, ios]

@@ -1,0 +1,35 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-jwt-signature-not-verified
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      A JWT is decoded with signature verification turned off: jwt-scala with
+      JwtOptions(signature = false), the "none" algorithm accepted
+      (Algorithm.none() in java-jwt), or jjwt parsing an unsigned token
+      (parseClaimsJwt, parseUnsecuredClaims). Whoever sends the token chooses
+      its claims, so if the result is used to identify the user or their roles,
+      an attacker logs in as anyone by editing the payload. Decode with the key
+      and the expected algorithms (JwtJson.decode(token, key,
+      Seq(JwtAlgorithm.HS256))) and use an unverified decode only to read a
+      header such as kid before the verified decode.
+    pattern-either:
+      - pattern: JwtOptions(signature = false, ...)
+      - pattern: JwtOptions(..., signature = false, ...)
+      - pattern: $O.copy(..., signature = false, ...)
+      - pattern: Algorithm.none()
+      - pattern: Algorithm.none
+      - pattern: $P.parseClaimsJwt(...)
+      - pattern: $P.parseUnsecuredClaims(...)
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+        - https://jwt-scala.github.io/jwt-scala/
+      technology: [scala, jwt]

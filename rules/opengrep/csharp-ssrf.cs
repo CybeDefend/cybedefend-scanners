@@ -110,4 +110,36 @@ namespace Samples
             return _httpClient.GetStringAsync(endpoint);
         }
     }
+
+    public static class WebhookEndpoints
+    {
+        public static void Map(WebApplication app, HttpClient http)
+        {
+            app.MapPost("/hooks/test", async ([FromBody] HookDto hook) =>
+            {
+                // ruleid: csharp-ssrf
+                await http.PostAsync(hook.Url, null);
+            });
+            app.MapGet("/proxy", async (HttpRequest request) =>
+            {
+                // ruleid: csharp-ssrf
+                return await http.GetStringAsync(request.Query["u"].ToString());
+            });
+            app.MapGet("/status", async ([FromQuery] int code) =>
+                // ok: csharp-ssrf
+                await http.GetStringAsync("https://status.example.com/" + code));
+        }
+    }
+
+    public static class FetchFunction
+    {
+        [Function("Fetch")]
+        public static async Task<HttpResponseData> Run([HttpTrigger(AuthorizationLevel.Anonymous, "get")] HttpRequestData req, HttpClient http)
+        {
+            var target = await req.ReadAsStringAsync();
+            // ruleid: csharp-ssrf
+            await http.GetAsync(target);
+            return req.CreateResponse();
+        }
+    }
 }

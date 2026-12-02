@@ -9,7 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"context"
+	"github.com/aws/aws-lambda-go/events"
 	"github.com/gin-gonic/gin"
+	"github.com/gofiber/fiber/v2"
 )
 
 func runTool(w http.ResponseWriter, r *http.Request) {
@@ -58,4 +61,18 @@ func baseName(w http.ResponseWriter, r *http.Request) {
 func fromConfig(bin string) {
 	// ok: go-exec-command-injection
 	exec.Command(bin, "--help").Run()
+}
+
+func lambdaRun(ctx context.Context, req events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	tool := req.QueryStringParameters["tool"]
+	// ruleid: go-exec-command-injection
+	exec.Command(tool, "--help").Run()
+	// ok: go-exec-command-injection
+	exec.Command("convert", "--", req.PathParameters["file"]).Run()
+	return events.APIGatewayProxyResponse{}, nil
+}
+
+func fiberRun(c *fiber.Ctx) error {
+	// ruleid: go-exec-command-injection
+	return exec.CommandContext(c.Context(), c.Query("bin")).Run()
 }

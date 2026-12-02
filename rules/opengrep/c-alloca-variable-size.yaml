@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-alloca-variable-size
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      alloca() reserves stack memory of a size computed at run time. The
+      call cannot report failure: a large or negative size moves the stack
+      pointer past the guard page and into other memory (stack clash), so a
+      size an attacker can influence leads to a crash or to memory
+      corruption. Allocate variable-size buffers with malloc() and check the
+      result, or bound the size with a small constant maximum before calling
+      alloca().
+    patterns:
+      - pattern-either:
+          - pattern: alloca($SIZE)
+          - pattern: _alloca($SIZE)
+          - pattern: __builtin_alloca($SIZE)
+          - pattern: _malloca($SIZE)
+      - metavariable-regex:
+          metavariable: $SIZE
+          regex: ^(?!(sizeof\s*\(?[^()]*\)?|[0-9A-Z_]+[uUlL]*|\s|[*+<()-])+$)
+    metadata:
+      cwe:
+        - "CWE-770: Allocation of Resources Without Limits or Throttling"
+        - "CWE-121: Stack-based Buffer Overflow"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/770.html
+        - https://man7.org/linux/man-pages/man3/alloca.3.html

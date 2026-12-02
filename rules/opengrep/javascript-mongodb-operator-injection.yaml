@@ -4,8 +4,10 @@ rules:
     languages: [javascript, typescript]
     severity: WARNING
     message: >-
-      A field of req.body or req.query goes into a MongoDB/Mongoose filter
-      without being converted to a string. JSON bodies and nested query
+      A field of the request body or query string (req.body, req.query,
+      await request.json() in a Next.js or Remix handler, Hapi's
+      request.payload, a parsed Lambda event body) goes into a
+      MongoDB/Mongoose filter without being converted to a string. JSON bodies and nested query
       strings (?user[$ne]=x) can carry an object instead of a string, so an
       attacker sends {"$ne": null} or {"$gt": ""} and the filter matches every
       document: a password check passes, or other users' records are
@@ -21,11 +23,14 @@ rules:
           - pattern-either:
               - pattern: $REQ.body
               - pattern: $REQ.query
+              - pattern: $REQ.payload
+              - pattern: $REQ.json()
           - metavariable-regex:
               metavariable: $REQ
-              regex: ^(req|request|ctx\.request)$
+              regex: ^(req|request|ctx\.request|c\.req)$
       - pattern: ctx.query
       - pattern: event.body
+      - pattern: JSON.parse(event.body)
     pattern-sanitizers:
       - pattern: parseInt(...)
       - pattern: parseFloat(...)

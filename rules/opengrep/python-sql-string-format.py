@@ -116,3 +116,43 @@ def report(cursor, table):
     # Values from the calling code, not from a request.
     # ok: python-sql-string-format
     cursor.execute("SELECT * FROM %s" % table)
+
+
+# --- Tornado, aiohttp, Pyramid, Falcon, Sanic, Bottle and AWS Lambda ---
+class OrdersHandler(RequestHandler):
+    def get(self):
+        cur = conn.cursor()
+        # ruleid: python-sql-string-format
+        cur.execute("SELECT * FROM orders WHERE id = '%s'" % self.get_query_argument("id"))
+
+
+def pyramid_orders(request):
+    cursor = conn.cursor()
+    # ruleid: python-sql-string-format
+    cursor.execute("SELECT * FROM orders WHERE owner = '" + request.params["owner"] + "'")
+    # ok: python-sql-string-format
+    cursor.execute("SELECT * FROM orders WHERE owner = ?", (request.params["owner"],))
+
+
+async def aio_orders(request):
+    cursor = conn.cursor()
+    # ruleid: python-sql-string-format
+    cursor.execute(f"SELECT * FROM orders WHERE tag = '{request.query['tag']}'")
+
+
+class OrderResource:
+    def on_get(self, req, resp, order_id):
+        cur = conn.cursor()
+        # Falcon path parameters are not sources: anchoring on every responder signature costs too much scan time.
+        # todoruleid: python-sql-string-format
+        cur.execute(f"SELECT * FROM orders WHERE id = {order_id}")
+        # ruleid: python-sql-string-format
+        cur.execute("SELECT * FROM orders WHERE tag = '%s'" % req.get_param("tag"))
+
+
+def handler(event, context):
+    cur = conn.cursor()
+    # ruleid: python-sql-string-format
+    cur.execute("DELETE FROM sessions WHERE id = '%s'" % event["pathParameters"]["id"])
+    # ok: python-sql-string-format
+    cur.execute("DELETE FROM sessions WHERE id = ?", (event["pathParameters"]["id"],))

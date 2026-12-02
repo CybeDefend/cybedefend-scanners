@@ -1,0 +1,65 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-wordpress-ajax-missing-capability-check
+    languages: [php]
+    severity: WARNING
+    message: >-
+      A WordPress handler registered on a wp_ajax_ hook (any logged-in user) or
+      an admin_post_ hook changes options, plugins, themes, roles, users, posts
+      or files, and the same function never calls current_user_can(). Every
+      logged-in account, including a subscriber who registered on the site, can
+      call admin-ajax.php or admin-post.php with this action and change site
+      settings or other users' data. A nonce does not replace this check: it
+      proves the request came from a page, not that the user may perform it.
+      Call current_user_can() with the capability that matches the action (for
+      example manage_options or edit_post with the post ID) before changing
+      anything, and stop with wp_send_json_error() or wp_die() otherwise.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      add_action($HOOK, $CB, ...);
+                      ...
+                  # $...MID spans the statements of the same level only (a deep ... is much slower).
+                  - pattern-inside: |
+                      function $FN(...) { ... }
+                      $...MID;
+                      add_action($HOOK, $CB, ...);
+              - pattern: |
+                  function $FN(...) { $...BODY; }
+              - metavariable-comparison:
+                  comparison: str($CB) == str($FN)
+          - patterns:
+              - pattern-inside: |
+                  class $CLASS {
+                    ...
+                    function $INIT(...) { ... }
+                    ...
+                  }
+              - pattern-inside: |
+                  function $INIT(...) { ... add_action($HOOK, [$OBJ, $CB], ...); ... }
+                  ...
+              - pattern: |
+                  function $FN(...) { $...BODY; }
+              - metavariable-comparison:
+                  comparison: str($CB) == str($FN)
+          - pattern: 'add_action($HOOK, function (...) { $...BODY; }, ...)'
+      - metavariable-regex:
+          metavariable: $HOOK
+          regex: '^["''](wp_ajax_(?!nopriv_)|admin_post_(?!nopriv_))[\w-]+["'']$'
+      - metavariable-regex:
+          metavariable: $...BODY
+          regex: '(?s)^(?!.*\b(current_user_can|user_can|current_user_can_for_blog|is_super_admin|has_cap)\s*\()(?!.*\b\w*(permission|capabilit|authori[sz])\w*\s*\()(?=.*(\b(update_option|delete_option|add_option|update_site_option|delete_site_option|wp_update_post|wp_delete_post|wp_trash_post|wp_insert_user|wp_delete_user|activate_plugins?|deactivate_plugins|delete_plugins|switch_theme|set_role|add_role|add_cap|remove_cap|file_put_contents|unlink|move_uploaded_file)\s*\()).*$'
+    metadata:
+      cwe:
+        - "CWE-862: Missing Authorization"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/862.html
+        - https://developer.wordpress.org/plugins/security/checking-user-capabilities/
+        - https://developer.wordpress.org/reference/functions/current_user_can/
+      technology: [php, wordpress]

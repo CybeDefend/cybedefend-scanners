@@ -1,0 +1,177 @@
+// Annotated test file for rust-ssrf. Deliberately vulnerable: do not run.
+use actix_web::{web, HttpRequest, HttpResponse};
+use axum::extract::{Json, Query, State};
+use reqwest::Client;
+use url::Url;
+
+#[derive(Deserialize)]
+struct Fetch {
+    url: String,
+    id: String,
+}
+
+// actix-web: URL straight from the query string
+async fn preview(q: web::Query<Fetch>) -> HttpResponse {
+    // ruleid: rust-ssrf
+    let body = reqwest::get(&q.url).await.unwrap().text().await.unwrap();
+    HttpResponse::Ok().body(body)
+}
+
+// axum: client from state, URL from the JSON body
+async fn webhook(State(state): State<AppState>, Json(f): Json<Fetch>) -> String {
+    // ruleid: rust-ssrf
+    state.http_client.post(&f.url).send().await.unwrap();
+    String::new()
+}
+
+// parsed URL is still attacker-chosen
+async fn parsed(Query(f): Query<Fetch>) -> String {
+    let url = Url::parse(&f.url).unwrap();
+    let client = Client::new();
+    // ruleid: rust-ssrf
+    client.get(url).send().await.unwrap();
+    String::new()
+}
+
+// builder chain and request()
+async fn builder(Query(f): Query<Fetch>) -> String {
+    let target = f.url.clone();
+    // ruleid: rust-ssrf
+    reqwest::Client::builder().build().unwrap().get(target.as_str()).send().await;
+    let client = reqwest::Client::new();
+    // ruleid: rust-ssrf
+    client.request(reqwest::Method::GET, &target).send().await;
+    String::new()
+}
+
+// ureq and blocking reqwest
+async fn ureq_fetch(req: HttpRequest) -> HttpResponse {
+    let target = req.headers().get("x-callback").unwrap().to_str().unwrap().to_string();
+    // ruleid: rust-ssrf
+    ureq::get(&target).call().unwrap();
+    // ruleid: rust-ssrf
+    reqwest::blocking::get(target).unwrap();
+    HttpResponse::Ok().finish()
+}
+
+// host joined from the request
+async fn host_join(Query(f): Query<Fetch>) -> String {
+    let url = format!("http://{}/status", f.url);
+    // ruleid: rust-ssrf
+    reqwest::get(url).await.unwrap();
+    String::new()
+}
+
+// Rocket route parameter
+#[rocket::get("/proxy?<target>")]
+async fn proxy(target: String) -> String {
+    let client = reqwest::Client::new();
+    // ruleid: rust-ssrf
+    client.get(&target).send().await.unwrap().text().await.unwrap()
+}
+
+// ---- negatives ----
+
+// fixed host, request value only in the path
+async fn fixed_host(Query(f): Query<Fetch>, State(client): State<Client>) -> String {
+    let url = format!("https://api.github.com/users/{}", f.id);
+    // ok: rust-ssrf
+    client.get(&url).send().await.unwrap();
+    String::new()
+}
+
+// base URL from configuration, request value in the path
+async fn config_base(Query(f): Query<Fetch>, State(state): State<AppState>) -> String {
+    let url = format!("{}/v1/items/{}", state.config.api_base, f.id);
+    // ok: rust-ssrf
+    state.client.get(url).send().await.unwrap();
+    String::new()
+}
+
+// relative path joined to a configured base URL
+async fn config_join(Query(f): Query<Fetch>, State(settings): State<Settings>, State(client): State<Client>) -> String {
+    let url = settings.proxy.api_base.join(&f.id).unwrap();
+    // ok: rust-ssrf
+    client.get(url).send().await.unwrap();
+    String::new()
+}
+
+async fn config_join_chain(Query(f): Query<Fetch>, State(settings): State<Settings>, State(client): State<Client>) -> String {
+    let url = settings
+        .proxy
+        .api
+        .join(&f.id)
+        .unwrap();
+    // ok: rust-ssrf
+    client.get(url).send().await.unwrap();
+    String::new()
+}
+
+// joined to a URL that itself comes from the request
+async fn request_join(Query(f): Query<Fetch>, State(client): State<Client>) -> String {
+    let base = Url::parse(&f.url).unwrap();
+    let url = base.join("/status").unwrap();
+    // ruleid: rust-ssrf
+    client.get(url).send().await.unwrap();
+    String::new()
+}
+
+// query parameters are encoded by the client
+async fn query_params(Query(f): Query<Fetch>, State(client): State<Client>) -> String {
+    // ok: rust-ssrf
+    client.get("https://search.example.com/api").query(&[("q", &f.url)]).send().await.unwrap();
+    String::new()
+}
+
+// host checked against an allowlist
+async fn allowlisted(Query(f): Query<Fetch>, State(client): State<Client>) -> String {
+    let url = Url::parse(&f.url).unwrap();
+    if url.host_str() != Some("images.example.com") {
+        return String::new();
+    }
+    // ok: rust-ssrf
+    client.get(url).send().await.unwrap();
+    String::new()
+}
+
+async fn allowlist_set(Query(f): Query<Fetch>, State(client): State<Client>) -> String {
+    if !ALLOWED_URLS.contains(&f.url.as_str()) {
+        return String::new();
+    }
+    // ok: rust-ssrf
+    client.get(&f.url).send().await.unwrap();
+    String::new()
+}
+
+// checked by a validation function
+async fn validated(Query(f): Query<Fetch>, State(client): State<Client>) -> String {
+    let url = Url::parse(&f.url).unwrap();
+    RemoteImage::validate(&mut pool, url.clone().into()).await.unwrap();
+    // ok: rust-ssrf
+    client.get(url).send().await.unwrap();
+    String::new()
+}
+
+// URL read back from the database
+async fn stored(Path(id): Path<String>, State(state): State<AppState>) -> String {
+    let feed = Feed::read(&state.pool, &id).await.unwrap();
+    // ok: rust-ssrf
+    state.client.get(&feed.url).send().await.unwrap();
+    let row = sqlx::query_as::<_, Feed>("SELECT * FROM feeds WHERE id = $1").bind(&id).fetch_one(&state.pool).await.unwrap();
+    // ok: rust-ssrf
+    state.client.get(&row.url).send().await.unwrap();
+    String::new()
+}
+
+// a HashMap get() is not an HTTP call
+async fn map_get(Query(f): Query<Fetch>, State(state): State<AppState>) -> String {
+    // ok: rust-ssrf
+    let v = state.cache.get(&f.url);
+    String::new()
+}
+
+// helper without request input
+async fn refresh(client: &Client, url: &str) {
+    // ok: rust-ssrf
+    client.get(url).send().await.unwrap();
+}

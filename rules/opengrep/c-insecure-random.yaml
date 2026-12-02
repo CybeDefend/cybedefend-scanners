@@ -1,0 +1,50 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-insecure-random
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      A secret value (a key, token, password, nonce, salt, session id or IV)
+      is generated with rand(), random() or the drand48 family. These
+      generators are predictable: their state is small, usually seeded from
+      the time or the pid, and a few observed outputs reveal the following
+      ones, so an attacker can guess the secret and forge a session or
+      decrypt data. Draw secrets from the operating system's CSPRNG:
+      getrandom() or getentropy() on Linux and the BSDs, arc4random_buf(),
+      RAND_bytes() from OpenSSL, BCryptGenRandom() on Windows, or
+      std::random_device only where it is documented to be non-
+      deterministic.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $DST = <... $RAND(...) ...>
+              - pattern: $T $DST = <... $RAND(...) ...>;
+              - pattern: $DST[$I] = <... $RAND(...) ...>
+          - metavariable-regex:
+              metavariable: $DST
+              regex: '(?i)^[\w.>\[\]-]*?(secret|token|passw|passphrase|nonce|salt|sess_?id|session_?(id|key|token)|csrf|otp|challenge|cookie|apikey|api_key|auth_?key|(crypt|aes|des|hmac|sym|priv|master|enc|sign|session|secret|shared)_?key|key_?(material|bytes|buf)|(^|_)iv)\w*$'
+          - metavariable-regex:
+              metavariable: $RAND
+              regex: ^(std::)?(rand|random|rand_r|drand48|erand48|lrand48|nrand48|mrand48|jrand48)$
+      - patterns:
+          - pattern-inside: |
+              $RT $GEN(...) { ... }
+          - metavariable-regex:
+              metavariable: $GEN
+              regex: (?i)^\w*(gen|make|create|new)\w*(token|secret|passw|nonce|salt|session|sessid|otp|csrf|(crypt|aes|enc|priv|secret|session|api|auth|master|sym)_?key)\w*$
+          - pattern: $RAND(...)
+          - metavariable-regex:
+              metavariable: $RAND
+              regex: ^(std::)?(rand|random|rand_r|drand48|erand48|lrand48|nrand48|mrand48|jrand48)$
+    metadata:
+      cwe:
+        - "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
+        - "CWE-330: Use of Insufficiently Random Values"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/MSC30-C.+Do+not+use+the+rand%28%29+function+for+generating+pseudorandom+numbers
+        - https://man7.org/linux/man-pages/man2/getrandom.2.html

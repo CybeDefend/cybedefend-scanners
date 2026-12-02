@@ -53,3 +53,20 @@ class PreviewController
         return $twig->createTemplate($page->getBody())->render([]);
     }
 }
+
+// Drupal inline_template render element.
+function drupal_preview(array &$form, $form_state)
+{
+    $form['preview'] = [
+        '#type' => 'inline_template',
+        // ruleid: php-tainted-template-injection
+        '#template' => $form_state->getValue('template'),
+    ];
+    $form['greeting'] = [
+        '#type' => 'inline_template',
+        // ok: php-tainted-template-injection
+        '#template' => '<p>Hello {{ name }}</p>',
+        '#context' => ['name' => $form_state->getValue('name')],
+    ];
+    return $form;
+}

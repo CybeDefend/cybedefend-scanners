@@ -1,0 +1,71 @@
+// Annotated test file for scala-zip-slip. Deliberately vulnerable: do not run.
+package example.zipslip
+
+import java.io.{File, FileOutputStream, InputStream}
+import java.nio.file.{Files, Path, Paths, StandardCopyOption}
+import java.util.zip.{ZipEntry, ZipInputStream}
+
+object Unzip {
+
+  def extract(in: InputStream, dest: File): Unit = {
+    val zis = new ZipInputStream(in)
+    var entry = zis.getNextEntry
+    while (entry != null) {
+      val out = new File(dest, entry.getName)
+      // ruleid: scala-zip-slip
+      val fos = new FileOutputStream(out)
+      fos.close()
+      entry = zis.getNextEntry
+    }
+  }
+
+  def extractNio(zis: ZipInputStream, target: Path): Unit = {
+    Iterator.continually(zis.getNextEntry).takeWhile(_ != null).foreach { zipEntry =>
+      val file = target.resolve(zipEntry.getName)
+      // ruleid: scala-zip-slip
+      Files.copy(zis, file, StandardCopyOption.REPLACE_EXISTING)
+    }
+  }
+
+  def extractString(zis: ZipInputStream, dir: String): Unit = {
+    val entry = zis.getNextEntry
+    val name = entry.getName
+    // ruleid: scala-zip-slip
+    Files.copy(zis, Paths.get(dir + "/" + name))
+  }
+
+  // --- negatives ---
+
+  def extractChecked(zis: ZipInputStream, dest: File): Unit = {
+    val entry = zis.getNextEntry
+    val out = new File(dest, entry.getName)
+    if (!out.getCanonicalPath.startsWith(dest.getCanonicalPath + File.separator)) {
+      throw new SecurityException("entry outside target dir")
+    }
+    // ok: scala-zip-slip
+    val fos = new FileOutputStream(out)
+    fos.close()
+  }
+
+  def extractNormalized(zis: ZipInputStream, target: Path): Unit = {
+    val entry = zis.getNextEntry
+    val p = target.resolve(entry.getName).normalize()
+    if (!p.normalize().startsWith(target)) throw new SecurityException("zip slip")
+    // ok: scala-zip-slip
+    Files.copy(zis, p)
+  }
+
+  def flatten(zis: ZipInputStream, dest: File): Unit = {
+    val entry = zis.getNextEntry
+    val base = new File(entry.getName).getName
+    // ok: scala-zip-slip
+    val fos = new FileOutputStream(new File(dest, base))
+    fos.close()
+  }
+
+  def listOnly(zis: ZipInputStream): Seq[String] = {
+    val entry = zis.getNextEntry
+    // ok: scala-zip-slip
+    Seq(entry.getName)
+  }
+}

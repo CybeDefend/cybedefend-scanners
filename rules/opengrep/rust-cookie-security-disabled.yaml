@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-cookie-security-disabled
+    languages: [rust]
+    severity: INFO
+    message: >-
+      A cookie or session cookie is configured with Secure or HttpOnly
+      explicitly turned off (cookie Cookie::build(...).secure(false) or
+      .http_only(false), actix-session cookie_secure(false) or
+      cookie_http_only(false), tower-sessions with_secure(false) or
+      with_http_only(false)). Without Secure the browser also sends the cookie
+      over plain HTTP, where anyone on the network can read it; without
+      HttpOnly any script injected into the page can read the session cookie
+      and send it to an attacker. Keep both flags on for session and
+      authentication cookies (they are the defaults in these crates) and set
+      SameSite to Lax or Strict; for local development without TLS, tie the
+      flag to an explicit setting rather than a constant false.
+    patterns:
+      - pattern-either:
+          - pattern: $C.secure(false)
+          - pattern: $C.http_only(false)
+          - pattern: $C.cookie_secure(false)
+          - pattern: $C.cookie_http_only(false)
+          - pattern: $C.with_secure(false)
+          - pattern: $C.with_http_only(false)
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+        - https://docs.rs/cookie/latest/cookie/struct.CookieBuilder.html
+      technology: [cookie, actix-session, tower-sessions]

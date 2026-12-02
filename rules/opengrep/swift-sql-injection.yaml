@@ -1,0 +1,209 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-sql-injection
+    languages: [swift]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request (Vapor, Hummingbird) or from a deep
+      link or a web page message reaches SQL text that is run without
+      binding: sqlite3_exec / sqlite3_prepare, GRDB execute(sql:) and
+      fetch(sql:), FMDB executeQuery / executeUpdate, SQLite.swift run /
+      prepare, SQLKit SQLRaw or an unsafeRaw interpolation, PostgresNIO
+      unsafeSQL or simpleQuery. A quote in that value ends the string
+      literal, so the sender reads or changes any row the connection can
+      reach. Keep the SQL a constant with placeholders and bind the values
+      (sqlite3_bind_text, GRDB arguments:, FMDB values:, the SQLKit
+      interpolation without unsafeRaw, which binds every value); map a
+      user-chosen column or sort order to a fixed list of names.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import Vapor
+                  ...
+              - pattern-inside: |
+                  import Hummingbird
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern: $REQ.$IN
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+                  - metavariable-regex:
+                      metavariable: $IN
+                      regex: ^(query|parameters|content|headers|cookies|body|url|uri)$
+              - patterns:
+                  - pattern: $CTX.parameters
+                  - metavariable-regex:
+                      metavariable: $CTX
+                      regex: ^(context|ctx)$
+              - patterns:
+                  - pattern: "$REQ.decode(as: $T, ...)"
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+              # `guard let` / `if let` bindings do not carry taint in the Swift
+              # engine: the bound name is made a source after the binding.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V: $VT = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V = $E { ... }
+                      - pattern-inside: |
+                          if let $V: $VT = $E { ... }
+                      - pattern-inside: |
+                          if let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - pattern: $V
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V0 = $E0, let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V0 = $E0, let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E0
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - metavariable-pattern:
+                      metavariable: $E
+                      pattern: $V0
+                  - pattern: $V
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func application(..., open $U: URL, ...) -> Bool { ... }
+              - pattern-inside: |
+                  func $F(..., openURLContexts $U: Set<UIOpenURLContext>, ...) { ... }
+              - pattern-inside: |
+                  func $F(..., continue $U: NSUserActivity, ...) { ... }
+              - pattern-inside: |
+                  func $F(..., continue $U: NSUserActivity, ...) -> Bool { ... }
+              - pattern-inside: |
+                  func $F(..., didReceive $U: WKScriptMessage, ...) { ... }
+              - pattern-inside: |
+                  func $F(..., didReceive $U: WKScriptMessage, ...) async -> $RT { ... }
+              - pattern-inside: |
+                  $X.onOpenURL { $U in ... }
+              - pattern-inside: |
+                  $X.onContinueUserActivity($TYPE) { $U in ... }
+          - pattern-either:
+              - pattern: $U
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V = $E { ... }
+                      - pattern-inside: |
+                          if let $V = $E, ... { ... }
+                  - metavariable-pattern:
+                      metavariable: $E
+                      pattern: $U
+                  - pattern: $V
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V0 = $E0, let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V0 = $E0, let $V = $E, ... { ... }
+                  - metavariable-pattern:
+                      metavariable: $E0
+                      pattern: $U
+                  - metavariable-pattern:
+                      metavariable: $E
+                      pattern: $V0
+                  - pattern: $V
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $CAST($X)
+              - pattern: "UUID(uuidString: $X)"
+          - metavariable-regex:
+              metavariable: $CAST
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|Decimal)$
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.query[$T.self, at: $K]"
+              - pattern: "$REQ.query.get($T.self, at: $K)"
+              - pattern: "$REQ.parameters.get($K, as: $T.self)"
+              - pattern: "$REQ.content.get($T.self, at: $K)"
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID|Decimal)$
+      - patterns:
+          - pattern: $X.$P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(count|isEmpty|hashValue|hasPrefix|hasSuffix|contains)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: sqlite3_exec($DB, $Q, ...)
+              - pattern: sqlite3_prepare($DB, $Q, ...)
+              - pattern: sqlite3_prepare_v2($DB, $Q, ...)
+              - pattern: sqlite3_prepare_v3($DB, $Q, ...)
+              - pattern: "$DB.execute(sql: $Q, ...)"
+              - pattern: "$T.fetchAll($DB, sql: $Q, ...)"
+              - pattern: "$T.fetchOne($DB, sql: $Q, ...)"
+              - pattern: "$T.fetchCursor($DB, sql: $Q, ...)"
+              - pattern: "$T.fetchSet($DB, sql: $Q, ...)"
+              - pattern: "$DB.makeStatement(sql: $Q)"
+              - pattern: "SQLRequest(sql: $Q, ...)"
+              - pattern: SQLRaw($Q)
+              - pattern: "PostgresQuery(unsafeSQL: $Q, ...)"
+              - pattern: $DB.simpleQuery($Q, ...)
+              - pattern: ".sql(raw: $Q)"
+              - patterns:
+                  - pattern: SQLQueryString($Q)
+                  - metavariable-regex:
+                      metavariable: $Q
+                      regex: ^(?!"([^"\\]|\\.)*"$)
+              - patterns:
+                  - pattern: $DB.$M($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(executeQuery|executeUpdate|executeStatements)$
+              - patterns:
+                  - pattern: $DB.$M($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(run|prepare|scalar|execute)$
+                  - metavariable-regex:
+                      metavariable: $DB
+                      regex: (?i)^(self\.)?(db|database|conn|connection|sqlite|sqliteDB)$
+              - patterns:
+                  - pattern: $DB.raw($Q)
+                  - metavariable-regex:
+                      metavariable: $Q
+                      regex: '.*\\\((unsafeRaw|raw):'
+          - focus-metavariable: $Q
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+        - https://www.sqlite.org/c3ref/bind_blob.html
+      technology: [vapor, hummingbird, sqlite, grdb, fmdb]

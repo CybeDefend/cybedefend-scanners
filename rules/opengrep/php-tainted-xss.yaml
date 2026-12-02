@@ -5,13 +5,14 @@ rules:
     severity: WARNING
     message: >-
       Request input is written into the HTML response without escaping (echo,
-      print, printf, exit, a short echo tag, a Symfony Response or a Laravel
-      response()). An attacker sends a victim a link whose parameter carries a
-      script, which then runs in the victim's session on this site and can steal
-      data or act as the victim. Escape at output with htmlspecialchars(value,
-      ENT_QUOTES, 'UTF-8') (or esc_html()/esc_attr() in WordPress), render
-      through a template engine with auto-escaping (Twig, Blade {{ }}), or
-      return a JsonResponse.
+      print, printf, exit, a short echo tag, a Symfony Response, a Laravel
+      response(), a PSR-7 response body, Drupal Markup::create() or the
+      CodeIgniter output class). An attacker sends a victim a link whose
+      parameter carries a script, which then runs in the victim's session on
+      this site and can steal data or act as the victim. Escape at output with
+      htmlspecialchars(value, ENT_QUOTES, 'UTF-8') (or esc_html()/esc_attr() in
+      WordPress), render through a template engine with auto-escaping (Twig,
+      Blade {{ }}), or return a JsonResponse.
     mode: taint
     options:
       taint_assume_safe_functions: true
@@ -42,6 +43,39 @@ rules:
           - pattern: Input::all(...)
           - pattern: request($KEY, ...)
           - pattern: $UPLOAD->getClientOriginalName()
+          - pattern: $this->input->raw_input_stream
+      # WordPress query vars, except the core ones WP_Query reduces to numbers.
+      - patterns:
+          - pattern: get_query_var($QV, ...)
+          - metavariable-regex:
+              metavariable: $QV
+              regex: ^(?!["'](m|year|monthnum|day|hour|minute|second|w|p|page_id|paged|page|cpage|cat|author|attachment_id|subpost_id|posts_per_page|preview_id|comments_per_page)["']$)
+      - patterns:
+          - pattern: $this->input->$IM(...)
+          - metavariable-regex:
+              metavariable: $IM
+              regex: ^(get|post|cookie|get_post|post_get|request_headers|get_request_header|input_stream|user_agent)$
+      - patterns:
+          - pattern: $this->params()->$PM(...)
+          - metavariable-regex:
+              metavariable: $PM
+              regex: ^(fromQuery|fromPost|fromRoute|fromHeader|fromFiles)$
+      - patterns:
+          - pattern: $FS->$FM(...)
+          - metavariable-regex:
+              metavariable: $FM
+              regex: ^(getValue|getValues|getUserInput)$
+          - metavariable-regex:
+              metavariable: $FS
+              regex: ^\$(form_state|formState)$
+      - patterns:
+          - pattern: $R->getAttribute($ATTR, ...)
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: (?i)^['"](?!.*(user|session|route|identity|auth|token|csrf|locale|lang|flash|tenant|account|member|principal|jwt|claim|middleware|handler|context|client|^_|ip['"]))[\w.-]+['"]$
+          - metavariable-regex:
+              metavariable: $R
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|Yii::\$app->request|Yii::\$app->getRequest\(\))$'
       - patterns:
           - pattern: $_FILES[$FIELD][$PART]
           - metavariable-regex:
@@ -62,30 +96,20 @@ rules:
               regex: ^(query|request|cookies|headers|files)$
           - metavariable-regex:
               metavariable: $R
-              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\))$'
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|Yii::\$app->request|Yii::\$app->getRequest\(\))$'
       - patterns:
           - pattern-either:
-              - pattern: $R->get(...)
-              - pattern: $R->getContent(...)
-              - pattern: $R->toArray(...)
-              - pattern: $R->getPayload(...)
-              - pattern: $R->getQueryString(...)
-              - pattern: $R->input(...)
-              - pattern: $R->query(...)
-              - pattern: $R->post(...)
-              - pattern: $R->all(...)
-              - pattern: $R->only(...)
-              - pattern: $R->except(...)
-              - pattern: $R->cookie(...)
-              - pattern: $R->header(...)
-              - pattern: $R->string(...)
-              - pattern: $R->str(...)
-              - pattern: $R->json(...)
+              - patterns:
+                  - pattern: $R->$RM(...)
+                  - metavariable-regex:
+                      metavariable: $RM
+                      regex: ^(get|getContent|toArray|getPayload|getQueryString|input|query|post|all|only|except|cookie|header|string|str|json|collect|getQueryParams|getParsedBody|getCookieParams|getHeaderLine|getHeader|getBody|getQueryParam|getParsedBodyParam|getParam|getParams|get_param|get_params|get_json_params|get_body_params|get_query_params|get_url_params|get_file_params|get_body|get_header|get_headers|getGet|getPost|getVar|getJSON|getJsonVar|getRawInput|getRawInputVar|getPostGet|getGetPost|getCookie|getQuery|getData|getBodyParams|getBodyParam|getRawBody|getReferrer)$
               - pattern: $R->route($ROUTEKEY, ...)
-              - pattern: $R->collect(...)
+              - pattern: $R->getBody()->getContents()
+              - pattern: (string) $R->getBody()
           - metavariable-regex:
               metavariable: $R
-              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\))$'
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|Yii::\$app->request|Yii::\$app->getRequest\(\))$'
       - patterns:
           - pattern-either:
               - pattern-inside: function $FUNC(..., Request $R, ...) { ... }
@@ -256,6 +280,13 @@ rules:
           - pattern: $ESC->escapeHtmlAttr(...)
           - pattern: $P->purify(...)
           - pattern: twig_escape_filter(...)
+          - pattern: Html::escape(...)
+          - pattern: \Drupal\Component\Utility\Html::escape(...)
+          - pattern: Xss::filter(...)
+          - pattern: Xss::filterAdmin(...)
+          - pattern: html_escape(...)
+          - pattern: Html::encode(...)
+          - pattern: \yii\helpers\Html::encode(...)
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -276,10 +307,19 @@ rules:
           - pattern-not: response($X, $S, [..., 'Content-Type' => $CT, ...])
           - pattern-not: print_r($X, true)
       - patterns:
-          - pattern: $RESP->setContent($X)
+          - pattern-either:
+              - pattern: $RESP->setContent($X)
+              - pattern: $RESP->getBody()->write($X)
           - metavariable-regex:
               metavariable: $RESP
               regex: (?i).*response\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: Markup::create($X)
+              - pattern: \Drupal\Core\Render\Markup::create($X)
+              - pattern: $this->output->set_output($X)
+              - pattern: $this->output->append_output($X)
+          - focus-metavariable: $X
     metadata:
       cwe:
         - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
@@ -291,4 +331,4 @@ rules:
         - https://cwe.mitre.org/data/definitions/79.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
         - https://www.php.net/manual/en/function.htmlspecialchars.php
-      technology: [php, symfony, laravel, wordpress]
+      technology: [php, symfony, laravel, wordpress, drupal, slim, codeigniter]

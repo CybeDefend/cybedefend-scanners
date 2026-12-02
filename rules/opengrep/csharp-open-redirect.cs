@@ -175,4 +175,35 @@ namespace Samples
             app.MapGet("/go", (string to) => Results.Redirect(to));
         }
     }
+
+    public class LoginModel : PageModel
+    {
+        [BindProperty(SupportsGet = true)]
+        public string ReturnUrl { get; set; }
+
+        public IActionResult OnPost()
+        {
+            // ruleid: csharp-open-redirect
+            return Redirect(ReturnUrl);
+        }
+
+        public IActionResult OnPostLocal()
+        {
+            // ok: csharp-open-redirect
+            return LocalRedirect(ReturnUrl);
+        }
+    }
+
+    public static class AuthEndpoints
+    {
+        public static void Map(WebApplication app)
+        {
+            app.MapGet("/logout", ([FromQuery] string next) =>
+                // ruleid: csharp-open-redirect
+                Results.Redirect(next));
+            app.MapGet("/logout-local", ([FromQuery] string next) =>
+                // ok: csharp-open-redirect
+                Results.LocalRedirect(next));
+        }
+    }
 }

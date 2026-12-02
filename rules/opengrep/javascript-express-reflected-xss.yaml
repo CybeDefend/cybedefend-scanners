@@ -4,9 +4,11 @@ rules:
     languages: [javascript, typescript]
     severity: WARNING
     message: >-
-      A value from the HTTP request is written into the response body with
-      res.send, res.write or res.end. Express sends a string from res.send as
-      text/html, so markup in the value (<script>, an onerror attribute) runs
+      A value from the HTTP request is written into an HTML response body:
+      Express res.send, res.write or res.end (Express sends a string from
+      res.send as text/html), a Fastify reply or Hapi response typed as
+      text/html, Hono's c.html, a Response with an HTML Content-Type (Next.js
+      and Remix route handlers) or an HTML Lambda proxy response. Markup in the value (<script>, an onerror attribute) runs
       in the victim's browser on this site's origin, where it can read the
       page and act with the user's session. Return data with res.json(),
       render it through a template engine that escapes by default, or escape
@@ -36,6 +38,8 @@ rules:
               - pattern: $REQ.query(...)
               - pattern: $REQ.json()
               - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+              - pattern: $REQ.state
               - patterns:
                   - pattern: $REQ.get("$HEADER")
                   - metavariable-regex:
@@ -51,6 +55,9 @@ rules:
               - pattern: $CTX.querystring
               - pattern: $CTX.headers
               - pattern: $CTX.cookies.get(...)
+              - pattern: $CTX.header
+              - pattern: $CTX.url
+              - pattern: $CTX.originalUrl
           - metavariable-regex:
               metavariable: $CTX
               regex: ^(ctx|context)$
@@ -58,9 +65,48 @@ rules:
       - pattern: $EVENT.multiValueQueryStringParameters
       - pattern: $EVENT.pathParameters
       - pattern: event.body
+      - pattern: event.headers
       - patterns:
-          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - pattern-either:
+              - pattern: |
+                  function $H(..., {..., $P, ...}, ...) { ... }
+              - pattern: |
+                  function $H(..., {..., $P, ...}: $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|searchParams|url)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F(..., $FD: FormData, ...) { ... }
+              - pattern: |
+                  ($FD: FormData) => $BODY
+          - focus-metavariable: $FD
+      - patterns:
+          - pattern: |
+              function $F($PARENT, $ARGS, $CTX, ...) { ... }
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(_+\w*|parent|root|obj|source)$
+          - metavariable-regex:
+              metavariable: $ARGS
+              regex: ^(args|_args)$
+          - focus-metavariable: $ARGS
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
           - focus-metavariable: $1
+    pattern-propagators:
+      - patterns:
+          - pattern: $TO = $FROM.$GET(...)
+          - metavariable-regex:
+              metavariable: $GET
+              regex: ^(get|getAll)$
+        from: $FROM
+        to: $TO
     pattern-sanitizers:
       - pattern: parseInt(...)
       - pattern: parseFloat(...)
@@ -120,6 +166,21 @@ rules:
               ...
           - pattern-not-inside: $RES.type("=~/^((?!html).)*$/").send(...)
           - pattern-not-inside: $RES.status(...).type("=~/^((?!html).)*$/").send(...)
+          - focus-metavariable: $BODY
+      - patterns:
+          - pattern-either:
+              - pattern: $REPLY.type("=~/html/").send($BODY)
+              - pattern: $REPLY.header("=~/^[Cc]ontent-[Tt]ype$/", "=~/html/").send($BODY)
+              - pattern: $REPLY.code($C).type("=~/html/").send($BODY)
+              - pattern: $H.response($BODY).type("=~/html/")
+              - pattern: $H.response($BODY).header("=~/^[Cc]ontent-[Tt]ype$/", "=~/html/")
+              - pattern: 'new Response($BODY, {..., headers: {..., "Content-Type": "=~/html/", ...}, ...})'
+              - pattern: 'new Response($BODY, {..., headers: {..., "content-type": "=~/html/", ...}, ...})'
+              - pattern: 'new NextResponse($BODY, {..., headers: {..., "Content-Type": "=~/html/", ...}, ...})'
+              - pattern: 'new NextResponse($BODY, {..., headers: {..., "content-type": "=~/html/", ...}, ...})'
+              - pattern: c.html($BODY, ...)
+              - pattern: '{..., headers: {..., "Content-Type": "=~/html/", ...}, ..., body: $BODY, ...}'
+              - pattern: '{..., body: $BODY, ..., headers: {..., "Content-Type": "=~/html/", ...}, ...}'
           - focus-metavariable: $BODY
     metadata:
       cwe:

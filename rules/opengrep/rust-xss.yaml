@@ -1,0 +1,234 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-xss
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into an HTML response without
+      escaping: axum Html, Rocket RawHtml, warp::reply::html, maud PreEscaped,
+      or an actix-web or hyper response whose content type is text/html. A value
+      containing <script> or an event handler attribute runs in the victim's
+      browser on this site's origin, so the attacker can steal the session, act
+      as the user or change what the page shows. Render HTML with a template
+      engine that escapes by default (askama, maud html!, tera or minijinja with
+      autoescape) and let it insert the value, or escape it with
+      html_escape::encode_text (encode_double_quoted_attribute inside an
+      attribute); never wrap request data in PreEscaped.
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern: |
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                  - patterns:
+                      - pattern: |
+                          #[$ATTR(...)]
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $ATTR
+                          regex: ^((rocket|actix_web)::)?(get|post|put|patch|delete|head|options|route)$
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^((&\s*(\x27\w+\s+)?)?(str|RawStr)|String|Option<\s*(&\s*(\x27\w+\s+)?)?(str|String)\s*>|Vec<String>|PathBuf|(rocket::)?(http::uri::)?Segments<.*>)$'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-inside: |
+                  while let Some($FLD) = <... $MP.$NEXT() ...> { ... }
+              - metavariable-regex:
+                  metavariable: $MP
+                  regex: (?i)^(mut\s+)?\w*(multipart|payload)\w*$
+              - metavariable-regex:
+                  metavariable: $NEXT
+                  regex: ^(next_field|try_next|next)$
+              - pattern: $FLD
+    pattern-propagators:
+      - pattern: $S.push_str($X)
+        from: $X
+        to: $S
+      - pattern: $S.push($X)
+        from: $X
+        to: $S
+      - pattern: $S.extend($X)
+        from: $X
+        to: $S
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.parse::<$N>()
+              - pattern: $N::from_str(...)
+              - pattern: $N::parse_str(...)
+              - pattern: $N::try_from(...)
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)$'
+      - patterns:
+          - pattern: "let $V: $N = $E;"
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^(Option<|Vec<)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)>?$'
+          - focus-metavariable: $E
+      - pattern-either:
+          - pattern: $X.len()
+          - pattern: $X.is_empty()
+          - pattern: $X.count()
+          - pattern: $X.app_data(...)
+          - pattern: $X.app_data::<$T>()
+          - pattern: $X.extensions()
+          - pattern: $X.extensions_mut()
+          - pattern: $X.peer_addr()
+          - pattern: $X.app_config()
+          - pattern: $X.method()
+          - pattern: $X.version()
+          - pattern: $X.conn_data::<$T>()
+          - pattern: $X.is_some()
+          - pattern: $X.is_none()
+          - pattern: $X.is_ok()
+          - pattern: $X.is_err()
+          - pattern: $X.read_to_end(...)
+          - pattern: $X.limit
+          - pattern: $X.offset
+          - pattern: $X.page
+          - pattern: $X.page_size
+          - pattern: $X.per_page
+          - pattern: $X.page_number
+          - pattern: $X.page_num
+          - pattern: $X.count
+          - pattern: $X.skip
+          - pattern: $X.take
+          - pattern: $X.size
+          - pattern: $X.max_results
+          - pattern: $X.year
+          - pattern: $X.month
+          - pattern: $X.day
+          - pattern: $X.hour
+          - pattern: $X.minute
+          - pattern: $X.timestamp
+          - pattern: $X.since
+          - pattern: $X.until
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X)
+          - pattern-not: $SET.$C(&$Y.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C($X)
+          - pattern-not: $SET.$C(&$Y)
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $F(..., $X, ...)
+              - pattern: $F(..., &$X, ...)
+              - pattern: $F(..., $X.clone().$CONV(), ...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: '(?i)^([\w:]*::|[\w.]*\.)?\w*(validat|verif|sanitiz|check|is_safe|is_allowed|is_valid|ensure_)\w*$'
+          - metavariable-regex:
+              metavariable: $X
+              regex: '^[A-Za-z_][\w.]*$'
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $O.$M(...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(fetch_one|fetch_all|fetch_optional|get_result|get_results|load|first|one|all|query_row|find_by_id|get_one)$
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^([A-Z]\w*::)+(read|find|get|fetch|load|select|lookup|query)(_\w+)?$
+      - patterns:
+          - pattern-either:
+              - pattern: $O.read_to_string(...)
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^((std|tokio)::)?fs::(read|read_to_string)$
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^((html_escape::)?encode_(text|safe|quoted_attribute|double_quoted_attribute|single_quoted_attribute|unquoted_attribute|text_to_string|safe_to_string)|(askama_escape::|askama::)?escape|v_htmlescape::escape|htmlescape::encode_(minimal|attribute)|ammonia::clean|(tera::)?escape_html|(maud::)?Escaper::new|serde_json::to_string)$
+              - pattern: $T.render(...)
+              - pattern: $T.render_once(...)
+              - pattern: $T.render_template(...)
+              - pattern: $T.into_string()
+              - pattern: $T.call(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Html($X)
+              - pattern: Html::from($X)
+              - pattern: $PA::Html($X)
+              - pattern: $PA::$PB::Html($X)
+              - pattern: RawHtml($X)
+              - pattern: $PA::RawHtml($X)
+              - pattern: $PA::$PB::RawHtml($X)
+              - pattern: $PA::$PB::$PC::RawHtml($X)
+              - pattern: content::Html($X)
+              - pattern: PreEscaped($X)
+              - pattern: maud::PreEscaped($X)
+              - pattern: warp::reply::html($X)
+              - pattern: reply::html($X)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $B.content_type($CT).body($X)
+                      - pattern: $B.insert_header($CT).body($X)
+                      - pattern: $B.header(CONTENT_TYPE, $CT).body($X)
+                      - pattern: $B.header(header::CONTENT_TYPE, $CT).body($X)
+                  - metavariable-regex:
+                      metavariable: $CT
+                      regex: '(?i)^(.*html.*|mime::TEXT_HTML\w*)$'
+          - focus-metavariable: $X
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+        - https://docs.rs/html-escape/latest/html_escape/
+      technology: [actix-web, axum, rocket, warp, maud]

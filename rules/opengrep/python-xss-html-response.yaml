@@ -1,0 +1,315 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-xss-html-response
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into an HTML response built by
+      hand: a Tornado handler's write/finish of a formatted string, a Pyramid
+      Response body (text/html by default), an aiohttp, Sanic, Starlette or
+      FastAPI HTML response. Nothing escapes it, so a link carrying <script> or
+      an event-handler attribute runs that script in the victim's browser with
+      their session. Render a template with autoescaping, or escape the value
+      with html.escape (tornado.escape.xhtml_escape in Tornado) before adding
+      it to the markup; return JSON for data.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$ATTR
+                  - pattern: request.$ATTR
+                  - pattern: self.request.$ATTR
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$METHOD(...)
+                  - pattern: request.$METHOD(...)
+                  - pattern: self.request.$METHOD(...)
+              - metavariable-regex:
+                  metavariable: $METHOD
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - focus-metavariable: $PARAM
+          - pattern: 'self.get_argument(...)'
+          - pattern: 'self.get_arguments(...)'
+          - pattern: 'self.get_query_argument(...)'
+          - pattern: 'self.get_query_arguments(...)'
+          - pattern: 'self.get_body_argument(...)'
+          - pattern: 'self.get_body_arguments(...)'
+          - pattern: 'self.get_cookie(...)'
+          - pattern: 'req.params'
+          - pattern: 'req.media'
+          - pattern: 'req.bounded_stream'
+          - pattern: 'req.matchdict'
+          - pattern: 'req.json_body'
+          - pattern: 'req.get_param(...)'
+          - pattern: 'req.get_param_as_list(...)'
+          - pattern: 'req.get_param_as_json(...)'
+          - pattern: 'req.get_media(...)'
+          - pattern: 'req.get_header(...)'
+          - pattern: 'event["queryStringParameters"]'
+          - pattern: 'event.get("queryStringParameters", ...)'
+          - pattern: 'event["multiValueQueryStringParameters"]'
+          - pattern: 'event.get("multiValueQueryStringParameters", ...)'
+          - pattern: 'event["pathParameters"]'
+          - pattern: 'event.get("pathParameters", ...)'
+          - pattern: 'event["body"]'
+          - pattern: 'event.get("body", ...)'
+          - pattern: 'event["headers"]'
+          - pattern: 'event.get("headers", ...)'
+          - patterns:
+              - pattern-inside: |
+                  class $HANDLER(..., $BASE, ...):
+                    ...
+                    def $VERB(self, ..., $PARAM, ...):
+                      ...
+              - metavariable-regex:
+                  metavariable: $BASE
+                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+              - metavariable-regex:
+                  metavariable: $VERB
+                  regex: ^(get|post|put|patch|delete)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|request|args|kwargs)$)
+              - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+          - pattern: decimal.Decimal(...)
+          - pattern: datetime.datetime.fromisoformat(...)
+          - pattern: datetime.date.fromisoformat(...)
+          - pattern: django.shortcuts.get_object_or_404(...)
+          - pattern: $OBJ.get_absolute_url(...)
+          - pattern: $VIEW.get_return_url(...)
+          - pattern: $VIEW.get_success_url(...)
+      - exact: true
+        patterns:
+          - pattern: $QS.$QUERY(...)
+          - metavariable-regex:
+              metavariable: $QS
+              regex: ^(.*\.objects|.*\.objects\..*|.*_set|.*_set\..*)$
+          - metavariable-regex:
+              metavariable: $QUERY
+              regex: ^(get|first|last|filter|exclude|all|count|exists|aggregate|latest|earliest|in_bulk|get_or_create|values|values_list|only|defer|select_related|prefetch_related|order_by|select_for_update|using)$
+      - exact: true
+        pattern-either:
+          - pattern: open(...).read(...)
+          - pattern: $FILE.read_text(...)
+          - pattern: $FILE.read_bytes(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+          - focus-metavariable: $X
+      - exact: true
+        pattern-either:
+          - pattern: markupsafe.escape(...)
+          - pattern: flask.escape(...)
+          - pattern: jinja2.escape(...)
+          - pattern: html.escape(...)
+          - pattern: tornado.escape.xhtml_escape(...)
+          - pattern: tornado.escape.json_encode(...)
+          - pattern: cgi.escape(...)
+          - pattern: bleach.clean(...)
+          - pattern: nh3.clean(...)
+          - pattern: django.utils.html.escape(...)
+          - pattern: django.utils.html.conditional_escape(...)
+          - pattern: django.utils.html.format_html("...", ...)
+          - pattern: django.utils.html.strip_tags(...)
+          - pattern: flask.jsonify(...)
+          - pattern: json.dumps(...)
+          - pattern: urllib.parse.quote(...)
+          - pattern: urllib.parse.quote_plus(...)
+          - pattern: urllib.parse.urlencode(...)
+          - pattern: django.utils.http.urlencode(...)
+          - pattern: django.utils.http.urlquote(...)
+          - pattern: django.utils.http.urlquote_plus(...)
+          - pattern: django.utils.html.json_script(...)
+          - pattern: django.utils.html.escapejs(...)
+          - pattern: django.template.defaultfilters.urlencode(...)
+          - pattern: $QUERYDICT.urlencode(...)
+          - pattern: flask.url_for(...)
+          - pattern: django.urls.reverse(...)
+      - exact: true
+        patterns:
+          - pattern: $CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(.*\.)?\w*(sanitiz|clean_html|escape|bleach|strip_tags)\w*$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: self.write($BODY)
+              - pattern: self.finish($BODY)
+          - metavariable-pattern:
+              metavariable: $BODY
+              pattern-either:
+                - pattern: f"..."
+                - pattern: '"..." + $X'
+                - pattern: $X + "..."
+                - pattern: '"..." % $X'
+                - pattern: '"...".format(...)'
+                - pattern: '"...".join(...)'
+          - pattern-not-inside: |
+              self.set_header("Content-Type", $CT)
+              ...
+          - focus-metavariable: $BODY
+      - patterns:
+          - pattern-either:
+              - pattern: pyramid.response.Response($BODY, ...)
+              - pattern: pyramid.response.Response(..., body=$BODY, ...)
+              - pattern: pyramid.response.Response(..., text=$BODY, ...)
+              - pattern: webob.Response($BODY, ...)
+              - pattern: webob.Response(..., text=$BODY, ...)
+          - pattern-not: $RESP(..., content_type=$CT, ...)
+          - pattern-not: $RESP(..., json_body=$J, ...)
+          - focus-metavariable: $BODY
+      - patterns:
+          - pattern-either:
+              - pattern: pyramid.response.Response($BODY, ..., content_type=$CT, ...)
+              - pattern: pyramid.response.Response(..., body=$BODY, ..., content_type=$CT, ...)
+              - pattern: pyramid.response.Response(..., text=$BODY, ..., content_type=$CT, ...)
+              - pattern: pyramid.response.Response(..., content_type=$CT, ..., body=$BODY, ...)
+              - pattern: pyramid.response.Response(..., content_type=$CT, ..., text=$BODY, ...)
+              - pattern: aiohttp.web.Response(..., text=$BODY, ..., content_type=$CT, ...)
+              - pattern: aiohttp.web.Response(..., body=$BODY, ..., content_type=$CT, ...)
+              - pattern: aiohttp.web.Response(..., content_type=$CT, ..., text=$BODY, ...)
+              - pattern: aiohttp.web.Response(..., content_type=$CT, ..., body=$BODY, ...)
+              - pattern: starlette.responses.Response($BODY, ..., media_type=$CT, ...)
+              - pattern: starlette.responses.Response(..., content=$BODY, ..., media_type=$CT, ...)
+              - pattern: starlette.responses.Response(..., media_type=$CT, ..., content=$BODY, ...)
+              - pattern: fastapi.Response($BODY, ..., media_type=$CT, ...)
+              - pattern: fastapi.Response(..., content=$BODY, ..., media_type=$CT, ...)
+              - pattern: fastapi.Response(..., media_type=$CT, ..., content=$BODY, ...)
+              - pattern: fastapi.responses.Response($BODY, ..., media_type=$CT, ...)
+              - pattern: fastapi.responses.Response(..., content=$BODY, ..., media_type=$CT, ...)
+              - pattern: fastapi.responses.Response(..., media_type=$CT, ..., content=$BODY, ...)
+          - metavariable-regex:
+              metavariable: $CT
+              regex: (?i)^["'][^"']*html
+          - focus-metavariable: $BODY
+      - patterns:
+          - pattern-either:
+              - pattern: starlette.responses.HTMLResponse($BODY, ...)
+              - pattern: starlette.responses.HTMLResponse(..., content=$BODY, ...)
+              - pattern: fastapi.responses.HTMLResponse($BODY, ...)
+              - pattern: fastapi.responses.HTMLResponse(..., content=$BODY, ...)
+              - pattern: sanic.response.html($BODY, ...)
+              - pattern: sanic.html($BODY, ...)
+          - focus-metavariable: $BODY
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+        - https://www.tornadoweb.org/en/stable/guide/security.html
+      technology: [tornado, pyramid, aiohttp, starlette, fastapi, sanic]

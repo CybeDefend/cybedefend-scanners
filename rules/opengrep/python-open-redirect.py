@@ -191,3 +191,82 @@ def query_first(request):
 def aliased_concat(request):
     # ruleid: python-open-redirect
     return dj_redirect(request.GET["host"] + "/welcome")
+
+
+# --- Tornado, aiohttp, Pyramid, Falcon, Sanic, Bottle and AWS Lambda ---
+class LoginHandler(RequestHandler):
+    def get(self):
+        # ruleid: python-open-redirect
+        self.redirect(self.get_argument("next"))
+
+    def post(self):
+        # ok: python-open-redirect
+        self.redirect("/home")
+
+
+def pyramid_login(request):
+    from pyramid.httpexceptions import HTTPFound
+    # ruleid: python-open-redirect
+    return HTTPFound(location=request.params["came_from"])
+
+
+async def aio_login(request):
+    from aiohttp import web
+    # ruleid: python-open-redirect
+    raise web.HTTPFound(request.query["next"])
+
+
+class LoginResource:
+    def on_get(self, req, resp):
+        import falcon
+        # ruleid: python-open-redirect
+        raise falcon.HTTPFound(req.get_param("next"))
+
+
+def lambda_redirect(event, context):
+    from pyramid.httpexceptions import HTTPSeeOther
+    # ruleid: python-open-redirect
+    return HTTPSeeOther(event["queryStringParameters"]["next"])
+
+
+def pyramid_home(request):
+    from pyramid.httpexceptions import HTTPFound
+    # ok: python-open-redirect
+    return HTTPFound(location=request.route_url("home"))
+
+
+def pyramid_detail(request):
+    from pyramid.httpexceptions import HTTPSeeOther
+    org_id = request.matchdict["organization_id"]
+    # route_path builds a path of this application; the value only fills a segment.
+    # ok: python-open-redirect
+    return HTTPSeeOther(request.route_path("admin.organization.detail", organization_id=org_id))
+
+
+def pyramid_search(request):
+    from pyramid.httpexceptions import HTTPMovedPermanently
+    # ok: python-open-redirect
+    return HTTPMovedPermanently(request.route_url("search", _query={"q": request.params.get("term")}))
+
+
+class SearchHandler(RequestHandler):
+    def get(self):
+        # ok: python-open-redirect
+        self.redirect(self.reverse_url("item", self.get_argument("id")))
+
+
+def pyramid_same_route(request):
+    from pyramid.httpexceptions import HTTPPermanentRedirect
+    # The same route with the matched values: a path of this application.
+    # ok: python-open-redirect
+    raise HTTPPermanentRedirect(request.matched_route.generate({**request.matchdict, "name": "canonical"}))
+
+
+def pyramid_checked(request):
+    from pyramid.httpexceptions import HTTPSeeOther
+    redirect_to = request.POST.get("next")
+    if not redirect_to or not is_safe_url(url=redirect_to, host=request.host):
+        redirect_to = request.route_path("home")
+    # ok: python-open-redirect
+    return HTTPSeeOther(redirect_to)
+

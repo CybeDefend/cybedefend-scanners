@@ -104,3 +104,34 @@ function caller()
     // Cross-function flows are not followed (intraprocedural analysis).
     helper($_GET['x']);
 }
+
+// Slim / PSR-7, Laminas, CodeIgniter 3 and Yii 2 sources.
+function slim_ping($request, $response)
+{
+    $body = $request->getParsedBody();
+    // ruleid: php-tainted-command-injection
+    exec('ping -c 1 ' . $body['host']);
+    // ok: php-tainted-command-injection
+    exec('ping -c 1 ' . escapeshellarg($body['host']));
+    // ruleid: php-tainted-command-injection
+    shell_exec('nslookup ' . $request->getHeaderLine('X-Lookup'));
+}
+
+class ToolsController
+{
+    public function convertAction()
+    {
+        // ruleid: php-tainted-command-injection
+        system('convert ' . $this->params()->fromPost('file') . ' out.png');
+    }
+
+    public function archive()
+    {
+        // ruleid: php-tainted-command-injection
+        passthru('tar czf /tmp/a.tgz ' . $this->input->post('dir'));
+        // ruleid: php-tainted-command-injection
+        shell_exec('du -sh ' . Yii::$app->request->post('path'));
+        // ok: php-tainted-command-injection
+        shell_exec('du -sh ' . escapeshellarg(Yii::$app->request->post('path')));
+    }
+}

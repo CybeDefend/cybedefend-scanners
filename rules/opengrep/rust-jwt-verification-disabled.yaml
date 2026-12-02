@@ -1,0 +1,55 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-jwt-verification-disabled
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      A JSON Web Token is decoded without checking its signature
+      (Validation::insecure_disable_signature_validation, or the
+      dangerous_insecure_decode and insecure_decode functions of jsonwebtoken).
+      The claims are then whatever the sender wrote: anyone can change the user
+      id, the role or the expiry in the payload and the service trusts it,
+      which bypasses authentication entirely. Decode with jsonwebtoken::decode
+      and a DecodingKey for the expected issuer, and a Validation that lists
+      the one algorithm you accept. If you only read the key id or a claim to
+      choose the verification key, make sure the same token is then verified
+      with decode before any claim is trusted, and prefer decode_header for the
+      key id.
+    pattern-either:
+      - pattern: $V.insecure_disable_signature_validation()
+      - pattern: $V.validate_signature = false
+      - pattern: dangerous_insecure_decode(...)
+      - pattern: dangerous_insecure_decode::<$T>(...)
+      - pattern: dangerous_insecure_decode_with_validation(...)
+      - pattern: dangerous_insecure_decode_with_validation::<$T>(...)
+      - pattern: dangerous_unsafe_decode(...)
+      - pattern: dangerous_unsafe_decode::<$T>(...)
+      - pattern: jsonwebtoken::dangerous_insecure_decode(...)
+      - pattern: jsonwebtoken::dangerous_insecure_decode::<$T>(...)
+      - pattern: jsonwebtoken::dangerous_insecure_decode_with_validation(...)
+      - pattern: jsonwebtoken::dangerous_insecure_decode_with_validation::<$T>(...)
+      - pattern: jsonwebtoken::dangerous_unsafe_decode(...)
+      - pattern: jsonwebtoken::dangerous_unsafe_decode::<$T>(...)
+      - pattern: jsonwebtoken::dangerous::insecure_decode(...)
+      - pattern: jsonwebtoken::dangerous::insecure_decode::<$T>(...)
+      - pattern: dangerous::insecure_decode(...)
+      - pattern: dangerous::insecure_decode::<$T>(...)
+      - pattern: insecure_decode(...)
+      - pattern: insecure_decode::<$T>(...)
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: HIGH
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+        - https://docs.rs/jsonwebtoken/latest/jsonwebtoken/struct.Validation.html
+      technology: [jsonwebtoken]

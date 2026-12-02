@@ -8,7 +8,10 @@ import (
 	"net/http"
 	"net/url"
 
+	"context"
+	"github.com/aws/aws-lambda-go/events"
 	"github.com/gin-gonic/gin"
+	"github.com/gofiber/fiber/v2"
 	"github.com/labstack/echo/v4"
 )
 
@@ -151,4 +154,14 @@ func queryAppended(w http.ResponseWriter, r *http.Request, site string) {
 	// The request value only becomes a query parameter of a fixed URL.
 	// ok: go-open-redirect
 	http.Redirect(w, r, utils.AppendQueryParamsToURL(site+"/login/desktop", q), http.StatusFound)
+}
+
+func fiberRedirect(c *fiber.Ctx) error {
+	// ruleid: go-open-redirect
+	return c.Redirect(c.Query("next"))
+}
+
+func fiberRedirectLocal(c *fiber.Ctx) error {
+	// ok: go-open-redirect
+	return c.Redirect("/login?next=" + url.QueryEscape(c.Query("next")))
 }

@@ -1,0 +1,48 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-access-toctou
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      A path is checked with access() and then opened, created or changed
+      with a separate call. Between the check and the use another process
+      can replace the file with a symbolic link to a different file (time-
+      of-check, time-of-use race); in a setuid or root program that lets a
+      local user read or overwrite files they have no right to, since
+      access() tests the real user while open() runs with the effective
+      privileges. Skip the separate check: open the file directly and handle
+      the error, drop privileges (seteuid) before opening on behalf of a
+      user, and use O_NOFOLLOW or openat() with a directory descriptor, then
+      fstat() the descriptor you got.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              if (<... access($PATH, $MODE) ...>) $BODY;
+              ...
+          - pattern-inside: |
+              if (<... access($PATH, $MODE) ...>) $BODY; else $ELSE;
+              ...
+          - pattern-inside: |
+              $R = access($PATH, $MODE);
+              ...
+          - pattern-inside: |
+              $RT $R = access($PATH, $MODE);
+              ...
+      - metavariable-regex:
+          metavariable: $MODE
+          regex: (R_OK|W_OK|X_OK)
+      - pattern: $USE($PATH, ...)
+      - metavariable-regex:
+          metavariable: $USE
+          regex: ^(std::)?(fopen|fopen64|freopen|open|open64|creat|truncate|chmod|chown|lchown|unlink|remove|rename|link|execv|execve|execl)$
+    metadata:
+      cwe:
+        - "CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/367.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/FIO45-C.+Avoid+TOCTOU+race+conditions+while+accessing+files
+        - https://man7.org/linux/man-pages/man2/access.2.html

@@ -1,0 +1,63 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-wordpress-ajax-missing-nonce
+    languages: [php]
+    severity: WARNING
+    message: >-
+      A WordPress handler registered on a wp_ajax_ or admin_post_ hook changes
+      options, posts, users, files or the database, and the same function never
+      verifies a nonce. Any web page the logged-in victim opens can send that
+      request with the victim's cookies (cross-site request forgery), so an
+      attacker changes settings or content with an administrator's rights. Call
+      check_ajax_referer('my-action') or check_admin_referer('my-action') (or
+      wp_verify_nonce()) at the top of the handler, and print the matching
+      wp_nonce_field() or wp_create_nonce() in the form or script that sends it.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      add_action($HOOK, $CB, ...);
+                      ...
+                  # $...MID spans the statements of the same level only (a deep ... is much slower).
+                  - pattern-inside: |
+                      function $FN(...) { ... }
+                      $...MID;
+                      add_action($HOOK, $CB, ...);
+              - pattern: |
+                  function $FN(...) { $...BODY; }
+              - metavariable-comparison:
+                  comparison: str($CB) == str($FN)
+          - patterns:
+              - pattern-inside: |
+                  class $CLASS {
+                    ...
+                    function $INIT(...) { ... }
+                    ...
+                  }
+              - pattern-inside: |
+                  function $INIT(...) { ... add_action($HOOK, [$OBJ, $CB], ...); ... }
+                  ...
+              - pattern: |
+                  function $FN(...) { $...BODY; }
+              - metavariable-comparison:
+                  comparison: str($CB) == str($FN)
+          - pattern: 'add_action($HOOK, function (...) { $...BODY; }, ...)'
+      - metavariable-regex:
+          metavariable: $HOOK
+          regex: '^["''](wp_ajax_|admin_post_)[\w-]+["'']$'
+      - metavariable-regex:
+          metavariable: $...BODY
+          regex: '(?s)^(?!.*\b\w*nonce\w*\s*\()(?!.*\bcheck_(ajax|admin)_referer\s*\()(?=.*(\b(update_option|delete_option|add_option|update_site_option|delete_site_option|update_post_meta|delete_post_meta|add_post_meta|update_user_meta|delete_user_meta|add_user_meta|wp_insert_post|wp_update_post|wp_delete_post|wp_trash_post|wp_insert_user|wp_update_user|wp_delete_user|wp_set_object_terms|wp_insert_term|wp_delete_term|activate_plugins?|deactivate_plugins|delete_plugins|switch_theme|set_role|add_role|add_cap|remove_cap|file_put_contents|unlink|move_uploaded_file|wp_handle_upload)|\$wpdb->(query|insert|update|delete|replace))\s*\().*$'
+    metadata:
+      cwe:
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://developer.wordpress.org/apis/security/nonces/
+        - https://developer.wordpress.org/reference/functions/check_ajax_referer/
+      technology: [php, wordpress]

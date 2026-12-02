@@ -1,0 +1,144 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-path-traversal
+    languages: [swift]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request (Vapor, Hummingbird) is used as a file
+      path or path component for FileManager, FileHandle, Data / String
+      contentsOf, write(toFile:) or Vapor's req.fileio. A value such as
+      ../../etc/passwd or an absolute path leaves the intended folder, so
+      the sender reads, overwrites or deletes any file the service can
+      reach, including its configuration and keys. Keep only the last path
+      component (URL lastPathComponent, after refusing empty, . and ..),
+      or map an identifier to a stored file name; then check that the
+      standardized result still starts with the base folder.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import Vapor
+                  ...
+              - pattern-inside: |
+                  import Hummingbird
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern: $REQ.$IN
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+                  - metavariable-regex:
+                      metavariable: $IN
+                      regex: ^(query|parameters|content|headers|cookies|body|url|uri)$
+              - patterns:
+                  - pattern: $CTX.parameters
+                  - metavariable-regex:
+                      metavariable: $CTX
+                      regex: ^(context|ctx)$
+              - patterns:
+                  - pattern: "$REQ.decode(as: $T, ...)"
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+              # `guard let` / `if let` bindings do not carry taint in the Swift
+              # engine: the bound name is made a source after the binding.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V: $VT = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V = $E { ... }
+                      - pattern-inside: |
+                          if let $V: $VT = $E { ... }
+                      - pattern-inside: |
+                          if let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - pattern: $V
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V0 = $E0, let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V0 = $E0, let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E0
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - metavariable-pattern:
+                      metavariable: $E
+                      pattern: $V0
+                  - pattern: $V
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $CAST($X)
+              - pattern: "UUID(uuidString: $X)"
+          - metavariable-regex:
+              metavariable: $CAST
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|Decimal)$
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.query[$T.self, at: $K]"
+              - pattern: "$REQ.query.get($T.self, at: $K)"
+              - pattern: "$REQ.parameters.get($K, as: $T.self)"
+              - pattern: "$REQ.content.get($T.self, at: $K)"
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID|Decimal)$
+      - patterns:
+          - pattern: $X.$P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(count|isEmpty|hashValue|hasPrefix|hasSuffix|contains)$
+      - pattern: $X.lastPathComponent
+      - pattern: ($X as NSString).lastPathComponent
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "$FM.contents(atPath: $Q)"
+              - pattern: "$FM.createFile(atPath: $Q, ...)"
+              - pattern: "$FM.removeItem(atPath: $Q)"
+              - pattern: "$FM.removeItem(at: $Q)"
+              - pattern: "$FM.copyItem(atPath: $Q, ...)"
+              - pattern: "$FM.copyItem(atPath: $S, toPath: $Q)"
+              - pattern: "$FM.moveItem(atPath: $Q, ...)"
+              - pattern: "$FM.moveItem(atPath: $S, toPath: $Q)"
+              - pattern: "$FM.contentsOfDirectory(atPath: $Q)"
+              - pattern: "$FM.createDirectory(atPath: $Q, ...)"
+              - pattern: "FileHandle(forReadingAtPath: $Q)"
+              - pattern: "FileHandle(forWritingAtPath: $Q)"
+              - pattern: "FileHandle(forUpdatingAtPath: $Q)"
+              - pattern: "FileHandle(forReadingFrom: $Q)"
+              - pattern: "FileHandle(forWritingTo: $Q)"
+              - pattern: "String(contentsOfFile: $Q, ...)"
+              - pattern: "Data(contentsOf: URL(fileURLWithPath: $Q, ...), ...)"
+              - pattern: "$D.write(toFile: $Q, ...)"
+              - pattern: "$D.write(to: URL(fileURLWithPath: $Q, ...), ...)"
+              - pattern: "$IO.streamFile(at: $Q, ...)"
+              - pattern: "$IO.readFile(at: $Q, ...)"
+              - pattern: "$IO.collectFile(at: $Q, ...)"
+              - pattern: "$IO.writeFile($B, at: $Q, ...)"
+          - focus-metavariable: $Q
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://owasp.org/www-community/attacks/Path_Traversal
+        - https://docs.vapor.codes/advanced/files/
+      technology: [vapor, hummingbird, foundation]

@@ -1,0 +1,56 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-setuid-unchecked-return
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      The return value of a privilege-changing call (setuid, setgid,
+      setresuid, setgroups, initgroups...) is ignored. These calls can fail,
+      for example when the target user has reached its process limit or the
+      call is not permitted; the program then keeps running with root or the
+      original privileges while it believes it dropped them, so a later bug
+      runs with full privileges. Check every call and stop on failure (if
+      (setuid(uid) != 0) abort();), drop supplementary groups and the group
+      before the user, and confirm with getuid()/geteuid() that the drop
+      took effect.
+    patterns:
+      - pattern-either:
+          - pattern: $SETID(...);
+          - pattern: (void)$SETID(...);
+      - metavariable-regex:
+          metavariable: $SETID
+          regex: ^(setuid|setgid|seteuid|setegid|setreuid|setregid|setresuid|setresgid|setgroups|initgroups)$
+      - pattern-not-inside: $V = <... $SETID(...) ...>;
+      - pattern-not-inside: $VT $V = <... $SETID(...) ...>;
+      - pattern-not-inside: return <... $SETID(...) ...>;
+      - pattern-not-inside: |
+          $SETID(...);
+          ...
+          if (<... getuid() ...>) $S;
+      - pattern-not-inside: |
+          $SETID(...);
+          ...
+          if (<... geteuid() ...>) $S;
+      - pattern-not-inside: |
+          $SETID(...);
+          ...
+          if (<... getgid() ...>) $S;
+      - pattern-not-inside: |
+          $SETID(...);
+          ...
+          if (<... getegid() ...>) $S;
+      - pattern-not-inside: |
+          $SETID(...);
+          ...
+          if (<... getresuid(...) ...>) $S;
+    metadata:
+      cwe:
+        - "CWE-252: Unchecked Return Value"
+        - "CWE-273: Improper Check for Dropped Privileges"
+      category: security
+      confidence: HIGH
+      security-severity: "6.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/273.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/POS37-C.+Ensure+that+privilege+relinquishment+is+successful

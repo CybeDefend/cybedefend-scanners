@@ -1,0 +1,56 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-logging-sensitive-data
+    languages: [swift]
+    severity: INFO
+    message: >-
+      A password, token, API key or other secret is written to the log with
+      print, debugPrint, NSLog, a %{public} os_log format or a Logger
+      interpolation marked privacy: .public. Device logs are readable through
+      Console, sysdiagnose and crash reports, and server logs are shipped to
+      log platforms that many people can query, so the secret leaks to anyone
+      who can read them and can be replayed. Do not log secrets; log an
+      identifier or a fixed placeholder instead, and keep the default
+      .private redaction of os.Logger for dynamic values.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: print($MSG, ...)
+              - pattern: debugPrint($MSG, ...)
+              - pattern: NSLog($MSG, ...)
+          - metavariable-regex:
+              metavariable: $MSG
+              regex: '(?i)^(.*\\\(\s*)?(self\.)?([\w]+(\?|!)?\.)*([a-z]*(password|passwd|passcode|secret|apikey|api_key|accesstoken|access_token|refreshtoken|refresh_token|authtoken|auth_token|sessiontoken|idtoken|bearertoken|privatekey)|token|jwt|credentials?)(\s*\).*|\s*\)?)$'
+      - patterns:
+          - pattern: NSLog($FMT, ..., $ARG, ...)
+          - metavariable-regex:
+              metavariable: $ARG
+              regex: (?i)^(self\.)?([\w]+\.)*([a-z]*(password|passwd|passcode|secret|apikey|accesstoken|refreshtoken|authtoken|sessiontoken|idtoken|privatekey)|token|jwt)$
+      - patterns:
+          - pattern: os_log($FMT, ..., $ARG, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: '.*%\{public\}'
+          - metavariable-regex:
+              metavariable: $ARG
+              regex: (?i)^(self\.)?([\w]+\.)*([a-z]*(password|passwd|passcode|secret|apikey|accesstoken|refreshtoken|authtoken|sessiontoken|idtoken|privatekey)|token|jwt)$
+      - patterns:
+          - pattern: $LOGGER.$LEVEL($MSG)
+          - metavariable-regex:
+              metavariable: $LEVEL
+              regex: ^(trace|debug|info|notice|log|warning|error|critical|fault)$
+          - metavariable-regex:
+              metavariable: $MSG
+              regex: '(?i).*\\\(\s*(self\.)?([\w]+\.)*([a-z]*(password|passwd|passcode|secret|apikey|accesstoken|refreshtoken|authtoken|sessiontoken|idtoken|privatekey)|token|jwt)\s*,\s*privacy:\s*\.public\s*\)'
+    metadata:
+      cwe:
+        - "CWE-532: Insertion of Sensitive Information into Log File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/532.html
+        - https://developer.apple.com/documentation/os/logger
+        - https://mas.owasp.org/MASVS/controls/MASVS-STORAGE-2/
+      technology: [foundation, oslog]

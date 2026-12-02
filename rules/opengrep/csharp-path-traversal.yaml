@@ -63,7 +63,7 @@ rules:
                           - pattern: $CTX.Request.$PROP
                       - metavariable-regex:
                           metavariable: $PROP
-                          regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Params|RawUrl|Url|UrlReferrer|UserAgent|Files|InputStream|ServerVariables)$
+                          regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Params|RawUrl|Url|UrlReferrer|UserAgent|Files|InputStream|ServerVariables|Content|RequestUri)$
                   - patterns:
                       - pattern-either:
                           - pattern: Request.$READ(...)
@@ -72,10 +72,74 @@ rules:
                           - pattern: $CTX.Request.$READ<$RT>(...)
                       - metavariable-regex:
                           metavariable: $READ
-                          regex: ^(ReadFormAsync|ReadFromJsonAsync|GetDisplayUrl|GetEncodedUrl)$
+                          regex: ^(ReadFormAsync|ReadFromJsonAsync|GetDisplayUrl|GetEncodedUrl|GetQueryNameValuePairs)$
                   - pattern: Request[...]
                   - pattern: $CTX.Request[...]
                   - pattern: RouteData.Values[...]
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $R $M(..., [$ATTR] $T $P, ...) { ... }
+                  - pattern-inside: |
+                      $R $M(..., [$ATTR(...)] $T $P, ...) { ... }
+                  - pattern-inside: |
+                      ([$ATTR] $T $P, ...) => { ... }
+                  - pattern-inside: |
+                      async ([$ATTR] $T $P, ...) => { ... }
+                  - pattern-inside: |
+                      ([$ATTR(...)] $T $P, ...) => { ... }
+                  - pattern-inside: |
+                      async ([$ATTR(...)] $T $P, ...) => { ... }
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(FromQuery|FromRoute|FromBody|FromForm|FromHeader)$
+              - metavariable-regex:
+                  metavariable: $T
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-inside: |
+                  $R $M(..., [HttpTrigger(...)] $RT $REQ, ..., string $P, ...) { ... }
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-either:
+                  - pattern: (HttpRequest $REQ).$PROP
+                  - pattern: (HttpRequestData $REQ).$PROP
+              - metavariable-regex:
+                  metavariable: $PROP
+                  regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Url|Files)$
+          - patterns:
+              - pattern-either:
+                  - pattern: (HttpRequest $REQ).$READ(...)
+                  - pattern: (HttpRequest $REQ).$READ<$RT>(...)
+                  - pattern: (HttpRequestData $REQ).$READ(...)
+                  - pattern: (HttpRequestData $REQ).$READ<$RT>(...)
+              - metavariable-regex:
+                  metavariable: $READ
+                  regex: ^(ReadFormAsync|ReadFromJsonAsync|ReadAsStringAsync|ReadAsString|GetDisplayUrl|GetEncodedUrl)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $CLS : $BASE {
+                        ...
+                        [$BATTR] public $PT $PROP { get; set; }
+                        ...
+                      }
+                  - pattern-inside: |
+                      class $CLS : $BASE {
+                        ...
+                        [$BATTR(...)] public $PT $PROP { get; set; }
+                        ...
+                      }
+              - metavariable-regex:
+                  metavariable: $BATTR
+                  regex: ^(BindProperty|FromQuery|FromRoute|FromForm|FromHeader|SupplyParameterFromQuery|SupplyParameterFromForm)$
+              - metavariable-regex:
+                  metavariable: $PT
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+              - pattern-either:
+                  - pattern: $PROP
+                  - pattern: this.$PROP
     pattern-propagators:
       - pattern: $SB.Append($FROM)
         from: $FROM

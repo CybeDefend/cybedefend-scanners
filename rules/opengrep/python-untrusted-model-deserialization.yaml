@@ -1,0 +1,65 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-untrusted-model-deserialization
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A file downloaded from a model hub or a URL (hf_hub_download,
+      snapshot_download, urlretrieve, requests or httpx) is loaded with a
+      pickle-based loader: pickle, joblib, dill, cloudpickle,
+      pandas.read_pickle, numpy.load with allow_pickle=True, or torch.load
+      without weights_only=True. Unpickling runs any Python the file
+      describes, so whoever controls the repository, the URL or the network
+      path runs code in this process. Download weights as safetensors (or
+      ONNX) and load them with safetensors.torch.load_file, pass
+      weights_only=True to torch.load, pin hub downloads to a reviewed commit
+      hash, and verify a checksum before loading anything pickled.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: huggingface_hub.hf_hub_download(...)
+          - pattern: huggingface_hub.snapshot_download(...)
+          - pattern: huggingface_hub.cached_download(...)
+          - pattern: urllib.request.urlretrieve(...)
+          - pattern: urllib.request.urlopen(...)
+          - pattern: requests.get(...)
+          - pattern: requests.request(...)
+          - pattern: httpx.get(...)
+          - pattern: wget.download(...)
+          - pattern: gdown.download(...)
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: hashlib.$HASH(...).hexdigest()
+          - pattern: $X.status_code
+          - pattern: $X.headers
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: pickle.load($DATA, ...)
+              - pattern: pickle.loads($DATA, ...)
+              - pattern: pickle.Unpickler($DATA, ...)
+              - pattern: joblib.load($DATA, ...)
+              - pattern: dill.load($DATA, ...)
+              - pattern: dill.loads($DATA, ...)
+              - pattern: cloudpickle.load($DATA, ...)
+              - pattern: cloudpickle.loads($DATA, ...)
+              - pattern: pandas.read_pickle($DATA, ...)
+              - pattern: numpy.load($DATA, ..., allow_pickle=True, ...)
+              - patterns:
+                  - pattern: torch.load($DATA, ...)
+                  - pattern-not: torch.load($DATA, ..., weights_only=True, ...)
+          - focus-metavariable: $DATA
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+        - "CWE-494: Download of Code Without Integrity Check"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://docs.python.org/3/library/pickle.html
+        - https://huggingface.co/docs/hub/en/security-pickle
+      technology: [huggingface, pytorch, scikit-learn, joblib]

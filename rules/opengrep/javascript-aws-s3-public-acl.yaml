@@ -1,0 +1,36 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-aws-s3-public-acl
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      An object or bucket is written to Amazon S3 through the AWS SDK with a
+      canned ACL that opens it to everyone (public-read, public-read-write)
+      or to every AWS account (authenticated-read). Anyone who learns or
+      guesses the key can then download the file, and with public-read-write
+      also overwrite it, so private uploads, exports or backups end up on
+      the internet. Leave the ACL unset (bucket owner enforced object
+      ownership ignores ACLs), keep Block Public Access on, and share
+      individual files with short-lived presigned URLs (getSignedUrl) or
+      through CloudFront with an origin access control.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: 'new $CMD({..., ACL: "$ACL", ...})'
+              - pattern: '$S3.$METHOD({..., ACL: "$ACL", ...}, ...)'
+              - pattern: 'new Upload({..., params: {..., ACL: "$ACL", ...}, ...})'
+          - metavariable-regex:
+              metavariable: $ACL
+              regex: ^(public-read|public-read-write|authenticated-read)$
+    metadata:
+      cwe:
+        - "CWE-732: Incorrect Permission Assignment for Critical Resource"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      technology: [aws-sdk, s3]
+      references:
+        - https://docs.aws.amazon.com/AmazonS3/latest/userguide/acl-overview.html#canned-acl
+        - https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html
+        - https://cwe.mitre.org/data/definitions/732.html

@@ -1,0 +1,44 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-format-string-non-literal
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      A printf-family or syslog() call is given a variable as its format and
+      no further arguments, so whatever text that variable holds is
+      interpreted as a format. If the text can contain a percent sign (a
+      file name, a message from a peer, an error string built from input),
+      conversions such as %s and %n read and write memory that was never
+      passed, crashing the program or worse. Print data through a constant
+      format: printf("%s", msg), fputs(msg, stream), syslog(LOG_ERR, "%s",
+      msg).
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $P1($FMT)
+              - metavariable-regex:
+                  metavariable: $P1
+                  regex: ^(std::)?(printf|wprintf)$
+          - patterns:
+              - pattern: $P2($OUT, $FMT)
+              - metavariable-regex:
+                  metavariable: $P2
+                  regex: ^(std::)?(fprintf|sprintf|dprintf|syslog|fwprintf|asprintf)$
+          - patterns:
+              - pattern: $P3($OUT, $SIZE, $FMT)
+              - metavariable-regex:
+                  metavariable: $P3
+                  regex: ^(std::)?(snprintf|swprintf)$
+      - metavariable-regex:
+          metavariable: $FMT
+          regex: ^(?![^"]*")(?!(_|N_|gettext|dgettext|dcgettext|ngettext|Q_|C_)\()(?![A-Z][A-Z0-9_]*$)(?!(?i)[\w.>-]*(fmt|format)\w*$)
+    metadata:
+      cwe:
+        - "CWE-134: Use of Externally-Controlled Format String"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.0"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/134.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/FIO30-C.+Exclude+user+input+from+format+strings

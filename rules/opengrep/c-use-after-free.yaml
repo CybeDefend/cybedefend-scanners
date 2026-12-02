@@ -1,0 +1,128 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-use-after-free
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      A pointer is dereferenced or handed to a string or memory function
+      after free() or delete released it in the same block, and nothing
+      assigned it a new value in between. The memory may already hold
+      another object, so the read returns attacker-shaped data and a write
+      corrupts that object; use-after-free bugs are a common way to take
+      over a process. Use the pointer only before releasing it, set it to
+      NULL right after free(), and keep one owner per allocation (a single
+      cleanup path in C, std::unique_ptr or std::shared_ptr in C++).
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      free($PTR);
+                      ...
+                      <... $USE ...>;
+                  - pattern: |
+                      free($PTR);
+                      ...
+                      $UT $UV = <... $USE ...>;
+                  - pattern: |
+                      free($PTR);
+                      ...
+                      if (<... $USE ...>) $BODY;
+                  - pattern: |
+                      free($PTR);
+                      ...
+                      return <... $USE ...>;
+          - pattern: |
+              delete $PTR;
+              ...
+              <... $USE ...>;
+          - pattern: |
+              delete $PTR;
+              ...
+              return <... $USE ...>;
+      - metavariable-pattern:
+          metavariable: $USE
+          patterns:
+            - pattern-either:
+                - pattern: $PTR->$FIELD
+                - pattern: '*$PTR'
+                - pattern: $PTR[$IDX]
+                - patterns:
+                    - pattern: $STRFN(..., $PTR, ...)
+                    - metavariable-regex:
+                        metavariable: $STRFN
+                        regex: ^(strlen|strcpy|strncpy|strcat|strcmp|strncmp|strdup|memcpy|memmove|memset|memcmp|puts|fputs)$
+      - pattern-not: |
+          free($PTR);
+          ...
+          $PTR = $NEW;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          if (<... $PTR = $NEW ...>) $RBODY;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          <... &$PTR ...>;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          if (<... &$PTR ...>) $IBODY;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          if (<... &$PTR ...>) $IBODY; else $IELSE;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          $IT $IV = <... &$PTR ...>;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          while (<... &$PTR ...>) $IBODY;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          return ...;
+          $AFTER;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          goto $LBL;
+          $AFTER;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          break;
+          $AFTER;
+          ...
+      - pattern-not: |
+          free($PTR);
+          ...
+          continue;
+          $AFTER;
+          ...
+      - pattern-not: |
+          delete $PTR;
+          ...
+          $PTR = $NEW;
+          ...
+    metadata:
+      cwe:
+        - "CWE-416: Use After Free"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/416.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/MEM30-C.+Do+not+access+freed+memory

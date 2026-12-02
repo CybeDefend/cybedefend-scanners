@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-predicate-format-injection
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      The format string of NSPredicate(format:) is built with string
+      interpolation or concatenation. NSPredicate parses that string as a query
+      language: a quote or an operator in the inserted value (for example
+      ' OR TRUEPREDICATE OR name == ') changes the predicate, so a search
+      field or a deep link parameter can return or delete every Core Data
+      object instead of the requested ones. Keep the format a constant and
+      pass values as arguments: %@ for values and %K for key names, as in
+      NSPredicate(format: "%K == %@", key, value).
+    patterns:
+      - pattern-either:
+          - pattern: "NSPredicate(format: $FMT, ...)"
+          - pattern: "NSPredicate(format: $FMT, argumentArray: $ARGS)"
+      - metavariable-regex:
+          metavariable: $FMT
+          # an interpolation or a concatenation, unless every inserted value is a #keyPath
+          regex: '^(?=.*(\\\(|"\s*\+|\+\s*"))(?!("([^"\\]|\\[^(]|\\\(#keyPath\([\w.]+\)\))*")$)'
+    metadata:
+      cwe:
+        - "CWE-943: Improper Neutralization of Special Elements in Data Query Logic"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/943.html
+        - https://developer.apple.com/documentation/foundation/nspredicate
+        - https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Predicates/Articles/pSyntax.html
+      technology: [foundation, coredata]

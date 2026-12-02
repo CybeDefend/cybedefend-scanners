@@ -1,0 +1,74 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-tls-verification-disabled
+    languages: [elixir]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is turned off: an :ssl, Mint, Finch, Req,
+      HTTPoison / hackney, Tesla or database client option sets verify to
+      :verify_none, or hackney gets the :insecure flag. The client then accepts
+      any certificate for any host, so anyone on the network path (a
+      compromised router, a malicious proxy, a cloud neighbour) can present
+      their own certificate, read and change the traffic and steal the
+      credentials sent over it. Keep verify: :verify_peer with the system CA
+      store (cacerts: :public_key.cacerts_get(), or CAStore / certifi) and
+      hostname checking; for a private CA, pass that CA in cacertfile.
+    patterns:
+      - pattern-either:
+          - pattern: :verify_none
+          - pattern: "[..., :insecure, ...]"
+          - pattern: "[..., insecure: true, ...]"
+      # An option the operator turns on (accept_invalid_certs, or a
+      # DATABASE_SSL=noverify branch) is a deliberate setting, not a default.
+      - pattern-not-inside: "if $COND, do: :verify_none, else: $OTHER"
+      - pattern-not-inside: |
+          if $COND do
+            :verify_none
+          else
+            $OTHER
+          end
+      # Opengrep's Elixir patterns match a case with an exact number of
+      # clauses, so each size up to five is listed.
+      - pattern-not-inside: |
+          case System.get_env($K) do
+            $A -> $B
+            $C -> $D
+          end
+      - pattern-not-inside: |
+          case System.get_env($K) do
+            $A -> $B
+            $C -> $D
+            $E -> $F
+          end
+      - pattern-not-inside: |
+          case System.get_env($K) do
+            $A -> $B
+            $C -> $D
+            $E -> $F
+            $G -> $H
+          end
+      - pattern-not-inside: |
+          case System.get_env($K) do
+            $A -> $B
+            $C -> $D
+            $E -> $F
+            $G -> $H
+            $I -> $J
+          end
+    paths:
+      exclude:
+        - "**/config/dev.exs"
+        - "**/config/test.exs"
+        - "**/test/**"
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://erlef.github.io/security-wg/secure_coding_and_deployment_hardening/ssl.html
+        - https://www.erlang.org/doc/apps/ssl/ssl.html
+      technology: [ssl, httpoison, hackney, mint, req]

@@ -122,7 +122,69 @@ rules:
                       - pattern: "$C.$F(...)"
                       - metavariable-regex:
                           metavariable: $F
-                          regex: ^(Query|Params|FormValue|Get|Cookies|Body|BodyRaw|Queries|AllParams|OriginalURL|FormFile)$
+                          regex: ^(Query|Params|FormValue|Get|GetReqHeaders|Cookies|Body|BodyRaw|Queries|AllParams|OriginalURL|FormFile)$
+          - patterns:
+              - pattern-inside: |
+                  import "github.com/kataras/iris/v12"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C iris.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C iris.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URLParam|URLParamDefault|URLParamTrim|URLParamEscape|URLParams|URLParamSlice|FormValue|FormValueDefault|FormValues|PostValue|PostValueDefault|PostValueTrim|PostValues|GetHeader|GetCookie|GetBody|FullRequestURI|FormFile)$
+                  - patterns:
+                      - pattern: "$C.Params().$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Get|GetString|GetDefault|GetTrim|GetEscape)$
+                  - patterns:
+                      - pattern: "$C.Request().$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/beego/beego/v2/server/web"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/astaxie/beego"
+                      ...
+              - pattern-inside: |
+                  func ($C *$CTRL) $ACTION() { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(GetString|GetStrings|GetFile)$
+                  - patterns:
+                      - pattern: "$C.Ctx.Input.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Param|Query|Header|Cookie|URI|URL|Referer|Refer|UserAgent)$
+                  - pattern: $C.Ctx.Input.RequestBody
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $EV events.$ET, ...) { ... }
+                  - pattern-inside: |
+                      func $HFN(..., $EV *events.$ET, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $EV events.$ET, ...) { ... }
+              - metavariable-regex:
+                  metavariable: $ET
+                  regex: ^(APIGatewayProxyRequest|APIGatewayV2HTTPRequest|APIGatewayWebsocketProxyRequest|ALBTargetGroupRequest|LambdaFunctionURLRequest)$
+              - pattern: $EV.$F
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(Body|QueryStringParameters|MultiValueQueryStringParameters|PathParameters|Headers|MultiValueHeaders|Path|RawPath|RawQueryString|Cookies)$
       - by-side-effect: only
         patterns:
           - pattern-either:
@@ -144,6 +206,9 @@ rules:
               - pattern-inside: |
                   import "github.com/gofiber/fiber/v3"
                   ...
+              - pattern-inside: |
+                  import "github.com/kataras/iris/v12"
+                  ...
           - pattern-either:
               - pattern-inside: |
                   func $HFN(..., $C *gin.Context, ...) { ... }
@@ -161,10 +226,21 @@ rules:
                   func $HFN(..., $C fiber.Ctx, ...) { ... }
               - pattern-inside: |
                   func(..., $C fiber.Ctx, ...) { ... }
-          - pattern: $C.$BIND(&$X)
-          - metavariable-regex:
-              metavariable: $BIND
-              regex: ^((Must|Should)?Bind(JSON|XML|Query|YAML|TOML|Uri|Header|With|BodyWith|BodyWithJSON)?|BodyParser|QueryParser)$
+              - pattern-inside: |
+                  func $HFN(..., $C iris.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C iris.Context, ...) { ... }
+          - pattern-either:
+              - patterns:
+                  - pattern: $C.$BIND(&$X)
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^((Must|Should)?Bind(JSON|XML|Query|YAML|TOML|Uri|Header|With|BodyWith|BodyWithJSON)?|BodyParser|QueryParser|ParamsParser|ReqHeaderParser|CookieParser|Read(JSON|XML|YAML|Form|Query|Body|Params|Headers|Protobuf|MsgPack))$
+              - patterns:
+                  - pattern: $C.Bind().$BIND(&$X)
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^(Body|Query|JSON|XML|Form|URI|Header|Cookie|All)$
           - focus-metavariable: $X
     pattern-propagators:
       - pattern: $DEC.Decode(&$TO)

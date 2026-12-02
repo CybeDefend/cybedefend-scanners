@@ -88,4 +88,41 @@ namespace Samples
             return View();
         }
     }
+
+    public class PreviewModel : PageModel
+    {
+        [BindProperty]
+        public string Body { get; set; }
+
+        public IActionResult OnPost()
+        {
+            // ruleid: csharp-xss-raw-html
+            ViewData["Preview"] = new HtmlString(Body);
+            // ok: csharp-xss-raw-html
+            ViewData["Text"] = Body;
+            return Page();
+        }
+    }
+
+    public class SearchBox : ComponentBase
+    {
+        [SupplyParameterFromQuery(Name = "q")]
+        public string Query { get; set; }
+
+        [Parameter]
+        public string Label { get; set; }
+
+        protected MarkupString Render()
+        {
+            // ruleid: csharp-xss-raw-html
+            return new MarkupString("<b>" + Query + "</b>");
+        }
+
+        protected MarkupString RenderLabel()
+        {
+            // A component parameter set by the parent component, not by the URL.
+            // ok: csharp-xss-raw-html
+            return new MarkupString("<b>" + Label + "</b>");
+        }
+    }
 }

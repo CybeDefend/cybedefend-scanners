@@ -1,0 +1,68 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-zip-slip
+    languages: [scala]
+    severity: ERROR
+    message: >-
+      The name of an entry read from a ZIP, JAR or TAR archive (getName of a
+      ZipEntry, JarEntry or TarArchiveEntry) is joined to a directory and the
+      entry is written there. Entry names are chosen by whoever built the
+      archive: a name such as ../../app/conf/application.conf or an absolute
+      path writes the file outside the extraction directory, which overwrites
+      configuration or code and often leads to remote code execution. Resolve
+      the entry against the target directory, normalize it, and refuse the entry
+      unless the result still starts with the target directory
+      (target.toPath.normalize.startsWith(dir)).
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $E.getName
+              - pattern: $E.getName()
+          - metavariable-regex:
+              metavariable: $E
+              regex: (?i)^\w*(entry|ze|je|tarEntry|zipEntry|jarEntry|archiveEntry)$
+    pattern-sanitizers:
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.getCanonicalPath.startsWith(...)
+              - pattern: $X.getCanonicalPath().startsWith(...)
+              - pattern: $X.getCanonicalFile.toPath.startsWith(...)
+              - pattern: $X.normalize.startsWith(...)
+              - pattern: $X.normalize().startsWith(...)
+              - pattern: $X.toRealPath(...).startsWith(...)
+              - pattern: $X.contains("..")
+          - focus-metavariable: $X
+      - pattern: FilenameUtils.getName(...)
+      - patterns:
+          - pattern-either:
+              - pattern: new File($X).getName
+              - pattern: new File($X).getName()
+              - pattern: Paths.get($X).getFileName
+              - pattern: Paths.get($X).getFileName()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new FileOutputStream($P, ...)
+              - pattern: new java.io.FileOutputStream($P, ...)
+              - pattern: new FileWriter($P, ...)
+              - pattern: Files.copy($S, $P, ...)
+              - pattern: Files.move($S, $P, ...)
+              - pattern: Files.newOutputStream($P, ...)
+              - pattern: Files.newBufferedWriter($P, ...)
+              - pattern: Files.write($P, ...)
+              - pattern: Files.writeString($P, ...)
+          - focus-metavariable: $P
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://security.snyk.io/research/zip-slip-vulnerability
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/zip/ZipEntry.html
+      technology: [scala]

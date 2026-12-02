@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-jwt-issuer-audience-validation-disabled
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      The JWT validation parameters turn off the issuer or the audience check
+      (ValidateIssuer = false or ValidateAudience = false). The API then
+      accepts any token signed by a trusted key, even one issued by another
+      tenant of the same identity provider or meant for another application
+      that shares the key, so a token obtained for a different service or
+      organisation works here too. Keep ValidateIssuer and ValidateAudience
+      true and set ValidIssuer(s) and ValidAudience(s) to the values of this
+      API; for a multi-tenant app, check the issuer against the list of
+      allowed tenants with an IssuerValidator.
+    patterns:
+      - pattern-either:
+          - pattern: new TokenValidationParameters { ..., ValidateIssuer = false, ... }
+          - pattern: new TokenValidationParameters { ..., ValidateAudience = false, ... }
+          - pattern: (TokenValidationParameters $P).ValidateIssuer = false
+          - pattern: (TokenValidationParameters $P).ValidateAudience = false
+          - pattern: $OPT.TokenValidationParameters.ValidateIssuer = false
+          - pattern: $OPT.TokenValidationParameters.ValidateAudience = false
+      - pattern-not: new TokenValidationParameters { ..., IssuerValidator = $V, ... }
+      - pattern-not: new TokenValidationParameters { ..., AudienceValidator = $V, ... }
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-287: Improper Authentication"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/287.html
+        - https://learn.microsoft.com/dotnet/api/microsoft.identitymodel.tokens.tokenvalidationparameters.validateissuer
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+      technology: [asp.net-core, jwt]

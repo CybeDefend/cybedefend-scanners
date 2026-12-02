@@ -1,0 +1,187 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-sql-injection
+    languages: [c, cpp]
+    severity: ERROR
+    message: >-
+      Request data (a CGI variable, a socket read or a parameter of a C or
+      C++ HTTP library) is formatted or concatenated into an SQL statement
+      run by SQLite, MySQL/MariaDB, PostgreSQL (libpq, libpqxx) or ODBC. A
+      quote or a keyword in that value changes the statement, so the sender
+      reads or modifies any table the database user can reach, or bypasses a
+      login check. Keep the statement constant and bind the values:
+      sqlite3_prepare_v2() with ? placeholders and sqlite3_bind_text(),
+      mysql_stmt_prepare() with mysql_stmt_bind_param(), PQexecParams() with
+      1, 2 placeholders; when a string must be inlined use
+      sqlite3_mprintf("%q") or PQescapeLiteral().
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: getenv($NAME)
+                  - pattern: secure_getenv($NAME)
+                  - pattern: std::getenv($NAME)
+                  - pattern: FCGX_GetParam($NAME, ...)
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: '^"(QUERY_STRING|REQUEST_URI|PATH_INFO|PATH_TRANSLATED|CONTENT_TYPE|HTTP_(?!PROXY")[A-Z0-9_]+|REMOTE_USER|REMOTE_IDENT|AUTH_USER|SCRIPT_URL|REDIRECT_URL|REDIRECT_QUERY_STRING)"$'
+          - patterns:
+              - pattern: $WEBGET(...)
+              - metavariable-regex:
+                  metavariable: $WEBGET
+                  regex: ^(MHD_lookup_connection_value|evhttp_find_header|evhttp_request_get_uri|evhttp_uri_get_query|evhttp_uri_get_path|mg_get_header|mg_http_get_header)$
+          - patterns:
+              - pattern: mg_get_request_info($CONN)->$FIELD
+              - metavariable-regex:
+                  metavariable: $FIELD
+                  regex: ^(request_uri|local_uri|local_uri_raw|query_string|remote_user)$
+          - patterns:
+              - pattern-inside: |
+                  struct mg_http_message *$HM = $INIT;
+                  ...
+              - pattern: $HM->$FIELD
+              - metavariable-regex:
+                  metavariable: $FIELD
+                  regex: ^(uri|query|body|head|message)$
+          - patterns:
+              - pattern: $REQ.$GETTER(...)
+              - metavariable-regex:
+                  metavariable: $GETTER
+                  regex: ^(get_param_value|get_header_value|get_file_value)$
+          - pattern: $REQ.url_params.get(...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      [...](const httplib::Request &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const httplib::Request &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      [...](const crow::request &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const crow::request &$REQ, ...) { ... }
+              - pattern: $REQ.$FIELD
+              - metavariable-regex:
+                  metavariable: $FIELD
+                  regex: ^(body|path|target|url|raw_url|params|matches|headers)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      [...](const HttpRequestPtr &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      [...](const drogon::HttpRequestPtr &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const HttpRequestPtr &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const drogon::HttpRequestPtr &$REQ, ...) { ... }
+              - pattern: $REQ->$GETTER(...)
+              - metavariable-regex:
+                  metavariable: $GETTER
+                  regex: ^(getParameter|getOptionalParameter|getParameters|getHeader|getHeaders|getCookie|getCookies|getBody|body|getPath|path|getQuery|query|getJsonObject|getOriginalPath)$
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $READ($SOCK, $BUF, ...)
+                  - metavariable-regex:
+                      metavariable: $READ
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+              - pattern: mg_get_var($DATA, $LEN, $NAME, $BUF, ...)
+              - pattern: mg_get_cookie($CK, $NAME, $BUF, ...)
+              - pattern: mg_http_get_var($QS, $NAME, $BUF, ...)
+              - pattern: http_argument_get_string($R, $NAME, &$BUF)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RN = $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          if (<... $RD2($SOCK, $BUF, ...) ...>) $RBODY;
+                          ...
+                      - pattern-inside: |
+                          while (<... $RD2($SOCK, $BUF, ...) ...>) $RBODY;
+                  - pattern: $BUF[$IDX] = $VAL
+                  - metavariable-regex:
+                      metavariable: $RD2
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read)$
+          - focus-metavariable: $BUF
+    pattern-propagators:
+      - patterns:
+          - pattern: $COPY($DST, ..., $SRC, ...)
+          - metavariable-regex:
+              metavariable: $COPY
+              regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$
+        from: $SRC
+        to: $DST
+      - pattern: sscanf($SRC, $FMT, ..., $DST, ...)
+        from: $SRC
+        to: $DST
+      - pattern: $STR.append($SRC)
+        from: $SRC
+        to: $STR
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CONV(...)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(std::)?(atoi|atol|atoll|atof|strtol|strtoul|strtoll|strtoull|strtod|strtof|strtoimax|strtoumax|stoi|stol|stoul|stoll|stoull|stod)$
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK(..., $VAL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^\w*(valid|allowed|allowlist|whitelist|is_safe|safe_name|sanitiz|escape|quote)\w*$
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern: $ESC(...)
+          - pattern-not-inside: $ESC(...);
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^\w*(sanitiz|escape|quote)\w*$
+      - patterns:
+          - pattern: $ESCAPE(...)
+          - metavariable-regex:
+              metavariable: $ESCAPE
+              regex: ^(PQescapeLiteral|PQescapeIdentifier|PQescapeStringConn|PQescapeString|mysql_real_escape_string|mysql_escape_string|mysql_real_escape_string_quote)$
+      - patterns:
+          - pattern: sqlite3_mprintf($FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^"([^%"]|%%|%[^%sz"])*"$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $RUN($DB, $SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $RUN
+                      regex: ^(sqlite3_exec|sqlite3_prepare|sqlite3_prepare_v2|sqlite3_prepare_v3|sqlite3_prepare16|sqlite3_prepare16_v2|mysql_query|mysql_real_query|mysql_send_query|mysql_stmt_prepare|PQexec|PQexecParams|PQsendQuery|PQsendQueryParams|SQLExecDirect|SQLExecDirectA|SQLExecDirectW|SQLPrepare|SQLPrepareA|SQLPrepareW)$
+              - pattern: PQprepare($CONN, $NAME, $SQL, ...)
+              - pattern: PQsendPrepare($CONN, $NAME, $SQL, ...)
+              - patterns:
+                  - pattern: $TXN.$EXEC($SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $EXEC
+                      regex: ^(exec|exec0|exec1|exec_n|query_value|query)$
+                  - metavariable-regex:
+                      metavariable: $TXN
+                      regex: (?i)^(\w+\.)?(txn|tx|trans|transaction|work|w|db|conn|connection|session|sql)$
+          - focus-metavariable: $SQL
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+        - https://www.sqlite.org/c3ref/bind_blob.html
+      technology: [sqlite, mysql, libpq, libpqxx, odbc]

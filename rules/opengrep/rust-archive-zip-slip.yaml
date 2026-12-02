@@ -1,0 +1,93 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-archive-zip-slip
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A file path taken from an archive entry (zip ZipFile::name, tar
+      Entry::path) is joined to the extraction directory and written to,
+      without checking that the result stays inside it. An archive can name an
+      entry ../../home/app/.ssh/authorized_keys or /etc/cron.d/job, so
+      extracting an uploaded or downloaded archive overwrites any file the
+      process can write, which often leads to code execution ("zip slip"). Use
+      ZipFile::enclosed_name() and skip entries for which it returns None, or
+      ZipArchive::extract; for tar use Entry::unpack_in(dir) or
+      Archive::unpack(dir), which refuse paths that leave the directory; or
+      canonicalize the target and check it starts_with the canonical
+      destination directory.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $A.by_index($I)
+              - pattern: $A.by_index_raw($I)
+              - pattern: $A.by_name($N)
+              - patterns:
+                  - pattern: $A.entries()
+                  - metavariable-regex:
+                      metavariable: $A
+                      regex: (?i)^&?(mut\s+)?\w*(archive|tar|ar|tarball)\w*$
+    pattern-propagators:
+      - pattern: $S.push($X)
+        from: $X
+        to: $S
+    pattern-sanitizers:
+      - pattern: $F.enclosed_name()
+      - pattern: $F.mangled_name()
+      - pattern: $F.sanitized_name()
+      - pattern: $X.file_name()
+      - pattern: $F.size()
+      - pattern: $F.is_dir()
+      - pattern: $F.is_file()
+      - pattern: $F.unix_mode()
+      - pattern: $F.header()
+      - patterns:
+          - pattern: $FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: (?i)^([\w:]*::)?\w*(below|within|inside|under|safe|sanitiz|clean|normaliz|enclosed|valid|check|strip_root|relative_to)\w*$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.starts_with(...)
+              - pattern: $X.components()
+              - pattern: $X.is_absolute()
+              - pattern: $X.contains("..")
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $E.unpack($P)
+              - patterns:
+                  - pattern: $F($P, ...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^((std::|tokio::)?fs::(write|create_dir|create_dir_all|File::create|File::create_new|rename|copy|hard_link|set_permissions)|(std::fs::|tokio::fs::)?File::(create|create_new)|(std::os::unix::fs::|unix::fs::)?symlink)$
+              - patterns:
+                  - pattern: $F($A, $P)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^((std::|tokio::)?fs::(rename|copy|hard_link)|(std::os::unix::fs::|unix::fs::)?symlink)$
+              - patterns:
+                  - pattern: $OO.open($P)
+                  - metavariable-regex:
+                      metavariable: $OO
+                      regex: (?s)^(.*OpenOptions::new\(\).*|(?i)\w*(open_?options|opts)\w*)$
+          - focus-metavariable: $P
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://docs.rs/zip/latest/zip/read/struct.ZipFile.html#method.enclosed_name
+        - https://docs.rs/tar/latest/tar/struct.Entry.html#method.unpack_in
+      technology: [zip, tar]

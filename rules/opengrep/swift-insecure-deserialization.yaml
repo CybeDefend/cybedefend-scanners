@@ -1,0 +1,35 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-insecure-deserialization
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      An archive is decoded with an NSKeyedUnarchiver API that does not
+      restrict the classes it creates (unarchiveObject(with:),
+      unarchiveObject(withFile:), unarchiveTopLevelObjectWithData,
+      init(forReadingWith:)) or with requiresSecureCoding turned off. A
+      crafted archive (from a file, the pasteboard, a network response or
+      another app) can then instantiate any NSCoding class of the process,
+      which leads to object substitution, memory corruption or code execution
+      through gadget classes. Decode with
+      NSKeyedUnarchiver.unarchivedObject(ofClass:from:) or
+      unarchivedObject(ofClasses:from:) and adopt NSSecureCoding, or use
+      Codable with JSONDecoder / PropertyListDecoder.
+    pattern-either:
+      - pattern: "NSKeyedUnarchiver.unarchiveObject(with: $DATA)"
+      - pattern: "NSKeyedUnarchiver.unarchiveObject(withFile: $PATH)"
+      - pattern: NSKeyedUnarchiver.unarchiveTopLevelObjectWithData($DATA)
+      - pattern: "NSKeyedUnarchiver(forReadingWith: $DATA)"
+      - pattern: $U.requiresSecureCoding = false
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://developer.apple.com/documentation/foundation/nskeyedunarchiver/unarchivedobject(ofclass:from:)
+        - https://developer.apple.com/documentation/foundation/nssecurecoding
+      technology: [foundation]

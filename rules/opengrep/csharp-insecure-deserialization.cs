@@ -78,4 +78,28 @@ namespace Samples
             return new DataContractSerializer(typeof(Order)).ReadObject(s);
         }
     }
+
+    public class PicklerSamples
+    {
+        public object Load(Stream body)
+        {
+            var serializer = FsPickler.CreateBinarySerializer();
+            // ruleid: csharp-insecure-deserialization
+            return serializer.Deserialize<object>(body);
+        }
+
+        public Order LoadJson(TextReader reader)
+        {
+            // ruleid: csharp-insecure-deserialization
+            return CsPickler.CreateJsonSerializer(indent: false).UnPickleOfString<Order>(reader.ReadToEnd());
+        }
+
+        public byte[] Save(Order order)
+        {
+            var serializer = FsPickler.CreateBinarySerializer();
+            // Writing is not the dangerous direction.
+            // ok: csharp-insecure-deserialization
+            return serializer.Pickle(order);
+        }
+    }
 }

@@ -11,6 +11,9 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v2"
+	"github.com/labstack/echo/v4"
 )
 
 var apiBaseURL = "https://api.internal.example"
@@ -119,4 +122,27 @@ func (t *Transport) RoundTrip(request *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	return t.base.RoundTrip(r)
+}
+
+func fiberFetch(c *fiber.Ctx) error {
+	// ruleid: go-ssrf
+	resp, err := http.Get(c.Query("url"))
+	_ = resp
+	return err
+}
+
+func chiFetch(w http.ResponseWriter, r *http.Request) {
+	host := chi.URLParam(r, "host")
+	// ruleid: go-ssrf
+	http.Get("http://" + host + "/status")
+	// ok: go-ssrf
+	http.Get("https://status.example.com/" + url.PathEscape(host))
+}
+
+func echoFetch(c echo.Context) error {
+	var in struct{ Webhook string }
+	c.Bind(&in)
+	// ruleid: go-ssrf
+	_, err := http.Post(in.Webhook, "application/json", nil)
+	return err
 }

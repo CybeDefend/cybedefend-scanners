@@ -4,8 +4,10 @@ rules:
     languages: [javascript, typescript]
     severity: ERROR
     message: >-
-      A value from the HTTP request is used as a file path for a file-system
-      call or for res.sendFile/res.download. path.join and path.resolve do
+      A value from the HTTP request (including the client-supplied name of an
+      uploaded file) is used as a file path for a file-system call,
+      res.sendFile/res.download, express-fileupload's mv() or the filename
+      callback of multer's diskStorage. path.join and path.resolve do
       not stop "../" sequences or absolute paths, so an attacker reads,
       overwrites or deletes files outside the intended folder (configuration,
       keys, source code). Keep only the file name with path.basename(), or
@@ -34,6 +36,8 @@ rules:
               - pattern: $REQ.query(...)
               - pattern: $REQ.json()
               - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+              - pattern: $REQ.state
               - patterns:
                   - pattern: $REQ.get("$HEADER")
                   - metavariable-regex:
@@ -42,6 +46,17 @@ rules:
           - metavariable-regex:
               metavariable: $REQ
               regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+          # A local named request that holds a stored object (an API
+          # client's saved request, item.request) is not an HTTP request.
+          - pattern-not-inside: |
+              $REQ = $X?.request;
+              ...
+          - pattern-not-inside: |
+              $REQ = $X.$Y.request;
+              ...
+          - pattern-not-inside: |
+              $REQ = $C ? $A : $B;
+              ...
       - patterns:
           - pattern-either:
               - pattern: $CTX.query
@@ -49,6 +64,9 @@ rules:
               - pattern: $CTX.querystring
               - pattern: $CTX.headers
               - pattern: $CTX.cookies.get(...)
+              - pattern: $CTX.header
+              - pattern: $CTX.url
+              - pattern: $CTX.originalUrl
           - metavariable-regex:
               metavariable: $CTX
               regex: ^(ctx|context)$
@@ -56,9 +74,49 @@ rules:
       - pattern: $EVENT.multiValueQueryStringParameters
       - pattern: $EVENT.pathParameters
       - pattern: event.body
+      - pattern: event.headers
       - patterns:
-          - pattern-regex: '@(?:Query|Body|Param|Headers)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          - pattern-either:
+              - pattern: |
+                  function $H(..., {..., $P, ...}, ...) { ... }
+              - pattern: |
+                  function $H(..., {..., $P, ...}: $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|searchParams|url)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F(..., $FD: FormData, ...) { ... }
+              - pattern: |
+                  ($FD: FormData) => $BODY
+          - focus-metavariable: $FD
+      - patterns:
+          - pattern: |
+              function $F($PARENT, $ARGS, $CTX, ...) { ... }
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(_+\w*|parent|root|obj|source)$
+          - metavariable-regex:
+              metavariable: $ARGS
+              regex: ^(args|_args)$
+          - focus-metavariable: $ARGS
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
           - focus-metavariable: $1
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  {..., filename: ($R, $FILE, $CB) => $BODY, ...}
+              - pattern: |
+                  {..., filename: function ($R, $FILE, $CB) { ... }, ...}
+              - pattern: |
+                  {..., filename($R, $FILE, $CB) { ... }, ...}
+          - focus-metavariable: $FILE
     pattern-sanitizers:
       - patterns:
           - pattern-either:
@@ -80,7 +138,7 @@ rules:
               regex: ^(?!(req|request|ctx|context|c\.req|event|res|response|reply|axios|got|superagent|needle|ky|undici|http|https|fetch|path|url|URL|qs|querystring|fs|fsp|fse|JSON)$)(?!(req|request|ctx|c\.req)\.)(?!(?i).*(client|api|http|instance|axios|agent|fetcher|requester)$)
           - metavariable-regex:
               metavariable: $READ
-              regex: ^(?!.*Raw$)
+              regex: ^(?!.*Raw$)(?!(readFile|readFileSync|readdir|readdirSync|readJson|readJSON|readJsonSync|readlink|readlinkSync)$)
       - pattern: parseInt(...)
       - pattern: parseFloat(...)
       - pattern: Number(...)
@@ -128,6 +186,16 @@ rules:
               metavariable: $FIELD
               regex: ^(host|hostname|origin|protocol)$
           - focus-metavariable: $VAL
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.file.path
+              - pattern: $REQ.file.filename
+              - pattern: $REQ.file.destination
+              - pattern: $REQ.files[$I].path
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request)$
+      - pattern: $UPLOAD.tempFilePath
       - pattern: path.basename(...)
       - pattern: $PATH.basename(...)
       - patterns:
@@ -135,6 +203,15 @@ rules:
           - metavariable-regex:
               metavariable: $FN
               regex: (?i)^(\w+\.)*(sanitize|sanitizeFilename|sanitizeFileName|sanitizePath|secureFilename|uuid\w*|randomUUID|nanoid)$
+      # The containment check kept in a flag first (ok = p === root ||
+      # p.startsWith(root + sep); if (!ok) return): the path is clean after it.
+      - patterns:
+          - pattern-inside: |
+              $OK = <... $VAL.startsWith(...) ...>;
+              ...
+              if (!$OK) { ... }
+              ...
+          - pattern: $VAL
       - by-side-effect: true
         patterns:
           - pattern-either:
@@ -194,6 +271,20 @@ rules:
                   - metavariable-regex:
                       metavariable: $RES
                       regex: ^(res|response|reply)$
+              - patterns:
+                  - pattern: $UPLOAD.mv($FILE, ...)
+                  - metavariable-regex:
+                      metavariable: $UPLOAD
+                      regex: ^(?!(fs|fse|fsExtra|shell|shelljs)$)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          {..., filename: ($R, $F, $CB) => $BODY, ...}
+                      - pattern-inside: |
+                          {..., filename: function ($R, $F, $CB) { ... }, ...}
+                      - pattern-inside: |
+                          {..., filename($R, $F, $CB) { ... }, ...}
+                  - pattern: $CB(null, $FILE)
           - pattern-not-inside: |
               if (<... $RE.test(...) ...>) $GUARD;
               ...

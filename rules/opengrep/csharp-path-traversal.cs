@@ -143,4 +143,33 @@ namespace Samples
             return File.ReadAllText(Path.Combine("/srv/data", relative));
         }
     }
+
+    public class DownloadModel : PageModel
+    {
+        [BindProperty(SupportsGet = true)]
+        public string FileName { get; set; }
+
+        public string Folder { get; set; } = "/srv/files";
+
+        public IActionResult OnGet()
+        {
+            // ruleid: csharp-path-traversal
+            var bytes = System.IO.File.ReadAllBytes(Path.Combine(Folder, FileName));
+            // ok: csharp-path-traversal
+            var safe = System.IO.File.ReadAllBytes(Path.Combine(Folder, Path.GetFileName(FileName)));
+            return File(bytes, "application/octet-stream");
+        }
+    }
+
+    public static class FileEndpoints
+    {
+        public static void Map(WebApplication app)
+        {
+            app.MapDelete("/files/{name}", ([FromRoute] string name) =>
+            {
+                // ruleid: csharp-path-traversal
+                System.IO.File.Delete(Path.Combine("/srv/files", name));
+            });
+        }
+    }
 }

@@ -1,0 +1,61 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-insecure-random
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      A security value (a token, password, salt, nonce, session id, API key or
+      one-time code, judging by the name it is stored in or the method that
+      builds it) is generated with scala.util.Random, java.util.Random,
+      ThreadLocalRandom or Math.random. These generators are predictable: from
+      a few outputs an attacker can recover the internal state and compute the
+      next password-reset token or session id. Use java.security.SecureRandom
+      (one shared instance), for example to fill a 32-byte array that you then
+      encode with Base64.getUrlEncoder.withoutPadding.
+    patterns:
+      - pattern-either:
+          - pattern: Random.$NEXT
+          - pattern: Random.$NEXT(...)
+          - pattern: scala.util.Random.$NEXT
+          - pattern: scala.util.Random.$NEXT(...)
+          - pattern: util.Random.$NEXT(...)
+          - pattern: new Random(...).$NEXT
+          - pattern: new Random(...).$NEXT(...)
+          - pattern: new scala.util.Random(...).$NEXT(...)
+          - pattern: new java.util.Random(...).$NEXT(...)
+          - pattern: ThreadLocalRandom.current().$NEXT(...)
+          - pattern: ThreadLocalRandom.current.$NEXT(...)
+      - metavariable-regex:
+          metavariable: $NEXT
+          regex: ^(alphanumeric|nextInt|nextLong|nextString|nextPrintableChar|nextBytes|nextDouble|nextFloat|nextGaussian|between)$
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: val $V = $INIT
+                  - pattern-inside: var $V = $INIT
+                  - pattern-inside: 'val $V: $T = $INIT'
+                  - pattern-inside: $V = $INIT
+              - metavariable-regex:
+                  metavariable: $V
+                  regex: '(?i)^\w*(token|password|passwd|secret|nonce|salt|otp|csrf|apikey|api_key|sessionid|session_id|resetcode|verificationcode|activationcode|authcode)s?$'
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      def $METHOD(...) = $BODY
+                  - pattern-inside: |
+                      def $METHOD(...): $RT = $BODY
+              - metavariable-regex:
+                  metavariable: $METHOD
+                  regex: '(?i)^\w*(token|password|passwd|secret|nonce|salt|otp|csrf|apikey|api_key|sessionid|session_id|resetcode|verificationcode|activationcode|authcode)s?$'
+    metadata:
+      cwe:
+        - "CWE-330: Use of Insufficiently Random Values"
+        - "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#secure-random-number-generation
+      technology: [scala, crypto]

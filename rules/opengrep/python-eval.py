@@ -130,3 +130,25 @@ def test_eval(mocked, expr):
 
 class Mode(str, Enum):
     fast = "1"
+
+
+# --- Tornado, aiohttp, Pyramid, Falcon, Sanic, Bottle and AWS Lambda ---
+def lambda_calc(event, context):
+    # ruleid: python-eval
+    return eval(event["queryStringParameters"]["expr"])
+
+
+class CalcHandler(RequestHandler):
+    def get(self):
+        # ruleid: python-eval
+        return eval(self.get_argument("expr"))
+
+    def post(self):
+        # ok: python-eval
+        return ast.literal_eval(self.get_body_argument("value"))
+
+
+async def aio_calc(request):
+    data = await request.json()
+    # ruleid: python-eval
+    return eval(data["expr"])

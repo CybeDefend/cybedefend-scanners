@@ -5,7 +5,7 @@ rules:
     severity: ERROR
     message: >-
       Json.NET is configured with a TypeNameHandling other than None and no
-      SerializationBinder. With this setting the $type property of the JSON
+      SerializationBinder. With this setting the type metadata property of the JSON
       decides which .NET class is created, so whoever writes the JSON can
       instantiate dangerous framework types (known gadgets such as
       ObjectDataProvider) and run code on the server. Keep TypeNameHandling.None

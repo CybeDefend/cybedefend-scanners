@@ -73,3 +73,77 @@ fun Application.cmdRoutes() {
         }
     }
 }
+
+// Request inputs of Ktor 3 / WebFlux / http4k / Javalin / Micronaut / Quarkus handlers.
+class FrameworkSources(private val jdbcTemplate: JdbcTemplate, private val response: HttpServletResponse) {
+    fun Route.ktorRoutes() {
+        get("/a/{id}") {
+            val v = call.pathParameters["id"]
+            // ruleid: kotlin-command-injection
+            Runtime.getRuntime().exec("ping -c 1 $v")
+        }
+        get("/b") {
+            val v = call.request.header("X-Name")
+            // ruleid: kotlin-command-injection
+            Runtime.getRuntime().exec("ping -c 1 $v")
+        }
+        get("/c") {
+            val v = call.request.header("X-Count")?.toIntOrNull()
+            // ok: kotlin-command-injection
+            Runtime.getRuntime().exec("ping -c 1 $v")
+        }
+    }
+
+    suspend fun webfluxQuery(request: ServerRequest): ServerResponse {
+        val v = request.queryParamOrNull("q")
+        // ruleid: kotlin-command-injection
+        Runtime.getRuntime().exec("ping -c 1 $v")
+        return ServerResponse.ok().buildAndAwait()
+    }
+
+    fun webfluxPath(request: ServerRequest) {
+        val v = request.pathVariable("id")
+        // ruleid: kotlin-command-injection
+        Runtime.getRuntime().exec("ping -c 1 $v")
+    }
+
+    fun http4kHandler(): HttpHandler = { req: Request ->
+        val v = req.query("q")
+        // ruleid: kotlin-command-injection
+        Runtime.getRuntime().exec("ping -c 1 $v")
+        Response(OK)
+    }
+
+    fun javalin(app: Javalin) {
+        app.get("/x") { ctx ->
+            val v = ctx.queryParam("q")
+            // ruleid: kotlin-command-injection
+            Runtime.getRuntime().exec("ping -c 1 $v")
+        }
+    }
+
+    @Get("/hello/{v}")
+    fun micronaut(v: String): String {
+        // ruleid: kotlin-command-injection
+        Runtime.getRuntime().exec("ping -c 1 $v")
+        return "ok"
+    }
+
+    @GET
+    fun quarkus(@RestQuery v: String) {
+        // ruleid: kotlin-command-injection
+        Runtime.getRuntime().exec("ping -c 1 $v")
+    }
+
+    @Get("/n/{v}")
+    fun micronautNumber(v: Int) {
+        // ok: kotlin-command-injection
+        Runtime.getRuntime().exec("ping -c 1 $v")
+    }
+
+    fun notARequest(client: SearchClient) {
+        val v = client.query("q")
+        // ok: kotlin-command-injection
+        Runtime.getRuntime().exec("ping -c 1 $v")
+    }
+}

@@ -1,0 +1,60 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-crypto-static-iv
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      An initialization vector or nonce is a constant written in the code (an
+      array literal, a string's bytes, or an all-zero array) and passed to
+      IvParameterSpec or GCMParameterSpec. Reusing the same IV with the same key
+      makes CBC encryption deterministic, so equal messages are recognised, and
+      with GCM or CTR it leaks the XOR of the plaintexts and lets an attacker
+      forge authentication tags. Generate a fresh random IV for every message
+      with SecureRandom (12 bytes for GCM, 16 for CBC) and store it next to the
+      ciphertext.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: new IvParameterSpec($IV, ...)
+              - pattern: new GCMParameterSpec($LEN, $IV, ...)
+          - metavariable-pattern:
+              metavariable: $IV
+              pattern-either:
+                - pattern: Array[Byte](...)
+                - pattern: Array(...)
+                - pattern: '"...".getBytes(...)'
+                - pattern: '"...".getBytes'
+                - pattern: new Array[Byte]($N)
+                - pattern: Array.fill[Byte]($N)(0)
+                - pattern: Array.fill($N)(0.toByte)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $V = Array[Byte](...)
+                  ...
+              - pattern-inside: |
+                  val $V = "...".getBytes(...)
+                  ...
+              - pattern-inside: |
+                  val $V = new Array[Byte]($N)
+                  ...
+          - pattern-either:
+              - pattern: new IvParameterSpec($V, ...)
+              - pattern: new GCMParameterSpec($LEN, $V, ...)
+          - pattern-not-inside: |
+              val $V = new Array[Byte]($N)
+              ...
+              $R.$FILL(..., $V, ...)
+              ...
+    metadata:
+      cwe:
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+        - "CWE-1204: Generation of Weak Initialization Vector (IV)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/329.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [scala, crypto]
