@@ -135,3 +135,83 @@ class ToolsController
         shell_exec('du -sh ' . escapeshellarg(Yii::$app->request->post('path')));
     }
 }
+
+// ---- Adversarial cases ----
+function adv5_cmd1() {
+  // ruleid: php-tainted-command-injection
+  system("convert " . $_GET['f'] . " out.png"); }
+function adv5_cmd2() {
+  // ok: php-tainted-command-injection
+  system("convert " . escapeshellarg($_GET['f']) . " out.png"); }
+function adv5_cmd3() {
+  // ruleid: php-tainted-command-injection
+  $o = `ls {$_GET['d']}`; }
+function adv5_cmd4() {
+  // ruleid: php-tainted-command-injection
+  passthru('ping -c 1 ' . $_POST['h']); }
+function adv5_cmd5() {
+  // ruleid: php-tainted-command-injection
+  $p = popen("grep " . $_GET['q'] . " /var/log/x", "r"); }
+function adv5_cmd6() {
+  // ruleid: php-tainted-command-injection
+  $p = proc_open("tar xf " . $_FILES['a']['name'], [], $pipes); }
+function adv5_cmd7() {
+  // ok: php-tainted-command-injection
+  $p = proc_open(['tar', 'xf', $_GET['f']], [], $pipes); }
+function adv5_cmd8() {
+  // ok: php-tainted-command-injection
+  exec('ls ' . escapeshellcmd($_GET['d'])); }
+function adv5_cmd9() {
+  // ruleid: php-tainted-command-injection
+  $f = "sh"; $f("-c " . $_GET['c']); shell_exec($_GET['c']); }
+function adv5_cj1() {
+  $a = $_GET['a']; $b = $_GET['b'];
+  // ok: php-tainted-command-injection
+  if (is_numeric($a) && is_numeric($b)) { shell_exec('ping ' . $b); } }
+function adv5_cj2() {
+  $a = $_GET['a']; $b = $_GET['b'];
+  if (!is_numeric($a) || !is_numeric($b)) { exit; }
+  // The guard leaves before the use: a statement-sequence check, not covered (too slow on large files).
+  // todook: php-tainted-command-injection
+  shell_exec('ping ' . $b); }
+function adv5_cj3() {
+  $a = $_GET['a']; $b = $_GET['b'];
+  if (!is_numeric($a) || !in_array($b, ['x', 'y'], true)) { return; }
+  // The guard leaves before the use: a statement-sequence check, not covered (too slow on large files).
+  // todook: php-tainted-command-injection
+  shell_exec('ping ' . $b); }
+function adv5_cj4() {
+  $a = $_GET['a']; $b = $_GET['b'];
+  // ruleid: php-tainted-command-injection
+  if (isset($a) && ctype_digit($a)) { shell_exec('ping ' . $b); } }
+function adv5_cj5() {
+  $b = $_GET['b'];
+  // ok: php-tainted-command-injection
+  if ($b != '' && preg_match('/^[a-z]+$/', $b)) { shell_exec('ping ' . $b); } }
+function adv5_cj6() {
+  $b = $_GET['b'];
+  if ($b == '' || !preg_match('/^[a-z]+$/', $b)) { die(); }
+  // ok: php-tainted-command-injection
+  shell_exec('ping ' . $b); }
+function adv5_cj7() {
+  $b = $_GET['b'];
+  // ruleid: php-tainted-command-injection
+  if (strlen($b) > 3 || is_numeric($b)) { shell_exec('ping ' . $b); } }
+function adv5_cj8() {
+  $octet = explode(".", $_REQUEST['ip']);
+  if (is_numeric($octet[0]) && is_numeric($octet[1]) && sizeof($octet) == 2) {
+    $target = $octet[0] . '.' . $octet[1];
+    // ok: php-tainted-command-injection
+    shell_exec('ping ' . $target); } }
+function adv5_cj9() {
+  $octet = explode(".", $_REQUEST['ip']);
+  // ruleid: php-tainted-command-injection
+  if (is_numeric($octet[0]) && is_numeric($octet[1])) { shell_exec('ping ' . $octet[2]); } }
+function adv5_cj10() {
+  if (!is_numeric($_GET['n'])) { exit; }
+  // The guard leaves before the use: a statement-sequence check, not covered (too slow on large files).
+  // todook: php-tainted-command-injection
+  shell_exec('sleep ' . $_GET['n']); }
+function adv5_cj11() {
+  // ok: php-tainted-command-injection
+  if (preg_match('/^[a-z0-9]+$/', $_GET['host'])) { shell_exec('ping ' . $_GET['host']); } }

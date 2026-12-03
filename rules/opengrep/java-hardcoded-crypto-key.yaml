@@ -16,15 +16,25 @@ rules:
     patterns:
       - pattern-either:
           - pattern: new SecretKeySpec("...".getBytes(...), ...)
+          - pattern: new javax.crypto.spec.SecretKeySpec("...".getBytes(...), ...)
           - pattern: new SecretKeySpec(new byte[] {...}, ...)
+          - pattern: new javax.crypto.spec.SecretKeySpec(new byte[] {...}, ...)
           - pattern: new SecretKeySpec(new byte[$N], ...)
+          - pattern: new javax.crypto.spec.SecretKeySpec(new byte[$N], ...)
           - pattern: new SecretKeySpec(Base64.getDecoder().decode("..."), ...)
+          - pattern: new javax.crypto.spec.SecretKeySpec(Base64.getDecoder().decode("..."), ...)
           - pattern: new SecretKeySpec(java.util.Base64.getDecoder().decode("..."), ...)
+          - pattern: new javax.crypto.spec.SecretKeySpec(java.util.Base64.getDecoder().decode("..."), ...)
           - pattern: new SecretKeySpec(Hex.decodeHex("..."), ...)
+          - pattern: new javax.crypto.spec.SecretKeySpec(Hex.decodeHex("..."), ...)
           - pattern: new SecretKeySpec(DatatypeConverter.parseHexBinary("..."), ...)
+          - pattern: new javax.crypto.spec.SecretKeySpec(DatatypeConverter.parseHexBinary("..."), ...)
           - pattern: new SecretKeySpec(DatatypeConverter.parseBase64Binary("..."), ...)
+          - pattern: new javax.crypto.spec.SecretKeySpec(DatatypeConverter.parseBase64Binary("..."), ...)
           - pattern: new DESKeySpec("...".getBytes(...))
+          - pattern: new javax.crypto.spec.DESKeySpec("...".getBytes(...))
           - pattern: new DESedeKeySpec("...".getBytes(...))
+          - pattern: new javax.crypto.spec.DESedeKeySpec("...".getBytes(...))
           - patterns:
               - pattern-either:
                   - pattern-inside: |
@@ -45,14 +55,22 @@ rules:
                       class $C { ... static final byte[] $KEY = "...".getBytes(...); ... }
               - pattern-either:
                   - pattern: new SecretKeySpec($KEY.getBytes(...), ...)
+                  - pattern: new javax.crypto.spec.SecretKeySpec($KEY.getBytes(...), ...)
                   - pattern: new SecretKeySpec($KEY, ...)
+                  - pattern: new javax.crypto.spec.SecretKeySpec($KEY, ...)
                   - pattern: new SecretKeySpec(Base64.getDecoder().decode($KEY), ...)
+                  - pattern: new javax.crypto.spec.SecretKeySpec(Base64.getDecoder().decode($KEY), ...)
                   - pattern: new DESKeySpec($KEY)
+                  - pattern: new javax.crypto.spec.DESKeySpec($KEY)
                   - pattern: new DESKeySpec($KEY.getBytes(...))
+                  - pattern: new javax.crypto.spec.DESKeySpec($KEY.getBytes(...))
                   - pattern: new DESedeKeySpec($KEY)
+                  - pattern: new javax.crypto.spec.DESedeKeySpec($KEY)
                   - pattern: new DESedeKeySpec($KEY.getBytes(...))
+                  - pattern: new javax.crypto.spec.DESedeKeySpec($KEY.getBytes(...))
       # A fixed HMAC key is often a domain-separation label, not a secret.
       - pattern-not: new SecretKeySpec($K, "=~/(?i)^hmac/")
+      - pattern-not: new javax.crypto.spec.SecretKeySpec($K, "=~/(?i)^hmac/")
     paths:
       exclude:
         - "**/src/test/**"

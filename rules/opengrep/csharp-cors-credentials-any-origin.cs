@@ -35,3 +35,24 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5CorsCredentialsAnyOriginController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Cors1(IApplicationBuilder app) {
+    // ruleid: csharp-cors-credentials-any-origin
+    app.UseCors(b => b.SetIsOriginAllowed(_ => true).AllowCredentials().AllowAnyHeader()); }
+  void Adv5Cors2(IApplicationBuilder app) {
+    // ok: csharp-cors-credentials-any-origin
+    app.UseCors(b => b.WithOrigins("https://app.example.com").AllowCredentials()); }
+  void Adv5Cors3(IApplicationBuilder app) {
+    // ok: csharp-cors-credentials-any-origin
+    app.UseCors(b => b.AllowAnyOrigin().AllowAnyHeader()); }
+  void Adv5Cors4(Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder b) {
+    // ruleid: csharp-cors-credentials-any-origin
+    b.SetIsOriginAllowed(origin => true).AllowAnyMethod().AllowCredentials(); }
+}

@@ -135,3 +135,52 @@ function show(el, data) {
   // ok: javascript-express-reflected-xss
   $(el).html(data.message);
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+
+app.get("/x1", (req, res) => {
+  // ruleid: javascript-express-reflected-xss
+  res.send("<h1>Hello " + req.query.name + "</h1>");
+});
+app.get("/x2", (req, res) => {
+  // ruleid: javascript-express-reflected-xss
+  res.send(`<p>No results for ${req.query.q}</p>`);
+});
+app.get("/x3", (req, res) => {
+  // ruleid: javascript-express-reflected-xss
+  res.status(404).send("Not found: " + req.params.page);
+});
+app.get("/x5", (req, res) => {
+  // ok: javascript-express-reflected-xss
+  res.json({ q: req.query.q });
+});
+app.get("/x6", (req, res) => {
+  // ok: javascript-express-reflected-xss
+  res.send("<p>" + escapeHtml(req.query.q) + "</p>");
+});
+app.get("/x7", (req, res) => {
+  res.type("text/plain");
+  // ok: javascript-express-reflected-xss
+  res.send("echo: " + req.query.q);
+});
+app.get("/x8", (req, res) => {
+  // ok: javascript-express-reflected-xss
+  res.send({ error: "unknown user " + req.query.name });
+});
+app.get("/x9", (req, res) => {
+  // ok: javascript-express-reflected-xss
+  res.status(400).json({ message: `Invalid id ${req.params.id}` });
+});
+app.get("/x10", (req, res) => {
+  // ok: javascript-express-reflected-xss
+  res.send(he.encode(req.query.q));
+});
+app.get("/x11", (req, res) => {
+  // ok: javascript-express-reflected-xss
+  res.render("search", { q: req.query.q });
+});
+app.get("/x12", (req, res) => {
+  const n = parseInt(req.query.n, 10);
+  // ok: javascript-express-reflected-xss
+  res.send("<p>Page " + n + "</p>");
+});

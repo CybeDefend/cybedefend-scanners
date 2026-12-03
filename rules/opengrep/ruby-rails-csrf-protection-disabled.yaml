@@ -51,6 +51,10 @@ rules:
         - "**/config/environments/development.rb"
         - "**/spec/**"
         - "**/test/**"
+        # generators and helpers that build an application for a test suite
+        - "**/dummy/**"
+        - "**/testing_support/**"
+        - "**/templates/**/test.rb"
         - "**/*webhook*/**"
         - "**/*webhook*.rb"
         - "**/api/**"

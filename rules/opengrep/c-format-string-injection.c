@@ -88,3 +88,61 @@ void print_atom(FILE *in) {
     // ok: c-format-string-injection
     printf("%c%c%c%c %10" PRIu64 "\n", hdr[4], hdr[5], hdr[6], hdr[7], size);
 }
+
+/* --- data appended to a buffer that already holds a prefix --- */
+void appended_read(int sock) {
+    char data[100] = "";
+    size_t used = strlen(data);
+    int got = recv(sock, (char *)(data + used), sizeof(data) - used - 1, 0);
+    if (got <= 0) return;
+    data[used + got] = '\0';
+    // ruleid: c-format-string-injection
+    printf(data);
+}
+
+void appended_read_index(int sock) {
+    char data[100] = "> ";
+    recv(sock, &data[2], sizeof(data) - 3, 0);
+    // ruleid: c-format-string-injection
+    fprintf(stdout, data);
+}
+
+void appended_line(FILE *conf) {
+    char line[128] = "";
+    size_t used = strlen(line);
+    if (fgets(line + used, (int)(sizeof(line) - used), conf) == NULL) return;
+    // ruleid: c-format-string-injection
+    printf(line);
+}
+
+void appended_env(void) {
+    char banner[100] = "";
+    size_t used = strlen(banner);
+    char *extra = getenv("BANNER");
+    if (extra != NULL) {
+        strncat(banner + used, extra, sizeof(banner) - used - 1);
+    }
+    // ruleid: c-format-string-injection
+    printf(banner);
+}
+
+void appended_read_constant_format(int sock) {
+    char data[100] = "";
+    size_t used = strlen(data);
+    recv(sock, data + used, sizeof(data) - used - 1, 0);
+    // ok: c-format-string-injection
+    printf("%s", data);
+    // ok: c-format-string-injection
+    printf("%zu bytes\n", used);
+}
+
+void library_printf(struct mg_connection *c, int sock) {
+    char data[100];
+    int got = recv(sock, data, sizeof(data) - 1, 0);
+    if (got <= 0) return;
+    data[got] = '\0';
+    // ruleid: c-format-string-injection
+    mg_printf(c, data);
+    // ok: c-format-string-injection
+    mg_printf(c, "%s", data);
+}

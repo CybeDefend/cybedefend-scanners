@@ -104,3 +104,41 @@ class Tokens {
 
     private fun tokenLimit() = 5
 }
+
+// --- Adversarial cases ---
+class Round5Tokens {
+    fun charsRandom(): String {
+        val alphabet = ('a'..'z') + ('0'..'9')
+        // ruleid: kotlin-insecure-random
+        val resetToken = (1..32).map { alphabet.random() }.joinToString("")
+        return resetToken
+    }
+
+    fun secure(): String {
+        val bytes = ByteArray(32)
+        // ok: kotlin-insecure-random
+        SecureRandom().nextBytes(bytes)
+        // ok: kotlin-insecure-random
+        val sessionToken = Base64.getUrlEncoder().encodeToString(bytes)
+        return sessionToken
+    }
+
+    fun secureInstanceName(): Int {
+        val random = SecureRandom()
+        // ok: kotlin-insecure-random
+        val otp = random.nextInt(1_000_000)
+        return otp
+    }
+
+    fun jitter(): Long {
+        // ok: kotlin-insecure-random
+        val retryDelayMillis = Random.nextLong(100, 500)
+        return retryDelayMillis
+    }
+
+    fun uuid(): String {
+        // ok: kotlin-insecure-random
+        val csrfToken = UUID.randomUUID().toString()
+        return csrfToken
+    }
+}

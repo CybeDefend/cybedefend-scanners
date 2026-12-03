@@ -41,3 +41,11 @@ function feature_check()
     }
     return false;
 }
+
+// ---- Adversarial cases ----
+function adv5_tls6($c) {
+  // ruleid: php-weak-tls-version
+  curl_setopt($c, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_0); }
+function adv5_tls7() {
+  // ruleid: php-weak-tls-version
+  $ctx = stream_context_create(['ssl' => ['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT]]); }

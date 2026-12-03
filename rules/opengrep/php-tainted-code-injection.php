@@ -100,3 +100,17 @@ function expressionFromConfig(ExpressionLanguage $language, array $rule)
     // ok: php-tainted-code-injection
     return $language->evaluate($rule['condition'], ['value' => $_GET['v']]);
 }
+
+// ---- Adversarial cases ----
+function adv5_c2() {
+  // ruleid: php-tainted-code-injection
+  $f = $_GET['fn']; $f($_GET['arg']); }
+function adv5_c3() {
+  // ruleid: php-tainted-code-injection
+  call_user_func($_GET['cb'], 1); }
+function adv5_c7() {
+  // ruleid: php-tainted-code-injection
+  array_map($_GET['cb'], [1]); }
+function adv5_c8() {
+  // ruleid: php-tainted-code-injection
+  $o = new $_GET['class'](); }

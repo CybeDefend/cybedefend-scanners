@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Annotated test file for go-host-header-link-poisoning. Deliberately vulnerable: do not run.
 package account
 

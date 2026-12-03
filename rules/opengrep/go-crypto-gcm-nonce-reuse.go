@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Annotated test file for go-crypto-gcm-nonce-reuse. Deliberately vulnerable: do not run.
 package sealer
 
@@ -126,4 +128,65 @@ func singleUseKey(fileKey, plaintext []byte) ([]byte, error) {
 	nonce := make([]byte, chacha20poly1305.NonceSize)
 	// todook: go-crypto-gcm-nonce-reuse
 	return aead.Seal(nil, nonce, plaintext, nil), nil
+}
+
+// ---- Adversarial cases ----
+
+// The key is generated in the function and wraps exactly one message, so the
+// zero nonce cannot repeat under it.
+func r5FreshKey(plaintext []byte) (key, ct []byte, err error) {
+	key = make([]byte, chacha20poly1305.KeySize)
+	if _, err := rand.Read(key); err != nil {
+		return nil, nil, err
+	}
+	aead, err := chacha20poly1305.New(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	nonce := make([]byte, chacha20poly1305.NonceSize)
+	// ok: go-crypto-gcm-nonce-reuse
+	return key, aead.Seal(nil, nonce, plaintext, nil), nil
+}
+
+func r5FreshKeyGCM(plaintext []byte) ([]byte, []byte) {
+	key := make([]byte, 32)
+	_, err := io.ReadFull(rand.Reader, key)
+	if err != nil {
+		panic(err)
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		panic(err)
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		panic(err)
+	}
+	// ok: go-crypto-gcm-nonce-reuse
+	return key, gcm.Seal(nil, make([]byte, gcm.NonceSize()), plaintext, nil)
+}
+
+// A long-lived key from configuration with an all-zero nonce: every message repeats it.
+func r5ConfigKey(cfg *Config, plaintext []byte) []byte {
+	block, _ := aes.NewCipher(cfg.MasterKey)
+	gcm, _ := cipher.NewGCM(block)
+	iv := make([]byte, 12)
+	// ruleid: go-crypto-gcm-nonce-reuse
+	return gcm.Seal(nil, iv, plaintext, nil)
+}
+
+// A random buffer that is not the key does not make the nonce fresh.
+func r5OtherRandom(key, plaintext []byte) []byte {
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	aead, _ := chacha20poly1305.New(key)
+	var nonce [chacha20poly1305.NonceSize]byte
+	// ruleid: go-crypto-gcm-nonce-reuse
+	return aead.Seal(salt, nonce[:], plaintext, nil)
+}
+
+func r5XChaCha(key, plaintext []byte) []byte {
+	aead, _ := chacha20poly1305.NewX(key)
+	// ruleid: go-crypto-gcm-nonce-reuse
+	return aead.Seal(nil, []byte("000000000000000000000000"), plaintext, nil)
 }

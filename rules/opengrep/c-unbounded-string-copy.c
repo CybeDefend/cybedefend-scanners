@@ -85,3 +85,43 @@ void flag_text(int on) {
     // ok: c-unbounded-string-copy
     strcpy(buf, on ? "true" : "false");
 }
+
+
+/* --- adversarial cases --- */
+void attribute_copy(void *node) {
+    char attr[255];
+    // ruleid: c-unbounded-string-copy
+    strcpy(attr, (char *)node_attribute(node, "name"));
+    use(attr);
+}
+
+void number_into_small_buffer(int value) {
+    char digits[16];
+    /* %d cannot produce more than 11 characters */
+    // ok: c-unbounded-string-copy
+    sprintf(digits, "%d", value);
+    // ok: c-unbounded-string-copy
+    strcpy(digits, "none");
+}
+
+void size_checked_copy(const char *src) {
+    char dst[64];
+    if (strlen(src) >= sizeof(dst)) return;
+    // ok: c-unbounded-string-copy
+    strcpy(dst, src);
+}
+
+void same_size_array_copy(void) {
+    char a[64];
+    char b[64];
+    read_line(a, sizeof(a));
+    // ok: c-unbounded-string-copy
+    strcpy(b, a);
+}
+
+void concat_parameter(const char *suffix) {
+    char path[128] = "/var/lib/app/";
+    // ruleid: c-unbounded-string-copy
+    strcat(path, suffix);
+    use(path);
+}

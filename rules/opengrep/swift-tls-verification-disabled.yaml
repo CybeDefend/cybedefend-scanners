@@ -6,7 +6,8 @@ rules:
     message: >-
       TLS certificate checking is turned off: a URLSession delegate answers the
       server-trust challenge with URLCredential(trust:) without evaluating the
-      trust, an Alamofire DisabledTrustEvaluator is installed, or a SwiftNIO /
+      trust, an Alamofire DisabledTrustEvaluator is installed, an AFNetworking
+      security policy allows invalid certificates, or a SwiftNIO /
       AsyncHTTPClient TLSConfiguration sets certificateVerification to .none.
       Anyone on the network path (public Wi-Fi, a malicious proxy, a compromised
       router) can present their own certificate, read and change the traffic and
@@ -56,6 +57,8 @@ rules:
           - pattern: DisabledTrustEvaluator()
           - pattern: DisabledEvaluator()
           - pattern: $WS.disableSSLCertValidation = true
+          - pattern: $POLICY.allowInvalidCertificates = true
+          - pattern: $POLICY.validatesDomainName = false
     metadata:
       cwe:
         - "CWE-295: Improper Certificate Validation"

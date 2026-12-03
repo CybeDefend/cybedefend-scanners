@@ -184,3 +184,33 @@ class FrameworkSources_java_expression_injection {
         new SpelExpressionParser().parseExpression(v).getValue();
     }
 }
+
+// Fully qualified engine types, safe evaluation of a constant expression with request data as a variable.
+class Round5_java_expression_injection {
+    public Object fqnScript(javax.servlet.http.HttpServletRequest request) throws Exception {
+        javax.script.ScriptEngine engine = new javax.script.ScriptEngineManager().getEngineByName("nashorn");
+        // ruleid: java-expression-injection
+        return engine.eval(request.getParameter("formula"));
+    }
+
+    public Object fqnSpel(javax.servlet.http.HttpServletRequest request) {
+        org.springframework.expression.ExpressionParser parser =
+                new org.springframework.expression.spel.standard.SpelExpressionParser();
+        // ruleid: java-expression-injection
+        return parser.parseExpression(request.getParameter("filter")).getValue();
+    }
+
+    public Object dataOnly(javax.servlet.http.HttpServletRequest request) throws Exception {
+        javax.script.ScriptEngine engine = new javax.script.ScriptEngineManager().getEngineByName("nashorn");
+        engine.put("amount", request.getParameter("amount"));
+        // ok: java-expression-injection
+        return engine.eval("amount * 2");
+    }
+
+    public Object spelVariable(javax.servlet.http.HttpServletRequest request, ExpressionParser parser) {
+        StandardEvaluationContext context = new StandardEvaluationContext();
+        context.setVariable("name", request.getParameter("name"));
+        // ok: java-expression-injection
+        return parser.parseExpression("#name.length()").getValue(context);
+    }
+}

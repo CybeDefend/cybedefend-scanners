@@ -53,3 +53,17 @@ function constant()
     // ok: php-tainted-file-inclusion
     include CONFIG_DIR . '/settings.php';
 }
+
+// ---- Adversarial cases ----
+function adv5_inc1() {
+  // ruleid: php-tainted-file-inclusion
+  include $_GET['page'] . '.php'; }
+function adv5_inc2() {
+  // ok: php-tainted-file-inclusion
+  $pages = ['home', 'about']; if (in_array($_GET['page'], $pages)) { include $_GET['page'] . '.php'; } }
+function adv5_inc3() {
+  // ruleid: php-tainted-file-inclusion
+  require_once __DIR__ . '/modules/' . $_REQUEST['m'] . '/index.php'; }
+function adv5_inc4() {
+  // ok: php-tainted-file-inclusion
+  include __DIR__ . '/tpl/' . basename($_GET['t']) . '.php'; }

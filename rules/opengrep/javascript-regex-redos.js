@@ -89,3 +89,15 @@ function groupAtEnd(value) {
   // ok: javascript-regex-redos
   return value.match(/@(([A-Za-z0-9]+[_.]?)+)/g);
 }
+
+// ---- More shapes
+
+// ---- regex redos
+// ruleid: javascript-regex-redos
+const re1 = /^(a+)+$/;
+// ruleid: javascript-regex-redos
+const re2 = /(\w+\s?)+$/;
+// ok: javascript-regex-redos
+const re3 = /^[a-z0-9_-]{3,16}$/;
+// ok: javascript-regex-redos
+const re4 = /^\d+(\.\d+)?$/;

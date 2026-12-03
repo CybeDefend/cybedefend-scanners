@@ -13,8 +13,10 @@ rules:
       by binding with their own DN and password.
     pattern-either:
       - pattern: $ENV.put(Context.SECURITY_AUTHENTICATION, "none")
+      - pattern: $ENV.put(javax.naming.Context.SECURITY_AUTHENTICATION, "none")
       - pattern: $ENV.put("java.naming.security.authentication", "none")
       - pattern: $ENV.setProperty(Context.SECURITY_AUTHENTICATION, "none")
+      - pattern: $ENV.setProperty(javax.naming.Context.SECURITY_AUTHENTICATION, "none")
     metadata:
       cwe:
         - "CWE-287: Improper Authentication"

@@ -61,3 +61,114 @@ defmodule MyApp.Feeds do
     HTTPoison.get(feed_url)
   end
 end
+
+defmodule MyAppWeb.Round5SsrfController do
+  use MyAppWeb, :controller
+
+  def clauses(conn, %{"url" => url}) do
+    # ruleid: elixir-ssrf
+    {:ok, resp} = HTTPoison.get(url)
+    text(conn, resp.body)
+  end
+
+  def clauses(conn, _params), do: send_resp(conn, 400, "")
+
+  def tesla_client(conn, %{"url" => url}) do
+    client = Tesla.client([])
+    # ruleid: elixir-ssrf
+    {:ok, resp} = Tesla.get(client, url)
+    text(conn, resp.body)
+  end
+
+  def hackney(conn, %{"url" => url}) do
+    # ruleid: elixir-ssrf
+    {:ok, _status, _headers, _ref} = :hackney.get(url, [], "", [])
+    text(conn, "ok")
+  end
+
+  def piped(conn, %{"url" => url}) do
+    # ruleid: elixir-ssrf
+    resp = url |> Req.get!()
+    text(conn, resp.body)
+  end
+
+  # A configured base followed by a path: the request value cannot change the host.
+  def base_concat(conn, %{"id" => id}) do
+    base = Application.fetch_env!(:my_app, :api_base)
+    # ok: elixir-ssrf
+    {:ok, resp} = HTTPoison.get(base <> "/items/" <> id)
+    text(conn, resp.body)
+  end
+
+  def base_interpolated(conn, %{"id" => id}) do
+    base = Application.fetch_env!(:my_app, :api_base)
+    # ok: elixir-ssrf
+    {:ok, resp} = HTTPoison.get("#{base}/items/#{id}")
+    # ok: elixir-ssrf
+    {:ok, _} = HTTPoison.get("#{base}/search?q=#{id}&page=1")
+    text(conn, resp.body)
+  end
+
+  # The base itself comes from the request.
+  def tainted_base(conn, %{"url" => url, "id" => id}) do
+    # ruleid: elixir-ssrf
+    {:ok, resp} = HTTPoison.get(url <> "/items/" <> id)
+    # ruleid: elixir-ssrf
+    {:ok, _} = HTTPoison.get("#{url}/items/#{id}")
+    text(conn, resp.body)
+  end
+
+  def tainted_host(conn, %{"host" => host}) do
+    # ruleid: elixir-ssrf
+    {:ok, resp} = HTTPoison.get("https://#{host}/items")
+    # ruleid: elixir-ssrf
+    {:ok, _} = HTTPoison.get("https://" <> host <> "/items")
+    text(conn, resp.body)
+  end
+
+  # The host of the parsed URL is checked before the request.
+  def host_allowlist(conn, %{"url" => url}) do
+    uri = URI.parse(url)
+
+    if uri.host in ["img.example.com", "cdn.example.com"] do
+      # ok: elixir-ssrf
+      {:ok, resp} = HTTPoison.get(url)
+      text(conn, resp.body)
+    else
+      send_resp(conn, 400, "")
+    end
+  end
+
+  def host_equal(conn, %{"url" => url}) do
+    if URI.parse(url).host == "app.example.com" do
+      # ok: elixir-ssrf
+      {:ok, resp} = HTTPoison.get(url)
+      text(conn, resp.body)
+    else
+      send_resp(conn, 400, "")
+    end
+  end
+
+  # A scheme check does not restrict the host.
+  def scheme_only(conn, %{"url" => url}) do
+    uri = URI.parse(url)
+
+    if uri.scheme in ["http", "https"] do
+      # ruleid: elixir-ssrf
+      {:ok, resp} = HTTPoison.get(url)
+      text(conn, resp.body)
+    else
+      send_resp(conn, 400, "")
+    end
+  end
+
+  # Known limit: the host taken apart with a pattern match and checked in a
+  # guard clause is not linked back to the URL string.
+  def host_destructured(conn, %{"url" => url}) do
+    %URI{host: host} = URI.parse(url)
+    unless host in @allowed_hosts, do: raise(ArgumentError, "host")
+    # todook: elixir-ssrf
+    {:ok, resp} = HTTPoison.get(url)
+    text(conn, resp.body)
+  end
+end

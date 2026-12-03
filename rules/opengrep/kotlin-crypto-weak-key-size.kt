@@ -25,3 +25,36 @@ fun keys(bits: Int) {
     // ok: kotlin-crypto-weak-key-size
     cfg.initialize(bits)
 }
+
+// --- Adversarial cases ---
+object Round5Keys {
+    private const val LEGACY_BITS = 1024
+
+    fun constantSize(): KeyPair {
+        val generator = KeyPairGenerator.getInstance("RSA")
+        // ruleid: kotlin-crypto-weak-key-size
+        generator.initialize(LEGACY_BITS)
+        return generator.generateKeyPair()
+    }
+
+    fun strong(): KeyPair {
+        val generator = KeyPairGenerator.getInstance("RSA")
+        // ok: kotlin-crypto-weak-key-size
+        generator.initialize(3072)
+        return generator.generateKeyPair()
+    }
+
+    fun ellipticCurve(): KeyPair {
+        val generator = KeyPairGenerator.getInstance("EC")
+        // ok: kotlin-crypto-weak-key-size
+        generator.initialize(256)
+        return generator.generateKeyPair()
+    }
+
+    fun configured(bits: Int): KeyPair {
+        val generator = KeyPairGenerator.getInstance("RSA")
+        // ok: kotlin-crypto-weak-key-size
+        generator.initialize(bits)
+        return generator.generateKeyPair()
+    }
+}

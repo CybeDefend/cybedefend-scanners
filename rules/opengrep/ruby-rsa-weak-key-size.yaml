@@ -20,6 +20,12 @@ rules:
       - metavariable-comparison:
           metavariable: $BITS
           comparison: int($BITS) < 2048
+    # Test suites set this on purpose (to test the rejection of the weak setting).
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
     metadata:
       cwe:
         - "CWE-326: Inadequate Encryption Strength"

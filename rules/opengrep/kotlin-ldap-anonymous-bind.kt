@@ -32,3 +32,16 @@ fun unrelated(settings: MutableMap<String, String>) {
     // ok: kotlin-ldap-anonymous-bind
     settings["compression"] = "none"
 }
+
+// --- Adversarial cases ---
+object Round5LdapEnv {
+    fun simpleBind(env: Hashtable<String, Any>, password: String) {
+        // ok: kotlin-ldap-anonymous-bind
+        env[Context.SECURITY_AUTHENTICATION] = "simple"
+        env[Context.SECURITY_CREDENTIALS] = password
+    }
+
+    fun mapLiteral(): Map<String, String> =
+        // ruleid: kotlin-ldap-anonymous-bind
+        mapOf(Context.SECURITY_AUTHENTICATION to "none")
+}

@@ -79,3 +79,37 @@ func manualNoCredentials(w http.ResponseWriter, r *http.Request) {
 	// ok: go-cors-credentials-any-origin
 	w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 }
+
+// ---- Adversarial cases ----
+
+func r5ReflectOrigin(w http.ResponseWriter, r *http.Request) {
+	origin := r.Header.Get("Origin")
+	// ruleid: go-cors-credentials-any-origin
+	w.Header().Set("Access-Control-Allow-Origin", origin)
+	w.Header().Set("Access-Control-Allow-Credentials", "true")
+}
+
+func r5AllowedOrigin(w http.ResponseWriter, r *http.Request) {
+	origin := r.Header.Get("Origin")
+	if allowedOrigins[origin] {
+		// ok: go-cors-credentials-any-origin
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+	}
+}
+
+func r5WildcardNoCredentials(w http.ResponseWriter, r *http.Request) {
+	// A wildcard without credentials exposes only public data.
+	// ok: go-cors-credentials-any-origin
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+}
+
+func r5FixedOrigins() cors.Options {
+	// ok: go-cors-credentials-any-origin
+	return cors.Options{AllowedOrigins: []string{"https://app.example.com"}, AllowCredentials: true}
+}
+
+func r5StarWithCredentials() cors.Options {
+	// ruleid: go-cors-credentials-any-origin
+	return cors.Options{AllowedOrigins: []string{"*"}, AllowCredentials: true}
+}

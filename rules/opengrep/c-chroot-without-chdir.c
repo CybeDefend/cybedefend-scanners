@@ -49,3 +49,24 @@ void jail_wrapper(const char *dir) {
         die("chroot");
     xchdir("/");
 }
+
+/* --- adversarial cases --- */
+int jail_then_exec(const char *root) {
+    // ruleid: c-chroot-without-chdir
+    if (chroot(root) != 0) return -1;
+    return execl("/bin/server", "server", (char *)NULL);
+}
+
+int jail_with_fchdir_before(int dirfd, const char *root) {
+    if (fchdir(dirfd) != 0) return -1;
+    // ok: c-chroot-without-chdir
+    if (chroot(".") != 0) return -1;
+    return 0;
+}
+
+int jail_then_chdir_checked(const char *root) {
+    // ok: c-chroot-without-chdir
+    if (chroot(root) == -1) { perror("chroot"); return -1; }
+    if (chdir("/") == -1) { perror("chdir"); return -1; }
+    return 0;
+}

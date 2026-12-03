@@ -15,7 +15,9 @@ rules:
       - patterns:
           - pattern-either:
               - pattern: new IvParameterSpec($IV, ...)
+              - pattern: new javax.crypto.spec.IvParameterSpec($IV, ...)
               - pattern: new GCMParameterSpec($TLEN, $IV, ...)
+              - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $IV, ...)
           - metavariable-pattern:
               metavariable: $IV
               pattern-either:
@@ -76,7 +78,9 @@ rules:
                       ...
           - pattern-either:
               - pattern: new IvParameterSpec($IV, ...)
+              - pattern: new javax.crypto.spec.IvParameterSpec($IV, ...)
               - pattern: new GCMParameterSpec($TLEN, $IV, ...)
+              - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $IV, ...)
     metadata:
       cwe:
         - "CWE-329: Generation of Predictable IV with CBC Mode"

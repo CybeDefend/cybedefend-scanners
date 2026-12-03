@@ -48,3 +48,30 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5WeakRandomSecretController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Rnd1() {
+    // ruleid: csharp-weak-random-secret
+    var token = new Random().Next().ToString(); }
+  void Adv5Rnd2() {
+    // ruleid: csharp-weak-random-secret
+    var rnd = new Random(); var resetCode = rnd.Next(100000, 999999); }
+  void Adv5Rnd3() {
+    // ok: csharp-weak-random-secret
+    var token = RandomNumberGenerator.GetBytes(32); }
+  void Adv5Rnd4() {
+    // ok: csharp-weak-random-secret
+    var jitter = new Random().Next(0, 100); }
+  void Adv5Rnd5() {
+    // ruleid: csharp-weak-random-secret
+    var apiKey = Guid.NewGuid().ToString("N") + Random.Shared.Next(); }
+  void Adv5Rnd6() {
+    // ruleid: csharp-weak-random-secret
+    var password = new string(Enumerable.Repeat("abc", 8).Select(s => s[Random.Shared.Next(s.Length)]).ToArray()); }
+}

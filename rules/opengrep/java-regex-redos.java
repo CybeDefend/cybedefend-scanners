@@ -85,3 +85,14 @@ public class Validators {
         return input.matches("^(GET|POST)+$");
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_regex_redos {
+
+    void patterns() {
+        // ruleid: java-regex-redos
+        java.util.regex.Pattern a = java.util.regex.Pattern.compile("^(\\w+\\s?)*$");
+        // ok: java-regex-redos
+        java.util.regex.Pattern b = java.util.regex.Pattern.compile("^[a-z0-9_-]{3,16}$");
+    }
+}

@@ -90,3 +90,25 @@ public class ShellTools {
         Runtime.getRuntime().exec(command);
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_mcp_tool_command_injection {
+    static final java.util.Set<String> SERVICES = java.util.Set.of("nginx", "redis");
+
+    @Tool(description = "restart a service")
+    String restart(@ToolParam(description = "service") String service) throws Exception {
+        // ruleid: java-mcp-tool-command-injection
+        new ProcessBuilder("sh", "-c", "systemctl status " + service).start();
+        if (SERVICES.contains(service)) {
+            // ok: java-mcp-tool-command-injection
+            new ProcessBuilder("systemctl", "status", service).start();
+        }
+        return "ok";
+    }
+
+    String notATool(String service) throws Exception {
+        // ok: java-mcp-tool-command-injection
+        Runtime.getRuntime().exec("systemctl restart " + service);
+        return "ok";
+    }
+}

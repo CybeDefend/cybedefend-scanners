@@ -125,3 +125,26 @@ int main(int argc, char **argv) {
     fclose(f);
     return 0;
 }
+
+void appended_path(int sock) {
+    char path[256] = "/srv/files/";
+    size_t used = strlen(path);
+    int got = recv(sock, (char *)(path + used), sizeof(path) - used - 1, 0);
+    if (got <= 0) return;
+    path[used + got] = '\0';
+    // ruleid: c-path-traversal
+    FILE *f = fopen(path, "rb");
+    if (f) fclose(f);
+}
+
+void appended_path_checked(int sock) {
+    char path[256] = "/srv/files/";
+    size_t used = strlen(path);
+    int got = recv(sock, path + used, sizeof(path) - used - 1, 0);
+    if (got <= 0) return;
+    path[used + got] = '\0';
+    if (strstr(path, "..") != NULL) return;
+    // ok: c-path-traversal
+    FILE *f = fopen(path, "rb");
+    if (f) fclose(f);
+}

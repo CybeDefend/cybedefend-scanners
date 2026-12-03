@@ -74,3 +74,19 @@ public class ReportController {
         return factory.newTransformer(new StreamSource(getClass().getResourceAsStream(path)));
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_xslt_injection {
+
+    Object transform(javax.servlet.http.HttpServletRequest req) throws Exception {
+        javax.xml.transform.TransformerFactory tf = javax.xml.transform.TransformerFactory.newInstance();
+        // ruleid: java-xslt-injection
+        return tf.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(req.getParameter("xsl"))));
+    }
+
+    Object fixedStylesheet(javax.servlet.http.HttpServletRequest req) throws Exception {
+        javax.xml.transform.TransformerFactory tf = javax.xml.transform.TransformerFactory.newInstance();
+        // ok: java-xslt-injection
+        return tf.newTransformer(new javax.xml.transform.stream.StreamSource(getClass().getResourceAsStream("/report.xsl")));
+    }
+}

@@ -20,3 +20,23 @@ func fingerprints(data: Data) -> [String] {
     let sha256 = SHA256.hash(data: data)
     return [md5.description, sha1.description, sha256.description]
 }
+
+
+// --- adversarial cases ---
+func digests(of blob: Data, name: String) {
+    // ruleid: swift-weak-hash-algorithm
+    _ = blob.md5()
+    // ruleid: swift-weak-hash-algorithm
+    _ = name.sha1()
+    // ruleid: swift-weak-hash-algorithm
+    _ = Digest.md5(blob.bytes)
+    // ok: swift-weak-hash-algorithm
+    _ = blob.sha256()
+    // ok: swift-weak-hash-algorithm
+    _ = SHA256.hash(data: blob)
+    // ok: swift-weak-hash-algorithm
+    _ = SHA512.hash(data: blob)
+    // ok: swift-weak-hash-algorithm
+    let label = "md5 is not used here"
+    print(label)
+}

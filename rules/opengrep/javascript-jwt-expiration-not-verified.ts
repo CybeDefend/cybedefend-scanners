@@ -74,3 +74,10 @@ export function classify(token: string) {
     return { ok: false, code: "invalid" };
   }
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+
+// ruleid: javascript-jwt-expiration-not-verified
+jwt.verify(token, key, { algorithms: ["RS256"], ignoreExpiration: true });
+// ok: javascript-jwt-expiration-not-verified
+jwt.verify(token, key, { algorithms: ["RS256"], ignoreExpiration: false });

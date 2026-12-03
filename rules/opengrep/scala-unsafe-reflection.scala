@@ -67,3 +67,34 @@ class PluginController @Inject() (cc: ControllerComponents) extends AbstractCont
     Class.forName(driver)
   }
 }
+
+// --- Adversarial cases ---
+class Round5PluginController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  def mapped(kind: String) = Action { request =>
+    val className = kind match {
+      case "csv"  => "com.example.export.CsvExporter"
+      case "json" => "com.example.export.JsonExporter"
+      case _      => throw new IllegalArgumentException("unknown exporter")
+    }
+    // ok: scala-unsafe-reflection
+    Ok(Class.forName(className).getName)
+  }
+
+  def allowlisted(kind: String) = Action { request =>
+    if (!allowedExporters.contains(kind)) throw new IllegalArgumentException("unknown exporter")
+    // ok: scala-unsafe-reflection
+    Ok(Class.forName(kind).getName)
+  }
+
+  def optionMap = Action { request =>
+    request.getQueryString("class").map { name =>
+      // ruleid: scala-unsafe-reflection
+      Ok(Class.forName(name).getName)
+    }.getOrElse(BadRequest(""))
+  }
+
+  def configuredDriver = Action { request =>
+    // ok: scala-unsafe-reflection
+    Ok(Class.forName(config.get[String]("db.driver")).getName)
+  }
+}

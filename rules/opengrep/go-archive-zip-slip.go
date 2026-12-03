@@ -138,3 +138,72 @@ func untarWithHelper(tr *tar.Reader, outputDirPath string) error {
 		os.Create(p)
 	}
 }
+
+// ---- Adversarial cases ----
+
+func r5UnzipJoin(zr *zip.Reader, dest string) error {
+	for _, f := range zr.File {
+		target := filepath.Join(dest, f.Name)
+		if f.FileInfo().IsDir() {
+			// ruleid: go-archive-zip-slip
+			os.MkdirAll(target, 0o755)
+			continue
+		}
+		// ruleid: go-archive-zip-slip
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY, f.Mode())
+		if err != nil {
+			return err
+		}
+		out.Close()
+	}
+	return nil
+}
+
+func r5UnzipChecked(zr *zip.Reader, dest string) error {
+	for _, f := range zr.File {
+		target := filepath.Join(dest, f.Name)
+		if !strings.HasPrefix(target, filepath.Clean(dest)+string(os.PathSeparator)) {
+			return fmt.Errorf("illegal path %s", f.Name)
+		}
+		// ok: go-archive-zip-slip
+		out, _ := os.Create(target)
+		out.Close()
+	}
+	return nil
+}
+
+func r5UnzipLocal(zr *zip.Reader, dest string) error {
+	for _, f := range zr.File {
+		if !filepath.IsLocal(f.Name) {
+			continue
+		}
+		// ok: go-archive-zip-slip
+		out, _ := os.Create(filepath.Join(dest, f.Name))
+		out.Close()
+	}
+	return nil
+}
+
+func r5UntarSymlink(tr *tar.Reader, dest string) error {
+	for {
+		hdr, err := tr.Next()
+		if err != nil {
+			return err
+		}
+		// ruleid: go-archive-zip-slip
+		os.Symlink(hdr.Linkname, filepath.Join(dest, hdr.Name))
+	}
+}
+
+func r5UntarBase(tr *tar.Reader, dest string) error {
+	for {
+		hdr, err := tr.Next()
+		if err != nil {
+			return err
+		}
+		// Only the last element of the entry name is kept.
+		// ok: go-archive-zip-slip
+		out, _ := os.Create(filepath.Join(dest, filepath.Base(hdr.Name)))
+		out.Close()
+	}
+}

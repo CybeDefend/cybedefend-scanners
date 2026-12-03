@@ -85,3 +85,24 @@ public class Settings
         entry.Key = ThemeSetting;
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5HardcodedCryptoKeyController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Key1(byte[] data) {
+    // ruleid: csharp-hardcoded-crypto-key
+    var aes = Aes.Create(); aes.Key = Encoding.UTF8.GetBytes("0123456789abcdef"); }
+  void Adv5Key2(byte[] data) {
+    // ruleid: csharp-hardcoded-crypto-key
+    var key = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }; var aes = Aes.Create(); aes.Key = key; }
+  void Adv5Key3(byte[] data, IConfiguration cfg) {
+    // ok: csharp-hardcoded-crypto-key
+    var aes = Aes.Create(); aes.Key = Convert.FromBase64String(cfg["Crypto:Key"]); }
+  void Adv5Key5(byte[] data) {
+    // ruleid: csharp-hardcoded-crypto-key
+    var aes = Aes.Create(); var enc = aes.CreateEncryptor(Encoding.UTF8.GetBytes("0123456789abcdef"), new byte[16]); }
+}

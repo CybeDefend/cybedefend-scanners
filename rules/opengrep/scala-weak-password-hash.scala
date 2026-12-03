@@ -32,3 +32,18 @@ object Accounts {
     Accounts.filter(_.userName === name).map(_.password).update(hashed)
   }
 }
+
+// --- Adversarial cases ---
+object Round5Passwords {
+  // ruleid: scala-weak-password-hash
+  def sha256(password: String): Array[Byte] = MessageDigest.getInstance("SHA-256").digest(password.getBytes("UTF-8"))
+
+  // ok: scala-weak-password-hash
+  def bcrypt(password: String): String = BCrypt.hashpw(password, BCrypt.gensalt(12))
+
+  // ok: scala-weak-password-hash
+  def checksum(file: java.io.File): Array[Byte] = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file.toPath))
+
+  // ok: scala-weak-password-hash
+  def resetTokenDigest(passwordResetToken: String): String = DigestUtils.sha256Hex(passwordResetToken)
+}

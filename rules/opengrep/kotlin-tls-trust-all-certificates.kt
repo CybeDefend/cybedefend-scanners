@@ -47,3 +47,43 @@ class Delegating(private val delegate: X509TrustManager) : X509TrustManager {
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = delegate.acceptedIssuers
 }
+
+// --- Adversarial cases ---
+object Round5Trust {
+    val commentOnly = object : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
+        // ruleid: kotlin-tls-trust-all-certificates
+        override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+            // accept everything
+        }
+        override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+    }
+
+    fun underscoreLambda(builder: SSLContextBuilder) {
+        // ruleid: kotlin-tls-trust-all-certificates
+        builder.loadTrustMaterial(null) { _, _ -> true }
+    }
+
+    val delegating = object : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = default.checkClientTrusted(chain, authType)
+        // ok: kotlin-tls-trust-all-certificates
+        override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+            default.checkServerTrusted(chain, authType)
+        }
+        override fun getAcceptedIssuers(): Array<X509Certificate> = default.acceptedIssuers
+    }
+
+    val pinning = object : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
+        // ok: kotlin-tls-trust-all-certificates
+        override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+            if (chain.none { it.publicKey == pinnedKey }) throw CertificateException("unexpected certificate")
+        }
+        override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+    }
+
+    fun keyStoreBacked(builder: SSLContextBuilder, trustStore: KeyStore) {
+        // ok: kotlin-tls-trust-all-certificates
+        builder.loadTrustMaterial(trustStore, null)
+    }
+}

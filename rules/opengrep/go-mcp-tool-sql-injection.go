@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Annotated test file for go-mcp-tool-sql-injection. Deliberately vulnerable: do not run.
 package tools
 

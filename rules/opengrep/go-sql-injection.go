@@ -293,3 +293,216 @@ func lambdaV2(ctx context.Context, req *events.APIGatewayV2HTTPRequest) error {
 	_, err := db.ExecContext(ctx, fmt.Sprintf("DELETE FROM t WHERE k = '%s'", req.Headers["x-key"]))
 	return err
 }
+
+// ---- Adversarial cases ----
+
+type r5Server struct{ db *sql.DB }
+
+func (s *r5Server) r5Method(w http.ResponseWriter, r *http.Request) {
+	// A handler written as a method.
+	// ruleid: go-sql-injection
+	s.db.Query("SELECT * FROM t WHERE a = '" + r.URL.Query().Get("a") + "'")
+}
+
+func r5Join(w http.ResponseWriter, r *http.Request) {
+	parts := []string{"SELECT * FROM t WHERE name =", "'" + r.FormValue("name") + "'"}
+	// ruleid: go-sql-injection
+	db.Query(strings.Join(parts, " "))
+}
+
+func r5Replace(w http.ResponseWriter, r *http.Request) {
+	q := strings.Replace("SELECT * FROM t WHERE k = '{k}'", "{k}", r.FormValue("k"), -1)
+	// ruleid: go-sql-injection
+	db.Query(q)
+}
+
+func r5Loop(w http.ResponseWriter, r *http.Request) {
+	q := "SELECT * FROM t WHERE 1=1"
+	for _, v := range r.URL.Query()["tag"] {
+		q += " OR tag = '" + v + "'"
+	}
+	// ruleid: go-sql-injection
+	db.Query(q)
+}
+
+func r5Tx(w http.ResponseWriter, r *http.Request) {
+	tx, _ := db.Begin()
+	stmt := "UPDATE t SET " + r.PostFormValue("col") + " = 1"
+	// ruleid: go-sql-injection
+	tx.Exec(stmt)
+	// ruleid: go-sql-injection
+	tx.Prepare(stmt)
+}
+
+func r5Ternary(w http.ResponseWriter, r *http.Request) {
+	order := r.URL.Query().Get("order")
+	if order == "" {
+		order = "id"
+	}
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t ORDER BY " + order)
+}
+
+func r5GinParams(c *gin.Context) {
+	// ruleid: go-sql-injection
+	gdb.Exec("DELETE FROM t WHERE id = " + c.Params.ByName("id"))
+	// ruleid: go-sql-injection
+	gdb.Table(c.Query("table")).Find(&users)
+	// ruleid: go-sql-injection
+	gdb.Select(c.Query("fields")).Find(&users)
+	// ruleid: go-sql-injection
+	gdb.Where("active = 1").Or("name = '" + c.Query("n") + "'").Find(&users)
+	// ruleid: go-sql-injection
+	gdb.Not("name = '" + c.Query("n") + "'").Find(&users)
+	// ok: go-sql-injection
+	gdb.Select("id", "name").Where("name = ?", c.Query("n")).Find(&users)
+	// ok: go-sql-injection
+	gdb.Table("users").Or("name = ?", c.Query("n")).Find(&users)
+}
+
+func r5SwitchAllow(c *gin.Context) {
+	col := "id"
+	switch c.Query("sort") {
+	case "name":
+		col = "name"
+	case "date":
+		col = "created_at"
+	}
+	// ok: go-sql-injection
+	gdb.Order(col).Find(&users)
+}
+
+func r5SliceAllow(c *gin.Context) {
+	sort := c.Query("sort")
+	if !slices.Contains(sortableColumns, sort) {
+		c.AbortWithStatus(400)
+		return
+	}
+	// ok: go-sql-injection
+	gdb.Order(sort).Find(&users)
+}
+
+func r5MapOk(c *gin.Context) {
+	sort := c.Query("sort")
+	if _, ok := sortableColumns[sort]; !ok {
+		c.AbortWithStatus(400)
+		return
+	}
+	// ok: go-sql-injection
+	gdb.Order(sort + " DESC").Find(&users)
+}
+
+func r5Regexp(w http.ResponseWriter, r *http.Request) {
+	col := r.FormValue("col")
+	if !identRe.MatchString(col) {
+		return
+	}
+	// ok: go-sql-injection
+	db.Query("SELECT " + col + " FROM t")
+}
+
+func r5LikeBound(w http.ResponseWriter, r *http.Request) {
+	// The request value only reaches the bound argument.
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name LIKE ?", "%"+r.FormValue("q")+"%")
+}
+
+func r5Named(w http.ResponseWriter, r *http.Request) {
+	// ok: go-sql-injection
+	sdb.NamedExec("INSERT INTO t (a) VALUES (:a)", map[string]interface{}{"a": r.FormValue("a")})
+}
+
+func r5Bun(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-sql-injection
+	bdb.NewRaw("SELECT * FROM t WHERE a = '"+r.FormValue("a")+"'").Scan(r.Context(), &out)
+	// ruleid: go-sql-injection
+	bdb.NewSelect().Model(&out).OrderExpr(r.FormValue("sort")).Scan(r.Context())
+	// ruleid: go-sql-injection
+	bdb.NewSelect().Model(&out).ColumnExpr(r.FormValue("cols")).Scan(r.Context())
+	// ok: go-sql-injection
+	bdb.NewSelect().Model(&out).Where("a = ?", r.FormValue("a")).Scan(r.Context())
+}
+
+func r5Xorm(c *gin.Context) {
+	// ruleid: go-sql-injection
+	engine.SQL("SELECT * FROM t WHERE a = '" + c.Query("a") + "'").Find(&out)
+	// ruleid: go-sql-injection
+	engine.Desc(c.Query("sort")).Find(&out)
+	// ok: go-sql-injection
+	engine.Where("a = ?", c.Query("a")).Desc("id").Find(&out)
+}
+
+func r5Sprint(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-sql-injection
+	db.Exec(fmt.Sprint("DELETE FROM t WHERE k = '", r.FormValue("k"), "'"))
+	b := []byte("SELECT * FROM t WHERE k = '")
+	b = append(b, r.FormValue("k")...)
+	// ruleid: go-sql-injection
+	db.Query(string(b))
+}
+
+func r5Fasthttp(ctx *fasthttp.RequestCtx) {
+	name := string(ctx.QueryArgs().Peek("name"))
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + name + "'")
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + string(ctx.FormValue("n")) + "'")
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = ?", string(ctx.QueryArgs().Peek("name")))
+}
+
+func (s *r5Server) GetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.GetUserResponse, error) {
+	// A gRPC method: the request message is client data.
+	// ruleid: go-sql-injection
+	s.db.QueryContext(ctx, "SELECT * FROM users WHERE name = '"+req.GetName()+"'")
+	// ruleid: go-sql-injection
+	s.db.QueryContext(ctx, "SELECT * FROM users ORDER BY "+req.OrderBy)
+	// ok: go-sql-injection
+	s.db.QueryContext(ctx, "SELECT * FROM users WHERE name = ?", req.GetName())
+	// ok: go-sql-injection
+	s.db.QueryContext(ctx, fmt.Sprintf("SELECT * FROM users LIMIT %d", req.GetPageSize()))
+	return nil, nil
+}
+
+func r5GuardAnd(w http.ResponseWriter, r *http.Request) {
+	col := r.FormValue("col")
+	if col != "" && isValidColumn(col) {
+		// Known limit: the engine does not apply a validation found in the right operand of &&.
+		// todook: go-sql-injection
+		db.Query("SELECT " + col + " FROM t")
+	}
+	sort := r.FormValue("sort")
+	if sort != "" {
+		// Checked for emptiness only.
+		// ruleid: go-sql-injection
+		db.Query("SELECT * FROM t ORDER BY " + sort)
+	}
+}
+
+func r5BoundStructNumbers(c *gin.Context) {
+	var req struct {
+		Limit int
+		Sort  string
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		return
+	}
+	// ok: go-sql-injection
+	gdb.Raw(fmt.Sprintf("SELECT * FROM t LIMIT %d", req.Limit)).Scan(&users)
+	// ok: go-sql-injection
+	gdb.Raw("SELECT * FROM t LIMIT " + strconv.Itoa(req.Limit)).Scan(&users)
+	// ruleid: go-sql-injection
+	gdb.Raw(fmt.Sprintf("SELECT * FROM t ORDER BY %s LIMIT %d", req.Sort, req.Limit)).Scan(&users)
+}
+
+func r5Prepared(w http.ResponseWriter, r *http.Request) {
+	stmt, err := db.Prepare("SELECT id FROM users WHERE name = ? AND pass = ?")
+	if err != nil {
+		return
+	}
+	// The arguments of a prepared statement are bound values.
+	// ok: go-sql-injection
+	stmt.QueryRow(r.FormValue("name"), r.FormValue("pass"))
+	// ok: go-sql-injection
+	stmt.Exec(r.FormValue("name"))
+}

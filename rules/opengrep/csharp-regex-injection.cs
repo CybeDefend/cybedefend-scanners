@@ -59,3 +59,45 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5RegexInjectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public IActionResult Adv5RX1(string pattern, string input) {
+    // ruleid: csharp-regex-injection
+    return Ok(Regex.IsMatch(input, pattern)); }
+  public IActionResult Adv5RX2(string pattern, string input) {
+    // ok: csharp-regex-injection
+    return Ok(Regex.IsMatch(input, Regex.Escape(pattern))); }
+  public IActionResult Adv5RX3(string pattern, string input) {
+    // ok: csharp-regex-injection
+    return Ok(Regex.IsMatch(input, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(100))); }
+  public IActionResult Adv5RX4(string pattern, string input) {
+    // ruleid: csharp-regex-injection
+    var re = new Regex("^" + pattern + "$"); return Ok(re.IsMatch(input)); }
+  public IActionResult Adv5RX5(string pattern, string input) {
+    return Ok(Regex.IsMatch(pattern, "^[a-z]+$")); }
+  // ok: csharp-regex-injection
+  // reflection
+}
+
+// ---- Adversarial cases: stored data, link builders, static helpers ----
+public class Adv5RegexInjectionBController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public static string Adv5Extract(string url, string param, int size) {
+    var m = Regex.Match(url, param + "=([a-f0-9A-F]{" + size + "})");
+    // ok: csharp-regex-injection
+    return m.Value; }
+  public IActionResult Adv5Rx(string url, string param) {
+    // ruleid: csharp-regex-injection
+    var m = Regex.Match(url, param + "=([a-f0-9A-F]+)");
+    return Ok(m.Value); }
+}

@@ -54,7 +54,9 @@ rules:
                   }
               - pattern-either:
                   - pattern: new GCMParameterSpec($TLEN, $F, ...)
+                  - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $F, ...)
                   - pattern: new GCMParameterSpec($TLEN, $C.$F, ...)
+                  - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $C.$F, ...)
                   - pattern: new ChaCha20ParameterSpec($F, ...)
               - pattern-not-inside: |
                   $RND.nextBytes($F);
@@ -86,7 +88,9 @@ rules:
                   }
               - pattern-either:
                   - pattern: new GCMParameterSpec($TLEN, $F, ...)
+                  - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $F, ...)
                   - pattern: new GCMParameterSpec($TLEN, $C.$F, ...)
+                  - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $C.$F, ...)
                   - pattern: new ChaCha20ParameterSpec($F, ...)
               - pattern-not-inside: |
                   $RND.nextBytes($F);

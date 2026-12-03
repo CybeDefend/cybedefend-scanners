@@ -16,6 +16,8 @@ rules:
       constant function, and block file:// and private network addresses
       with request interception.
     mode: taint
+    options:
+      taint_assume_safe_indexes: true
     pattern-sources:
       - patterns:
           - pattern-either:
@@ -37,6 +39,8 @@ rules:
               - pattern: $REQ.json()
               - pattern: $REQ.formData()
               - pattern: $REQ.text()
+              - pattern: $REQ.parseBody(...)
+              - pattern: $REQ.queries(...)
               - pattern: $REQ.state
               - patterns:
                   - pattern: $REQ.get("$HEADER")
@@ -85,8 +89,15 @@ rules:
                   ($FD: FormData) => $BODY
           - focus-metavariable: $FD
       - patterns:
-          - pattern: |
-              function $F($PARENT, $ARGS, $CTX, ...) { ... }
+          - pattern-either:
+              - pattern: |
+                  function $F($PARENT, $ARGS, $CTX, ...) { ... }
+              - patterns:
+                  - pattern: |
+                      function $F($PARENT, $ARGS) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(_+\w*|parent)$
           - metavariable-regex:
               metavariable: $PARENT
               regex: ^(_+\w*|parent|root|obj|source)$
@@ -94,11 +105,111 @@ rules:
               metavariable: $ARGS
               regex: ^(args|_args)$
           - focus-metavariable: $ARGS
+      # GraphQL resolvers that destructure their arguments: (_, { id }, ctx).
       - patterns:
-          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
+          # (root, { name }) is also the shape of ordinary helpers: without an
+          # underscore parent, a context or info parameter must follow.
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}, ...) { ... }
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}: $TY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(_|__|_parent|_root|_source|_obj)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}, $GQLCTX, ...) { ... }
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}: $TY, $GQLCTX, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(parent|root|obj|source)$
+                  - metavariable-regex:
+                      metavariable: $GQLCTX
+                      regex: ^(ctx|context|_ctx|_context|contextValue)$
+              - patterns:
+                  - pattern: |
+                      function $F($PARENT, {..., $A, ...}, {...}, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(parent|root|obj|source)$
+          - focus-metavariable: $A
+      # Next.js Server Actions: every exported function of a "use server"
+      # file is a public endpoint, its arguments come from the client.
+      - patterns:
+          - pattern-inside: |
+              "use server";
+              ...
+          - pattern-either:
+              - pattern: |
+                  export async function $F(..., $ARG, ...) { ... }
+              - pattern: |
+                  export const $F = async function (..., $ARG, ...) { ... }
+          - focus-metavariable: $ARG
+      # tRPC procedures: the client-supplied input.
+      - patterns:
+          - pattern-either:
+              - pattern: $PROC.query(function ({..., $IN, ...}) { ... })
+              - pattern: $PROC.mutation(function ({..., $IN, ...}) { ... })
+              - pattern: $PROC.subscription(function ({..., $IN, ...}) { ... })
+          - metavariable-regex:
+              metavariable: $IN
+              regex: ^(input|rawInput)$
+          - focus-metavariable: $IN
+      # next/headers: request headers and cookies in the App Router.
+      - patterns:
+          - pattern-either:
+              - pattern: headers()
+              - pattern: cookies()
+          - pattern-inside: |
+              import { ..., $NH, ... } from "next/headers"
+              ...
+      # SvelteKit request event.
+      - pattern: event.params
+      - pattern: event.url.searchParams
+      - pattern: event.url.pathname
+      - pattern: event.url.search
+      - pattern: event.request.json()
+      - pattern: event.request.formData()
+      - pattern: event.request.text()
+      # A handler that destructures the request object in its signature:
+      # ({ params, query }: Request, res, next) => ...
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F({..., $P, ...}: Request, ...) { ... }
+              - pattern: |
+                  function $F({..., $P, ...}: $NS.Request, ...) { ... }
+              - patterns:
+                  - pattern: |
+                      function $F({..., $P, ...}, $RES, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $RES
+                      regex: ^(res|response|reply)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|query|body|headers|cookies|files|file)$
+          - focus-metavariable: $P
+      # const { query, body } = req
+      - patterns:
+          - pattern: const {..., $P, ...} = $REQ
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(query|body|params|headers|cookies|files|file)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?|Args|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
           - focus-metavariable: $1
     pattern-sanitizers:
-      - patterns:
+      - exact: true
+        patterns:
           - pattern-either:
               - pattern: await $STORE.$READ(...)
               - pattern: await $STORE.$CHAIN(...).$READ(...)
@@ -125,6 +236,71 @@ rules:
       - pattern: Number.parseInt(...)
       - pattern: Number.parseFloat(...)
       - pattern: Boolean(...)
+      - pattern: +$X
+      # an array mapped to numbers, or to a constant (placeholder lists)
+      - pattern: $ARR.map(Number)
+      - pattern: $ARR.map(parseInt)
+      - pattern: $ARR.map(parseFloat)
+      - pattern: $ARR.map(($EL, ...) => parseInt($EL, ...))
+      - pattern: $ARR.map(($EL, ...) => Number($EL))
+      - pattern: $ARR.map(($EL, ...) => +$EL)
+      - pattern: $ARR.map((...) => "...")
+      # a value looked up in a module constant map
+      - patterns:
+          - pattern: $CONSTMAP.get(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^[A-Z][A-Z0-9_]*$
+      - pattern: z.coerce.number().$PARSE(...)
+      - pattern: z.coerce.number().$ZA(...).$PARSE(...)
+      - pattern: z.coerce.number().$ZA(...).$ZB(...).$PARSE(...)
+      - pattern: z.number().$PARSE(...)
+      - pattern: z.number().$ZA(...).$PARSE(...)
+      - pattern: z.number().$ZA(...).$ZB(...).$PARSE(...)
+      # A request field validated in place (allowlist, anchored regex or a
+      # validator) and then read again from the request object.
+      - patterns:
+          - pattern: $REQ.$P.$F
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|ctx\.request|c\.req|event)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $LIST.includes($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $LIST.includes($REQ.$P.$F) ...> ? $THEN : $ELSE
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $LIST.has($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $LIST.has($REQ.$P.$F) ...> ? $THEN : $ELSE
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $RE.test($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $RE.test($REQ.$P.$F) ...> ? $THEN : $ELSE
+                  - metavariable-regex:
+                      metavariable: $RE
+                      regex: (?i)^(/\^.*\$/[a-z]*|.*(pattern|regex|regexp|re|rx))$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $CHECK($REQ.$P.$F, ...) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $CHECK($REQ.$P.$F, ...) ...> ? $THEN : $ELSE
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
+      # A hex or base64 digest of the value carries no injection.
+      - pattern: $HASH.digest(...)
       - pattern: Math.$FN(...)
       - pattern: $X.length
       - by-side-effect: true
@@ -134,7 +310,7 @@ rules:
               - pattern: $VAL.match($RE)
           - metavariable-regex:
               metavariable: $RE
-              regex: (?i)^(/|.*(pattern|regex|regexp|re|rx)$)
+              regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
           - focus-metavariable: $VAL
       - by-side-effect: true
         patterns:
@@ -151,7 +327,7 @@ rules:
           - pattern: $CHECK($VAL, ...)
           - metavariable-regex:
               metavariable: $CHECK
-              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*$
+              regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
           - metavariable-regex:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)

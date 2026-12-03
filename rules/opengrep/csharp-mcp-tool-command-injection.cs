@@ -81,3 +81,36 @@ public class KernelTools
         return "ok";
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5McpToolCommandInjectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  [McpServerTool]
+  public string Adv5McpCmd1(string command) {
+    // ruleid: csharp-mcp-tool-command-injection
+    return Process.Start("sh", "-c " + command).StandardOutput.ReadToEnd(); }
+  [McpServerTool(Name = "run")]
+  public string Adv5McpCmd2(string tool, int count) {
+    if (!AllowedTools.Contains(tool)) throw new ArgumentException("tool");
+    // ok: csharp-mcp-tool-command-injection
+    return Process.Start(tool, "--count " + count).StandardOutput.ReadToEnd(); }
+  [McpServerTool]
+  public string Adv5McpCmd3(string tool) {
+    if (tool == null || !AllowedTools.Contains(tool)) throw new ArgumentException("tool");
+    // ok: csharp-mcp-tool-command-injection
+    return Process.Start(tool).StandardOutput.ReadToEnd(); }
+  [McpServerTool]
+  public string Adv5McpCmd4(string args) {
+    // ruleid: csharp-mcp-tool-command-injection
+    var psi = new ProcessStartInfo { FileName = "git", Arguments = args };
+    return Process.Start(psi).StandardOutput.ReadToEnd(); }
+  public string Adv5NotATool(string command) {
+    // ok: csharp-mcp-tool-command-injection
+    return Process.Start("sh", "-c " + command).StandardOutput.ReadToEnd(); }
+}

@@ -128,6 +128,18 @@ rules:
           - pattern: 'self.get_body_argument(...)'
           - pattern: 'self.get_body_arguments(...)'
           - pattern: 'self.get_cookie(...)'
+          # URL keyword arguments of a Django class-based view.
+          - pattern: 'self.kwargs'
+          # A message read from a WebSocket client (Starlette, FastAPI, aiohttp,
+          # websockets, Django Channels).
+          - pattern: $WS.receive_text(...)
+          - pattern: $WS.receive_json(...)
+          - pattern: $WS.receive_bytes(...)
+          # What the visitor types into a Streamlit application.
+          - pattern: streamlit.text_input(...)
+          - pattern: streamlit.text_area(...)
+          - pattern: streamlit.chat_input(...)
+          - pattern: streamlit.query_params
           - pattern: 'req.params'
           - pattern: 'req.media'
           - pattern: 'req.bounded_stream'
@@ -199,6 +211,7 @@ rules:
         patterns:
           - pattern-either:
               - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
               - pattern: $X.isdigit()
               - pattern: $X.isnumeric()
               - pattern: $X.isdecimal()
@@ -217,10 +230,56 @@ rules:
           - metavariable-regex:
               metavariable: $E
               regex: ^(?:[fF]?[rR]?["'](?:https?|wss?|ftp)://[^/{}"'%?#\\]+[/?#]|[fF]["']\{(?:[A-Z][A-Z0-9_]*|(?:settings|config|conf|self|cls|current_app\.config|app\.config)\.[\w.]+|\w+\[["'][A-Z_]+["']\])\}/|(?:[A-Z][A-Z0-9_]*|(?:settings|config|conf|self|cls)\.[\w.]+)\s*\+)
+      # The URL is tested against a fixed "scheme://host/" prefix.
+      - by-side-effect: true
+        patterns:
+          - pattern: $URL.startswith("$PREFIX", ...)
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(https?|wss?)://[^/?#]+[/?#]
+          - focus-metavariable: $URL
+      # The URL is parsed and its host compared with an allowlist or a fixed
+      # host before the request is sent.
+      - by-side-effect: true
+        patterns:
+          - pattern: urllib.parse.$PARSE($URL, ...)
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(urlparse|urlsplit)$
+          - pattern-either:
+              - pattern-inside: urllib.parse.$PARSE(...).$HOST in $ALLOWED
+              - pattern-inside: urllib.parse.$PARSE(...).$HOST not in $ALLOWED
+              - pattern-inside: urllib.parse.$PARSE(...).$HOST == $OWN
+              - pattern-inside: urllib.parse.$PARSE(...).$HOST != $OWN
+              - pattern-inside: |
+                  $PARSED = urllib.parse.$PARSE(...)
+                  ...
+                  if <... $PARSED.$HOST in $ALLOWED ...>:
+                      ...
+              - pattern-inside: |
+                  $PARSED = urllib.parse.$PARSE(...)
+                  ...
+                  if <... $PARSED.$HOST not in $ALLOWED ...>:
+                      ...
+              - pattern-inside: |
+                  $HOSTVAR = urllib.parse.$PARSE(...).$HOST
+                  ...
+                  if <... $HOSTVAR in $ALLOWED ...>:
+                      ...
+              - pattern-inside: |
+                  $HOSTVAR = urllib.parse.$PARSE(...).$HOST
+                  ...
+                  if <... $HOSTVAR not in $ALLOWED ...>:
+                      ...
+          - metavariable-regex:
+              metavariable: $HOST
+              regex: ^(netloc|hostname|host)$
+          - focus-metavariable: $URL
       - by-side-effect: true
         patterns:
           - pattern-either:
               - pattern: $CHECK($URL, ...)
+              - pattern: $CHECK($OTHER, $URL, ...)
               - pattern: $URL and $CHECK($URL, ...)
               - pattern: $CHECK(..., url=$URL, ...)
               - pattern: $URL and $CHECK(..., url=$URL, ...)
@@ -268,7 +327,39 @@ rules:
           - pattern: $HELPER(...)
           - metavariable-regex:
               metavariable: $HELPER
-              regex: ^(?!self\.(get_argument|get_arguments|get_query_argument|get_query_arguments|get_body_argument|get_body_arguments|get_cookie)$)(?!(urljoin|unquote|unquote_plus|str|loads|format|urlunparse|urlunsplit|urlopen|Request|urlretrieve)$)(?!.*(valid|allow|safe|whitelist|allowlist|permit|trusted|check|verify|escape|sanitiz|quote|redirect|response|send_file|open|copy|move|remove|unlink|rmtree|urlopen|request))([a-z_]\w*|self(\.\w+)+)$
+              regex: ^(?!self\.(get_argument|get_arguments|get_query_argument|get_query_arguments|get_body_argument|get_body_arguments|get_cookie)$)(?!(urlparse|urlsplit|urljoin|unquote|unquote_plus|str|loads|format|urlunparse|urlunsplit|urlopen|Request|urlretrieve)$)(?!.*(valid|allow|safe|whitelist|allowlist|permit|trusted|check|verify|escape|sanitiz|quote|redirect|response|send_file|open|copy|move|remove|unlink|rmtree|urlopen|request))([a-z_]\w*|self(\.\w+)+)$
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -276,6 +367,19 @@ rules:
               - pattern: requests.$M(url=$URL, ...)
               - pattern: httpx.$M($URL, ...)
               - pattern: httpx.$M(url=$URL, ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(get|post|put|patch|delete|head|options|stream)$
+          - focus-metavariable: $URL
+      # A client built and used in one expression.
+      - patterns:
+          - pattern-either:
+              - pattern: requests.Session(...).$M($URL, ...)
+              - pattern: requests.Session(...).$M(url=$URL, ...)
+              - pattern: httpx.Client(...).$M($URL, ...)
+              - pattern: httpx.Client(...).$M(url=$URL, ...)
+              - pattern: httpx.AsyncClient(...).$M($URL, ...)
+              - pattern: httpx.AsyncClient(...).$M(url=$URL, ...)
           - metavariable-regex:
               metavariable: $M
               regex: ^(get|post|put|patch|delete|head|options|stream)$
@@ -289,6 +393,9 @@ rules:
               - pattern: urllib.request.Request($URL, ...)
               - pattern: urllib.request.urlretrieve($URL, ...)
               - pattern: urllib3.PoolManager(...).request($METHOD, $URL, ...)
+              - pattern: requests.Session(...).request($METHOD, $URL, ...)
+              - pattern: httpx.Client(...).request($METHOD, $URL, ...)
+              - pattern: httpx.AsyncClient(...).request($METHOD, $URL, ...)
               - pattern: urllib3.request($METHOD, $URL, ...)
           - focus-metavariable: $URL
       - patterns:

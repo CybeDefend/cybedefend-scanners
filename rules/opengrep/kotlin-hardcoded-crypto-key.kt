@@ -71,3 +71,30 @@ class TokenCipher(private val configuredKey: String) {
         return SecretKeySpec(key, "AES")
     }
 }
+
+// --- Adversarial cases ---
+object Round5CryptoKeys {
+    fun fromKeyStore(alias: String): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        // ok: kotlin-hardcoded-crypto-key
+        return keyStore.getKey(alias, null) as SecretKey
+    }
+
+    fun fromEnvironment(): SecretKeySpec =
+        // ok: kotlin-hardcoded-crypto-key
+        SecretKeySpec(Base64.getDecoder().decode(System.getenv("DATA_KEY")), "AES")
+
+    fun derived(password: CharArray, salt: ByteArray): SecretKeySpec {
+        val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(password, salt, 310_000, 256)).encoded
+        // ok: kotlin-hardcoded-crypto-key
+        return SecretKeySpec(bytes, "AES")
+    }
+
+    fun literal(): SecretKeySpec =
+        // ruleid: kotlin-hardcoded-crypto-key
+        SecretKeySpec("0123456789abcdef".toByteArray(), "AES")
+
+    fun zeroKey(): SecretKeySpec =
+        // ruleid: kotlin-hardcoded-crypto-key
+        SecretKeySpec(ByteArray(32), "AES")
+}

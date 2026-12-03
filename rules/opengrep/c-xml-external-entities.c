@@ -64,3 +64,25 @@ void comment_only(void) {
     const char *help = "do not use XML_PARSE_NOENT";
     (void)help;
 }
+
+
+/* --- adversarial cases --- */
+xmlDocPtr load_settings(const char *buf, int len, int trusted) {
+    // ok: c-xml-external-entities
+    xmlDocPtr a = xmlReadMemory(buf, len, "settings.xml", NULL, XML_PARSE_NONET | XML_PARSE_NOBLANKS);
+    // ruleid: c-xml-external-entities
+    xmlDocPtr b = xmlReadMemory(buf, len, "settings.xml", NULL, XML_PARSE_NOENT | XML_PARSE_NONET);
+    int opts = XML_PARSE_NOBLANKS;
+    // ok: c-xml-external-entities
+    xmlDocPtr c = xmlReadMemory(buf, len, "settings.xml", NULL, opts);
+    // ok: c-xml-external-entities
+    xmlSubstituteEntitiesDefault(0);
+    return trusted ? b : (a ? a : c);
+}
+
+xmlDocPtr load_with_flag_variable(const char *buf, int len) {
+    int opts = XML_PARSE_DTDLOAD | XML_PARSE_NOENT;
+    /* the dangerous flags sit in a variable set two lines above */
+    // todoruleid: c-xml-external-entities
+    return xmlReadMemory(buf, len, "feed.xml", NULL, opts);
+}

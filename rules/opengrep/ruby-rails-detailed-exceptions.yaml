@@ -32,6 +32,12 @@ rules:
           def show_detailed_exceptions?(...)
             true
           end
+    # The test and development environments show the debug page on purpose,
+    # even when a CI setup turns eager loading on there.
+    paths:
+      exclude:
+        - "**/environments/test.rb"
+        - "**/environments/development.rb"
     metadata:
       cwe:
         - "CWE-209: Generation of Error Message Containing Sensitive Information"

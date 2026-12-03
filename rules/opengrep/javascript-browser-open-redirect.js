@@ -81,3 +81,54 @@ async function checkout() {
   // ok: javascript-browser-open-redirect
   window.location.assign(json.url);
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import DOMPurify from "dompurify";
+
+function render(el, data) {
+  // (other rule) innerhtml-assignment
+  el.innerHTML = "<li>" + data.name + "</li>";
+  // (other rule) innerhtml-assignment
+  el.insertAdjacentHTML("beforeend", `<li>${data.name}</li>`);
+  // (other rule) innerhtml-assignment
+  document.write("<p>" + location.hash.slice(1) + "</p>");
+  // (other rule) innerhtml-assignment
+  el.innerHTML = "";
+  // (other rule) innerhtml-assignment
+  el.innerHTML = "<b>loading</b>";
+  // (other rule) innerhtml-assignment
+  el.textContent = data.name;
+  // (other rule) innerhtml-assignment
+  el.innerHTML = DOMPurify.sanitize(data.html);
+  // (other rule) innerhtml-assignment
+  el.innerHTML = escapeHtml(data.name);
+  // ruleid: javascript-browser-open-redirect
+  window.location.href = new URLSearchParams(location.search).get("next");
+  // ruleid: javascript-browser-open-redirect
+  location.assign(new URL(location.href).searchParams.get("returnUrl"));
+  // ok: javascript-browser-open-redirect
+  window.location.href = "/login";
+  // ok: javascript-browser-open-redirect
+  window.location.href = "/items/" + data.id;
+  // (other rule) postmessage-wildcard-origin
+  parent.postMessage({ token: data.token }, "*");
+  // (other rule) postmessage-wildcard-origin
+  parent.postMessage({ token: data.token }, "https://app.example.com");
+}
+
+// the page's own address assigned back: reload, parent path, protocol upgrade
+function reloadShapes() {
+  // ok: javascript-browser-open-redirect
+  document.location = document.location.href;
+  // ok: javascript-browser-open-redirect
+  window.location.href = new URL("../..", window.location.href).href;
+  // ok: javascript-browser-open-redirect
+  window.location.href = window.location.href.replace("http:", "https:");
+}
+// a piece cut out of the address is attacker-chosen
+function cutOut() {
+  const target = window.location.href.split("redirect=")[1];
+  // ruleid: javascript-browser-open-redirect
+  window.location.href = target;
+}
+

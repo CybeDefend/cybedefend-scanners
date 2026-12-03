@@ -55,3 +55,16 @@ router.post("/invite", async (ctx) => {
   // ok: javascript-host-header-link-poisoning
   await socket.send(url);
 });
+
+// ---- More shapes
+
+app2.post("/forgot", async (req, res) => {
+  const link = `https://${req.headers.host}/reset?token=${token}`;
+  // ruleid: javascript-host-header-link-poisoning
+  await mailer.sendMail({ to: user.email, html: `<a href="${link}">reset</a>` });
+});
+app2.post("/forgot2", async (req, res) => {
+  const link = `${config.baseUrl}/reset?token=${token}`;
+  // ok: javascript-host-header-link-poisoning
+  await mailer.sendMail({ to: user.email, html: `<a href="${link}">reset</a>` });
+});

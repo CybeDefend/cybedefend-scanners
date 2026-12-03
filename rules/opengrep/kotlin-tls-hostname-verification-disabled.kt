@@ -27,3 +27,36 @@ class Strict : HostnameVerifier {
     // ok: kotlin-tls-hostname-verification-disabled
     override fun verify(hostname: String?, session: SSLSession?): Boolean = hostname == "api.example.com"
 }
+
+// --- Adversarial cases ---
+object Round5Hostnames {
+    fun underscores(builder: OkHttpClient.Builder) {
+        // ruleid: kotlin-tls-hostname-verification-disabled
+        builder.hostnameVerifier { _, _ -> true }
+    }
+
+    fun property(connection: HttpsURLConnection) {
+        // ruleid: kotlin-tls-hostname-verification-disabled
+        connection.hostnameVerifier = HostnameVerifier { _, _ -> true }
+    }
+
+    fun defaultVerifier() {
+        // ruleid: kotlin-tls-hostname-verification-disabled
+        HttpsURLConnection.setDefaultHostnameVerifier { hostname, session -> true }
+    }
+
+    fun comparing(builder: OkHttpClient.Builder) {
+        // ok: kotlin-tls-hostname-verification-disabled
+        builder.hostnameVerifier { hostname, _ -> hostname == "api.example.org" }
+    }
+
+    fun delegating(builder: OkHttpClient.Builder) {
+        // ok: kotlin-tls-hostname-verification-disabled
+        builder.hostnameVerifier { hostname, session -> OkHostnameVerifier.verify(hostname, session) }
+    }
+
+    fun unrelatedPredicate(items: List<Item>) {
+        // ok: kotlin-tls-hostname-verification-disabled
+        items.filter { _ -> true }
+    }
+}

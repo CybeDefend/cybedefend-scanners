@@ -123,3 +123,36 @@ fun zeroProperty(): GCMParameterSpec {
     // todoruleid: kotlin-crypto-static-iv
     return GCMParameterSpec(128, ZERO_IV)
 }
+
+// --- Adversarial cases ---
+object Round5Iv {
+    fun zeroArray(key: SecretKey): Cipher {
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+        // ruleid: kotlin-crypto-static-iv
+        cipher.init(Cipher.ENCRYPT_MODE, key, IvParameterSpec(ByteArray(16)))
+        return cipher
+    }
+
+    fun fresh(key: SecretKey): Cipher {
+        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        // ok: kotlin-crypto-static-iv
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+        return cipher
+    }
+
+    fun decrypt(key: SecretKey, message: ByteArray): ByteArray {
+        val iv = message.copyOfRange(0, 12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        // ok: kotlin-crypto-static-iv
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+        return cipher.doFinal(message, 12, message.size - 12)
+    }
+
+    fun fromParameter(key: SecretKey, iv: ByteArray): Cipher {
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+        // ok: kotlin-crypto-static-iv
+        cipher.init(Cipher.ENCRYPT_MODE, key, IvParameterSpec(iv))
+        return cipher
+    }
+}

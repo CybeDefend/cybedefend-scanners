@@ -81,7 +81,12 @@ rules:
         patterns:
           - pattern-either:
               - patterns:
-                  - pattern: $READ($SOCK, $BUF, ...)
+                  - pattern-either:
+                      - pattern: $READ($SOCK, $BUF, ...)
+                      - pattern: $READ($SOCK, $BUF + $OFF, ...)
+                      - pattern: $READ($SOCK, ($CT)($BUF + $OFF), ...)
+                      - pattern: $READ($SOCK, ($CT)$BUF, ...)
+                      - pattern: $READ($SOCK, &$BUF[$OFF], ...)
                   - metavariable-regex:
                       metavariable: $READ
                       regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
@@ -101,6 +106,24 @@ rules:
                           $RT $RN = $RD2($SOCK, $BUF, ...);
                           ...
                       - pattern-inside: |
+                          $RD2($SOCK, $BUF + $OFF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RN = $RD2($SOCK, $BUF + $OFF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = $RD2($SOCK, $BUF + $OFF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RD2($SOCK, ($CT)($BUF + $OFF), ...);
+                          ...
+                      - pattern-inside: |
+                          $RN = $RD2($SOCK, ($CT)($BUF + $OFF), ...);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = $RD2($SOCK, ($CT)($BUF + $OFF), ...);
+                          ...
+                      - pattern-inside: |
                           if (<... $RD2($SOCK, $BUF, ...) ...>) $RBODY;
                           ...
                       - pattern-inside: |
@@ -114,6 +137,8 @@ rules:
         patterns:
           - pattern-either:
               - pattern: fgets($BUF, $N, $STREAM)
+              - pattern: fgets($BUF + $OFF, $N, $STREAM)
+              - pattern: fgets(&$BUF[$OFF], $N, $STREAM)
               - pattern: getline(&$BUF, $N, $STREAM)
               - pattern: fread($BUF, ...)
               - pattern: read($FD, $BUF, ...)
@@ -156,6 +181,15 @@ rules:
               regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$
         from: $SRC
         to: $DST
+      - patterns:
+          - pattern-either:
+              - pattern: $COPY($DST + $OFF, ..., $SRC, ...)
+              - pattern: $COPY(&$DST[$OFF], ..., $SRC, ...)
+          - metavariable-regex:
+              metavariable: $COPY
+              regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$
+        from: $SRC
+        to: $DST
       - pattern: sscanf($SRC, $FMT, ..., $DST, ...)
         from: $SRC
         to: $DST
@@ -175,17 +209,17 @@ rules:
                   - pattern: $P1($FMT, ...)
                   - metavariable-regex:
                       metavariable: $P1
-                      regex: ^(std::)?(printf|vprintf|wprintf|vwprintf|warn|warnx|vwarn|vwarnx|g_print|g_printerr|g_error|g_warning|g_message|g_critical|g_debug)$
+                      regex: ^(std::)?(printf|vprintf|wprintf|vwprintf|warn|warnx|vwarn|vwarnx|g_print|g_printerr|g_error|g_warning|g_message|g_critical|g_debug|printw|FCGI_printf)$
               - patterns:
                   - pattern: $P2($OUT, $FMT, ...)
                   - metavariable-regex:
                       metavariable: $P2
-                      regex: ^(std::)?(fprintf|vfprintf|sprintf|vsprintf|dprintf|vdprintf|syslog|vsyslog|asprintf|vasprintf|fwprintf|err|errx|verr|verrx|g_strdup_printf|g_string_printf|g_string_append_printf)$
+                      regex: ^(std::)?(fprintf|vfprintf|sprintf|vsprintf|dprintf|vdprintf|syslog|vsyslog|asprintf|vasprintf|fwprintf|err|errx|verr|verrx|g_strdup_printf|g_string_printf|g_string_append_printf|mg_printf|mg_printf_data|mg_http_printf_chunk|mg_xprintf|evbuffer_add_printf|BIO_printf|FCGX_FPrintF|FCGI_fprintf|ap_rprintf|wprintw)$
               - patterns:
                   - pattern: $P3($OUT, $SIZE, $FMT, ...)
                   - metavariable-regex:
                       metavariable: $P3
-                      regex: ^(std::)?(snprintf|vsnprintf|swprintf|g_snprintf)$
+                      regex: ^(std::)?(snprintf|vsnprintf|swprintf|g_snprintf|BIO_snprintf|ERR_raise_data|mg_ws_printf|mvprintw)$
           - metavariable-regex:
               metavariable: $FMT
               regex: ^(?!(L|u8|u|U)?")

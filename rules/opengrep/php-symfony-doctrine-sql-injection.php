@@ -76,3 +76,33 @@ class ProductRepository
         return Post::query()->orderBy($request->input('sort'))->get();
     }
 }
+
+// ---- Adversarial cases ----
+class Adv5SymfonyController extends AbstractController
+{
+  function adv5_dq1(Request $request, Connection $conn) {
+    // ruleid: php-symfony-doctrine-sql-injection
+    return $conn->fetchAllAssociative("SELECT * FROM u WHERE n = '" . $request->query->get('n') . "'"); }
+  function adv5_dq2(Request $request, Connection $conn) {
+    // ok: php-symfony-doctrine-sql-injection
+    return $conn->fetchAllAssociative('SELECT * FROM u WHERE n = :n', ['n' => $request->query->get('n')]); }
+  function adv5_dq3(Request $request, EntityManagerInterface $em) {
+    // ruleid: php-symfony-doctrine-sql-injection
+    return $em->createQuery("SELECT u FROM App\\Entity\\User u WHERE u.name = '" . $request->get('name') . "'")->getResult(); }
+  function adv5_dq4(Request $request, EntityManagerInterface $em) {
+    // ok: php-symfony-doctrine-sql-injection
+    return $em->createQuery('SELECT u FROM App\\Entity\\User u WHERE u.name = :n')->setParameter('n', $request->get('name'))->getResult(); }
+  function adv5_dq5(Request $request, QueryBuilder $qb) {
+    // ruleid: php-symfony-doctrine-sql-injection
+    $qb->andWhere('u.status = ' . $request->query->get('status')); }
+  function adv5_dq6(Request $request, QueryBuilder $qb) {
+    // ok: php-symfony-doctrine-sql-injection
+    $qb->andWhere('u.status = :s')->setParameter('s', $request->query->get('status')); }
+  function adv5_dq7(Request $request, QueryBuilder $qb) {
+    $sort = in_array($request->query->get('sort'), ['name', 'date'], true) ? $request->query->get('sort') : 'id';
+    // ok: php-symfony-doctrine-sql-injection
+    $qb->orderBy('u.' . $sort); }
+  function adv5_dq8(Request $request, QueryBuilder $qb) {
+    // ruleid: php-symfony-doctrine-sql-injection
+    $qb->orderBy('u.' . $request->query->get('sort'), 'ASC'); }
+}

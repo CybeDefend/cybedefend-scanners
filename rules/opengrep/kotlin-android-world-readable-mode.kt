@@ -26,3 +26,18 @@ class Storage2(private val ctx: Context) : Activity() {
         val note = "MODE_WORLD_READABLE is deprecated"
     }
 }
+
+// --- Adversarial cases ---
+class Round5Storage(private val context: Context) {
+    fun privatePrefs() =
+        // ok: kotlin-android-world-readable-mode
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun privateFile() =
+        // ok: kotlin-android-world-readable-mode
+        context.openFileOutput("cache.bin", MODE_PRIVATE)
+
+    fun worldWritableFile() =
+        // ruleid: kotlin-android-world-readable-mode
+        context.openFileOutput("shared.bin", Context.MODE_WORLD_WRITEABLE)
+}

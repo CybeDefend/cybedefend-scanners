@@ -24,3 +24,11 @@ function safe(array $names)
     $c = preg_replace('/\s+/', ' ', $_POST['text']);
     return [$a, $b, $c];
 }
+
+// ---- Adversarial cases ----
+function adv5_rg1() {
+  // ruleid: php-tainted-regex-injection
+  preg_match('/' . $_GET['p'] . '/', 'subject'); }
+function adv5_rg2() {
+  // ok: php-tainted-regex-injection
+  preg_match('/' . preg_quote($_GET['p'], '/') . '/', 'subject'); }

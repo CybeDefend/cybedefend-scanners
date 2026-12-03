@@ -208,3 +208,52 @@ class Unzipper {
 }
 
 class Item(val name: String)
+
+// --- Adversarial cases ---
+
+fun round5ResolverByName(zip: ZipInputStream, targetDir: Path) {
+    var entry = zip.nextEntry
+    while (entry != null) {
+        val target = PathSafety.resolveEntry(targetDir, entry.name)
+        // ok: kotlin-zip-slip
+        Files.copy(zip, target)
+        entry = zip.nextEntry
+    }
+}
+
+fun round5ResolveSafely(zip: ZipInputStream, targetDir: File) {
+    var entry = zip.nextEntry
+    while (entry != null) {
+        val target = resolveSafely(targetDir, entry.name)
+        // ok: kotlin-zip-slip
+        FileOutputStream(target).use { zip.copyTo(it) }
+        entry = zip.nextEntry
+    }
+}
+
+fun round5PlainResolve(zip: ZipInputStream, targetDir: Path) {
+    var entry = zip.nextEntry
+    while (entry != null) {
+        val target = targetDir.resolve(entry.name)
+        // ruleid: kotlin-zip-slip
+        Files.copy(zip, target)
+        entry = zip.nextEntry
+    }
+}
+
+fun round5Sequence(zipFile: ZipFile, targetDir: File) {
+    for (entry in zipFile.entries()) {
+        val out = File(targetDir, entry.name)
+        // ruleid: kotlin-zip-slip
+        out.outputStream().use { zipFile.getInputStream(entry).copyTo(it) }
+    }
+}
+
+fun round5PrefixWithSeparator(zipFile: ZipFile, targetDir: File) {
+    for (entry in zipFile.entries()) {
+        val out = File(targetDir, entry.name)
+        if (!out.canonicalPath.startsWith(targetDir.canonicalPath + File.separator)) throw SecurityException("zip slip")
+        // ok: kotlin-zip-slip
+        out.outputStream().use { zipFile.getInputStream(entry).copyTo(it) }
+    }
+}

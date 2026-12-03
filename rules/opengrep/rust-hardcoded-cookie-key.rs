@@ -48,3 +48,21 @@ fn other_key_type() {
     // ok: rust-hardcoded-cookie-key
     let e = Key::from([0u8; 32]);
 }
+
+// ---- Adversarial cases ----
+
+fn r5_env_key() -> Key {
+    let secret = std::env::var("COOKIE_KEY").expect("COOKIE_KEY");
+    // ok: rust-hardcoded-cookie-key
+    Key::from(secret.as_bytes())
+}
+
+fn r5_generated() -> Key {
+    // ok: rust-hardcoded-cookie-key
+    Key::generate()
+}
+
+fn r5_literal() -> Key {
+    // ruleid: rust-hardcoded-cookie-key
+    Key::from(b"0123456789012345678901234567890123456789012345678901234567890123")
+}

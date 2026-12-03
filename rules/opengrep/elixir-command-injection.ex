@@ -61,3 +61,116 @@ defmodule MyApp.Backup do
     System.cmd("sh", ["-c", "tar czf backup.tgz " <> dir])
   end
 end
+
+# Several clauses of one action. The clauses are analysed as one
+# function, so the request map of every clause must still be a source.
+defmodule MyAppWeb.ClausesCommandInjectionController do
+  use MyAppWeb, :controller
+
+  def show(conn, %{"v" => v}) do
+    # ruleid: elixir-command-injection
+    res = System.shell("lookup " <> v)
+    text(conn, inspect(res))
+  end
+
+  def show(conn, %{"alt" => v, "mode" => _mode}) do
+    # ruleid: elixir-command-injection
+    res = System.shell("lookup " <> v)
+    text(conn, inspect(res))
+  end
+
+  def show(conn, _params) do
+    v = "default"
+    # ok: elixir-command-injection
+    res = System.shell("lookup " <> v)
+    text(conn, inspect(res))
+  end
+
+  # ruleid: elixir-command-injection
+  defp lookup(conn, %{"v" => v}), do: System.shell("lookup " <> v)
+  defp lookup(_conn, _), do: :none
+
+  # An allowlist test (in, Enum.member?, MapSet.member?) validates the value.
+  def allowed(conn, %{"v" => v}) do
+    if v in ["alpha", "beta"] do
+      # ok: elixir-command-injection
+      res = System.shell("lookup " <> v)
+      text(conn, inspect(res))
+    else
+      send_resp(conn, 400, "")
+    end
+  end
+
+  def allowed_member(conn, %{"v" => v}) do
+    unless Enum.member?(@known, v), do: raise(ArgumentError, "unknown")
+    # ok: elixir-command-injection
+    res = System.shell("lookup " <> v)
+    text(conn, inspect(res))
+  end
+
+  # A value looked up in a module attribute is the table's value.
+  def table(conn, %{"v" => key}) do
+    v = Map.get(@table, key, "alpha")
+    # ok: elixir-command-injection
+    res = System.shell("lookup " <> v)
+    text(conn, inspect(res))
+  end
+
+  # Another parameter was checked, not this one.
+  def other_checked(conn, %{"v" => v, "kind" => kind}) do
+    if kind in ["a", "b"] do
+      # ruleid: elixir-command-injection
+      res = System.shell("lookup " <> v)
+      text(conn, inspect(res))
+    end
+  end
+end
+
+# A two-argument function of a module that is not a controller action: the
+# first clause does not take `conn`, so its arguments are not request data.
+defmodule MyApp.ClausesCommandInjectionWorker do
+  def run(job, %{"v" => v}) do
+    # ok: elixir-command-injection
+    System.shell("lookup " <> v)
+  end
+
+  def run(job, _other) do
+    :noop
+  end
+end
+
+defmodule MyAppWeb.Round5CommandController do
+  use MyAppWeb, :controller
+
+  def piped(conn, %{"host" => host}) do
+    # ruleid: elixir-command-injection
+    {out, _} = "ping -c 1 #{host}" |> System.shell()
+    text(conn, out)
+  end
+
+  def piped_charlist(conn, %{"host" => host}) do
+    # ruleid: elixir-command-injection
+    out = host |> String.trim() |> then(&("nslookup " <> &1)) |> String.to_charlist() |> :os.cmd()
+    text(conn, to_string(out))
+  end
+
+  def mapped(conn, %{"tool" => tool}) do
+    bin =
+      case tool do
+        "disk" -> "df"
+        "up" -> "uptime"
+        _ -> "true"
+      end
+
+    # ok: elixir-command-injection
+    {out, _} = System.cmd(bin, [])
+    text(conn, out)
+  end
+
+  # Known limit: an allowlist written as a guard of the action is not seen.
+  def guarded(conn, %{"tool" => tool}) when tool in ~w(ls df) do
+    # todook: elixir-command-injection
+    {out, _} = System.cmd(tool, [])
+    text(conn, out)
+  end
+end

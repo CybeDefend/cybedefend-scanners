@@ -53,3 +53,11 @@ const configured = crypto.generateKeyPairSync("rsa", { modulusLength: config.key
 
 // ok: javascript-weak-crypto-key-size
 const aesKey = crypto.randomBytes(32);
+
+// ---- More shapes
+import crypto from "crypto";
+
+// ruleid: javascript-weak-crypto-key-size
+crypto.generateKeyPairSync("rsa", { modulusLength: 1024 });
+// ok: javascript-weak-crypto-key-size
+crypto.generateKeyPairSync("rsa", { modulusLength: 3072 });

@@ -110,3 +110,53 @@ server.tool("rest2", { path: z.string() }, async ({ path }) => {
   const res = await fetch(`${apiUrl}${path}`);
   return { content: [{ type: "text", text: await res.text() }] };
 });
+
+// ---- Adversarial cases (evasions and their safe twins)
+import { tool, generateText, streamText } from "ai";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { exec, execFile } from "node:child_process";
+const server = new McpServer({ name: "files", version: "1.0.0" });
+import path from "path";
+
+server.tool("fetch_url", { url: z.string().url() }, async ({ url }) => {
+  // ruleid: javascript-mcp-tool-ssrf
+  const r = await fetch(url);
+  return { content: [{ type: "text", text: await r.text() }] };
+});
+const low = new Server({ name: "low", version: "1" }, { capabilities: { tools: {} } });
+low.setRequestHandler(CallToolRequestSchema, async (request) => {
+  const { name, arguments: args } = request.params;
+  if (name === "read") {
+    // (other rule) mcp-tool-path-traversal
+    return { content: [{ type: "text", text: await fs.readFile(args.path, "utf8") }] };
+  }
+  if (name === "run") {
+    // (other rule) child-process-exec-concat
+    exec("npm run " + args.script);
+  }
+  if (name === "get") {
+    // ruleid: javascript-mcp-tool-ssrf
+    const r = await fetch(args.url);
+  }
+});
+export const c = tool({
+  description: "fetch",
+  inputSchema: z.object({ url: z.string() }),
+  execute: async ({ url, method }) => {
+    log("fetching", url);
+    // ruleid: javascript-mcp-tool-ssrf
+    const r = await fetch(url);
+    return r.text();
+  },
+});
+
+// a host allowlist checked on the parsed URL
+server.tool("fetch_allowed", { url: z.string().url() }, async ({ url }) => {
+  const target = new URL(url);
+  if (!ALLOWED_HOSTS.has(target.hostname)) throw new Error("host not allowed");
+  // ok: javascript-mcp-tool-ssrf
+  const r = await fetch(target);
+  return { content: [{ type: "text", text: await r.text() }] };
+});
+

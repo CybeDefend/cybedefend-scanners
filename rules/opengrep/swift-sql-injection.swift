@@ -128,3 +128,38 @@ final class DeepLinks {
         sqlite3_exec(db, "SELECT * FROM notes WHERE name = '\(name)'", nil, nil, nil)
     }
 }
+
+
+// --- adversarial cases ---
+func searchArticles(req: Request, db: OpaquePointer?) throws -> Int32 {
+    let term = try req.query.get(String.self, at: "q")
+    let query = "SELECT title FROM article WHERE title LIKE '\(term)' AND premium = 0"
+    var stmt: OpaquePointer?
+    // ruleid: swift-sql-injection
+    return sqlite3_prepare_v2(db, query, -1, &stmt, nil)
+}
+
+func searchArticlesBound(req: Request, db: OpaquePointer?) throws -> Int32 {
+    let term = try req.query.get(String.self, at: "q")
+    var stmt: OpaquePointer?
+    // ok: swift-sql-injection
+    let rc = sqlite3_prepare_v2(db, "SELECT title FROM article WHERE title LIKE ?1 AND premium = 0", -1, &stmt, nil)
+    sqlite3_bind_text(stmt, 1, term, -1, nil)
+    return rc
+}
+
+func articleById(req: Request, db: OpaquePointer?) throws -> Int32 {
+    let id = try req.query.get(Int.self, at: "id")
+    var stmt: OpaquePointer?
+    // ok: swift-sql-injection
+    return sqlite3_prepare_v2(db, "SELECT title FROM article WHERE id = \(id)", -1, &stmt, nil)
+}
+
+func articleSorted(req: Request, db: OpaquePointer?) throws -> Int32 {
+    let wanted = try req.query.get(String.self, at: "sort")
+    let column = ["title", "created_at"].contains(wanted) ? wanted : "title"
+    var stmt: OpaquePointer?
+    /* an allowlist written as a ternary on contains(): the engine keeps the taint of the chosen value */
+    // todook: swift-sql-injection
+    return sqlite3_prepare_v2(db, "SELECT title FROM article ORDER BY \(column)", -1, &stmt, nil)
+}

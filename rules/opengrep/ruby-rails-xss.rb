@@ -111,3 +111,98 @@ class SearchController < ApplicationController
     render plain: "Results for #{params[:q]}"
   end
 end
+
+# Adversarial cases (evasions and their safe twins).
+class Round5XssProbeController < ApplicationController
+  def a
+    # ruleid: ruby-rails-xss
+    render html: "<h1>Hello #{params[:name]}</h1>".html_safe
+  end
+
+  def b
+    # ruleid: ruby-rails-xss
+    @banner = raw("<b>" + params[:msg] + "</b>")
+    # ruleid: ruby-rails-xss
+    @title = params[:title].html_safe
+  end
+
+  def c
+    name = params[:name].presence || "guest"
+    # ruleid: ruby-rails-xss
+    render inline: "<p>Hi #{name}</p>".html_safe
+  end
+
+  def d
+    # ruleid: ruby-rails-xss
+    render html: helpers.content_tag(:div, params[:body].html_safe)
+  end
+
+  def e
+    # ruleid: ruby-rails-xss
+    flash[:notice] = "Saved #{params[:name]}".html_safe
+  end
+
+  def ok1
+    # ok: ruby-rails-xss
+    render html: "<h1>Hello #{ERB::Util.html_escape(params[:name])}</h1>".html_safe
+    # ok: ruby-rails-xss
+    @x = "<b>#{CGI.escapeHTML(params[:msg])}</b>".html_safe
+    # ok: ruby-rails-xss
+    @y = helpers.sanitize(params[:body]).html_safe
+    # ok: ruby-rails-xss
+    @z = "<b>#{h(params[:msg])}</b>".html_safe
+  end
+
+  def ok2
+    # ok: ruby-rails-xss
+    render plain: params[:name]
+    # ok: ruby-rails-xss
+    render json: { name: params[:name] }
+    # ok: ruby-rails-xss
+    render html: helpers.content_tag(:div, params[:body])
+    # ok: ruby-rails-xss
+    @n = "<span>#{params[:count].to_i}</span>".html_safe
+    # ok: ruby-rails-xss
+    @t = t("greeting_html", name: params[:name])
+    # ok: ruby-rails-xss
+    @s = "<b>static</b>".html_safe
+  end
+end
+
+# A comparison with the request path stores a boolean or a position in
+# the options hash; the other keys of the hash are not request text.
+module Round5NavigationHelper
+  def tab(options)
+    options[:selected] ||= request.fullpath.starts_with?(options[:url])
+    # ok: ruby-rails-xss
+    link_to(options[:label], options[:url])
+  end
+
+  def tab_by_pattern(options)
+    options[:selected] ||= request.fullpath =~ options[:match]
+    # ok: ruby-rails-xss
+    link_to(options[:label], options[:url])
+  end
+
+  def back_link
+    # ruleid: ruby-rails-xss
+    link_to("back", request.referer)
+  end
+end
+
+class Round5ValidatedController < ApplicationController
+  # A value matched against a fully anchored pattern without wildcard is validated.
+  def badge
+    name = params[:name]
+    raise ActionController::BadRequest unless name =~ /\A[\w-]+\z/
+    # ok: ruby-rails-xss
+    render html: "<b>#{name}</b>".html_safe
+  end
+
+  def badge_unanchored
+    name = params[:name]
+    raise ActionController::BadRequest unless name =~ /[\w-]+/
+    # ruleid: ruby-rails-xss
+    render html: "<b>#{name}</b>".html_safe
+  end
+end

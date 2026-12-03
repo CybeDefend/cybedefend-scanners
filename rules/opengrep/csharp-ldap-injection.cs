@@ -56,3 +56,26 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5LdapInjectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public IActionResult Adv5L1(string user) {
+    // ruleid: csharp-ldap-injection
+    var s = new DirectorySearcher(); s.Filter = "(&(objectClass=user)(sAMAccountName=" + user + "))"; return Ok(s.FindOne()); }
+  public IActionResult Adv5L2(string user) {
+    // ruleid: csharp-ldap-injection
+    var s = new DirectorySearcher($"(uid={user})"); return Ok(s.FindAll()); }
+  public IActionResult Adv5L3(string user) {
+    // ok: csharp-ldap-injection
+    var s = new DirectorySearcher("(uid=" + Microsoft.Security.Application.Encoder.LdapFilterEncode(user) + ")"); return Ok(s.FindAll()); }
+  public IActionResult Adv5L4(string user) {
+    if (!Regex.IsMatch(user, "^[a-zA-Z0-9]+$")) return BadRequest();
+    var s = new DirectorySearcher("(uid=" + user + ")"); return Ok(s.FindAll()); }
+  // ok: csharp-ldap-injection
+  // xpath
+}

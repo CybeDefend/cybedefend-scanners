@@ -27,6 +27,28 @@ rules:
       - pattern-not: exec.Command($SHELL, $FLAG, "...", ...)
       - pattern-not: exec.CommandContext($CTX, $SHELL, $FLAG, "...", ...)
       - pattern-not: syscall.Exec($SHELL, []string{$ARG0, $FLAG, "...", ...}, ...)
+      # the script is a constant format filled with numbers only
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern: exec.Command($SHELL, $FLAG, fmt.Sprintf("$NUMFMT", ...), ...)
+                - pattern: exec.CommandContext($CTX, $SHELL, $FLAG, fmt.Sprintf("$NUMFMT", ...), ...)
+            - metavariable-regex:
+                metavariable: $NUMFMT
+                regex: ^([^%]|%%|%[-+# 0]*[0-9]*(\.[0-9]+)?[dfFgGeEtboxXU])*$
+      # every value put in the script goes through a shell-quoting helper
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern: exec.Command($SHELL, $FLAG, fmt.Sprintf($FMT, $ESC(...)), ...)
+                - pattern: exec.Command($SHELL, $FLAG, fmt.Sprintf($FMT, $ESC(...), $ESC2(...)), ...)
+                - pattern: exec.CommandContext($CTX, $SHELL, $FLAG, fmt.Sprintf($FMT, $ESC(...)), ...)
+                - pattern: exec.CommandContext($CTX, $SHELL, $FLAG, fmt.Sprintf($FMT, $ESC(...), $ESC2(...)), ...)
+                - pattern: exec.Command($SHELL, $FLAG, "..." + $ESC(...), ...)
+                - pattern: exec.Command($SHELL, $FLAG, "..." + $ESC(...) + "...", ...)
+            - metavariable-regex:
+                metavariable: $ESC
+                regex: (?i)^([\w.]*\.)?(shell_?(escape|quote)\w*|(escape|quote)_?(shell|bash|arg|sh)\w*|shellescape\.\w+|shlex\.(Quote|Join)|shellquote\.Join|escape\w*bash\w*)$
     metadata:
       cwe:
         - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"

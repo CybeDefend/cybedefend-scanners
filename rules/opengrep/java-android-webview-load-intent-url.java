@@ -76,3 +76,14 @@ public class BrowserActivity extends Activity {
 
     boolean isTrustedUrl(String u) { return false; }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_android_webview_load_intent_url {
+
+    void open(android.webkit.WebView webView, android.content.Intent intent) {
+        // ruleid: java-android-webview-load-intent-url
+        webView.loadUrl(intent.getStringExtra("url"));
+        // ok: java-android-webview-load-intent-url
+        webView.loadUrl("https://app.example.com/help");
+    }
+}

@@ -140,3 +140,88 @@ public class Extractor {
         }
     }
 }
+
+// Fully qualified java.util.zip / java.io names.
+class Round5_java_zip_slip {
+    public void fqn(java.util.zip.ZipInputStream zis, java.io.File dest) throws Exception {
+        java.util.zip.ZipEntry entry;
+        while ((entry = zis.getNextEntry()) != null) {
+            java.io.File out = new java.io.File(dest, entry.getName());
+            // ruleid: java-zip-slip
+            java.io.OutputStream os = new java.io.FileOutputStream(out);
+            zis.transferTo(os);
+        }
+    }
+
+    public void fqnChecked(java.util.zip.ZipInputStream zis, java.io.File dest) throws Exception {
+        java.util.zip.ZipEntry entry;
+        while ((entry = zis.getNextEntry()) != null) {
+            java.io.File out = new java.io.File(dest, entry.getName());
+            if (!out.getCanonicalPath().startsWith(dest.getCanonicalPath() + java.io.File.separator)) {
+                throw new java.io.IOException("entry outside of the target directory");
+            }
+            // ok: java-zip-slip
+            java.io.OutputStream os = new java.io.FileOutputStream(out);
+            zis.transferTo(os);
+        }
+    }
+
+    public void fqnNormalized(java.util.zip.ZipInputStream zis, java.nio.file.Path dest) throws Exception {
+        java.util.zip.ZipEntry entry;
+        while ((entry = zis.getNextEntry()) != null) {
+            java.nio.file.Path target = dest.resolve(entry.getName()).normalize();
+            if (!target.startsWith(dest)) {
+                continue;
+            }
+            // ok: java-zip-slip
+            java.nio.file.Files.copy(zis, target);
+        }
+    }
+
+    public void fqnUnchecked(java.util.zip.ZipInputStream zis, java.nio.file.Path dest) throws Exception {
+        java.util.zip.ZipEntry entry;
+        while ((entry = zis.getNextEntry()) != null) {
+            java.nio.file.Path target = dest.resolve(entry.getName());
+            // ruleid: java-zip-slip
+            java.nio.file.Files.copy(zis, target);
+        }
+    }
+
+    public void confinedByResolver(java.util.zip.ZipInputStream zis, java.nio.file.Path outputPath) throws Exception {
+        java.util.zip.ZipEntry entry;
+        while ((entry = zis.getNextEntry()) != null) {
+            final String fileName = entry.getName();
+            final java.nio.file.Path entryPath;
+            try {
+                entryPath = ArchivePathSafety.resolveEntry(outputPath, fileName);
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            final java.io.File entryFile = entryPath.toFile();
+            // ok: java-zip-slip
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(entryFile)) {
+                zis.transferTo(fos);
+            }
+        }
+    }
+
+    public void confinedByNamedMethod(java.util.zip.ZipInputStream zis, java.io.File dest) throws Exception {
+        java.util.zip.ZipEntry entry;
+        while ((entry = zis.getNextEntry()) != null) {
+            java.io.File out = resolveSafely(dest, entry.getName());
+            // ok: java-zip-slip
+            java.io.OutputStream os = new java.io.FileOutputStream(out);
+            zis.transferTo(os);
+        }
+    }
+
+    public void plainResolver(java.util.zip.ZipInputStream zis, java.io.File dest) throws Exception {
+        java.util.zip.ZipEntry entry;
+        while ((entry = zis.getNextEntry()) != null) {
+            java.io.File out = Layout.resolveEntry(dest, entry.getName());
+            // ruleid: java-zip-slip
+            java.io.OutputStream os = new java.io.FileOutputStream(out);
+            zis.transferTo(os);
+        }
+    }
+}

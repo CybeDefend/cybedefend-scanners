@@ -12,7 +12,10 @@ rules:
       12-byte IV for every message (GCMParameterSpec), and
       "RSA/ECB/OAEPWithSHA-256AndMGF1Padding" for RSA encryption.
     patterns:
-      - pattern: Cipher.getInstance("$ALG", ...)
+      - pattern: $JCA.getInstance("$ALG", ...)
+      - metavariable-regex:
+          metavariable: $JCA
+          regex: ^(javax\.crypto\.)?Cipher$
       - metavariable-regex:
           metavariable: $ALG
           regex: ^(?i)((AES|AES_128|AES_256|Rijndael|Camellia|SEED|ARIA|SM4|Twofish|Serpent)(/ECB(/.*)?)?|RSA(/[^/]*)?/NoPadding)$

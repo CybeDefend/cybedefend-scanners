@@ -58,3 +58,21 @@ def split():
 def from_config(pattern):
     # ok: python-regex-injection
     return re.compile(pattern)
+
+
+@app.route("/more-regex")
+def more_regex():
+    needle = request.args.get("needle", "")
+    # ruleid: python-regex-injection
+    first = re.sub(needle, "", "some text")
+    # ruleid: python-regex-injection
+    second = re.match("^" + needle + "$", "some text")
+    # A plain substring replacement is not a regular expression.
+    # ok: python-regex-injection
+    third = "some text".replace(needle, "")
+    # ok: python-regex-injection
+    fourth = re.sub(re.escape(needle), "", "some text")
+    cut = needle[:64]
+    # ruleid: python-regex-injection
+    fifth = re.findall(cut, "some text")
+    return str([first, second, third, fourth, fifth])

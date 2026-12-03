@@ -97,3 +97,56 @@ export function events(emitter: any, target: string) {
     fs.writeFileSync(path.join(target, "log.txt"), String(item.size));
   });
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import fs from "node:fs/promises";
+import * as fs2 from "fs";
+
+// ---- zip slip
+app.post("/z1", (req, res) => {
+  fs.createReadStream(req.file.path).pipe(unzipper.Parse()).on("entry", (entry) => {
+    // ruleid: javascript-zip-slip
+    entry.pipe(fs.createWriteStream(path.join(DEST, entry.path)));
+  });
+});
+app.post("/z2", (req, res) => {
+  const zip = new AdmZip(req.file.path);
+  for (const e of zip.getEntries()) {
+    // ruleid: javascript-zip-slip
+    fs.writeFileSync(path.join(DEST, e.entryName), e.getData());
+  }
+});
+app.post("/z3", (req, res) => {
+  const zip = new AdmZip(req.file.path);
+  for (const e of zip.getEntries()) {
+    const target = path.resolve(DEST, e.entryName);
+    if (!target.startsWith(path.resolve(DEST) + path.sep)) continue;
+    // ok: javascript-zip-slip
+    fs.writeFileSync(target, e.getData());
+  }
+});
+app.post("/z4", (req, res) => {
+  const zip = new AdmZip(req.file.path);
+  for (const e of zip.getEntries()) {
+    // ok: javascript-zip-slip
+    fs.writeFileSync(path.join(DEST, path.basename(e.entryName)), e.getData());
+  }
+});
+app.post("/z6", async (req, res) => {
+  yauzl.open(req.file.path, { lazyEntries: true }, (err, zipfile) => {
+    zipfile.on("entry", (entry) => {
+      zipfile.openReadStream(entry, (e, rs) => {
+        // ruleid: javascript-zip-slip
+        rs.pipe(fs.createWriteStream(path.join(DEST, entry.fileName)));
+      });
+    });
+  });
+});
+app.post("/z", (req, res) => {
+  fs2.createReadStream(req.file.path).pipe(unzipper.Parse()).on("entry", (entry) => {
+    const name = entry.path;
+    log(name);
+    // ruleid: javascript-zip-slip
+    entry.pipe(fs2.createWriteStream(path.join(DEST, name)));
+  });
+});

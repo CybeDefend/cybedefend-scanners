@@ -96,3 +96,49 @@ void heap_destination(int sock, struct session *s) {
     // ok: c-buffer-overflow-tainted-copy
     strcpy(s->name, pkt);
 }
+
+/* --- adversarial cases --- */
+void appended_then_copied(int sock) {
+    char line[512] = "";
+    char name[32];
+    size_t used = strlen(line);
+    recv(sock, line + used, sizeof(line) - used - 1, 0);
+    // ruleid: c-buffer-overflow-tainted-copy
+    strcpy(name, line);
+}
+
+void length_checked_first(int sock) {
+    char line[512];
+    char name[32];
+    int got = recv(sock, line, sizeof(line) - 1, 0);
+    if (got <= 0) return;
+    line[got] = '\0';
+    if (strlen(line) >= sizeof(name)) return;
+    // ok: c-buffer-overflow-tainted-copy
+    strcpy(name, line);
+}
+
+void bounded_copy(int sock) {
+    char line[512];
+    char name[32];
+    int got = recv(sock, line, sizeof(line) - 1, 0);
+    if (got <= 0) return;
+    line[got] = '\0';
+    // ok: c-buffer-overflow-tainted-copy
+    snprintf(name, sizeof(name), "%s", line);
+    // ok: c-buffer-overflow-tainted-copy
+    strncpy(name, line, sizeof(name) - 1);
+}
+
+void precision_bounded_format(int sock) {
+    char line[512];
+    char name[32];
+    int got = recv(sock, line, sizeof(line) - 1, 0);
+    if (got <= 0) return;
+    line[got] = '\0';
+    /* %.20s copies at most 20 bytes into a 32-byte buffer */
+    // ok: c-buffer-overflow-tainted-copy
+    sprintf(name, "%.20s", line);
+    // ruleid: c-buffer-overflow-tainted-copy
+    sprintf(name, "user=%s", line);
+}

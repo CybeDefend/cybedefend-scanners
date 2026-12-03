@@ -37,3 +37,18 @@ const configured = new https.Agent({ rejectUnauthorized: config.tls.verify });
 
 // ok: javascript-tls-verification-disabled
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+
+// ---- Adversarial cases (evasions and their safe twins)
+import https from "https";
+import tls from "tls";
+
+// ruleid: javascript-tls-verification-disabled
+const agent = new https.Agent({ rejectUnauthorized: false });
+// ruleid: javascript-tls-verification-disabled
+const sock = tls.connect({ host, port, checkServerIdentity: (h, cert) => undefined });
+// ruleid: javascript-tls-verification-disabled
+const inst = axios.create({ httpsAgent: new https.Agent({ keepAlive: true, rejectUnauthorized: false }) });
+// ok: javascript-tls-verification-disabled
+const agent2 = new https.Agent({ rejectUnauthorized: true, ca: CA });
+// ok: javascript-tls-verification-disabled
+const agent3 = new https.Agent({ rejectUnauthorized: config.verifyTls });

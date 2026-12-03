@@ -145,3 +145,48 @@ func chiHello(w http.ResponseWriter, r *http.Request) {
 	// ok: go-xss-response-writer
 	fmt.Fprintf(w, "<p>%s</p>", html.EscapeString(chi.URLParam(r, "name")))
 }
+
+// ---- Adversarial cases ----
+
+func r5Reflect(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	// ruleid: go-xss-response-writer
+	fmt.Fprintf(w, "<p>No results for %s</p>", q)
+}
+
+func r5Escaped(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	// ok: go-xss-response-writer
+	fmt.Fprintf(w, "<p>No results for %s</p>", html.EscapeString(q))
+	// ok: go-xss-response-writer
+	fmt.Fprintf(w, "<p>No results for %s</p>", template.HTMLEscapeString(q))
+}
+
+func r5JSON(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	// ok: go-xss-response-writer
+	fmt.Fprintf(w, `{"q": %q}`, r.URL.Query().Get("q"))
+}
+
+func r5Number(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	// ok: go-xss-response-writer
+	fmt.Fprintf(w, "<p>Page %d</p>", n)
+}
+
+func r5ErrorText(w http.ResponseWriter, r *http.Request) {
+	// http.Error sends text/plain with nosniff.
+	// ok: go-xss-response-writer
+	http.Error(w, "unknown user "+r.URL.Query().Get("u"), http.StatusNotFound)
+}
+
+func r5Bytes(w http.ResponseWriter, r *http.Request) {
+	msg := "<b>" + r.FormValue("msg") + "</b>"
+	// ruleid: go-xss-response-writer
+	w.Write([]byte(msg))
+}
+
+func r5Echo(c echo.Context) error {
+	// ruleid: go-xss-response-writer
+	return c.HTML(http.StatusOK, "<h1>"+c.QueryParam("title")+"</h1>")
+}

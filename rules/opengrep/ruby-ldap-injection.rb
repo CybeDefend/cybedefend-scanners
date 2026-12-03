@@ -68,3 +68,36 @@ class LdapLookup
     Net::LDAP.new.search(base: "dc=example,dc=com", filter: "(uid=#{uid})")
   end
 end
+
+# Adversarial cases (evasions and their safe twins).
+class Round5ConfigProbeController < ApplicationController
+  skip_before_action :verify_authenticity_token
+  http_basic_authenticate_with name: "admin", password: "s3cret-pass"
+
+  def ldap
+    # ruleid: ruby-ldap-injection
+    f = Net::LDAP::Filter.construct("(uid=#{params[:user]})")
+    # ruleid: ruby-ldap-injection
+    r = ldap_conn.search(base: "dc=example,dc=com", filter: "(&(objectClass=person)(cn=#{params[:name]}))")
+    # ok: ruby-ldap-injection
+    f2 = Net::LDAP::Filter.eq("uid", params[:user])
+    # ok: ruby-ldap-injection
+    f3 = Net::LDAP::Filter.construct("(uid=#{Net::LDAP::Filter.escape(params[:user])})")
+    render json: [f, r, f2, f3]
+  end
+
+  def xpath
+    doc = Nokogiri::XML(File.read("users.xml"))
+    n = doc.xpath("//user[name='#{params[:name]}']")
+    n2 = doc.at_xpath("//user[@id=" + params[:id] + "]")
+    n3 = doc.xpath("//user[name=$name]", nil, name: params[:name])
+    n4 = doc.xpath("//user[@id=#{params[:id].to_i}]")
+    render json: [n, n2, n3, n4]
+  end
+
+  def cookies_cfg
+    cookies[:session_token] = { value: token, httponly: false }
+    cookies[:session_token] = { value: token, httponly: true, secure: true }
+    cookies[:theme] = "dark"
+  end
+end

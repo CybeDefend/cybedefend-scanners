@@ -41,3 +41,30 @@ object Ivs {
     val h = new IvParameterSpec(fromMessage, 0, 16)
   }
 }
+
+// --- Adversarial cases ---
+object Round5Iv {
+  def fresh(key: SecretKey): Cipher = {
+    val iv = new Array[Byte](12)
+    new SecureRandom().nextBytes(iv)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    // ok: scala-crypto-static-iv
+    cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv))
+    cipher
+  }
+
+  def fromMessage(key: SecretKey, message: Array[Byte]): Cipher = {
+    val iv = message.take(12)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    // ok: scala-crypto-static-iv
+    cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv))
+    cipher
+  }
+
+  def literal(key: SecretKey): Cipher = {
+    val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+    // ruleid: scala-crypto-static-iv
+    cipher.init(Cipher.ENCRYPT_MODE, key, new IvParameterSpec("0123456789abcdef".getBytes))
+    cipher
+  }
+}

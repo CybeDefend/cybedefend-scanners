@@ -48,3 +48,27 @@ func fromFile(text string) {
 	// ok: go-template-injection
 	template.New("cfg").Parse(text)
 }
+
+// ---- Adversarial cases ----
+
+func r5UserTemplate(w http.ResponseWriter, r *http.Request) {
+	src := r.FormValue("template")
+	// ruleid: go-template-injection
+	t, err := template.New("page").Parse(src)
+	if err == nil {
+		t.Execute(w, nil)
+	}
+}
+
+func r5UserData(w http.ResponseWriter, r *http.Request) {
+	// The request value is data for a constant template.
+	// ok: go-template-injection
+	t := template.Must(template.New("page").Parse("<p>{{.}}</p>"))
+	t.Execute(w, r.FormValue("name"))
+}
+
+func r5Concat(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-template-injection
+	t, _ := template.New("page").Parse("<h1>" + r.FormValue("title") + "</h1>{{.Body}}")
+	t.Execute(w, nil)
+}

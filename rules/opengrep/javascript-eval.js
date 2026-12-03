@@ -94,3 +94,39 @@ function fromConfig(config) {
 // todoruleid: javascript-eval
 function helper(code) { return eval(code); } // the caller passes req.query.code: cross-function flow is not followed
 app.get("/helper", (req) => helper(req.query.code));
+
+// ---- Adversarial cases (evasions and their safe twins)
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+const server = new McpServer({ name: "files", version: "1.0.0" });
+
+app.post("/v1", (req, res) => {
+  // ruleid: javascript-eval
+  res.json(eval(req.body.expr));
+});
+app.post("/v2", (req, res) => {
+  // ruleid: javascript-eval
+  res.json(new Function("x", "return " + req.body.expr)(1));
+});
+app.post("/v3", (req, res) => {
+  // ruleid: javascript-eval
+  setTimeout("notify('" + req.body.msg + "')", 100);
+});
+app.post("/v4", (req, res) => {
+  const indirect = eval;
+  // indirect eval through the comma operator
+  // todoruleid: javascript-eval
+  res.json((0, eval)(req.body.expr));
+});
+app.post("/w4", (req, res) => {
+  // ok: javascript-eval
+  setTimeout(() => notify(req.body.msg), 100);
+});
+app.post("/w11", (req, res) => {
+  // ok: javascript-eval
+  res.json(JSON.parse(req.body.expr));
+});
+server.tool("calc", { expr: z.string() }, async ({ expr }) => {
+  // ruleid: javascript-eval
+  return { content: [{ type: "text", text: String(eval(expr)) }] };
+});

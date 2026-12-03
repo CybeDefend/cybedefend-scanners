@@ -99,6 +99,8 @@ rules:
           - pattern-either:
               - pattern: arrayOf($SH, $FLAG, $SCRIPT, ...)
               - pattern: listOf($SH, $FLAG, $SCRIPT, ...)
+              - pattern: mutableListOf($SH, $FLAG, $SCRIPT, ...)
+              - pattern: arrayListOf($SH, $FLAG, $SCRIPT, ...)
               - pattern: ProcessBuilder($SH, $FLAG, $SCRIPT, ...)
               - pattern: $PB.command($SH, $FLAG, $SCRIPT, ...)
           - metavariable-regex:
@@ -109,7 +111,9 @@ rules:
               regex: ^"(-c|/c|/C|-Command)"$
           - focus-metavariable: $SCRIPT
       - patterns:
-          - pattern: ProcessBuilder($PROG, ...)
+          # Two arguments at least: a single argument is usually a list
+          # variable, whose tainted element may be a plain argument.
+          - pattern: ProcessBuilder($PROG, $ARG, ...)
           - focus-metavariable: $PROG
           - metavariable-regex:
               metavariable: $PROG

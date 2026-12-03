@@ -72,3 +72,13 @@ def sample_rows(rows):
     # ok: python-insecure-random-token
     tokenizer_seed = random.randint(0, 10)
     return random.sample(rows, tokenizer_seed)
+
+
+def more_random_values(alphabet):
+    # ruleid: python-insecure-random-token
+    password = "".join(random.sample(alphabet, 12))
+    # ok: python-insecure-random-token
+    otp = random.SystemRandom().randint(0, 999999)
+    # ok: python-insecure-random-token
+    retry_delay = random.random() * 3
+    return password, otp, retry_delay

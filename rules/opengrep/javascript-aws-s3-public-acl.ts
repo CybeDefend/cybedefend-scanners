@@ -53,3 +53,12 @@ export async function noAcl(key: string, body: Buffer) {
   await s3.send(new PutObjectCommand({ Bucket: "uploads", Key: key, Body: body }));
   return getSignedUrl(s3, new PutObjectCommand({ Bucket: "uploads", Key: key }), { expiresIn: 300 });
 }
+
+// ---- More shapes
+import * as s3 from "aws-cdk-lib/aws-s3";
+import { S3Client, PutObjectCommand, PutBucketAclCommand } from "@aws-sdk/client-s3";
+
+// ruleid: javascript-aws-s3-public-acl
+await client.send(new PutObjectCommand({ Bucket: b, Key: k2, Body: body, ACL: "public-read" }));
+// ok: javascript-aws-s3-public-acl
+await client.send(new PutObjectCommand({ Bucket: b, Key: k2, Body: body, ACL: "private" }));

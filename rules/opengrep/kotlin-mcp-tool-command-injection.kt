@@ -69,3 +69,30 @@ class GitTools {
         Runtime.getRuntime().exec(command)
     }
 }
+
+class Round5ShellTools {
+    @Tool(description = "Search the logs")
+    fun grepLogs(pattern: String): String {
+        // ruleid: kotlin-mcp-tool-command-injection
+        val command = mutableListOf("sh", "-c", "grep -r $pattern /var/log/app")
+        return ProcessBuilder(command).start().inputStream.bufferedReader().readText()
+    }
+
+    @Tool(description = "Search the logs, safely")
+    fun grepLogsSafe(pattern: String): String {
+        // ok: kotlin-mcp-tool-command-injection
+        val command = mutableListOf("grep", "-r", "--", pattern, "/var/log/app")
+        return ProcessBuilder(command).start().inputStream.bufferedReader().readText()
+    }
+
+    @Tool(description = "Disk usage of a known volume")
+    fun diskUsage(volume: String): String {
+        val path = when (volume) {
+            "data" -> "/srv/data"
+            "logs" -> "/var/log"
+            else -> return "unknown volume"
+        }
+        // ok: kotlin-mcp-tool-command-injection
+        return ProcessBuilder("sh", "-c", "du -sh $path").start().inputStream.bufferedReader().readText()
+    }
+}

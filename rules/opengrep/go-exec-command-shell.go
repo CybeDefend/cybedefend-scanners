@@ -77,3 +77,41 @@ func gitConfig(key string) error {
 // exec.Command("sh", "-c", userInput) in a comment is not code.
 // ok: go-exec-command-shell
 var doc = `exec.Command("sh", "-c", userInput)`
+
+// ---- Adversarial cases ----
+
+func r5NumericScript(sizeBytes int64) error {
+	// Only a number is formatted into the constant script.
+	// ok: go-exec-command-shell
+	return exec.Command("powershell", "-command", fmt.Sprintf("Resize-Disk -Size %d", sizeBytes)).Run()
+}
+
+func r5Quoted(path string) ([]byte, error) {
+	// ok: go-exec-command-shell
+	return exec.Command("bash", "-c", fmt.Sprintf("pdftotext %s -", shellescape.Quote(path))).Output()
+}
+
+func r5QuotedHelper(path string) ([]byte, error) {
+	// ok: go-exec-command-shell
+	return exec.Command("bash", "-c", fmt.Sprintf("wc -l %s", shellEscape(path))).CombinedOutput()
+}
+
+func r5PartlyQuoted(path, opts string) ([]byte, error) {
+	// ruleid: go-exec-command-shell
+	return exec.Command("bash", "-c", fmt.Sprintf("convert %s %s", opts, shellescape.Quote(path))).Output()
+}
+
+func r5StringFormat(name string) error {
+	// ruleid: go-exec-command-shell
+	return exec.Command("sh", "-c", fmt.Sprintf("id %s", name)).Run()
+}
+
+func r5Join(args []string) error {
+	// ruleid: go-exec-command-shell
+	return exec.Command("/bin/sh", "-c", strings.Join(args, " ")).Run()
+}
+
+func r5Windows(target string) error {
+	// ruleid: go-exec-command-shell
+	return exec.Command("cmd", "/c", "start "+target).Start()
+}

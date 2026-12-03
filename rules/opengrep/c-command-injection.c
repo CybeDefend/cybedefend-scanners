@@ -159,3 +159,39 @@ void request_method_compare(void) {
     // ok: c-command-injection
     if (strcmp(m, "POST") == 0) system("/usr/bin/handle-post");
 }
+
+/* --- data appended to a prefix already in the buffer --- */
+void appended_command(int sock) {
+    char cmd[100] = "ls ";
+    size_t used = strlen(cmd);
+    int got = recv(sock, (char *)(cmd + used), sizeof(cmd) - used - 1, 0);
+    if (got <= 0) return;
+    cmd[used + got] = '\0';
+    // ruleid: c-command-injection
+    system(cmd);
+}
+
+void appended_command_shell(int sock) {
+    char cmd[100] = "ls ";
+    size_t used = strlen(cmd);
+    recv(sock, cmd + used, sizeof(cmd) - used - 1, 0);
+    // ruleid: c-command-injection
+    execl("/bin/sh", "sh", "-c", cmd, NULL);
+}
+
+void appended_number_only(int sock) {
+    char raw[32] = "";
+    char cmd[64];
+    recv(sock, raw + strlen(raw), sizeof(raw) - 1, 0);
+    snprintf(cmd, sizeof(cmd), "renice %d", atoi(raw));
+    // ok: c-command-injection
+    system(cmd);
+}
+
+void fixed_argv_exec(int sock) {
+    char name[64] = "";
+    recv(sock, name, sizeof(name) - 1, 0);
+    /* request data as one argument of a fixed program: no shell parses it */
+    // ok: c-command-injection
+    execl("/usr/bin/id", "id", name, NULL);
+}

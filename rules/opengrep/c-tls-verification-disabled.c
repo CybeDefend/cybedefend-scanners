@@ -83,3 +83,35 @@ int mbed_server(mbedtls_ssl_config *conf) {
     mbedtls_ssl_conf_authmode(conf, MBEDTLS_SSL_VERIFY_NONE);
     return 0;
 }
+
+
+/* --- adversarial cases --- */
+void fetch_plain(CURL *h, int skip_checks) {
+    // ruleid: c-tls-verification-disabled
+    curl_easy_setopt(h, CURLOPT_SSL_VERIFYHOST, 0L);
+    // ok: c-tls-verification-disabled
+    curl_easy_setopt(h, CURLOPT_SSL_VERIFYPEER, 1L);
+    // ok: c-tls-verification-disabled
+    curl_easy_setopt(h, CURLOPT_SSL_VERIFYHOST, 2L);
+    // ok: c-tls-verification-disabled
+    curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 0L);
+}
+
+void server_side_optional_client_cert(void) {
+    SSL_CTX *srv = SSL_CTX_new(TLS_server_method());
+    /* a server that does not ask clients for a certificate: the normal setup */
+    // ok: c-tls-verification-disabled
+    SSL_CTX_set_verify(srv, SSL_VERIFY_NONE, NULL);
+}
+
+void client_no_checks(void) {
+    SSL_CTX *cli = SSL_CTX_new(TLS_client_method());
+    // ruleid: c-tls-verification-disabled
+    SSL_CTX_set_verify(cli, SSL_VERIFY_NONE, NULL);
+}
+
+void client_with_checks(void) {
+    SSL_CTX *cli = SSL_CTX_new(TLS_client_method());
+    // ok: c-tls-verification-disabled
+    SSL_CTX_set_verify(cli, SSL_VERIFY_PEER, NULL);
+}

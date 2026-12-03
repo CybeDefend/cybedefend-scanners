@@ -40,3 +40,10 @@ Path("/var/app/uploads").mkdir(parents=True, exist_ok=True)
 def apply(path, mode):
     # ok: python-file-permissions-world-writable
     os.chmod(path, mode)
+
+
+def more_modes(path):
+    # ok: python-file-permissions-world-writable
+    os.chmod(path, 0o640)
+    # ok: python-file-permissions-world-writable
+    os.chmod(path, 0o755)

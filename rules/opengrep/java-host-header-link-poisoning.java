@@ -63,3 +63,18 @@ public class PasswordController {
         mailer.sendInvitationEmail(email, baseUrl + "/join");
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_host_header_link_poisoning {
+
+    void mail(javax.servlet.http.HttpServletRequest req, JavaMailSender mailSender) {
+        String link = "https://" + req.getServerName() + "/reset?token=abc";
+        SimpleMailMessage message = new SimpleMailMessage();
+        // ruleid: java-host-header-link-poisoning
+        message.setText("Reset your password: " + link);
+        String fixed = "https://app.example.com/reset?token=abc";
+        SimpleMailMessage other = new SimpleMailMessage();
+        // ok: java-host-header-link-poisoning
+        other.setText("Reset your password: " + fixed);
+    }
+}

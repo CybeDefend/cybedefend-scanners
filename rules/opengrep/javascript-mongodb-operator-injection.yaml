@@ -58,6 +58,19 @@ rules:
           - metavariable-regex:
               metavariable: $FN
               regex: (?i)^(\w+\.)*(sanitize|mongoSanitize|sanitizeFilter|escape|trusted)$
+      # typeof req.body.x checked in place, then the same field read again
+      - patterns:
+          - pattern: $REQ.$P.$F
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|ctx\.request|c\.req)$
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... typeof $REQ.$P.$F ...>) $GUARD
+                  ...
+              - pattern-inside: |
+                  if (<... $RE.test($REQ.$P.$F) ...>) $GUARD
+                  ...
       - by-side-effect: true
         patterns:
           - pattern-either:
@@ -89,7 +102,7 @@ rules:
           - pattern-not: $COLL.$FIND((...) => $BODY, ...)
           - metavariable-regex:
               metavariable: $FIND
-              regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndReplace|findOneAndRemove|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments)$
+              regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndReplace|findOneAndRemove|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|update|remove)$
           - metavariable-regex:
               metavariable: $COLL
               regex: ^(?!(_|lodash|R|\$)$)(?!(?i).*service$)
@@ -115,6 +128,12 @@ rules:
                       metavariable: $MOD
                       regex: ^(mongoose|mongodb|monk|mongojs|@nestjs/mongoose|@typegoose/typegoose)$
               - pattern: $DB.collection(...).$FIND(...)
+              # a handle whose name says it is a collection: db.reviewsCollection
+              - patterns:
+                  - pattern: $COLL.$FIND(...)
+                  - metavariable-regex:
+                      metavariable: $COLL
+                      regex: (?i)^(\w+\.)*\w*(collection|coll)$
               - patterns:
                   - pattern-either:
                       - pattern-inside: |

@@ -193,3 +193,78 @@ def worker(record):
     # A dict that is not the Lambda event.
     # ok: python-os-command-injection
     os.system("echo " + record["body"])
+
+
+@app.route("/argv-append")
+def argv_append():
+    host = request.args.get("host")
+    argv = []
+    if os.name == "nt":
+        argv.append("cmd.exe")
+        argv.append("-c")
+    else:
+        argv.append("sh")
+        argv.append("-c")
+    # ruleid: python-os-command-injection
+    argv.append(f"ping -c 1 {host}")
+    return subprocess.run(argv, capture_output=True).stdout
+
+
+@app.route("/argv-append-flat")
+def argv_append_flat():
+    argv = ["bash", "-c"]
+    # ruleid: python-os-command-injection
+    argv.append("nslookup " + request.form["domain"])
+    subprocess.run(argv)
+    fixed = ["bash", "-c"]
+    # ok: python-os-command-injection
+    fixed.append("nslookup example.org")
+    # One element of an argument list that does not go through a shell.
+    plain = ["nslookup"]
+    # ok: python-os-command-injection
+    plain.append(request.form["domain"])
+    subprocess.run(plain)
+    return "ok"
+
+
+@app.route("/sliced")
+def sliced():
+    raw = request.args.get("target")
+    # A slice keeps the request value.
+    target = raw[1:]
+    # ruleid: python-os-command-injection
+    os.system("ping -c 1 " + target)
+    width = int(request.args.get("width"))
+    banner = "----------"[:width]
+    # ok: python-os-command-injection
+    os.system("echo " + banner)
+    return "ok"
+
+
+@app.route("/joined-parts")
+def joined_parts():
+    parts = ["tar", "czf", "/tmp/out.tgz"]
+    parts.append(request.args["dir"])
+    # ruleid: python-os-command-injection
+    os.system(" ".join(parts))
+    quoted = ["tar", "czf", "/tmp/out.tgz"]
+    quoted.append(shlex.quote(request.args["dir"]))
+    # ok: python-os-command-injection
+    os.system(" ".join(quoted))
+    return "ok"
+
+
+@app.route("/program-choice")
+def program_choice():
+    tool = request.args.get("tool")
+    # ruleid: python-os-command-injection
+    subprocess.run([tool, "--version"])
+    # ruleid: python-os-command-injection
+    subprocess.check_output(request.args["cmd"].split())
+    # The program is fixed; the request value is one argument.
+    # ok: python-os-command-injection
+    subprocess.run(["convert", request.args["file"], "out.png"])
+    if tool in ("convert", "identify"):
+        # ok: python-os-command-injection
+        subprocess.run([tool, "--version"])
+    return "ok"

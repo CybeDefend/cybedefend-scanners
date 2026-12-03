@@ -106,3 +106,88 @@ export async function notATool(p: string) {
   // ok: javascript-mcp-tool-path-traversal
   return fs.readFile(p, "utf-8");
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import { tool, generateText, streamText } from "ai";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { exec, execFile } from "node:child_process";
+import { DynamicStructuredTool } from "@langchain/core/tools";
+
+server.tool("read_file", { path: z.string() }, async ({ path: p }) => {
+  // ruleid: javascript-mcp-tool-path-traversal
+  const text = await fs.readFile(p, "utf8");
+  return { content: [{ type: "text", text }] };
+});
+server.registerTool("write_note", { inputSchema: { name: z.string(), body: z.string() } }, async ({ name, body }) => {
+  // ruleid: javascript-mcp-tool-path-traversal
+  await fs.writeFile(path.join(NOTES_DIR, name), body);
+  return { content: [] };
+});
+server.tool("read_safe", { name: z.string() }, async ({ name }) => {
+  const full = path.resolve(ROOT, name);
+  if (!full.startsWith(ROOT + path.sep)) throw new Error("outside root");
+  // ok: javascript-mcp-tool-path-traversal
+  const text = await fs.readFile(full, "utf8");
+  return { content: [{ type: "text", text }] };
+});
+const low = new Server({ name: "low", version: "1" }, { capabilities: { tools: {} } });
+low.setRequestHandler(CallToolRequestSchema, async (request) => {
+  const { name, arguments: args } = request.params;
+  if (name === "read") {
+    // ruleid: javascript-mcp-tool-path-traversal
+    return { content: [{ type: "text", text: await fs.readFile(args.path, "utf8") }] };
+  }
+  if (name === "run") {
+    // (other rule) child-process-exec-concat
+    exec("npm run " + args.script);
+  }
+  if (name === "get") {
+    // (other rule) mcp-tool-ssrf
+    const r = await fetch(args.url);
+  }
+});
+export const tools = {
+  readFile: tool({
+    description: "read a file",
+    inputSchema: z.object({ file: z.string() }),
+    execute: async ({ file }) => {
+      // ruleid: javascript-mcp-tool-path-traversal
+      return fs.readFile(file, "utf8");
+    },
+  }),
+  shell: tool({
+    description: "run",
+    parameters: z.object({ cmd: z.string() }),
+    execute: async ({ cmd }) => {
+      // (other rule) child-process-exec-concat
+      exec(cmd);
+    },
+  }),
+};
+export const a = tool({
+  description: "read",
+  inputSchema: z.object({ file: z.string() }),
+  execute: async ({ file, encoding }) => {
+    log("reading", file);
+    // ruleid: javascript-mcp-tool-path-traversal
+    const text = await fs.readFile(file, "utf8");
+    return text;
+  },
+});
+export const b = new DynamicStructuredTool({
+  name: "read",
+  schema: z.object({ file: z.string() }),
+  func: async ({ file }) => {
+    log("reading", file);
+    // ruleid: javascript-mcp-tool-path-traversal
+    const text = await fs.readFile(file, "utf8");
+    return text;
+  },
+});
+server.tool("read2", { p: z.string() }, async ({ p, enc }) => {
+  log(p);
+  // ruleid: javascript-mcp-tool-path-traversal
+  const text = await fs.readFile(p, "utf8");
+  return { content: [{ type: "text", text }] };
+});

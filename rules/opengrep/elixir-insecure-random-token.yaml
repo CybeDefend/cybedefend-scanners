@@ -21,13 +21,17 @@ rules:
           - pattern: Enum.random(...)
           - pattern: Enum.take_random(...)
           - pattern: Enum.shuffle(...)
+      # A random length, index or delay is not the secret itself.
+      - pattern-not-regex: (?i)\b\w*(length|len|size|count|index|idx|delay|offset|timeout|jitter)\s*=[^=~>\n][^\n]*
       - pattern-either:
           - patterns:
               - pattern-inside: |
                   $V = $E
               - metavariable-regex:
                   metavariable: $V
-                  regex: (?i)^\w*(token|password|passwd|passcode|nonce|salt|secret|otp|api_key|apikey|session_id|reset_code|verification_code|invite_code|pin|key|iv)s?$
+                  # `key`, `pin` and `iv` alone are too common (a cache or partition key):
+                  # they count only as a whole word, and `key` only with a secret-like prefix.
+                  regex: (?i)^(\w*(token|password|passwd|passcode|nonce|salt|secret|otp|api_key|apikey|session_id|reset_code|verification_code|invite_code)|(\w*_)?(pin|iv)|\w*(secret|signing|encryption|encrypt|crypto|private|auth|access|session|cipher|aes|hmac|master)_key)s?$
           - patterns:
               - pattern-either:
                   - pattern-inside: |

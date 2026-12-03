@@ -65,3 +65,25 @@ public class Verifiers {
 
     private boolean verifySignature(String t, Object s) { return t != null; }
 }
+
+// Fully qualified names.
+class FullyQualified_java_tls_hostname_verification_disabled {
+    javax.net.ssl.HostnameVerifier anonymous() {
+        return new javax.net.ssl.HostnameVerifier() {
+            // ruleid: java-tls-hostname-verification-disabled
+            public boolean verify(String host, javax.net.ssl.SSLSession session) { return true; }
+        };
+    }
+
+    void lambda() {
+        // ruleid: java-tls-hostname-verification-disabled
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((host, session) -> true);
+    }
+
+    javax.net.ssl.HostnameVerifier delegating(javax.net.ssl.HostnameVerifier base) {
+        return new javax.net.ssl.HostnameVerifier() {
+            // ok: java-tls-hostname-verification-disabled
+            public boolean verify(String host, javax.net.ssl.SSLSession session) { return base.verify(host, session); }
+        };
+    }
+}

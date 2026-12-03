@@ -48,3 +48,18 @@ namespace Shop.Pages.Account
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5HostHeaderLinkPoisoningController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public IActionResult Adv5H1(string email) {
+    // ruleid: csharp-host-header-link-poisoning
+    var link = $"{Request.Scheme}://{Request.Host}/reset?token=abc"; SendMail(email, link); return Ok(); }
+  public IActionResult Adv5H2(string email) {
+    // ok: csharp-host-header-link-poisoning
+    var link = Url.Action("Reset", "Account", new { token = "abc" }, "https", _cfg["PublicHost"]); SendMail(email, link); return Ok(); }
+}

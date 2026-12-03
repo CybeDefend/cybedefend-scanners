@@ -28,3 +28,21 @@ public class Modes {
         Cipher des = Cipher.getInstance("DES/ECB/PKCS5Padding");
     }
 }
+
+// Fully qualified names, provider argument, look-alike receivers.
+class FullyQualified_java_crypto_insecure_mode {
+    void names() throws Exception {
+        // ruleid: java-crypto-insecure-mode
+        javax.crypto.Cipher e = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding", "SunJCE");
+        // ruleid: java-crypto-insecure-mode
+        javax.crypto.Cipher d = javax.crypto.Cipher.getInstance("AES");
+        // ok: java-crypto-insecure-mode
+        javax.crypto.Cipher g = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding", "SunJCE");
+        // ok: java-crypto-insecure-mode
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/CCM/NoPadding", java.security.Security.getProvider("BC"));
+        // ok: java-crypto-insecure-mode
+        javax.crypto.KeyGenerator kg = javax.crypto.KeyGenerator.getInstance("AES");
+        // ok: java-crypto-insecure-mode
+        Object other = CodecRegistry.getInstance("AES");
+    }
+}

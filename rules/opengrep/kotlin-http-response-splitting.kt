@@ -103,3 +103,35 @@ fun vertx(ctx: RoutingContext) {
     // ruleid: kotlin-http-response-splitting
     ctx.response().putHeader("X-Echo", etag)
 }
+
+// --- Adversarial cases ---
+class Round5Headers {
+    fun download(request: HttpServletRequest, response: HttpServletResponse) {
+        val name = request.getParameter("name")
+        // ruleid: kotlin-http-response-splitting
+        response.setHeader("Content-Disposition", "attachment; filename=\"$name\"")
+    }
+
+    fun stripped(request: HttpServletRequest, response: HttpServletResponse) {
+        val name = request.getParameter("name").replace(Regex("[\\r\\n]"), "")
+        // ok: kotlin-http-response-splitting
+        response.setHeader("Content-Disposition", "attachment; filename=\"$name\"")
+    }
+
+    fun encoded(request: HttpServletRequest, response: HttpServletResponse) {
+        val name = URLEncoder.encode(request.getParameter("name"), "UTF-8")
+        // ok: kotlin-http-response-splitting
+        response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''$name")
+    }
+
+    fun numeric(request: HttpServletRequest, response: HttpServletResponse) {
+        val page = request.getParameter("page").toInt()
+        // ok: kotlin-http-response-splitting
+        response.setHeader("X-Page", page.toString())
+    }
+
+    fun constant(response: HttpServletResponse) {
+        // ok: kotlin-http-response-splitting
+        response.setHeader("Cache-Control", "no-store")
+    }
+}

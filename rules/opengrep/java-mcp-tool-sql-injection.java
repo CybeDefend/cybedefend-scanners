@@ -75,3 +75,16 @@ public class DbTools {
         return jdbcTemplate.queryForList(sql);
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_mcp_tool_sql_injection {
+
+    @Tool(description = "find rows")
+    java.util.List<?> find(String name, JdbcTemplate jdbc) {
+        // ruleid: java-mcp-tool-sql-injection
+        java.util.List<?> rows = jdbc.queryForList("select * from t where n = '" + name + "'");
+        // ok: java-mcp-tool-sql-injection
+        java.util.List<?> safe = jdbc.queryForList("select * from t where n = ?", name);
+        return rows;
+    }
+}

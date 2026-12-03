@@ -73,3 +73,26 @@ public static class WebTools
         return await client.GetStringAsync(url);
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5McpToolSsrfController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  [McpServerTool]
+  public async Task<string> Adv5McpSsrf1(string url) {
+    // ruleid: csharp-mcp-tool-ssrf
+    return await _http.GetStringAsync(url); }
+  [McpServerTool]
+  public async Task<string> Adv5McpSsrf2(string city) {
+    // ok: csharp-mcp-tool-ssrf
+    return await _http.GetStringAsync("https://api.weather.example/v1/" + Uri.EscapeDataString(city)); }
+  [McpServerTool]
+  public async Task<string> Adv5McpSsrf3(string host) {
+    // ruleid: csharp-mcp-tool-ssrf
+    return await _http.GetStringAsync($"http://{host}/health"); }
+}

@@ -45,3 +45,29 @@ int temporarily_use_uid(uid_t euid) {
     // ok: c-setuid-unchecked-return
     return (setreuid(-1, euid));
 }
+
+/* --- adversarial cases --- */
+void drop_in_branch(uid_t run_as) {
+    if (getuid() != geteuid()) {
+        fprintf(stderr, "dropping privileges\n");
+        // ruleid: c-setuid-unchecked-return
+        setuid(getuid());
+    }
+}
+
+int drop_checked_inline(uid_t run_as, gid_t grp) {
+    // ok: c-setuid-unchecked-return
+    if (setgid(grp) != 0 || setuid(run_as) != 0) return -1;
+    // ok: c-setuid-unchecked-return
+    int rc = setgroups(0, NULL);
+    // ok: c-setuid-unchecked-return
+    return rc ? rc : seteuid(run_as);
+}
+
+void drop_asserted(uid_t run_as) {
+    /* assert() is compiled out with NDEBUG: in a release build nothing checks the call (it may not even run) */
+    // ruleid: c-setuid-unchecked-return
+    assert(setuid(run_as) == 0);
+    // ok: c-setuid-unchecked-return
+    if (setresuid(run_as, run_as, run_as) < 0) abort();
+}

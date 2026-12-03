@@ -33,3 +33,20 @@ class Tokens(config: Configuration) {
     val empty = Jwt.decode(token, "", Seq(JwtAlgorithm.HS256))
   }
 }
+
+// --- Adversarial cases ---
+object Round5JwtKeys {
+  private val Secret = "change-me-please"
+
+  // ruleid: scala-jwt-hardcoded-secret
+  def constantKey(claim: JwtClaim) = Jwt.encode(claim, Secret, JwtAlgorithm.HS256)
+
+  // ok: scala-jwt-hardcoded-secret
+  def configured(claim: JwtClaim) = Jwt.encode(claim, config.get[String]("jwt.secret"), JwtAlgorithm.HS256)
+
+  // ok: scala-jwt-hardcoded-secret
+  def environment(token: String) = Jwt.decode(token, sys.env("JWT_SECRET"), Seq(JwtAlgorithm.HS256))
+
+  // ok: scala-jwt-hardcoded-secret
+  def unrelatedEncode(text: String) = Base64Codec.encode(text, "utf-8")
+}

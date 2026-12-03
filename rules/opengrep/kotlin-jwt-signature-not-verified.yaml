@@ -7,7 +7,8 @@ rules:
       This code creates or accepts JSON Web Tokens without a signature: the
       "none" algorithm (java-jwt Algorithm.none(), Nimbus PlainJWT) or jjwt's
       unsigned-token parsing (parseClaimsJwt, parsePlaintextJwt,
-      parseUnsecuredClaims, unsecured()). An attacker writes any claims they
+      parseUnsecuredClaims, unsecured(), or the generic parse() of jjwt before
+      0.12, which returns an unsigned token even when a signing key is set). An attacker writes any claims they
       like, such as another user id or an admin role, strips the signature, and
       the token is accepted. Always verify a signature with a key you control:
       jjwt parseSignedClaims / parseClaimsJws with verifyWith(key), java-jwt
@@ -24,6 +25,16 @@ rules:
       - pattern: $P.unsecured().build()
       - pattern: PlainJWT(...)
       - pattern: PlainJWT.parse(...)
+      # jjwt before 0.12: the generic parse() returns an unsigned token as is,
+      # even when a signing key is set (parseClaimsJws rejects it). The 0.12
+      # API (parser()...build()) rejects unsigned tokens unless unsecured().
+      - patterns:
+          - pattern-either:
+              - pattern: Jwts.parser().$CONF(...).parse(...)
+              - pattern: Jwts.parser().$CONF(...).$CONF2(...).parse(...)
+              - pattern: Jwts.parserBuilder().$CONF(...).build().parse(...)
+              - pattern: Jwts.parserBuilder().$CONF(...).$CONF2(...).build().parse(...)
+          - pattern-not: Jwts.parser().$CONF(...).build().parse(...)
     metadata:
       cwe:
         - "CWE-347: Improper Verification of Cryptographic Signature"

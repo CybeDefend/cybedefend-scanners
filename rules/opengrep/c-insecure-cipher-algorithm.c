@@ -28,3 +28,20 @@ void legacy(const unsigned char *k, unsigned char *buf, size_t n) {
     // ruleid: c-insecure-cipher-algorithm
     DES_set_key_unchecked((const_DES_cblock *)k, &ks);
 }
+
+
+/* --- adversarial cases --- */
+int legacy_choices(EVP_CIPHER_CTX *ctx, const unsigned char *k, const unsigned char *iv) {
+    // ruleid: c-insecure-cipher-algorithm
+    const EVP_CIPHER *a = EVP_des_ede3_cbc();
+    // ruleid: c-insecure-cipher-algorithm
+    const EVP_CIPHER *b = EVP_get_cipherbyname("rc4");
+    // ok: c-insecure-cipher-algorithm
+    const EVP_CIPHER *c = EVP_get_cipherbyname("aes-256-gcm");
+    // ok: c-insecure-cipher-algorithm
+    const EVP_CIPHER *d = EVP_chacha20_poly1305();
+    /* a name that only contains the letters "des" */
+    // ok: c-insecure-cipher-algorithm
+    describe_cipher(ctx);
+    return EVP_EncryptInit_ex(ctx, a, NULL, k, iv) + (b != c) + (d != NULL);
+}

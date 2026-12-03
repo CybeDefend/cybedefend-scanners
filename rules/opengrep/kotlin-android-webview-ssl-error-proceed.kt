@@ -47,3 +47,30 @@ class DialogClient : WebViewClient() {
             .show()
     }
 }
+
+// --- Adversarial cases ---
+class Round5Client : WebViewClient() {
+    override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+        // ok: kotlin-android-webview-ssl-error-proceed
+        handler?.cancel()
+    }
+}
+
+class Round5DebugOnlyClient : WebViewClient() {
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        if (BuildConfig.DEBUG) {
+            // ok: kotlin-android-webview-ssl-error-proceed
+            handler.proceed()
+        } else {
+            handler.cancel()
+        }
+    }
+}
+
+class Round5LoggingClient : WebViewClient() {
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        Log.w("web", "certificate problem: $error")
+        // ruleid: kotlin-android-webview-ssl-error-proceed
+        handler.proceed()
+    }
+}

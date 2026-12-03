@@ -285,3 +285,144 @@ class FrameworkRedirects {
         return Response.status(302).location(builder.build()).build();
     }
 }
+
+// Fully qualified servlet types, Location header variants, host allowlists.
+class Round5_java_open_redirect {
+    static final java.util.Set<String> ALLOWED_HOSTS = java.util.Set.of("app.example.com");
+
+    public void fqn(javax.servlet.http.HttpServletRequest request, javax.servlet.http.HttpServletResponse response)
+            throws Exception {
+        String next = request.getParameter("next");
+        // ruleid: java-open-redirect
+        response.sendRedirect(next);
+        // ruleid: java-open-redirect
+        response.sendRedirect(response.encodeRedirectURL(next));
+        response.setStatus(302);
+        // ruleid: java-open-redirect
+        response.setHeader("Location", next);
+    }
+
+    public Object springVariants(@RequestParam String next) {
+        org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+        // ruleid: java-open-redirect
+        headers.setLocation(java.net.URI.create(next));
+        // ruleid: java-open-redirect
+        return new org.springframework.web.servlet.view.RedirectView(next);
+    }
+
+    public void relativeOnly(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String next = request.getParameter("next");
+        // A context path may be empty: "/" followed by "/evil.example" is a protocol-relative URL.
+        // ruleid: java-open-redirect
+        response.sendRedirect(request.getContextPath() + "/" + next);
+        // ok: java-open-redirect
+        response.sendRedirect(request.getContextPath() + "/account/" + next);
+        // ok: java-open-redirect
+        response.sendRedirect("/login?return=" + java.net.URLEncoder.encode(next, "UTF-8"));
+    }
+
+    public void hostAllowlist(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String next = request.getParameter("next");
+        java.net.URI uri = java.net.URI.create(next);
+        if (uri.getHost() == null || !ALLOWED_HOSTS.contains(uri.getHost())) {
+            response.sendError(400);
+            return;
+        }
+        // ok: java-open-redirect
+        response.sendRedirect(next);
+    }
+
+    public void localPathCheck(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String next = request.getParameter("next");
+        if (next != null && next.startsWith("/") && !next.startsWith("//")) {
+            // ok: java-open-redirect
+            response.sendRedirect(next);
+        }
+    }
+
+    static final java.util.Map<String, String> TARGETS = java.util.Map.of("docs", "https://docs.example.com/");
+
+    public void mappedTarget(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String url = TARGETS.get(request.getParameter("key"));
+        // ok: java-open-redirect
+        response.sendRedirect(url);
+    }
+
+    public void mappedTargetInjectedMap(HttpServletRequest request, HttpServletResponse response,
+            java.util.Map<String, String> targets) throws Exception {
+        String url = targets.get(request.getParameter("key"));
+        // The rule cannot tell that this map holds no request data: only constant maps are trusted.
+        // todook: java-open-redirect
+        response.sendRedirect(url);
+    }
+
+    public void portalRedirectFilter(HttpServletRequest request, HttpServletResponse response, Portal portal)
+            throws Exception {
+        String redirect = request.getParameter("redirect");
+        // ok: java-open-redirect
+        response.sendRedirect(portal.escapeRedirect(redirect));
+        // ok: java-open-redirect
+        response.sendRedirect(RedirectUtils.toSafeRedirectUrl(redirect));
+    }
+
+    public void backToReferer(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        // ok: java-open-redirect
+        response.sendRedirect(request.getHeader("Referer"));
+    }
+
+    public void otherHeader(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        // ruleid: java-open-redirect
+        response.sendRedirect(request.getHeader("X-Return-To"));
+    }
+
+    public void slashCheckOnly(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String from = request.getParameter("from");
+        if (from != null && from.startsWith("/") && !from.equals("/loginError")) {
+            // "//evil.example" passes this test.
+            // ruleid: java-open-redirect
+            response.sendRedirect(from);
+        }
+    }
+
+    public void staplerRedirect(@QueryParameter String from, StaplerResponse rsp) throws Exception {
+        // ruleid: java-open-redirect
+        rsp.sendRedirect2(from);
+    }
+
+    public void liferayParamUtil(HttpServletRequest request, HttpServletResponse response, Portal portal)
+            throws Exception {
+        String redirect = ParamUtil.getString(request, "redirect");
+        // ruleid: java-open-redirect
+        response.sendRedirect(redirect);
+        // ok: java-open-redirect
+        response.sendRedirect(portal.escapeRedirect(redirect));
+    }
+
+    public void validatedInCondition(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String from = request.getParameter("from");
+        if (from != null && RedirectRules.isSafeToRedirectTo(from)) {
+            // ok: java-open-redirect
+            response.sendRedirect(from);
+        }
+    }
+
+    public void blankCheckIsNotValidation(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String from = request.getParameter("from");
+        if (StringUtils.isNotBlank(from)) {
+            // ruleid: java-open-redirect
+            response.sendRedirect(from);
+        }
+    }
+
+    public void queryStringReappended(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String path = request.getContextPath() + "/secured";
+        String q = request.getQueryString();
+        if (q != null) {
+            path += '?' + q;
+        }
+        // ok: java-open-redirect
+        response.sendRedirect(path);
+        // ok: java-open-redirect
+        response.sendRedirect("/search?q=" + request.getParameter("q") + "&page=" + request.getParameter("page"));
+    }
+}

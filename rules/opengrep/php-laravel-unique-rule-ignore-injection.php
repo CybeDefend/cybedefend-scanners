@@ -35,3 +35,14 @@ class UserController
         ]);
     }
 }
+
+// ---- Adversarial cases ----
+class Adv5LaravelController
+{
+  function adv5_la16(Request $request) {
+    // ruleid: php-laravel-unique-rule-ignore-injection
+    return ['email' => Rule::unique('users')->ignore($request->input('id'))]; }
+  function adv5_la17(Request $request) {
+    // ok: php-laravel-unique-rule-ignore-injection
+    return ['email' => Rule::unique('users')->ignore($request->user()->id)]; }
+}

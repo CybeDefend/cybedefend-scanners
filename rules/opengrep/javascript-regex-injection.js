@@ -51,3 +51,27 @@ function build(word) {
   // ok: javascript-regex-injection
   return new RegExp("\\b" + word + "\\b");
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+
+app.post("/v13", (req, res) => {
+  // ruleid: javascript-regex-injection
+  res.json(new RegExp(req.query.q).test(text));
+});
+app.post("/v14", (req, res) => {
+  // String.match with a request string builds a RegExp too; not a sink to keep precision
+  // todoruleid: javascript-regex-injection
+  res.json(items.filter((i) => i.name.match(req.query.q)));
+});
+app.post("/w5", (req, res) => {
+  // ok: javascript-regex-injection
+  res.json(new RegExp(escapeRegExp(req.query.q), "i").test(text));
+});
+app.post("/w6", (req, res) => {
+  // ok: javascript-regex-injection
+  res.json(new RegExp("^" + _.escapeRegExp(req.query.q)).test(text));
+});
+app.post("/w12", (req, res) => {
+  // ok: javascript-regex-injection
+  res.json(text.replace(/\s+/g, req.query.sep));
+});

@@ -33,3 +33,16 @@ class LoginManager {
 
     companion object { const val TAG = "Login" }
 }
+
+class Round5CloudLogging {
+    fun connect(aws_access_key_id: String, aws_secret_access_key: String, secretKey: String) {
+        // ruleid: kotlin-android-log-sensitive-data
+        Log.d("[Info]", "Connected using access key " + aws_access_key_id + " and secret key " + aws_secret_access_key)
+        // ruleid: kotlin-android-log-sensitive-data
+        Log.i(TAG, "key $secretKey")
+        // ok: kotlin-android-log-sensitive-data
+        Log.d("[Info]", "Connected using access key id " + aws_access_key_id)
+        // ok: kotlin-android-log-sensitive-data
+        Log.d(TAG, "secret key alias: $secretKeyAlias")
+    }
+}

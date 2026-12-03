@@ -87,3 +87,32 @@ public static class LowLevel
         });
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5McpToolPathTraversalController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  [McpServerTool]
+  public string Adv5McpPath1(string path) {
+    // ruleid: csharp-mcp-tool-path-traversal
+    return File.ReadAllText(path); }
+  [McpServerTool]
+  public string Adv5McpPath2(string name) {
+    // ok: csharp-mcp-tool-path-traversal
+    return File.ReadAllText(Path.Combine("/srv/docs", Path.GetFileName(name))); }
+  [McpServerTool]
+  public string Adv5McpPath3(string name) {
+    var root = Path.GetFullPath("/srv/docs"); var full = Path.GetFullPath(Path.Combine(root, name));
+    if (!full.StartsWith(root + Path.DirectorySeparatorChar)) throw new UnauthorizedAccessException();
+    // ok: csharp-mcp-tool-path-traversal
+    return File.ReadAllText(full); }
+  [McpServerTool]
+  public void Adv5McpPath4(string name, string content) {
+    // ruleid: csharp-mcp-tool-path-traversal
+    File.WriteAllText(Path.Combine("/srv/docs", name), content); }
+}

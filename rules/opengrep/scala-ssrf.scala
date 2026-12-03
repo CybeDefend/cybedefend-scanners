@@ -157,3 +157,75 @@ object ScalajClient {
     val local = url
   }
 }
+
+// --- Adversarial cases ---
+
+class Round5FetchController @Inject() (cc: ControllerComponents, ws: WSClient)(implicit ec: ExecutionContext)
+    extends AbstractController(cc) {
+
+  def javaUrl(target: String) = Action { request =>
+    // ruleid: scala-ssrf
+    val in = new URL(target).openStream()
+    Ok(in.readAllBytes())
+  }
+
+  def javaUri(target: String) = Action { request =>
+    // ruleid: scala-ssrf
+    val conn = new java.net.URI(target).toURL.openConnection()
+    Ok(conn.getContentType)
+  }
+
+  def hostPart(host: String) = Action.async { request =>
+    // ruleid: scala-ssrf
+    ws.url(s"https://$host/api/status").get().map(r => Ok(r.body))
+  }
+
+  def optionDefault = Action.async { request =>
+    val target = request.getQueryString("u").getOrElse("https://example.org/")
+    // ruleid: scala-ssrf
+    ws.url(target).get().map(r => Ok(r.body))
+  }
+
+  def sttpClient(target: String) = Action { request =>
+    // ruleid: scala-ssrf
+    val response = basicRequest.get(uri"$target").send(backend)
+    Ok(response.code.toString)
+  }
+
+  // --- negatives ---
+
+  def pathOnly(id: String) = Action.async { request =>
+    // ok: scala-ssrf
+    ws.url(s"https://api.example.org/items/$id").get().map(r => Ok(r.body))
+  }
+
+  def queryParameter(q: String) = Action.async { request =>
+    // ok: scala-ssrf
+    ws.url("https://api.example.org/search").addQueryStringParameters("q" -> q).get().map(r => Ok(r.body))
+  }
+
+  def hostAllowlist(target: String) = Action.async { request =>
+    val host = new java.net.URI(target).getHost
+    if (!allowedHosts.contains(host)) throw new IllegalArgumentException("host not allowed")
+    // ok: scala-ssrf
+    ws.url(target).get().map(r => Ok(r.body))
+  }
+
+  def validated(target: String) = Action.async { request =>
+    urlValidator.validate(target)
+    // The helper is recognised when its result is used (val checked = validate(target)), not as a statement.
+    // todook: scala-ssrf
+    ws.url(target).get().map(r => Ok(r.body))
+  }
+
+  def mapped(service: String) = Action.async { request =>
+    val base = serviceUrls.getOrElse(service, throw new IllegalArgumentException("unknown"))
+    // ok: scala-ssrf
+    ws.url(base).get().map(r => Ok(r.body))
+  }
+
+  def configured = Action.async { request =>
+    // ok: scala-ssrf
+    ws.url(config.get[String]("upstream.url")).get().map(r => Ok(r.body))
+  }
+}

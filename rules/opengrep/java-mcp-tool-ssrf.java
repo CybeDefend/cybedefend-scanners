@@ -72,3 +72,18 @@ public class WebTools {
         return restTemplate.getForObject(url, String.class);
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_mcp_tool_ssrf {
+
+    @Tool(description = "fetch a page")
+    String fetch(String url, RestTemplate rest) throws Exception {
+        // ruleid: java-mcp-tool-ssrf
+        String a = rest.getForObject(url, String.class);
+        // ruleid: java-mcp-tool-ssrf
+        java.io.InputStream in = new java.net.URL(url).openStream();
+        // ok: java-mcp-tool-ssrf
+        String b = rest.getForObject("https://api.example.com/items/{id}", String.class, url);
+        return a + b;
+    }
+}

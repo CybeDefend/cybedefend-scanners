@@ -49,3 +49,15 @@ namespace Samples.Refresh
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5JwtLifetimeValidationDisabledController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Jwt5() {
+    // ruleid: csharp-jwt-lifetime-validation-disabled
+    var p = new TokenValidationParameters { ValidateLifetime = false }; }
+}

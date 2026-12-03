@@ -71,3 +71,26 @@ Route::get('/posts/{slug}', function (string $slug) {
     // ok: php-laravel-sql-injection
     return DB::select('SELECT * FROM posts WHERE slug = ?', [$slug]);
 });
+
+// ---- Adversarial cases ----
+class Adv5LaravelController
+{
+  function adv5_la1(Request $request) {
+    // ruleid: php-laravel-sql-injection
+    return DB::select("SELECT * FROM users WHERE name = '" . $request->input('name') . "'"); }
+  function adv5_la2(Request $request) {
+    // ok: php-laravel-sql-injection
+    return DB::select("SELECT * FROM users WHERE name = ?", [$request->input('name')]); }
+  function adv5_la3(Request $request) {
+    // ruleid: php-laravel-sql-injection
+    return User::whereRaw("name = '{$request->name}'")->get(); }
+  function adv5_la4(Request $request) {
+    // ruleid: php-laravel-sql-injection
+    return User::orderByRaw($request->get('sort'))->get(); }
+  function adv5_la5(Request $request) {
+    // ok: php-laravel-sql-injection
+    return User::where('name', $request->input('name'))->get(); }
+  function adv5_la7(Request $request) {
+    // ok: php-laravel-sql-injection
+    return User::whereRaw('name = ?', [$request->name])->get(); }
+}

@@ -123,3 +123,32 @@ public class NameOnly
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5ZipSlipController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public void Adv5Zs1(ZipArchive archive, string rootPath) {
+    foreach (ZipArchiveEntry entry in archive.Entries) {
+      string file = Path.Combine(rootPath, entry.FullName);
+      string destPath = Path.GetFullPath(file);
+      if (!destPath.StartsWith(rootPath, StringComparison.OrdinalIgnoreCase)) { throw new NotSupportedException(); }
+      // ok: csharp-zip-slip
+      entry.ExtractToFile(file, true); } }
+  public void Adv5Zs2(ZipArchive archive, string rootPath) {
+    foreach (ZipArchiveEntry entry in archive.Entries) {
+      string file = Path.Combine(rootPath, entry.FullName);
+      string destPath = Path.GetFullPath(file);
+      // ruleid: csharp-zip-slip
+      entry.ExtractToFile(file, true); } }
+  public void Adv5Zs3(ZipArchive archive, string rootPath) {
+    foreach (ZipArchiveEntry entry in archive.Entries) {
+      var file = Path.Combine(rootPath, entry.FullName);
+      var full = Path.GetFullPath(file);
+      if (!full.StartsWith(rootPath + Path.DirectorySeparatorChar)) { continue; }
+      // ok: csharp-zip-slip
+      entry.ExtractToFile(file, true); } }
+}

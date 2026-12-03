@@ -58,3 +58,22 @@ final class FeedLoader: NSObject, XMLParserDelegate {
 
     var xmlParser: XMLParser!
 }
+
+
+// --- adversarial cases ---
+func parseFeed(_ data: Data, delegate: XMLParserDelegate) {
+    let parser = XMLParser(data: data)
+    // ok: swift-xml-external-entities
+    parser.shouldResolveExternalEntities = false
+    // ok: swift-xml-external-entities
+    parser.shouldProcessNamespaces = true
+    parser.delegate = delegate
+    parser.parse()
+}
+
+func parseTrustedFeed(_ data: Data) {
+    let parser = XMLParser(data: data)
+    // ruleid: swift-xml-external-entities
+    parser.shouldResolveExternalEntities = true
+    parser.parse()
+}

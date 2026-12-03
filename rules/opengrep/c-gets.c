@@ -20,3 +20,23 @@ void other(struct reader *r, char *buf) {
     // ok: c-gets
     fgets_s(buf, 10, stdin);
 }
+
+/* --- adversarial cases --- */
+void other_readers(char *line, size_t cap, FILE *in) {
+    // ok: c-gets
+    fgets(line, (int)cap, in);
+    // ok: c-gets
+    gets_s(line, cap);
+    // ok: c-gets
+    my_gets(line);
+    /* the word gets( in a comment or a string is not a call */
+    // ok: c-gets
+    puts("never call gets(buf)");
+}
+
+char *through_a_condition(char *line) {
+    // ruleid: c-gets
+    if (gets(line) == NULL) return NULL;
+    // ruleid: c-gets
+    return gets(line);
+}

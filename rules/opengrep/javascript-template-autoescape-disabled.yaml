@@ -19,9 +19,16 @@ rules:
       - pattern: '$HB.compile($TPL, {..., noEscape: true, ...})'
       - pattern: 'swig.setDefaults({..., autoescape: false, ...})'
       - pattern: 'new swig.Swig({..., autoescape: false, ...})'
-      - pattern: |
-          $MUSTACHE.escape = function ($T) { return $T; }
-      - pattern: $MUSTACHE.escape = ($T) => $T
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $MUSTACHE.escape = function ($T) { return $T; }
+              - pattern: $MUSTACHE.escape = ($T) => $T
+          # only a template engine: other libraries (Markdown converters, SQL
+          # builders) have an escape hook of their own
+          - metavariable-regex:
+              metavariable: $MUSTACHE
+              regex: (?i)^(\w+\.)*\w*(mustache|hogan|handlebars|hbs|template|tpl)\w*$
     metadata:
       cwe:
         - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"

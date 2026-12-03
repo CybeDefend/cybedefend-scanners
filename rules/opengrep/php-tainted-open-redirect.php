@@ -91,3 +91,23 @@ function wp_safe_redirect_is_fine()
     // ok: php-tainted-open-redirect
     wp_safe_redirect(wp_unslash($_GET['redirect_to']));
 }
+
+// ---- Adversarial cases ----
+function adv5_r1() {
+  // ruleid: php-tainted-open-redirect
+  header('Location: ' . $_GET['next']); }
+function adv5_r2() {
+  // ok: php-tainted-open-redirect
+  header('Location: /account?tab=' . urlencode($_GET['tab'])); }
+function adv5_r4() {
+  // ok: php-tainted-open-redirect
+  $n = $_GET['next']; if (!in_array($n, ['/a', '/b'], true)) { $n = '/'; } header("Location: $n"); }
+function adv5_r5() {
+  // ruleid: php-tainted-open-redirect
+  $n = $_GET['next'] ?? '/'; header("Location: " . $n, true, 302); }
+function adv5_r6() {
+  // ok: php-tainted-open-redirect
+  wp_safe_redirect($_GET['next']); }
+function adv5_r7() {
+  // ruleid: php-tainted-open-redirect
+  wp_redirect($_GET['next']); }

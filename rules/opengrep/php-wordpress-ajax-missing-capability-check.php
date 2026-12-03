@@ -88,3 +88,29 @@ class Acme_Ajax {
 add_action('wp_ajax_acme_inline', function () {
     update_option('acme_mode', sanitize_key($_POST['mode']));
 });
+
+// ---- Adversarial cases ----
+add_action('wp_ajax_adv5_save_settings', 'adv5_save_settings');
+// ruleid: php-wordpress-ajax-missing-capability-check
+function adv5_save_settings() {
+  update_option('adv5_mode', sanitize_text_field($_POST['mode']));
+  wp_send_json_success();
+}
+add_action('wp_ajax_adv5_save_checked', 'adv5_save_checked');
+// ok: php-wordpress-ajax-missing-capability-check
+function adv5_save_checked() {
+  check_ajax_referer('adv5_save', 'nonce');
+  if (!current_user_can('manage_options')) { wp_send_json_error(null, 403); }
+  update_option('adv5_mode', sanitize_text_field($_POST['mode']));
+  wp_send_json_success();
+}
+// ruleid: php-wordpress-ajax-missing-capability-check
+add_action('wp_ajax_adv5_delete_item', function () {
+  wp_delete_post((int) $_POST['id'], true);
+  wp_die();
+});
+add_action('wp_ajax_adv5_read_only', 'adv5_read_only');
+// ok: php-wordpress-ajax-missing-capability-check
+function adv5_read_only() {
+  wp_send_json(['time' => time()]);
+}

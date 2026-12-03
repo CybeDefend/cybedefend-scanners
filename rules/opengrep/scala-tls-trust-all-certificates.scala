@@ -56,3 +56,31 @@ object Clients {
     AkkaSSLConfig()(system).mapSettings(s => s.withLoose(s.loose.withAcceptAnyCertificate(false)))
   }
 }
+
+// --- Adversarial cases ---
+object Round5Trust {
+  val commentOnly = new X509TrustManager {
+    def checkClientTrusted(chain: Array[X509Certificate], authType: String): Unit = {}
+    // ruleid: scala-tls-trust-all-certificates
+    def checkServerTrusted(chain: Array[X509Certificate], authType: String): Unit = {
+      // accept everything
+    }
+    def getAcceptedIssuers: Array[X509Certificate] = Array.empty
+  }
+
+  val delegating = new X509TrustManager {
+    def checkClientTrusted(chain: Array[X509Certificate], authType: String): Unit = default.checkClientTrusted(chain, authType)
+    // ok: scala-tls-trust-all-certificates
+    def checkServerTrusted(chain: Array[X509Certificate], authType: String): Unit = default.checkServerTrusted(chain, authType)
+    def getAcceptedIssuers: Array[X509Certificate] = default.getAcceptedIssuers
+  }
+
+  val pinning = new X509TrustManager {
+    def checkClientTrusted(chain: Array[X509Certificate], authType: String): Unit = {}
+    // ok: scala-tls-trust-all-certificates
+    def checkServerTrusted(chain: Array[X509Certificate], authType: String): Unit = {
+      if (!chain.exists(_.getPublicKey == pinnedKey)) throw new CertificateException("unexpected certificate")
+    }
+    def getAcceptedIssuers: Array[X509Certificate] = Array.empty
+  }
+}

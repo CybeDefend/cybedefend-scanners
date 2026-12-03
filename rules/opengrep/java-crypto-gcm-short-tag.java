@@ -23,3 +23,13 @@ public class Tags {
         GCMParameterSpec g = new GCMParameterSpec(16 * 8, nonce);
     }
 }
+
+// Fully qualified names.
+class FullyQualified_java_crypto_gcm_short_tag {
+    void tags(byte[] nonce) {
+        // ruleid: java-crypto-gcm-short-tag
+        javax.crypto.spec.GCMParameterSpec a = new javax.crypto.spec.GCMParameterSpec(64, nonce);
+        // ok: java-crypto-gcm-short-tag
+        javax.crypto.spec.GCMParameterSpec b = new javax.crypto.spec.GCMParameterSpec(128, nonce);
+    }
+}

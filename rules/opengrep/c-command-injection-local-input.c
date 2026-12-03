@@ -90,3 +90,19 @@ int launcher(int argc, char **argv) {
     return 0;
 }
 int main2(int argc, char *argv[]);
+
+void appended_console_command(void) {
+    char cmd[100] = "ls ";
+    size_t used = strlen(cmd);
+    if (fgets(cmd + used, (int)(sizeof(cmd) - used), stdin) == NULL) return;
+    // ruleid: c-command-injection-local-input
+    system(cmd);
+}
+
+void editor_from_environment(const char *file) {
+    /* an environment variable chosen by the same user who runs the tool: not reported */
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "%s %s", getenv("EDITOR"), "notes.txt");
+    // ok: c-command-injection-local-input
+    system(cmd);
+}

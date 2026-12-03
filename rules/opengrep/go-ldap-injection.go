@@ -94,3 +94,21 @@ func lookup(user string) {
 	// todoruleid: go-ldap-injection
 	conn.Search(ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+user+")", nil, nil))
 }
+
+// ---- Adversarial cases ----
+
+func r5Login(w http.ResponseWriter, r *http.Request, conn *ldap.Conn) {
+	user := r.FormValue("username")
+	filter := "(&(objectClass=person)(uid=" + user + "))"
+	// ruleid: go-ldap-injection
+	req := ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, filter, []string{"dn"}, nil)
+	conn.Search(req)
+}
+
+func r5LoginEscaped(w http.ResponseWriter, r *http.Request, conn *ldap.Conn) {
+	user := ldap.EscapeFilter(r.FormValue("username"))
+	filter := fmt.Sprintf("(&(objectClass=person)(uid=%s))", user)
+	// ok: go-ldap-injection
+	req := ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, filter, []string{"dn"}, nil)
+	conn.Search(req)
+}

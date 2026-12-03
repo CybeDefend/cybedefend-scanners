@@ -104,3 +104,17 @@ public class TemplateController {
         return new Template("cfg", new StringReader(templateText), cfg).toString();
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_template_injection {
+    void render(javax.servlet.http.HttpServletRequest req, freemarker.template.Configuration cfg, java.io.Writer out)
+            throws Exception {
+        String body = req.getParameter("body");
+        // ruleid: java-template-injection
+        freemarker.template.Template t = new freemarker.template.Template("t", new java.io.StringReader(body), cfg);
+        java.util.Map<String, Object> model = new java.util.HashMap<>();
+        model.put("body", body);
+        // ok: java-template-injection
+        cfg.getTemplate("fixed.ftl").process(model, out);
+    }
+}

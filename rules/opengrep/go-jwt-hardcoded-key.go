@@ -52,3 +52,27 @@ func rsaKey(claims jwt.MapClaims) (string, error) {
 	// ok: go-jwt-hardcoded-key
 	return tok.SignedString(privateKey)
 }
+
+// ---- Adversarial cases ----
+
+const r5Secret = "s3cr3t-signing-key"
+
+func r5ConstKey(claims jwt.Claims) (string, error) {
+	// ruleid: go-jwt-hardcoded-key
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte("change-me"))
+}
+
+func r5EnvKey(claims jwt.Claims) (string, error) {
+	// ok: go-jwt-hardcoded-key
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(os.Getenv("JWT_SECRET")))
+}
+
+func r5ConfigKey(claims jwt.Claims, cfg *Config) (string, error) {
+	// ok: go-jwt-hardcoded-key
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(cfg.SigningKey)
+}
+
+func r5KeyfuncLiteral(raw string) (*jwt.Token, error) {
+	// ruleid: go-jwt-hardcoded-key
+	return jwt.Parse(raw, func(t *jwt.Token) (interface{}, error) { return []byte("change-me"), nil })
+}

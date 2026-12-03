@@ -212,3 +212,162 @@ fun notAHandler(request: OutgoingCall) {
 }
 
 class OutgoingCall(val label: String)
+
+// --- Adversarial cases ---
+
+@RestController
+class Round5Fetch(
+    private val restTemplate: RestTemplate,
+    private val webClient: WebClient,
+    private val httpClient: HttpClient,
+    private val okHttp: OkHttpClient,
+) {
+    @GetMapping("/r5/exchange")
+    fun exchange(@RequestParam url: String): Any? =
+        // ruleid: kotlin-ssrf
+        restTemplate.exchange(url, HttpMethod.GET, null, String::class.java).body
+
+    @GetMapping("/r5/uri-url")
+    fun uriToUrl(@RequestParam url: String): String =
+        // ruleid: kotlin-ssrf
+        URI(url).toURL().readText()
+
+    @GetMapping("/r5/uri-create")
+    fun uriCreateToUrl(@RequestParam url: String): ByteArray =
+        // ruleid: kotlin-ssrf
+        URI.create(url).toURL().openStream().use { it.readBytes() }
+
+    @GetMapping("/r5/fq")
+    fun fullyQualified(@RequestParam url: String): String =
+        // ruleid: kotlin-ssrf
+        java.net.URL(url).readText()
+
+    @GetMapping("/r5/okhttp-chain")
+    fun okHttpChain(@RequestParam target: String): String? {
+        // ruleid: kotlin-ssrf
+        val request = Request.Builder().get().url(target).build()
+        return okHttp.newCall(request).execute().body?.string()
+    }
+
+    @GetMapping("/r5/okhttp-var")
+    fun okHttpBuilderVariable(@RequestParam target: String): String? {
+        val builder = Request.Builder()
+        // ruleid: kotlin-ssrf
+        builder.url(target)
+        return okHttp.newCall(builder.build()).execute().body?.string()
+    }
+
+    @GetMapping("/r5/image")
+    fun imageFromUrl(@RequestParam src: String): Int {
+        // ruleid: kotlin-ssrf
+        val image = ImageIO.read(URL(src))
+        return image.width
+    }
+
+    @GetMapping("/r5/resource")
+    fun urlResource(@RequestParam src: String): Resource =
+        // ruleid: kotlin-ssrf
+        UrlResource(src)
+
+    @GetMapping("/r5/apache")
+    fun apacheGet(@RequestParam src: String) {
+        // ruleid: kotlin-ssrf
+        val get = HttpGet(src)
+        apache.execute(get)
+    }
+
+    @GetMapping("/r5/host-part")
+    fun hostFromRequest(@RequestParam host: String): String? =
+        // ruleid: kotlin-ssrf
+        restTemplate.getForObject("https://$host/api/status", String::class.java)
+
+    @GetMapping("/r5/elvis")
+    fun elvis(@RequestParam(required = false) url: String?): String? {
+        val target = url ?: "https://example.org/"
+        // ruleid: kotlin-ssrf
+        return restTemplate.getForObject(target, String::class.java)
+    }
+
+    @GetMapping("/r5/webclient-base")
+    fun webClientBase(@RequestParam url: String): Any =
+        // ruleid: kotlin-ssrf
+        WebClient.builder().baseUrl(url).build().get().retrieve()
+
+    // --- negatives ---
+
+    @GetMapping("/r5/ok-path")
+    fun pathOnly(@RequestParam id: String): String? =
+        // ok: kotlin-ssrf
+        restTemplate.getForObject("https://api.example.org/items/$id", String::class.java)
+
+    @GetMapping("/r5/ok-template")
+    fun uriTemplate(@RequestParam id: String): String? =
+        // ok: kotlin-ssrf
+        restTemplate.getForObject("https://api.example.org/items/{id}", String::class.java, id)
+
+    @GetMapping("/r5/ok-builder")
+    fun builderFromConstantBase(@RequestParam q: String): String? {
+        val uri = UriComponentsBuilder.fromHttpUrl("https://api.example.org/search").queryParam("q", q).build().toUri()
+        // ok: kotlin-ssrf
+        return restTemplate.getForObject(uri, String::class.java)
+    }
+
+    @GetMapping("/r5/ok-host")
+    fun hostAllowlist(@RequestParam url: String): String? {
+        val host = URI(url).host
+        if (host !in ALLOWED_HOSTS) throw IllegalArgumentException("host not allowed")
+        // ok: kotlin-ssrf
+        return restTemplate.getForObject(url, String::class.java)
+    }
+
+    @GetMapping("/r5/ok-host-inline")
+    fun hostCheckedInline(@RequestParam url: String): String? {
+        if (URI(url).host != "cdn.example.org") throw IllegalArgumentException("host not allowed")
+        // ok: kotlin-ssrf
+        return restTemplate.getForObject(url, String::class.java)
+    }
+
+    @GetMapping("/r5/ok-validator")
+    fun validated(@RequestParam url: String): String? {
+        urlValidator.validateExternalUrl(url)
+        // ok: kotlin-ssrf
+        return restTemplate.getForObject(url, String::class.java)
+    }
+
+    @GetMapping("/r5/ok-map")
+    fun constantMap(@RequestParam service: String): String? {
+        val base = SERVICES[service] ?: throw IllegalArgumentException("unknown")
+        // ok: kotlin-ssrf
+        return restTemplate.getForObject(base, String::class.java)
+    }
+
+    @GetMapping("/r5/ok-config")
+    fun configured(@Value("\${upstream.url}") upstream: String): String? =
+        // ok: kotlin-ssrf
+        restTemplate.getForObject(upstream, String::class.java)
+
+    @GetMapping("/r5/ok-lookalike")
+    fun cacheClient(@RequestParam key: String, cacheClient: CacheClient): Any? =
+        // ok: kotlin-ssrf
+        cacheClient.get(key)
+
+    companion object {
+        val ALLOWED_HOSTS = setOf("cdn.example.org")
+        val SERVICES = mapOf("billing" to "https://billing.internal.example.org/health")
+    }
+}
+
+fun Route.round5Ktor(client: io.ktor.client.HttpClient) {
+    get("/r5/ktor-block") {
+        val target = call.request.queryParameters["u"]!!
+        // ruleid: kotlin-ssrf
+        val body = client.get { url(target) }
+        call.respondText(body.bodyAsText())
+    }
+    get("/r5/ktor-ok") {
+        val id = call.parameters["id"]!!
+        // ok: kotlin-ssrf
+        val body = client.get("https://api.example.org/items/$id")
+        call.respondText(body.bodyAsText())
+    }
+}

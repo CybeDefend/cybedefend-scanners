@@ -57,3 +57,21 @@ function generateId() {
   // ok: javascript-insecure-randomness
   return Math.random().toString(36).slice(2);
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import crypto, { createCipheriv, randomBytes, createHash, timingSafeEqual } from "crypto";
+
+// ruleid: javascript-insecure-randomness
+const resetToken = Math.random().toString(36).slice(2);
+// ruleid: javascript-insecure-randomness
+const sessionId = Math.floor(Math.random() * 1e16).toString(16);
+// ruleid: javascript-insecure-randomness
+user.otp = String(Math.floor(100000 + Math.random() * 900000));
+// ok: javascript-insecure-randomness
+const jitter = Math.random() * 100;
+// ok: javascript-insecure-randomness
+const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+// ok: javascript-insecure-randomness
+const token = randomBytes(32).toString("hex");
+// ok: javascript-insecure-randomness
+const tokenBucketDelay = Math.random() * 50;

@@ -26,3 +26,43 @@ class Hashes {
     // ok: kotlin-weak-hash
     fun label() = "MD5"
 }
+
+// --- Adversarial cases ---
+object Round5Digests {
+    private const val ALGORITHM = "MD5"
+
+    fun constantName(data: ByteArray): ByteArray {
+        // ruleid: kotlin-weak-hash
+        return MessageDigest.getInstance(ALGORITHM).digest(data)
+    }
+
+    fun lowerCase(data: ByteArray): ByteArray {
+        // ruleid: kotlin-weak-hash
+        return MessageDigest.getInstance("sha1").digest(data)
+    }
+
+    fun withProvider(data: ByteArray): ByteArray {
+        // ruleid: kotlin-weak-hash
+        return MessageDigest.getInstance("SHA-1", "BC").digest(data)
+    }
+
+    fun sha256(data: ByteArray): ByteArray {
+        // ok: kotlin-weak-hash
+        return MessageDigest.getInstance("SHA-256").digest(data)
+    }
+
+    fun sha512t(data: ByteArray): ByteArray {
+        // ok: kotlin-weak-hash
+        return MessageDigest.getInstance("SHA-512/256").digest(data)
+    }
+
+    fun guavaSha256(data: ByteArray): HashCode {
+        // ok: kotlin-weak-hash
+        return Hashing.sha256().hashBytes(data)
+    }
+
+    fun unrelatedMd5Name(file: File): String {
+        // ok: kotlin-weak-hash
+        return file.md5Checksum
+    }
+}

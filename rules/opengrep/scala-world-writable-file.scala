@@ -26,3 +26,18 @@ object Perms {
     f.setWritable(true)
   }
 }
+
+// --- Adversarial cases ---
+object Round5Permissions {
+  // ok: scala-world-writable-file
+  def ownerOnly(path: Path) = Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
+
+  // ok: scala-world-writable-file
+  def groupWritable(path: Path) = Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-rw-r--"))
+
+  // ruleid: scala-world-writable-file
+  def everyone(path: Path) = Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwxrwxrwx"))
+
+  // ok: scala-world-writable-file
+  def ownerWritable(file: java.io.File) = file.setWritable(true, true)
+}

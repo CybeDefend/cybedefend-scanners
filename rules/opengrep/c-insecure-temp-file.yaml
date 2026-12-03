@@ -58,6 +58,78 @@ rules:
           if (<... $TMP(...) ...>) $BODY;
           ...
           $FD = open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          $FD = _wopen(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          $FD = _open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          $FD = open64(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          $FDT $FD = _wopen(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          $FDT $FD = _open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          $FDT $FD = open64(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          if (<... _wopen(..., <... O_EXCL ...>, ...) ...>) $BODY;
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          if (<... _open(..., <... O_EXCL ...>, ...) ...>) $BODY;
+      - pattern-not-inside: |
+          $TMP(...);
+          ...
+          if (<... open64(..., <... O_EXCL ...>, ...) ...>) $BODY;
+      - pattern-not-inside: |
+          $V = $TMP(...);
+          ...
+          $FD = _wopen(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $V = $TMP(...);
+          ...
+          $FD = _open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $V = $TMP(...);
+          ...
+          $FD = open64(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $V = $TMP(...);
+          ...
+          $FDT $FD = _wopen(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $V = $TMP(...);
+          ...
+          $FDT $FD = _open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          $V = $TMP(...);
+          ...
+          $FDT $FD = open64(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          if (<... $TMP(...) ...>) $BODY;
+          ...
+          $FD = _wopen(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          if (<... $TMP(...) ...>) $BODY;
+          ...
+          $FD = _open(..., <... O_EXCL ...>, ...);
+      - pattern-not-inside: |
+          if (<... $TMP(...) ...>) $BODY;
+          ...
+          $FD = open64(..., <... O_EXCL ...>, ...);
     metadata:
       cwe:
         - "CWE-377: Insecure Temporary File"

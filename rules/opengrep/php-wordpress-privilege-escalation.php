@@ -140,3 +140,12 @@ function acme_cleanup_invite() {
     // ok: php-wordpress-privilege-escalation
     update_option("acme_seen_$key", time());
 }
+
+// ---- Adversarial cases ----
+function adv5_wp2() {
+  if (!current_user_can('manage_options')) { wp_die(); }
+  // ok: php-wordpress-privilege-escalation
+  update_option($_POST['option'], $_POST['value']); }
+function adv5_wp3() {
+  // ok: php-wordpress-privilege-escalation
+  update_option('acme_' . $_POST['key'], sanitize_text_field($_POST['value'])); }

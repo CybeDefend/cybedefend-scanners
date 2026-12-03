@@ -85,3 +85,15 @@ const proxyConfig = { sandbox: false, webSecurity: false };
 
 // ok: javascript-electron-insecure-webpreferences
 const editorPrefs = { preferences: { nodeIntegration: true } };
+
+// ---- More shapes
+import { app, BrowserWindow, shell, session, ipcMain } from "electron";
+
+// ruleid: javascript-electron-insecure-webpreferences
+const w1 = new BrowserWindow({ webPreferences: { nodeIntegration: true, contextIsolation: false } });
+// ruleid: javascript-electron-insecure-webpreferences
+const w2 = new BrowserWindow({ width: 800, webPreferences: { webSecurity: false } });
+// ruleid: javascript-electron-insecure-webpreferences
+const w3 = new BrowserWindow({ webPreferences: { sandbox: false, preload } });
+// ok: javascript-electron-insecure-webpreferences
+const w4 = new BrowserWindow({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload } });

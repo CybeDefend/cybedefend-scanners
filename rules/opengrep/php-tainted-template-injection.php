@@ -70,3 +70,11 @@ function drupal_preview(array &$form, $form_state)
     ];
     return $form;
 }
+
+// ---- Adversarial cases ----
+function adv5_t1($twig) {
+  // ruleid: php-tainted-template-injection
+  echo $twig->createTemplate($_POST['tpl'])->render([]); }
+function adv5_t2($twig) {
+  // ok: php-tainted-template-injection
+  echo $twig->render('page.html.twig', ['name' => $_POST['name']]); }

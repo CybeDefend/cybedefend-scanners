@@ -50,3 +50,31 @@ class Permissions {
         val check = PosixFilePermission.OTHERS_WRITE in Files.getPosixFilePermissions(p)
     }
 }
+
+// --- Adversarial cases ---
+object Round5Permissions {
+    fun ownerOnly(path: Path) {
+        // ok: kotlin-world-writable-file
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
+    }
+
+    fun groupWritable(path: Path) {
+        // ok: kotlin-world-writable-file
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-rw-r--"))
+    }
+
+    fun everyone(path: Path) {
+        // ruleid: kotlin-world-writable-file
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwxrwxrwx"))
+    }
+
+    fun ownerWritable(file: File) {
+        // ok: kotlin-world-writable-file
+        file.setWritable(true, true)
+    }
+
+    fun readOnly(file: File) {
+        // ok: kotlin-world-writable-file
+        file.setWritable(false, false)
+    }
+}

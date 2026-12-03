@@ -26,3 +26,18 @@ object Modes {
     val chacha = Cipher.getInstance("ChaCha20-Poly1305")
   }
 }
+
+// --- Adversarial cases ---
+object Round5Modes {
+  // ruleid: scala-crypto-insecure-mode
+  def withProvider = Cipher.getInstance("AES/ECB/PKCS7Padding", "BC")
+
+  // ok: scala-crypto-insecure-mode
+  def rsaOaep = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
+
+  // ok: scala-crypto-insecure-mode
+  def cbc = Cipher.getInstance("AES/CBC/PKCS5Padding")
+
+  // ok: scala-crypto-insecure-mode
+  def gcm = Cipher.getInstance("AES/GCM/NoPadding")
+}

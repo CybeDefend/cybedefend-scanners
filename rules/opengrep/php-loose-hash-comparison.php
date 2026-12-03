@@ -29,3 +29,14 @@ function safe($payload, $secret, $given, $a, $b)
     $count = count($a) == $b;
     return [$ok, $strict, $empty, $same, $count];
 }
+
+// ---- Adversarial cases ----
+function adv5_lc1($hash, $input) {
+  // ruleid: php-loose-hash-comparison
+  if (md5($input) == $hash) { return true; } }
+function adv5_lc2($hash, $input) {
+  // ok: php-loose-hash-comparison
+  if (hash_equals($hash, md5($input))) { return true; } }
+function adv5_lc3($a) {
+  // ruleid: php-loose-hash-comparison
+  return hash('sha256', $a) != $_POST['sig']; }

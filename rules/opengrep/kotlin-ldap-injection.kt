@@ -133,3 +133,78 @@ class JaxRsDirectory(private val dirContext: DirContext) {
 }
 
 interface ProductRepository { fun search(q: String, limit: Int): List<String> }
+
+// --- Adversarial cases ---
+
+@RestController
+class Round5Directory(private val ldapTemplate: LdapTemplate, private val ctx: DirContext) {
+    @GetMapping("/r5/and")
+    fun andFilter(@RequestParam uid: String, @RequestParam dept: String): Any {
+        val filter = "(&(uid=$uid)(ou=$dept))"
+        // ruleid: kotlin-ldap-injection
+        return ctx.search("ou=people,dc=example,dc=org", filter, SearchControls())
+    }
+
+    @GetMapping("/r5/format")
+    fun formatted(@RequestParam mail: String): Any {
+        val filter = String.format("(mail=%s)", mail)
+        // ruleid: kotlin-ldap-injection
+        return ldapTemplate.search("", filter, mapper)
+    }
+
+    @GetMapping("/r5/ok-esapi")
+    fun esapiEncoded(@RequestParam uid: String): Any {
+        val filter = "(uid=" + encoder.encodeForLDAP(uid) + ")"
+        // ok: kotlin-ldap-injection
+        return ctx.search("ou=people,dc=example,dc=org", filter, SearchControls())
+    }
+
+    @GetMapping("/r5/ok-spring")
+    fun springEncoded(@RequestParam uid: String): Any {
+        val filter = "(uid=${LdapEncoder.filterEncode(uid)})"
+        // ok: kotlin-ldap-injection
+        return ldapTemplate.search("", filter, mapper)
+    }
+
+    @GetMapping("/r5/ok-builder")
+    fun queryBuilder(@RequestParam uid: String): Any =
+        // ok: kotlin-ldap-injection
+        ldapTemplate.search(LdapQueryBuilder.query().where("uid").`is`(uid), mapper)
+
+    @GetMapping("/r5/ok-args")
+    fun filterArguments(@RequestParam uid: String): Any =
+        // ok: kotlin-ldap-injection
+        ctx.search("ou=people,dc=example,dc=org", "(uid={0})", arrayOf(uid), SearchControls())
+
+    @GetMapping("/r5/ok-lookalike")
+    fun unrelatedSearch(@RequestParam q: String, productIndex: ProductIndex): Any =
+        // ok: kotlin-ldap-injection
+        productIndex.search("products", q)
+}
+
+// Bind DN built from the login name (shape seen in a real advisory).
+fun round5Bind(credential: UserPasswordCredential, userDNFormat: String, env: MutableMap<String, Any?>) {
+    env[Context.SECURITY_AUTHENTICATION] = "simple"
+    // ruleid: kotlin-ldap-injection
+    env[Context.SECURITY_PRINCIPAL] = userDNFormat.format(credential.name)
+    env[Context.SECURITY_CREDENTIALS] = credential.password
+}
+
+fun round5BindEscaped(credential: UserPasswordCredential, userDNFormat: String, env: MutableMap<String, Any?>) {
+    // ok: kotlin-ldap-injection
+    env[Context.SECURITY_PRINCIPAL] = userDNFormat.format(ldapEscape(credential.name))
+}
+
+fun round5BindServiceAccount(config: LdapConfig, env: Hashtable<String, Any?>) {
+    // ok: kotlin-ldap-injection
+    env.put(Context.SECURITY_PRINCIPAL, config.managerDn)
+}
+
+@PostMapping("/r5/login")
+fun round5SpringBind(@RequestParam username: String, @RequestParam password: String): DirContext {
+    val env = Hashtable<String, Any?>()
+    // ruleid: kotlin-ldap-injection
+    env.put(Context.SECURITY_PRINCIPAL, "uid=$username,ou=people,dc=example,dc=org")
+    env.put(Context.SECURITY_CREDENTIALS, password)
+    return InitialDirContext(env)
+}

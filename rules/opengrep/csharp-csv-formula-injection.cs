@@ -79,3 +79,23 @@ namespace Shop.Controllers
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5CsvFormulaInjectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  public IActionResult Adv5Csv1(string note, CsvWriter csv) {
+    // ruleid: csharp-csv-formula-injection
+    csv.WriteField(note); return Ok(); }
+  public IActionResult Adv5Csv2(int qty, CsvWriter csv) {
+    // ok: csharp-csv-formula-injection
+    csv.WriteField(qty); return Ok(); }
+  public IActionResult Adv5Csv3(string note, CsvWriter csv) {
+    // ok: csharp-csv-formula-injection
+    csv.WriteField(CsvSafe.EscapeFormula(note)); return Ok(); }
+}

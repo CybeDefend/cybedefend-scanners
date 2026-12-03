@@ -110,3 +110,48 @@ fn size_only(archive: &mut zip::ZipArchive<File>, dest: &Path) {
     // ok: rust-archive-zip-slip
     std::fs::write(&report, b"").unwrap();
 }
+
+// ---- Adversarial cases ----
+
+fn r5_zip_name(archive: &mut zip::ZipArchive<File>, dest: &Path) -> io::Result<()> {
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i)?;
+        let out = dest.join(entry.name());
+        // ruleid: rust-archive-zip-slip
+        let mut f = File::create(&out)?;
+        io::copy(&mut entry, &mut f)?;
+    }
+    Ok(())
+}
+
+fn r5_zip_enclosed(archive: &mut zip::ZipArchive<File>, dest: &Path) -> io::Result<()> {
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i)?;
+        let Some(rel) = entry.enclosed_name() else { continue };
+        let out = dest.join(rel);
+        // ok: rust-archive-zip-slip
+        let mut f = File::create(&out)?;
+        io::copy(&mut entry, &mut f)?;
+    }
+    Ok(())
+}
+
+fn r5_tar_path(archive: &mut tar::Archive<File>, dest: &Path) -> io::Result<()> {
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        let out = dest.join(entry.path()?);
+        // ruleid: rust-archive-zip-slip
+        entry.unpack(&out)?;
+    }
+    Ok(())
+}
+
+fn r5_tar_unpack_in(archive: &mut tar::Archive<File>, dest: &Path) -> io::Result<()> {
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        // unpack_in refuses entries that leave the destination.
+        // ok: rust-archive-zip-slip
+        entry.unpack_in(dest)?;
+    }
+    Ok(())
+}

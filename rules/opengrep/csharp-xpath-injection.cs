@@ -54,3 +54,25 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5XpathInjectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public IActionResult Adv5XP1(string name, XmlDocument doc) {
+    // ruleid: csharp-xpath-injection
+    return Ok(doc.SelectSingleNode("//user[name='" + name + "']")); }
+  public IActionResult Adv5XP2(string name, XPathNavigator nav) {
+    // ruleid: csharp-xpath-injection
+    return Ok(nav.Select($"//user[@id='{name}']")); }
+  public IActionResult Adv5XP3(int id, XmlDocument doc) {
+    // ok: csharp-xpath-injection
+    return Ok(doc.SelectSingleNode("//user[@id=" + id + "]")); }
+  public IActionResult Adv5XP4(string name, XmlDocument doc) {
+    // ruleid: csharp-xpath-injection
+    var expr = XPathExpression.Compile("//user[name='" + name + "']"); return Ok(doc.CreateNavigator().Select(expr)); }
+  // regex
+}

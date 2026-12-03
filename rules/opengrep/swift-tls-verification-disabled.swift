@@ -91,3 +91,40 @@ func basicAuth(challenge: URLAuthenticationChallenge, completionHandler: (URLSes
     // ok: swift-tls-verification-disabled
     completionHandler(.useCredential, URLCredential(user: "u", password: "p", persistence: .forSession))
 }
+
+
+// --- adversarial cases ---
+final class PinnedDelegate: NSObject, URLSessionDelegate {
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard let trust = challenge.protectionSpace.serverTrust else {
+            // ok: swift-tls-verification-disabled
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        // ok: swift-tls-verification-disabled
+        completionHandler(.performDefaultHandling, nil)
+        _ = trust
+    }
+}
+
+final class AcceptAnythingDelegate: NSObject, URLSessionDelegate {
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if let trust = challenge.protectionSpace.serverTrust {
+            // ruleid: swift-tls-verification-disabled
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        }
+    }
+}
+
+func legacyPolicy(manager: AFHTTPSessionManager) {
+    // ruleid: swift-tls-verification-disabled
+    manager.securityPolicy.allowInvalidCertificates = true
+    // ruleid: swift-tls-verification-disabled
+    manager.securityPolicy.validatesDomainName = false
+    // ok: swift-tls-verification-disabled
+    manager.securityPolicy.allowInvalidCertificates = false
+    // ok: swift-tls-verification-disabled
+    manager.securityPolicy.validatesDomainName = true
+}

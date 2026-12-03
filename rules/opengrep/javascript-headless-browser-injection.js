@@ -66,3 +66,29 @@ async function render(url) {
   // ok: javascript-headless-browser-injection
   await page.goto(url);
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+
+app.get("/r13", async (req, res) => {
+  const page = await browser.newPage();
+  // ruleid: javascript-headless-browser-injection
+  await page.goto(req.query.url);
+});
+
+// ---- More shapes
+import puppeteer from "puppeteer";
+
+app2.get("/shot", async (req, res) => {
+  const browser = await puppeteer.launch();
+  const page = await browser.newPage();
+  // ruleid: javascript-headless-browser-injection
+  await page.goto(req.query.url);
+  // ruleid: javascript-headless-browser-injection
+  await page.setContent(req.body.html);
+  res.send(await page.pdf());
+});
+app2.get("/shot2", async (req, res) => {
+  const page = await browser.newPage();
+  // ok: javascript-headless-browser-injection
+  await page.goto(`${config.appUrl}/reports/${encodeURIComponent(req.query.id)}`);
+});

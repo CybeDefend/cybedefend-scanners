@@ -58,3 +58,17 @@ function wp_restore_state()
     $json = json_decode(wp_unslash($_COOKIE['acme_state']), true);
     return [$state, $saved, $json];
 }
+
+// ---- Adversarial cases ----
+function adv5_u1() {
+  // ruleid: php-tainted-unserialize
+  $o = unserialize($_COOKIE['d']); }
+function adv5_u2() {
+  // ok: php-tainted-unserialize
+  $o = unserialize($_COOKIE['d'], ['allowed_classes' => false]); }
+function adv5_u3() {
+  // ok: php-tainted-unserialize
+  $o = json_decode($_COOKIE['d']); }
+function adv5_u4() {
+  // ruleid: php-tainted-unserialize
+  $o = unserialize(base64_decode($_POST['d'])); }

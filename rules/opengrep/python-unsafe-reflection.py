@@ -62,3 +62,21 @@ def load_backend(path):
     # A dotted path from settings, not from a request.
     # ok: python-unsafe-reflection
     return importlib.import_module(path)
+
+
+@app.route("/dispatch")
+def dispatch():
+    action = request.args["action"]
+    # ruleid: python-unsafe-reflection
+    first = getattr(handlers, action)()
+    # ruleid: python-unsafe-reflection
+    second = getattr(handlers, "do_" + request.form["step"], None)(request.form)
+    # ok: python-unsafe-reflection
+    third = getattr(handlers, "status")()
+    if action in ("start", "stop"):
+        # ok: python-unsafe-reflection
+        fourth = getattr(handlers, action)()
+    # Reading an attribute value without calling it.
+    # ok: python-unsafe-reflection
+    fifth = getattr(settings_object, "theme", request.args.get("theme"))
+    return str([first, second, third, fifth])

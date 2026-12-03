@@ -60,3 +60,22 @@ def template():
 def render(fmt, **values):
     # ok: python-format-string-injection
     return fmt.format(**values)
+
+
+@app.route("/more-format")
+def more_format():
+    layout = request.args.get("layout", "")
+    # The request value is an argument of a fixed format string.
+    # ok: python-format-string-injection
+    first = "{0} items".format(layout)
+    # ok: python-format-string-injection
+    second = "Hello %s" % layout
+    return first + second
+
+
+@app.route("/pretty-sql")
+def pretty_sql():
+    statement = request.args.get("sql", "")
+    # A formatter object whose format() takes no argument.
+    # ok: python-format-string-injection
+    return SqlScript(statement).format()

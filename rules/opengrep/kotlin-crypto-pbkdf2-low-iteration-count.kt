@@ -25,3 +25,24 @@ class Kdf {
     // ok: kotlin-crypto-pbkdf2-low-iteration-count
     fun constant(pw: CharArray, salt: ByteArray) = PBEKeySpec(pw, salt, ITERATIONS, 256)
 }
+
+// --- Adversarial cases ---
+object Round5Kdf {
+    private const val ITERATIONS = 10_000
+    private const val STRONG_ITERATIONS = 310_000
+
+    fun constantCount(password: CharArray, salt: ByteArray): PBEKeySpec {
+        // ruleid: kotlin-crypto-pbkdf2-low-iteration-count
+        return PBEKeySpec(password, salt, ITERATIONS, 256)
+    }
+
+    fun strongConstant(password: CharArray, salt: ByteArray): PBEKeySpec {
+        // ok: kotlin-crypto-pbkdf2-low-iteration-count
+        return PBEKeySpec(password, salt, STRONG_ITERATIONS, 256)
+    }
+
+    fun configured(password: CharArray, salt: ByteArray, iterations: Int): PBEKeySpec {
+        // ok: kotlin-crypto-pbkdf2-low-iteration-count
+        return PBEKeySpec(password, salt, iterations, 256)
+    }
+}

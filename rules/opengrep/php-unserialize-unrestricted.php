@@ -31,3 +31,17 @@ function restricted($raw)
     $e = $serializer->unserialize($raw);
     return [$a, $b, $c, $d, $e];
 }
+
+// ---- Adversarial cases ----
+function adv5_un1($data) {
+  // ruleid: php-unserialize-unrestricted
+  return unserialize($data); }
+function adv5_un2($data) {
+  // ok: php-unserialize-unrestricted
+  return unserialize($data, ['allowed_classes' => [Foo::class]]); }
+function adv5_un3() {
+  // ok: php-unserialize-unrestricted
+  return unserialize('a:0:{}'); }
+function adv5_un4($data) {
+  // ruleid: php-unserialize-unrestricted
+  return unserialize($data, ['allowed_classes' => true]); }

@@ -2,10 +2,12 @@
 import sqlite3
 
 import asyncpg
+import pandas
 from django.db import connection
 from fastapi import FastAPI
 from flask import Flask, request
 from psycopg2 import sql
+from sqlalchemy import delete, select
 
 app = Flask(__name__)
 api = FastAPI()
@@ -156,3 +158,85 @@ def handler(event, context):
     cur.execute("DELETE FROM sessions WHERE id = '%s'" % event["pathParameters"]["id"])
     # ok: python-sql-string-format
     cur.execute("DELETE FROM sessions WHERE id = ?", (event["pathParameters"]["id"],))
+
+
+@app.route("/customers", methods=["POST"])
+def customers():
+    content = request.json
+    term = content["search"]
+    statement = "SELECT first_name, last_name FROM customer WHERE username = '%s';" % term
+    # ruleid: python-sql-string-format
+    rows = db.engine.execute(statement)
+    # ok: python-sql-string-format
+    safe_rows = db.engine.execute("SELECT first_name FROM customer WHERE username = :u", {"u": term})
+    return str(list(rows) + list(safe_rows))
+
+
+@app.route("/frames")
+def frames():
+    table_filter = request.args.get("region", "")
+    # ruleid: python-sql-string-format
+    frame = pandas.read_sql("SELECT * FROM sales WHERE region = '" + table_filter + "'", conn)
+    # ok: python-sql-string-format
+    bound = pandas.read_sql("SELECT * FROM sales WHERE region = ?", conn, params=[table_filter])
+    return frame.to_json() + bound.to_json()
+
+
+@app.route("/numbered-handles")
+def numbered_handles():
+    name = request.args.get("name", "")
+    query = "SELECT * FROM users WHERE name = '{}'".format(name)
+    # ruleid: python-sql-string-format
+    cnx.execute(query)
+    # ruleid: python-sql-string-format
+    conn2.execute(query)
+    # A command runner that happens to have an execute method.
+    # ok: python-sql-string-format
+    task_runner.execute(query)
+    return "ok"
+
+
+@app.route("/built-clauses")
+def built_clauses():
+    clauses = ["1 = 1"]
+    if request.args.get("status"):
+        clauses.append("status = '%s'" % request.args["status"])
+    cursor = conn.cursor()
+    # ruleid: python-sql-string-format
+    cursor.execute("SELECT * FROM orders WHERE " + " AND ".join(clauses))
+    safe_clauses = ["1 = 1"]
+    values = []
+    if request.args.get("status"):
+        safe_clauses.append("status = ?")
+        values.append(request.args["status"])
+    # ok: python-sql-string-format
+    cursor.execute("SELECT * FROM orders WHERE " + " AND ".join(safe_clauses), values)
+    return str(cursor.fetchall())
+
+
+@app.route("/builder")
+def builder():
+    workspace = request.headers.get("X-Workspace-Id")
+    # ok: python-sql-string-format
+    row = db.session.execute(
+        select(Tenant, Member).where(Tenant.id == workspace, Member.role == "owner")
+    ).one_or_none()
+    keys = request.json["keys"]
+    statement = CacheKey.__table__.delete().where(CacheKey.cache_key.in_(keys))
+    # ok: python-sql-string-format
+    db.session.execute(statement)
+    # ok: python-sql-string-format
+    db.session.execute(delete(CacheKey).where(CacheKey.cache_key == keys[0]))
+    return str(row)
+
+
+@api.websocket("/ws/search")
+async def ws_search(websocket):
+    await websocket.accept()
+    term = await websocket.receive_text()
+    cursor = conn.cursor()
+    # ruleid: python-sql-string-format
+    cursor.execute("SELECT * FROM items WHERE name LIKE '%" + term + "%'")
+    # ok: python-sql-string-format
+    cursor.execute("SELECT * FROM items WHERE name LIKE ?", ("%" + term + "%",))
+    await websocket.send_text(str(cursor.fetchall()))

@@ -34,3 +34,26 @@ function safe($items)
     $fileName = uniqid() . '.jpg';
     return [$token, $otp, $apiKey, $index, $tokenLength, $cacheId, $fileName];
 }
+
+// ---- Adversarial cases ----
+function adv5_tok1() {
+  // ruleid: php-insecure-random-token
+  $token = md5(uniqid(rand(), true)); }
+function adv5_tok2() {
+  // ruleid: php-insecure-random-token
+  $resetToken = substr(str_shuffle('abcdefghijklmnopqrstuvwxyz0123456789'), 0, 32); }
+function adv5_tok3() {
+  // ok: php-insecure-random-token
+  $token = bin2hex(random_bytes(32)); }
+function adv5_tok4() {
+  // ruleid: php-insecure-random-token
+  $apiKey = sha1(mt_rand() . time()); }
+function adv5_tok5() {
+  // ok: php-insecure-random-token
+  $delay = mt_rand(1, 5); }
+function adv5_tok7() {
+  // ruleid: php-insecure-random-token
+  $password = ''; for ($i = 0; $i < 8; $i++) { $password .= chr(rand(97, 122)); } }
+function adv5_tok8() {
+  // ruleid: php-insecure-random-token
+  $csrf = uniqid(); $_SESSION['csrf_token'] = $csrf; }

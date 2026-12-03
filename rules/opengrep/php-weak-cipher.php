@@ -29,3 +29,20 @@ function modern($data, $key)
     $d = sodium_crypto_secretbox($data, random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $key);
     return [$a, $b, $c, $d];
 }
+
+// ---- Adversarial cases ----
+function adv5_ci1($d, $key) {
+  // ruleid: php-weak-cipher
+  return openssl_encrypt($d, 'des-ede3-cbc', $key, 0, $iv); }
+function adv5_ci2($d, $key) {
+  // ruleid: php-weak-cipher
+  return mcrypt_encrypt(MCRYPT_RIJNDAEL_128, $key, $d, MCRYPT_MODE_ECB); }
+function adv5_ci3($d, $key) {
+  // ok: php-weak-cipher
+  return openssl_encrypt($d, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag); }
+function adv5_ci4($d, $key) {
+  // ruleid: php-weak-cipher
+  return openssl_encrypt($d, "AES-128-ECB", $key); }
+function adv5_ci5($d, $key) {
+  // ruleid: php-weak-cipher
+  return openssl_encrypt($d, 'rc4', $key); }

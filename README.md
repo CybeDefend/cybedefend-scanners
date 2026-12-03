@@ -38,7 +38,7 @@ Each image runs one open-source tool on your code (or on a container image), nor
 
 | Adapter | Tool | Import type | What it scans, and its image |
 |---|---|---|---|
-| `opengrep` | [Opengrep](https://github.com/opengrep/opengrep) | `sast` | Source code, with the [588 bundled rules](rules/opengrep/README.md)<br>No registry rule set<br>`ghcr.io/cybedefend/cybedefend-scanners/opengrep` |
+| `opengrep` | [Opengrep](https://github.com/opengrep/opengrep) | `sast` | Source code, with the [593 bundled rules](rules/opengrep/README.md)<br>No registry rule set<br>`ghcr.io/cybedefend/cybedefend-scanners/opengrep` |
 | `gitleaks` | [Gitleaks](https://github.com/gitleaks/gitleaks) | `secret` | The files, not the git history<br>Matches are redacted before upload<br>`ghcr.io/cybedefend/cybedefend-scanners/gitleaks` |
 | `trivy-config` | [Trivy](https://github.com/aquasecurity/trivy) | `iac` | Terraform, Kubernetes, Dockerfile, CloudFormation, Helm<br>Embedded checks, no download<br>`ghcr.io/cybedefend/cybedefend-scanners/trivy-config` |
 | `zizmor` | [zizmor](https://github.com/zizmorcore/zizmor) | `cicd` | GitHub Actions workflows<br>Offline unless `GH_TOKEN` is set<br>`ghcr.io/cybedefend/cybedefend-scanners/zizmor` |
@@ -159,7 +159,7 @@ curl -H "Authorization: Bearer $CYBEDEFEND_TOKEN" \
 
 ## Opengrep rules
 
-The `opengrep` image bundles 588 rules of our own, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby, C and C++, Swift and Elixir, at `/opt/cybedefend-scanners/rules/opengrep`. Injection-type rules (SQL, command, code, path, SSRF, redirect, XSS…) follow a value from a request of the framework to the dangerous call, so a constant, a bound parameter or a validated value is not reported. They are listed, with their CWE, severity and mode, in [`rules/opengrep/README.md`](rules/opengrep/README.md), and each one is Apache-2.0 (`metadata.license`).
+The `opengrep` image bundles 593 rules of our own, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby, C and C++, Swift and Elixir, at `/opt/cybedefend-scanners/rules/opengrep`. Injection-type rules (SQL, command, code, path, SSRF, redirect, XSS…) follow a value from a request of the framework to the dangerous call, so a constant, a bound parameter or a validated value is not reported. They are listed, with their CWE, severity and mode, in [`rules/opengrep/README.md`](rules/opengrep/README.md), and each one is Apache-2.0 (`metadata.license`).
 
 To run another rule set, mount it and name it in `OPENGREP_CONFIG` (files or directories, comma-separated):
 

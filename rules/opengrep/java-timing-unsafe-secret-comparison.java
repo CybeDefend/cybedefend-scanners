@@ -88,3 +88,16 @@ public class WebhookController {
         return apiKey.equals(other.apiKey);
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_timing_unsafe_secret_comparison {
+    boolean checks(javax.servlet.http.HttpServletRequest req, String expectedSignature, String apiKey) {
+        // ruleid: java-timing-unsafe-secret-comparison
+        boolean a = expectedSignature.equals(req.getHeader("X-Signature"));
+        // ok: java-timing-unsafe-secret-comparison
+        boolean b = java.security.MessageDigest.isEqual(expectedSignature.getBytes(), req.getHeader("X-Signature").getBytes());
+        // ruleid: java-timing-unsafe-secret-comparison
+        boolean c = apiKey.equals(req.getHeader("X-Api-Key"));
+        return a && b && c;
+    }
+}

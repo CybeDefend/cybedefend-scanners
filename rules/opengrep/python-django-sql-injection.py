@@ -79,3 +79,18 @@ def limit(request):
 def constant_raw():
     # ok: python-django-sql-injection
     return User.objects.raw("SELECT * FROM app_user WHERE is_active")
+
+
+def more_raw(request):
+    term = request.GET.get("q", "")
+    # ok: python-django-sql-injection
+    bound = User.objects.raw("SELECT * FROM app_user WHERE name = %s", [term])
+    # ruleid: python-django-sql-injection
+    spliced = User.objects.extra(where=["name = '%s'" % term])
+    cut = term[:30]
+    # ruleid: python-django-sql-injection
+    sliced = User.objects.raw("SELECT * FROM app_user WHERE name = '" + cut + "'")
+    # The ORM binds lookup values.
+    # ok: python-django-sql-injection
+    filtered = User.objects.filter(name=term)
+    return JsonResponse({"n": len(list(bound)) + len(list(spliced)) + len(list(sliced)) + filtered.count()})

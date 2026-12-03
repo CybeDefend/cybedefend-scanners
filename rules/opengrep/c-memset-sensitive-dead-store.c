@@ -61,3 +61,41 @@ void public_key_scratch(void) {
     // ok: c-memset-sensitive-dead-store
     memset(ecc_pub_key32, 0x00, sizeof(ecc_pub_key32));
 }
+
+
+/* --- adversarial cases --- */
+int check_login(const char *user) {
+    char secret_key[64];
+    load_key(user, secret_key, sizeof(secret_key));
+    int ok = verify(user, secret_key);
+    // ruleid: c-memset-sensitive-dead-store
+    memset(secret_key, 0, sizeof(secret_key));
+    return ok;
+}
+
+int check_login_explicit(const char *user) {
+    char secret_key[64];
+    load_key(user, secret_key, sizeof(secret_key));
+    int ok = verify(user, secret_key);
+    // ok: c-memset-sensitive-dead-store
+    explicit_bzero(secret_key, sizeof(secret_key));
+    // ok: c-memset-sensitive-dead-store
+    OPENSSL_cleanse(secret_key, sizeof(secret_key));
+    return ok;
+}
+
+void reset_before_use(const char *user) {
+    char token_buf[64];
+    /* zeroed before being filled and used: not a dead store */
+    // ok: c-memset-sensitive-dead-store
+    memset(token_buf, 0, sizeof(token_buf));
+    read_token(user, token_buf, sizeof(token_buf) - 1);
+    send_token(token_buf);
+}
+
+void clear_other_buffer(void) {
+    char line[128];
+    read_line(line, sizeof(line));
+    // ok: c-memset-sensitive-dead-store
+    memset(line, 0, sizeof(line));
+}

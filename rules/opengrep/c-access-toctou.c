@@ -71,3 +71,37 @@ int stat_only(const char *path) {
     // ok: c-access-toctou
     return stat(path, &st);
 }
+
+/* --- adversarial cases --- */
+int checked_then_other_file(const char *conf, const char *out) {
+    if (access(conf, R_OK) != 0) return -1;
+    // ok: c-access-toctou
+    FILE *f = fopen(out, "w");
+    if (f) fclose(f);
+    return 0;
+}
+
+int existence_probe_only(const char *conf) {
+    /* F_OK asks whether the file exists; no permission decision is taken from it */
+    if (access(conf, F_OK) != 0) return 0;
+    // ok: c-access-toctou
+    FILE *f = fopen(conf, "r");
+    if (f) fclose(f);
+    return 1;
+}
+
+int result_saved_then_used(const char *spool) {
+    int allowed = access(spool, W_OK);
+    if (allowed != 0) return -1;
+    // ruleid: c-access-toctou
+    int fd = open(spool, O_WRONLY | O_APPEND);
+    return fd;
+}
+
+int checked_then_removed(const char *lock) {
+    if (access(lock, W_OK) == 0) {
+        // ruleid: c-access-toctou
+        unlink(lock);
+    }
+    return 0;
+}

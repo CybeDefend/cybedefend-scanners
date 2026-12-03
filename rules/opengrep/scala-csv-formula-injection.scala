@@ -49,3 +49,21 @@ class ExportController(cc: ControllerComponents, orders: OrderRepository) extend
     Ok("done")
   }
 }
+
+// --- Adversarial cases ---
+class Round5ExportController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  def numericCell(amount: String) = Action { request =>
+    val value = amount.toLong
+    val writer = new CSVWriter(new StringWriter())
+    // ok: scala-csv-formula-injection
+    writer.writeNext(Array("total", value.toString))
+    Ok("")
+  }
+
+  def constantRow = Action { request =>
+    val writer = new CSVWriter(new StringWriter())
+    // ok: scala-csv-formula-injection
+    writer.writeNext(Array("id", "name", "total"))
+    Ok("")
+  }
+}

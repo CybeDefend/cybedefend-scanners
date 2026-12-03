@@ -188,3 +188,54 @@ fun vertx(ctx: io.vertx.ext.web.RoutingContext) {
     // ruleid: kotlin-reflected-xss
     ctx.response().putHeader("content-type", "text/html").end("<b>$who</b>")
 }
+
+// --- Adversarial cases ---
+
+class Round5Servlet : HttpServlet() {
+    override fun doGet(request: HttpServletRequest, response: HttpServletResponse) {
+        val name = request.getParameter("name")
+        response.contentType = "text/html"
+        // ruleid: kotlin-reflected-xss
+        response.writer.printf("<p>Hello %s</p>", name)
+    }
+
+    fun names(request: HttpServletRequest, response: HttpServletResponse) {
+        val out = StringBuilder()
+        for (n in request.parameterNames) {
+            out.append("<li>" + n + "</li>")
+        }
+        // ruleid: kotlin-reflected-xss
+        response.writer.write(out.toString())
+    }
+
+    fun owasp(request: HttpServletRequest, response: HttpServletResponse) {
+        val name = request.getParameter("name")
+        // ok: kotlin-reflected-xss
+        response.writer.write("<p>" + org.owasp.encoder.Encode.forHtml(name) + "</p>")
+    }
+
+    fun esapi(request: HttpServletRequest, response: HttpServletResponse) {
+        val name = request.getParameter("name")
+        // ok: kotlin-reflected-xss
+        response.writer.write("<p>" + ESAPI.encoder().encodeForHTML(name) + "</p>")
+    }
+
+    fun springEscape(request: HttpServletRequest, response: HttpServletResponse) {
+        val name = org.springframework.web.util.HtmlUtils.htmlEscape(request.getParameter("name"))
+        // ok: kotlin-reflected-xss
+        response.writer.printf("<p>Hello %s</p>", name)
+    }
+
+    fun jsonAnswer(request: HttpServletRequest, response: HttpServletResponse) {
+        val name = request.getParameter("name")
+        response.contentType = "application/json"
+        // ok: kotlin-reflected-xss
+        response.writer.write("{\"name\": \"$name\"}")
+    }
+
+    fun numeric(request: HttpServletRequest, response: HttpServletResponse) {
+        val page = request.getParameter("page").toInt()
+        // ok: kotlin-reflected-xss
+        response.writer.write("<p>Page $page</p>")
+    }
+}

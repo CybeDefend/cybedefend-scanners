@@ -82,3 +82,20 @@ class SecurityModule {
         SecurityJackson2Modules.enableDefaultTyping(context.getOwner())
     }
 }
+
+// --- Adversarial cases ---
+object Round5Mappers {
+    fun restricted(): ObjectMapper {
+        val validator = BasicPolymorphicTypeValidator.builder().allowIfSubType("com.example.events.").build()
+        // ok: kotlin-jackson-unsafe-default-typing
+        return ObjectMapper().activateDefaultTyping(validator, ObjectMapper.DefaultTyping.NON_FINAL)
+    }
+
+    fun plain(): ObjectMapper =
+        // ok: kotlin-jackson-unsafe-default-typing
+        jacksonObjectMapper().registerModule(JavaTimeModule())
+
+    fun open(): ObjectMapper =
+        // ruleid: kotlin-jackson-unsafe-default-typing
+        ObjectMapper().enableDefaultTyping(ObjectMapper.DefaultTyping.NON_FINAL)
+}

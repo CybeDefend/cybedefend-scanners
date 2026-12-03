@@ -56,3 +56,26 @@ function safe($url, array $config)
     $optIn = new Client(['verify' => !$config['allow_self_signed']]);
     return [$guzzle, $configured, $sf, $ctx, $optIn];
 }
+
+// ---- Adversarial cases ----
+function adv5_tls1($c) {
+  // ruleid: php-tls-verification-disabled
+  curl_setopt($c, CURLOPT_SSL_VERIFYPEER, 0); }
+function adv5_tls2($c) {
+  // ruleid: php-tls-verification-disabled
+  curl_setopt_array($c, [CURLOPT_SSL_VERIFYHOST => false, CURLOPT_URL => $u]); }
+function adv5_tls3() {
+  // ruleid: php-tls-verification-disabled
+  $ctx = stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]); }
+function adv5_tls4() {
+  // ruleid: php-tls-verification-disabled
+  $client = new \GuzzleHttp\Client(['verify' => false]); }
+function adv5_tls5($c) {
+  // ok: php-tls-verification-disabled
+  curl_setopt($c, CURLOPT_SSL_VERIFYPEER, true); curl_setopt($c, CURLOPT_SSL_VERIFYHOST, 2); }
+function adv5_tls8() {
+  // ruleid: php-tls-verification-disabled
+  $r = Http::withoutVerifying()->get($u); }
+function adv5_tls9() {
+  // ruleid: php-tls-verification-disabled
+  $r = $client->request('GET', $u, ['verify' => false]); }

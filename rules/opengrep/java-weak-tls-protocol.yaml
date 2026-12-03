@@ -11,7 +11,9 @@ rules:
       are re-enabled. Request "TLS" (the JDK then negotiates the newest enabled
       version) or "TLSv1.3"/"TLSv1.2" explicitly.
     patterns:
-      - pattern: SSLContext.getInstance("$P", ...)
+      - pattern-either:
+          - pattern: SSLContext.getInstance("$P", ...)
+          - pattern: javax.net.ssl.SSLContext.getInstance("$P", ...)
       - metavariable-regex:
           metavariable: $P
           regex: ^(SSLv2|SSLv3|TLSv1|TLSv1\.1)$

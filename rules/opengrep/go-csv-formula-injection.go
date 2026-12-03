@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Annotated test file for go-csv-formula-injection. Deliberately vulnerable: do not run.
 package export
 

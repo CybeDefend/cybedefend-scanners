@@ -103,3 +103,53 @@ fun vertxHandler(ctx: RoutingContext) {
 }
 
 interface ResourceLoaderLike { fun load(name: String): Any }
+
+// --- Adversarial cases ---
+@RestController
+class Round5Plugins {
+    @GetMapping("/r5/kclass")
+    fun javaClassByName(@RequestParam type: String): Any {
+        // ruleid: kotlin-unsafe-reflection
+        return Class.forName(type).getDeclaredConstructor().newInstance()
+    }
+
+    @GetMapping("/r5/loader")
+    fun contextLoader(@RequestParam type: String): Class<*> {
+        // ruleid: kotlin-unsafe-reflection
+        return Thread.currentThread().contextClassLoader.loadClass(type)
+    }
+
+    @GetMapping("/r5/ok-when")
+    fun mappedType(@RequestParam type: String): Any {
+        val className = when (type) {
+            "csv" -> "com.example.export.CsvExporter"
+            "json" -> "com.example.export.JsonExporter"
+            else -> throw IllegalArgumentException("unknown exporter")
+        }
+        // ok: kotlin-unsafe-reflection
+        return Class.forName(className).getDeclaredConstructor().newInstance()
+    }
+
+    @GetMapping("/r5/ok-map")
+    fun constantMap(@RequestParam type: String): Any {
+        val className = EXPORTERS[type] ?: throw IllegalArgumentException("unknown exporter")
+        // ok: kotlin-unsafe-reflection
+        return Class.forName(className).getDeclaredConstructor().newInstance()
+    }
+
+    @GetMapping("/r5/ok-allow")
+    fun allowlisted(@RequestParam type: String): Any {
+        require(type in allowedExporters) { "unknown exporter" }
+        // ok: kotlin-unsafe-reflection
+        return Class.forName(type).getDeclaredConstructor().newInstance()
+    }
+
+    fun driver(config: DatabaseConfig) {
+        // ok: kotlin-unsafe-reflection
+        Class.forName(config.driverClassName)
+    }
+
+    companion object {
+        val EXPORTERS = mapOf("csv" to "com.example.export.CsvExporter")
+    }
+}

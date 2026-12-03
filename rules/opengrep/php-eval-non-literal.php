@@ -75,3 +75,11 @@ function safeParse($json)
 // The word eval($x) in a comment or a string is not a call.
 // ok: php-eval-non-literal
 $doc = 'never call eval($input) on user data';
+
+// ---- Adversarial cases ----
+function adv5_ev1($code) {
+  // ruleid: php-eval-non-literal
+  eval($code); }
+function adv5_ev2() {
+  // ok: php-eval-non-literal
+  eval('return 1;'); }

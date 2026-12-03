@@ -233,3 +233,99 @@ class FrameworkHtml {
         });
     }
 }
+
+// Fully qualified names, printf arguments, request names, encoders called by full name.
+class FullyQualifiedServlet_java_reflected_xss {
+    public void fqnTypes(javax.servlet.http.HttpServletRequest request,
+            javax.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        response.setContentType("text/html;charset=UTF-8");
+        String v = request.getParameter("v");
+        // ruleid: java-reflected-xss
+        response.getWriter().println(v);
+        // ruleid: java-reflected-xss
+        response.getWriter().write(v.toCharArray());
+        // ok: java-reflected-xss
+        response.getWriter().println(org.owasp.esapi.ESAPI.encoder().encodeForHTML(v));
+        // ok: java-reflected-xss
+        response.getWriter().println(org.springframework.web.util.HtmlUtils.htmlEscape(v));
+        // ok: java-reflected-xss
+        response.getWriter().println(org.apache.commons.text.StringEscapeUtils.escapeHtml4(v));
+        // ok: java-reflected-xss
+        response.getWriter().println(org.owasp.encoder.Encode.forHtmlContent(v));
+    }
+
+    public void formatArguments(HttpServletRequest request, HttpServletResponse response)
+            throws java.io.IOException {
+        String v = request.getParameter("v");
+        Object[] values = {"a", v};
+        // ruleid: java-reflected-xss
+        response.getWriter().printf("Formatted like: %1$s and %2$s.", values);
+        // ruleid: java-reflected-xss
+        response.getWriter().format(java.util.Locale.US, "<b>%s</b>", v);
+        // ruleid: java-reflected-xss
+        response.getWriter().printf(v, "x");
+        // ok: java-reflected-xss
+        response.getWriter().printf("<b>%s</b>", "constant");
+        // ok: java-reflected-xss
+        response.getWriter().printf("<b>%d</b>", Integer.parseInt(v));
+    }
+
+    public void parameterNames(HttpServletRequest request, HttpServletResponse response)
+            throws java.io.IOException {
+        java.util.Enumeration<String> names = request.getParameterNames();
+        while (names.hasMoreElements()) {
+            String name = (String) names.nextElement();
+            // ruleid: java-reflected-xss
+            response.getWriter().println("<li>" + name + "</li>");
+        }
+    }
+
+    public void headerEnumeration(HttpServletRequest request, HttpServletResponse response)
+            throws java.io.IOException {
+        String v = "";
+        java.util.Enumeration<String> headers = request.getHeaders("Referer");
+        if (headers != null && headers.hasMoreElements()) {
+            v = headers.nextElement();
+        }
+        v = java.net.URLDecoder.decode(v, "UTF-8");
+        // ruleid: java-reflected-xss
+        response.getWriter().print(v);
+    }
+
+    public void cookieLoop(HttpServletRequest request, HttpServletResponse response)
+            throws java.io.IOException {
+        String v = "none";
+        javax.servlet.http.Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (javax.servlet.http.Cookie c : cookies) {
+                if (c.getName().equals("theme")) {
+                    v = java.net.URLDecoder.decode(c.getValue(), "UTF-8");
+                    break;
+                }
+            }
+        }
+        // ruleid: java-reflected-xss
+        response.getWriter().write("<body class='" + v + "'>");
+    }
+
+    public void parameterMap(HttpServletRequest request, HttpServletResponse response)
+            throws java.io.IOException {
+        java.util.Map<String, String[]> map = request.getParameterMap();
+        String v = "";
+        if (!map.isEmpty()) {
+            String[] values = map.get("q");
+            if (values != null) v = values[0];
+        }
+        // ruleid: java-reflected-xss
+        response.getWriter().println(v);
+    }
+
+    public void queryString(HttpServletRequest request, HttpServletResponse response)
+            throws java.io.IOException {
+        String queryString = request.getQueryString();
+        String v = queryString.substring(queryString.indexOf("q=") + 2);
+        v = java.net.URLDecoder.decode(v, "UTF-8");
+        // ruleid: java-reflected-xss
+        response.getWriter().println(v);
+    }
+}

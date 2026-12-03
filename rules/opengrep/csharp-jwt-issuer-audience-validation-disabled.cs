@@ -68,3 +68,15 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5JwtIssuerAudienceValidationDisabledController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Jwt6() {
+    // ruleid: csharp-jwt-issuer-audience-validation-disabled
+    var p = new TokenValidationParameters(); p.ValidateAudience = false; }
+}

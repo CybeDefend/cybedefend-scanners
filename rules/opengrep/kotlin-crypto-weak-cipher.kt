@@ -24,3 +24,38 @@ fun ciphers(key: ByteArray) {
     // ok: kotlin-crypto-weak-cipher
     val label = "DES"
 }
+
+// --- Adversarial cases ---
+object Round5Ciphers {
+    private const val LEGACY = "DES/CBC/PKCS5Padding"
+
+    fun constantName(key: SecretKey): Cipher {
+        // ruleid: kotlin-crypto-weak-cipher
+        return Cipher.getInstance(LEGACY)
+    }
+
+    fun fullyQualified(): Cipher {
+        // ruleid: kotlin-crypto-weak-cipher
+        return javax.crypto.Cipher.getInstance("RC4")
+    }
+
+    fun tripleDesWithMode(): Cipher {
+        // ruleid: kotlin-crypto-weak-cipher
+        return Cipher.getInstance("DESede/ECB/PKCS5Padding")
+    }
+
+    fun modern(): Cipher {
+        // ok: kotlin-crypto-weak-cipher
+        return Cipher.getInstance("AES/GCM/NoPadding")
+    }
+
+    fun chacha(): Cipher {
+        // ok: kotlin-crypto-weak-cipher
+        return Cipher.getInstance("ChaCha20-Poly1305")
+    }
+
+    fun nameInText(): String {
+        // ok: kotlin-crypto-weak-cipher
+        return "DES is not accepted by this service"
+    }
+}

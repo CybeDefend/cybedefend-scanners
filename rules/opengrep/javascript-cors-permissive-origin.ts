@@ -59,3 +59,13 @@ async function bootstrapFactory() {
 
 // ok: javascript-cors-permissive-origin
 const settings = { origin: true, credentials: true };
+
+// ---- Adversarial cases (evasions and their safe twins)
+import https from "https";
+
+// ruleid: javascript-cors-permissive-origin
+app.use(cors({ origin: true, credentials: true }));
+// ok: javascript-cors-permissive-origin
+app.use(cors({ origin: ["https://app.example.com"], credentials: true }));
+// ok: javascript-cors-permissive-origin
+app.use(cors());

@@ -25,3 +25,8 @@ function safe()
     // ok: php-tainted-mail-additional-parameters
     mail('a@example.com', 'Hi', 'Body', '', '-f' . $sender);
 }
+
+// ---- Adversarial cases ----
+function adv5_cmd11() {
+  // ruleid: php-tainted-mail-additional-parameters
+  mail('a@b.c', 's', 'm', '', '-f' . $_POST['from']); }

@@ -133,3 +133,100 @@ class ProxyApp
     [200, {}, []]
   end
 end
+
+# Adversarial cases (evasions and their safe twins).
+class Round5SsrfProbeController < ApplicationController
+  API = "https://api.example.com".freeze
+  HOSTS = %w[img.example.com cdn.example.com].freeze
+
+  def a
+    # ruleid: ruby-ssrf
+    body = Net::HTTP.get(URI(params[:url]))
+    # ruleid: ruby-ssrf
+    res = Net::HTTP.get_response(URI.parse(params[:url]))
+    render plain: body + res.body
+  end
+
+  def clients
+    # ruleid: ruby-ssrf
+    r1 = HTTParty.get(params[:url])
+    # ruleid: ruby-ssrf
+    r2 = Faraday.get(params[:url])
+    # ruleid: ruby-ssrf
+    r3 = RestClient.get(params[:url], accept: :json)
+    # ruleid: ruby-ssrf
+    r4 = URI.open(params[:url]).read
+    # ruleid: ruby-ssrf
+    r5 = HTTP.follow.get(params[:url])
+    # ruleid: ruby-ssrf
+    r6 = Typhoeus.get(params[:url])
+    render json: [r1, r2, r3, r4, r5, r6]
+  end
+
+  def host_attr
+    uri = URI.parse(params[:url])
+    # ruleid: ruby-ssrf
+    Net::HTTP.start(uri.host, uri.port) { |http| http.get(uri.path) }
+  end
+
+  def host_interp
+    # ruleid: ruby-ssrf
+    r = HTTParty.get("https://#{params[:shop]}.example.net/admin/api.json")
+    # ruleid: ruby-ssrf
+    r2 = Faraday.get("http://#{params[:host]}/status")
+    render json: [r, r2]
+  end
+
+  def webhook
+    hook = params.require(:hook).permit(:url)
+    # ruleid: ruby-ssrf
+    HTTParty.post(hook[:url], body: { ok: true }.to_json)
+  end
+
+  def path_ok
+    # ok: ruby-ssrf
+    r = HTTParty.get("https://api.example.com/users/#{params[:id]}")
+    # ok: ruby-ssrf
+    r2 = HTTParty.get("#{API}/users/#{params[:id]}")
+    # ok: ruby-ssrf
+    r3 = Faraday.get(API + "/users/" + params[:id])
+    # ok: ruby-ssrf
+    r4 = HTTParty.get("#{ENV['API_BASE']}/search?q=#{params[:q]}")
+    # ok: ruby-ssrf
+    r5 = RestClient.get("#{Rails.configuration.x.api_base}/items", params: { q: params[:q] })
+    render json: [r, r2, r3, r4, r5]
+  end
+
+  def query_ok
+    # ok: ruby-ssrf
+    r = HTTParty.get("https://api.example.com/search", query: { q: params[:q] })
+    # ok: ruby-ssrf
+    r2 = Faraday.new(url: API).get("/users/#{params[:id]}")
+    # ok: ruby-ssrf
+    r3 = HTTParty.post(API + "/hooks", body: params[:payload].to_json)
+    render json: [r, r2, r3]
+  end
+
+  def host_ok
+    uri = URI.parse(params[:url])
+    return head(:bad_request) unless HOSTS.include?(uri.host)
+    # ok: ruby-ssrf
+    render plain: Net::HTTP.get(uri)
+  end
+
+  def host_ok2
+    uri = URI.parse(params[:url])
+    if uri.host == "img.example.com"
+      # ok: ruby-ssrf
+      render plain: HTTParty.get(params[:url]).body
+    else
+      head :bad_request
+    end
+  end
+
+  def record_ok
+    hook = Webhook.find(params[:id])
+    # ok: ruby-ssrf
+    HTTParty.post(hook.url, body: "{}")
+  end
+end

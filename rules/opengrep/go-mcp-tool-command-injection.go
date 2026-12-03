@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Annotated test file for go-mcp-tool-command-injection. Deliberately vulnerable: do not run.
 package tools
 
@@ -87,4 +89,39 @@ func handleFixed(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 func notATool(command string) {
 	// ok: go-mcp-tool-command-injection
 	exec.Command("sh", "-c", command).Run()
+}
+
+// ---- Adversarial cases ----
+
+func r5Require(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	target, err := request.RequireString("target")
+	if err != nil {
+		return nil, err
+	}
+	// ruleid: go-mcp-tool-command-injection
+	out, _ := exec.CommandContext(ctx, "bash", "-c", "nmap -sV "+target).Output()
+	return mcp.NewToolResultText(string(out)), nil
+}
+
+func r5ArgsMap(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := request.GetArguments()
+	tool, _ := args["tool"].(string)
+	// ruleid: go-mcp-tool-command-injection
+	out, _ := exec.Command(tool, "--help").Output()
+	return mcp.NewToolResultText(string(out)), nil
+}
+
+func r5FixedArgv(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	host := request.GetString("host", "")
+	// One argument of a fixed program: no shell parses it.
+	// ok: go-mcp-tool-command-injection
+	out, _ := exec.CommandContext(ctx, "dig", "+short", host).Output()
+	return mcp.NewToolResultText(string(out)), nil
+}
+
+func r5Port(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	port := request.GetInt("port", 80)
+	// ok: go-mcp-tool-command-injection
+	out, _ := exec.CommandContext(ctx, "sh", "-c", fmt.Sprintf("ss -ltn sport = :%d", port)).Output()
+	return mcp.NewToolResultText(string(out)), nil
 }

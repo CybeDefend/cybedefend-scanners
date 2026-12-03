@@ -40,3 +40,14 @@ public class LoginManager {
 
     String apiKey() { return "k"; }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_android_log_sensitive_data {
+
+    void log(String password) {
+        // ruleid: java-android-log-sensitive-data
+        android.util.Log.d("Auth", "password=" + password);
+        // ok: java-android-log-sensitive-data
+        android.util.Log.d("Auth", "login ok");
+    }
+}

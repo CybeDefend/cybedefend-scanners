@@ -75,3 +75,36 @@ def render_email(template_source, context):
     # The template comes from the application's own files.
     # ok: python-template-injection
     return jinja2.Template(template_source).render(**context)
+
+
+@app.errorhandler(404)
+def not_found(error):
+    page = """<html><body><h1>Not found</h1><h3>%s</h3></body></html>""" % request.url
+    # ruleid: python-template-injection
+    return render_template_string(page), 404
+
+
+@app.route("/where")
+def where():
+    # ruleid: python-template-injection
+    return render_template_string("<p>You are at " + request.full_path + "</p>")
+
+
+@app.route("/where-safe")
+def where_safe():
+    # The path is passed as a template variable: it is data, not template source.
+    # ok: python-template-injection
+    return render_template_string("<p>You are at {{ where }}</p>", where=request.path)
+
+
+@app.route("/more-templates")
+def more_templates():
+    source = request.args.get("tpl", "")
+    # ruleid: python-template-injection
+    first = jinja2.Environment().from_string("Hello " + source).render()
+    # ok: python-template-injection
+    second = SandboxedEnvironment().from_string(source).render()
+    cut = source[:200]
+    # ruleid: python-template-injection
+    third = render_template_string(cut)
+    return first + second + third

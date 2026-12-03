@@ -100,8 +100,37 @@ rules:
           - pattern: $X.$P
           - metavariable-regex:
               metavariable: $P
-              regex: ^(count|isEmpty|hashValue|hasPrefix|hasSuffix|contains)$
+              regex: ^(count|isEmpty|hashValue|hasSuffix)$
       - pattern: $X.lastPathComponent
+      # A negated check (guard !name.contains("..")) is not seen as a side
+      # effect by the Swift engine: the name is clean after such a guard.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  guard !$V.contains($DOTS) else { ... }
+                  ...
+              - pattern-inside: |
+                  guard !$V.contains($DOTS), ... else { ... }
+                  ...
+          - metavariable-regex:
+              metavariable: $DOTS
+              regex: ^"\.\.\/?"$
+          - pattern: $V
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $V.contains($DOTS)
+                      - pattern: $V.path.contains($DOTS)
+                      - pattern: $V.pathComponents.contains($DOTS)
+                  - metavariable-regex:
+                      metavariable: $DOTS
+                      regex: ^"\.\.\/?"$
+              - pattern: $V.standardizedFileURL.path.hasPrefix($ROOT)
+              - pattern: $V.standardized.path.hasPrefix($ROOT)
+              - pattern: $V.resolvingSymlinksInPath().path.hasPrefix($ROOT)
+          - focus-metavariable: $V
       - pattern: ($X as NSString).lastPathComponent
     pattern-sinks:
       - patterns:

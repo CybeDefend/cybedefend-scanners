@@ -60,3 +60,21 @@ void mentions(void) {
     // ok: c-insecure-temp-file
     system("mktemp -d");
 }
+
+void wide_name_exclusive(void) {
+    wchar_t tmpl[] = L"fnXXXXXX";
+    // ok: c-insecure-temp-file
+    wchar_t *name = _wmktemp(tmpl);
+    if (name == NULL) return;
+    int fd = _wopen(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+    if (fd != -1) close(fd);
+}
+
+void wide_name_not_exclusive(void) {
+    wchar_t tmpl[] = L"fnXXXXXX";
+    // ruleid: c-insecure-temp-file
+    wchar_t *name = _wmktemp(tmpl);
+    if (name == NULL) return;
+    int fd = _wopen(name, O_RDWR | O_CREAT, 0600);
+    if (fd != -1) close(fd);
+}

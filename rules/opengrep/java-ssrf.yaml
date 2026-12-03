@@ -23,7 +23,7 @@ rules:
                   $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
           - metavariable-regex:
               metavariable: $ANN
-              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
           - metavariable-regex:
               metavariable: $TYPE
               regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
@@ -49,7 +49,7 @@ rules:
               - pattern: (Context $REQ).$GETTER(...)
           - metavariable-regex:
               metavariable: $GETTER
-              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
       - patterns:
           - pattern-either:
               - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
@@ -60,6 +60,17 @@ rules:
       - pattern: (Cookie $COOKIE).getValue()
       - pattern: (Part $PART).getSubmittedFileName()
       - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+      # Liferay: ParamUtil.getString(request, "name")
+      - patterns:
+          - pattern: ParamUtil.$PARAMGET($PARAMREQ, ...)
+          - metavariable-regex:
+              metavariable: $PARAMGET
+              regex: ^(get|getString|getStringValues|getParameterValues)$
+      - pattern: (FileItem $UPLOAD).getName()
+      - pattern: (FormDataContentDisposition $UPLOAD).getFileName()
+      - pattern: (CompletedFileUpload $UPLOAD).getFilename()
+      - pattern: (FileUpload $UPLOAD).fileName()
+      - pattern: (FileUpload $UPLOAD).getClientFileName()
       - pattern-either:
           - pattern: $CTX.queryParam($KEY)
           - pattern: $CTX.pathParam($KEY)
@@ -99,9 +110,18 @@ rules:
       - pattern: $SB.insert($I, $X)
         from: $X
         to: $SB
+      - pattern: $COLL.add($X)
+        from: $X
+        to: $COLL
     pattern-sanitizers:
       - pattern: Integer.valueOf(...)
       - pattern: Long.valueOf(...)
+      # A lookup in a constant map returns a value the code chose, whatever the key.
+      - patterns:
+          - pattern: $CONSTMAP.get(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
       - patterns:
           - pattern: $OBJ.$LOOKUP(...)
           - metavariable-regex:
@@ -114,6 +134,7 @@ rules:
               metavariable: $GETTER
               regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$)[A-Z]\w*$
           - pattern-not: $JSONBODY.asJsonObject().$GETTER(...)
+          - pattern-not: ParamUtil.$GETTER(...)
           - pattern-not: $JSONBODY.getBodyAsJson().$GETTER(...)
           - pattern-not: (JsonObject $JSONBODY).$GETTER(...)
         exact: true
@@ -127,16 +148,88 @@ rules:
           - metavariable-regex:
               metavariable: $PREFIX
               regex: ^(?i)https?://[^/%"]+/.*
+      # A validation helper called on the URL (if (!isSafeToRedirectTo(u)) ...,
+      # urlValidator.validate(u)): the value is trusted afterwards.
+      - patterns:
+          - pattern-either:
+              - pattern: $VALIDATOR.$CHECKURL(..., $CHECKED, ...)
+              - pattern: $CHECKURL(..., $CHECKED, ...)
+          - metavariable-regex:
+              metavariable: $CHECKURL
+              regex: (?i)^\w*(validat|verif|allow|whitelist|safe|trusted|permitted)\w*$
+          - focus-metavariable: $CHECKED
+        by-side-effect: true
       - pattern: URLEncoder.encode(...)
+      # A URI built from a constant scheme and host: only the path, the query
+      # or the template variables come from the request.
+      - patterns:
+          - pattern-either:
+              - pattern: $UBUILDER.$FROM("$BASEURL").$B1(...)
+              - pattern: $UBUILDER.$FROM("$BASEURL").$B1(...).$B2(...)
+              - pattern: $UBUILDER.$FROM("$BASEURL").$B1(...).$B2(...).$B3(...)
+              - pattern: $UBUILDER.$FROM("$BASEURL").$B1(...).$B2(...).$B3(...).$B4(...)
+              - pattern: $UBUILDER.$FROM("$BASEURL").$B1(...).$B2(...).$B3(...).$B4(...).$B5(...)
+          - metavariable-regex:
+              metavariable: $UBUILDER
+              regex: ^(UriComponentsBuilder|UriBuilder|HttpUrl)$
+          - metavariable-regex:
+              metavariable: $BASEURL
+              regex: ^(?i)https?://[^/{}%]+(/.*)?$
     pattern-sinks:
       - patterns:
           - pattern-either:
-              - pattern: (URL $U).openConnection(...)
-              - pattern: (URL $U).openStream()
-              - pattern: (URL $U).getContent(...)
-              - pattern: new URL($U).openConnection(...)
-              - pattern: new URL($U).openStream()
+              - patterns:
+                  - pattern-either:
+                      - pattern: ($UTYPE $U).openConnection(...)
+                      - pattern: ($UTYPE $U).openStream()
+                      - pattern: ($UTYPE $U).getContent(...)
+                  - metavariable-regex:
+                      metavariable: $UTYPE
+                      regex: ^(java\.net\.)?URL$
+              - patterns:
+                  - pattern-either:
+                      - pattern: new $UCLASS($U).openConnection(...)
+                      - pattern: new $UCLASS($U).openStream()
+                      - pattern: new $UCLASS($U).getContent(...)
+                  - metavariable-regex:
+                      metavariable: $UCLASS
+                      regex: ^(java\.net\.)?URL$
               - pattern: URI.create($U).toURL()
+              - pattern: java.net.URI.create($U).toURL()
+              # A URL object handed to a helper that fetches it.
+              - patterns:
+                  - pattern-either:
+                      - pattern: ImageIO.read($U)
+                      - pattern: javax.imageio.ImageIO.read($U)
+                      - pattern: IOUtils.$IOFN($U, ...)
+                      - pattern: FileUtils.copyURLToFile($U, ...)
+                      - pattern: Resources.toString($U, ...)
+                      - pattern: Resources.toByteArray($U)
+                  - metavariable-pattern:
+                      metavariable: $U
+                      pattern-either:
+                        - pattern: new URL(...)
+                        - pattern: new java.net.URL(...)
+                        - pattern: (URL $UVAR)
+                        - pattern: (java.net.URL $UVAR)
+                        - pattern: $URICLASS.create(...).toURL()
+              - patterns:
+                  - pattern: new $RESCLASS($U)
+                  - metavariable-regex:
+                      metavariable: $RESCLASS
+                      regex: ^(org\.springframework\.core\.io\.)?UrlResource$
+          # The host of the URL is compared or looked up before the call.
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost() ...>) $HOSTTHEN;
+              ...
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost() ...>) $HOSTTHEN; else $HOSTELSE;
+              ...
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost() ...>) $HOSTTHEN;
+          - pattern-not-inside: |
+              $HOSTVAR = $HOSTURL.getHost();
+              ...
           - focus-metavariable: $U
       - patterns:
           - pattern-either:
@@ -161,7 +254,8 @@ rules:
                   - pattern: new $APACHE($U)
                   - metavariable-regex:
                       metavariable: $APACHE
-                      regex: ^(HttpGet|HttpPost|HttpPut|HttpPatch|HttpDelete|HttpHead|HttpOptions)$
+                      regex: ^(org\.apache\.[\w.]+\.)?(HttpGet|HttpPost|HttpPut|HttpPatch|HttpDelete|HttpHead|HttpOptions)$
+              - pattern: new okhttp3.Request.Builder().url($U)
               - patterns:
                   - pattern: Request.$FLUENT($U)
                   - metavariable-regex:
@@ -185,6 +279,18 @@ rules:
               - pattern: $VXCLIENT.deleteAbs($U, ...)
               - pattern: $VXCLIENT.headAbs($U, ...)
               - pattern: $VXCLIENT.requestAbs($VXMETHOD, $U, ...)
+          # The host of the URL is compared or looked up before the call.
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost() ...>) $HOSTTHEN;
+              ...
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost() ...>) $HOSTTHEN; else $HOSTELSE;
+              ...
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost() ...>) $HOSTTHEN;
+          - pattern-not-inside: |
+              $HOSTVAR = $HOSTURL.getHost();
+              ...
           - focus-metavariable: $U
     metadata:
       cwe:

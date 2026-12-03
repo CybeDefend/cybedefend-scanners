@@ -75,3 +75,37 @@ function merge(target, group, name, value) {
   // ok: javascript-prototype-pollution
   target[group][name] = value;
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import _ from "lodash";
+
+// ---- prototype pollution
+app.post("/pp1", (req, res) => {
+  // ruleid: javascript-prototype-pollution
+  _.set(settings, req.body.path, req.body.value);
+});
+app.post("/pp2", (req, res) => {
+  const { section, key, value } = req.body;
+  // ruleid: javascript-prototype-pollution
+  config[section][key] = value;
+});
+app.post("/pp5", (req, res) => {
+  // ok: javascript-prototype-pollution
+  Object.assign(profile, { name: req.body.name });
+});
+app.post("/pp6", (req, res) => {
+  const { section, key, value } = req.body;
+  if (section === "__proto__" || key === "__proto__" || section === "constructor") return res.sendStatus(400);
+  // ok: javascript-prototype-pollution
+  config[section][key] = value;
+});
+app.post("/pp7", (req, res) => {
+  const store = new Map();
+  // ok: javascript-prototype-pollution
+  store.set(req.body.key, req.body.value);
+});
+app.post("/pp8", (req, res) => {
+  const { key, value } = req.body;
+  // ok: javascript-prototype-pollution
+  cache[key] = value;
+});

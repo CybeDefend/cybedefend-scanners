@@ -39,3 +39,11 @@ def verified_no_exp(token):
 def key_id(token):
     # ok: python-jwt-decode-without-verification
     return jwt.get_unverified_header(token)["kid"]
+
+
+def more_decodes(token, key):
+    # ok: python-jwt-decode-without-verification
+    header = jwt.get_unverified_header(token)
+    # ok: python-jwt-decode-without-verification
+    claims = jwt.decode(token, key, algorithms=["HS256"])
+    return header, claims

@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Annotated test file for go-timing-unsafe-secret-comparison. Deliberately vulnerable: do not run.
 package webhooks
 
@@ -92,4 +94,59 @@ func zipMagic(signature uint32) bool {
 func changed(oldToken, accessToken string) bool {
 	// ok: go-timing-unsafe-secret-comparison
 	return accessToken != oldToken
+}
+
+// ---- Adversarial cases ----
+
+func r5Webhook(w http.ResponseWriter, r *http.Request, secret string) {
+	sig := r.Header.Get("X-Signature")
+	mac := hmac.New(sha256.New, []byte(secret))
+	expected := hex.EncodeToString(mac.Sum(nil))
+	// ruleid: go-timing-unsafe-secret-comparison
+	if sig != expected {
+		http.Error(w, "bad signature", 401)
+	}
+}
+
+func r5ConstantTime(w http.ResponseWriter, r *http.Request, secret string) {
+	sig := r.Header.Get("X-Signature")
+	mac := hmac.New(sha256.New, []byte(secret))
+	// ok: go-timing-unsafe-secret-comparison
+	if !hmac.Equal([]byte(sig), mac.Sum(nil)) {
+		http.Error(w, "bad signature", 401)
+	}
+}
+
+func r5EmptyCheck(token string) bool {
+	// Presence tests reveal nothing about the secret's content.
+	// ok: go-timing-unsafe-secret-comparison
+	return token != ""
+}
+
+func r5APIKey(r *http.Request, cfg *Config) bool {
+	// ruleid: go-timing-unsafe-secret-comparison
+	return r.Header.Get("X-API-Key") == cfg.APIKey
+}
+
+func r5APIKeySubtle(r *http.Request, cfg *Config) bool {
+	// ok: go-timing-unsafe-secret-comparison
+	return subtle.ConstantTimeCompare([]byte(r.Header.Get("X-API-Key")), []byte(cfg.APIKey)) == 1
+}
+
+func r5TokenType(tokenType string) bool {
+	// A token kind, not a secret value.
+	// ok: go-timing-unsafe-secret-comparison
+	return tokenType == "Bearer"
+}
+
+// Known limits seen on real code: the word that names a secret is the object, not the compared value.
+func r5ObjectNamedSecret(secret *corev1.Secret) bool {
+	// todook: go-timing-unsafe-secret-comparison
+	return secret.Annotations[managedByKey] == managedByValue
+}
+
+func r5MaskedDestination(mfa *MfaProps, dest string) bool {
+	// A masked e-mail address shown to the user is compared, not the secret.
+	// todook: go-timing-unsafe-secret-comparison
+	return maskEmail(mfa.Secret) == dest
 }

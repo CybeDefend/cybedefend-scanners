@@ -20,3 +20,8 @@ function safe($id)
     $c = base_convert($id, 10, 36);
     return [$a, $b, $c];
 }
+
+// ---- Adversarial cases ----
+function adv5_tok6() {
+  // ruleid: php-base-convert-random-token
+  $token = base_convert(bin2hex(random_bytes(16)), 16, 36); }

@@ -33,3 +33,15 @@ func modern(data: Data, key: SymmetricKey) throws -> Data {
     // ok: swift-weak-cipher
     return try AES.GCM.seal(data, using: key).combined!
 }
+
+
+// --- adversarial cases ---
+func pickAlgorithm(legacy: Bool) -> CCAlgorithm {
+    // ruleid: swift-weak-cipher
+    let old = CCAlgorithm(kCCAlgorithm3DES)
+    // ok: swift-weak-cipher
+    let modern = CCAlgorithm(kCCAlgorithmAES)
+    // ok: swift-weak-cipher
+    let alsoModern = CCAlgorithm(kCCAlgorithmAES128)
+    return legacy ? old : (modern == alsoModern ? modern : alsoModern)
+}

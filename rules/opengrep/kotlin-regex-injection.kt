@@ -121,3 +121,53 @@ fun Application.routes() {
         }
     }
 }
+
+// --- Adversarial cases ---
+@RestController
+class Round5Search(private val items: List<String>) {
+    @GetMapping("/r5/contains")
+    fun containsMatchIn(@RequestParam q: String): List<String> {
+        // ruleid: kotlin-regex-injection
+        val re = Regex(".*$q.*", RegexOption.IGNORE_CASE)
+        return items.filter { re.matches(it) }
+    }
+
+    @GetMapping("/r5/replace")
+    fun replaceWithUserPattern(@RequestParam pattern: String, @RequestParam text: String): String {
+        // ruleid: kotlin-regex-injection
+        return text.replace(pattern.toRegex(), "")
+    }
+
+    @GetMapping("/r5/ok-escape")
+    fun escaped(@RequestParam q: String): List<String> {
+        // ok: kotlin-regex-injection
+        val re = Regex(Regex.escape(q), RegexOption.IGNORE_CASE)
+        return items.filter { re.containsMatchIn(it) }
+    }
+
+    @GetMapping("/r5/ok-quote")
+    fun quoted(@RequestParam q: String): List<String> {
+        // ok: kotlin-regex-injection
+        val p = Pattern.compile(Pattern.quote(q))
+        return items.filter { p.matcher(it).find() }
+    }
+
+    @GetMapping("/r5/ok-literal")
+    fun literalOption(@RequestParam q: String): List<String> {
+        // ok: kotlin-regex-injection
+        val re = Regex(q, RegexOption.LITERAL)
+        return items.filter { re.containsMatchIn(it) }
+    }
+
+    @GetMapping("/r5/ok-input")
+    fun userTextAgainstConstantPattern(@RequestParam email: String): Boolean {
+        // ok: kotlin-regex-injection
+        return Regex("[a-z0-9.]+@[a-z0-9.]+").matches(email)
+    }
+
+    @GetMapping("/r5/ok-plain")
+    fun plainContains(@RequestParam q: String): List<String> {
+        // ok: kotlin-regex-injection
+        return items.filter { it.contains(q, ignoreCase = true) }
+    }
+}

@@ -168,3 +168,26 @@ class FrameworkSources_java_xpath_injection {
         xpathEngine.evaluate("//user[name='" + v + "']", doc);
     }
 }
+
+// Fully qualified XPath types and the compile().evaluate() chain.
+class FullyQualified_java_xpath_injection {
+    public void fqn(javax.servlet.http.HttpServletRequest request, org.w3c.dom.Document xml) throws Exception {
+        String id = request.getParameter("id");
+        javax.xml.xpath.XPathFactory xpf = javax.xml.xpath.XPathFactory.newInstance();
+        javax.xml.xpath.XPath xp = xpf.newXPath();
+        String expression = "/Employees/Employee[@emplid='" + id + "']";
+        // ruleid: java-xpath-injection
+        String a = xp.evaluate(expression, xml);
+        // ruleid: java-xpath-injection
+        Object b = xp.compile(expression).evaluate(xml, javax.xml.xpath.XPathConstants.NODESET);
+    }
+
+    public void fqnVariableResolver(javax.servlet.http.HttpServletRequest request, org.w3c.dom.Document xml)
+            throws Exception {
+        String id = request.getParameter("id");
+        javax.xml.xpath.XPath xp = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        xp.setXPathVariableResolver(name -> id);
+        // ok: java-xpath-injection
+        String a = xp.evaluate("/Employees/Employee[@emplid=$id]", xml);
+    }
+}

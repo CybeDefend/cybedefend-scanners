@@ -120,3 +120,34 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5CommandInjectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  [HttpGet] public IActionResult Adv5Cmd1(string host) {
+    // ruleid: csharp-command-injection
+    Process.Start("ping", "-c 1 " + host); return Ok(); }
+  [HttpGet] public IActionResult Adv5Cmd2(string host) {
+    // ruleid: csharp-command-injection
+    var psi = new ProcessStartInfo("cmd.exe", "/c ping " + host); Process.Start(psi); return Ok(); }
+  [HttpGet] public IActionResult Adv5Cmd3(string host) {
+    // ruleid: csharp-command-injection
+    var p = new Process(); p.StartInfo.FileName = "/bin/sh"; p.StartInfo.Arguments = "-c \"ping " + host + "\""; p.Start(); return Ok(); }
+  [HttpGet] public IActionResult Adv5Cmd4(string host) {
+    // ok: csharp-command-injection
+    var psi = new ProcessStartInfo("ping"); psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("1"); psi.ArgumentList.Add(host); Process.Start(psi); return Ok(); }
+  [HttpGet] public IActionResult Adv5Cmd5(int count) {
+    // ok: csharp-command-injection
+    Process.Start("ping", "-c " + count + " localhost"); return Ok(); }
+  [HttpGet] public IActionResult Adv5Cmd6(string host) {
+    if (!System.Net.IPAddress.TryParse(host, out var ip)) return BadRequest();
+    // ok: csharp-command-injection
+    Process.Start("ping", "-c 1 " + ip); return Ok(); }
+  [HttpGet] public IActionResult Adv5Cmd7(string tool) {
+    // ruleid: csharp-command-injection
+    var psi = new ProcessStartInfo { FileName = tool, UseShellExecute = true }; Process.Start(psi); return Ok(); }
+}

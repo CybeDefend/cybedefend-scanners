@@ -103,3 +103,25 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5InsecureDeserializationController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public IActionResult Adv5D1() {
+    // ruleid: csharp-insecure-deserialization
+    var f = new BinaryFormatter(); return Ok(f.Deserialize(Request.Body)); }
+  public IActionResult Adv5D6(Stream st) {
+    // ruleid: csharp-insecure-deserialization
+    var f = new System.Runtime.Serialization.NetDataContractSerializer(); return Ok(f.Deserialize(st)); }
+  public IActionResult Adv5D7(string xml) {
+    // ruleid: csharp-insecure-deserialization
+    var s = new System.Web.Script.Serialization.JavaScriptSerializer(new System.Web.Script.Serialization.SimpleTypeResolver()); return Ok(s.DeserializeObject(xml)); }
+  public IActionResult Adv5D8(string data) {
+    // ruleid: csharp-insecure-deserialization
+    var lf = new System.Web.UI.LosFormatter(); return Ok(lf.Deserialize(data)); }
+  // code injection
+}

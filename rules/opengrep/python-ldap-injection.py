@@ -72,3 +72,20 @@ def regex_search():
     # re.search(pattern, text) is not an LDAP search.
     # ok: python-ldap-injection
     return str(re.search(r"^\w+$", request.args["uid"]))
+
+
+@app.route("/ldap3-any-name")
+def ldap3_any_name():
+    user = request.args["user"]
+    link = ldap3.Connection(server, auto_bind=True)
+    # ruleid: python-ldap-injection
+    link.search("dc=example,dc=org", f"(cn={user})")
+    # ok: python-ldap-injection
+    link.search("dc=example,dc=org", "(cn=" + ldap3.utils.conv.escape_filter_chars(user) + ")")
+    c3 = ldap3.Connection(server)
+    # ruleid: python-ldap-injection
+    c3.search("dc=example,dc=org", "(uid=%s)" % user, attributes=["mail"])
+    # A text search on an unrelated object.
+    # ok: python-ldap-injection
+    index.search("articles", "(title=%s)" % user)
+    return str(link.entries)

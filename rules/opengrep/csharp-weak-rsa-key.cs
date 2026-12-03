@@ -46,3 +46,24 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5WeakRsaKeyController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Rsa1() {
+    // ruleid: csharp-weak-rsa-key
+    var r = new RSACryptoServiceProvider(1024); }
+  void Adv5Rsa2() {
+    // ruleid: csharp-weak-rsa-key
+    var r = RSA.Create(512); }
+  void Adv5Rsa3() {
+    // ok: csharp-weak-rsa-key
+    var r = RSA.Create(2048); }
+  void Adv5Rsa4() {
+    // ruleid: csharp-weak-rsa-key
+    var r = RSA.Create(); r.KeySize = 1024; }
+}

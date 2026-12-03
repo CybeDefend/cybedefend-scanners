@@ -49,3 +49,8 @@ def forwarded(path, **kwargs):
 def save(model, path):
     # ok: python-torch-load-without-weights-only
     torch.save(model.state_dict(), path)
+
+
+def more_checkpoints(path):
+    # ok: python-torch-load-without-weights-only
+    return torch.load(path, map_location="cpu", weights_only=True)

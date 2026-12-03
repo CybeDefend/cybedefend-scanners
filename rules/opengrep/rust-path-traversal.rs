@@ -165,3 +165,48 @@ async fn through_helper(Query(d): Query<Download>) -> String {
     // todoruleid: rust-path-traversal
     read_local(&d.file)
 }
+
+// ---- Adversarial cases ----
+
+async fn r5_join(Path(name): Path<String>) -> Vec<u8> {
+    let p = std::path::Path::new("/srv/data").join(&name);
+    // ruleid: rust-path-traversal
+    tokio::fs::read(&p).await.unwrap_or_default()
+}
+
+async fn r5_canonical(Path(name): Path<String>) -> Vec<u8> {
+    let base = std::path::Path::new("/srv/data");
+    let p = base.join(&name).canonicalize().unwrap();
+    if !p.starts_with(base) {
+        return vec![];
+    }
+    // ok: rust-path-traversal
+    tokio::fs::read(&p).await.unwrap_or_default()
+}
+
+async fn r5_components(Path(name): Path<String>) -> Vec<u8> {
+    let rel = std::path::Path::new(&name);
+    if rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+        return vec![];
+    }
+    // ok: rust-path-traversal
+    std::fs::read(std::path::Path::new("/srv/data").join(rel)).unwrap_or_default()
+}
+
+async fn r5_remove(q: web::Query<Download>) -> HttpResponse {
+    // ruleid: rust-path-traversal
+    std::fs::remove_file(format!("/srv/uploads/{}", q.name));
+    HttpResponse::Ok().finish()
+}
+
+async fn r5_open_options(Path(name): Path<String>) -> String {
+    let target = format!("/srv/logs/{}.log", name);
+    // ruleid: rust-path-traversal
+    let f = std::fs::OpenOptions::new().append(true).open(&target);
+    String::new()
+}
+
+async fn r5_uuid(Path(id): Path<uuid::Uuid>) -> Vec<u8> {
+    // ok: rust-path-traversal
+    std::fs::read(format!("/srv/data/{}.bin", id)).unwrap_or_default()
+}

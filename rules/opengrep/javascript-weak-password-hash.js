@@ -49,3 +49,22 @@ async function preHash(password) {
   const prehashed = crypto.createHash("sha512").update(password).digest("hex");
   return bcrypt.hash(prehashed, 12);
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import crypto, { createCipheriv, randomBytes, createHash, timingSafeEqual } from "crypto";
+import CryptoJS from "crypto-js";
+
+// ruleid: javascript-weak-password-hash
+const h1 = crypto.createHash("md5").update(password).digest("hex");
+// ruleid: javascript-weak-password-hash
+const h2 = createHash("sha1").update(user.password + salt).digest("hex");
+// ruleid: javascript-weak-password-hash
+const h3 = CryptoJS.MD5(password).toString();
+// ruleid: javascript-weak-password-hash
+const h4 = crypto.createHash("sha256").update(req.body.password).digest("hex");
+// ok: javascript-weak-password-hash
+const h7 = crypto.createHash("md5").update(fileContents).digest("hex");
+// ok: javascript-weak-password-hash
+const h8 = crypto.createHash("sha256").update(apiToken).digest("hex");
+// ok: javascript-weak-password-hash
+const h9 = crypto.pbkdf2Sync(password, salt, 310000, 32, "sha256");

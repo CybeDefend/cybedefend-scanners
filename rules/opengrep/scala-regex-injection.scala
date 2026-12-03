@@ -84,3 +84,41 @@ object Routes {
     complete(Seq("a", "b").filter(_.matches(pattern)).mkString)
   }
 }
+
+// --- Adversarial cases ---
+class Round5SearchController @Inject() (cc: ControllerComponents, items: Seq[String]) extends AbstractController(cc) {
+  def stringOpsR(q: String) = Action { request =>
+    // ruleid: scala-regex-injection
+    val re = s".*$q.*".r
+    Ok(items.filter(i => re.findFirstIn(i).isDefined).mkString(","))
+  }
+
+  def optionMap = Action { request =>
+    request.getQueryString("pattern").map { p =>
+      // ruleid: scala-regex-injection
+      Ok(items.filter(_.matches(p)).mkString(","))
+    }.getOrElse(Ok(""))
+  }
+
+  def quoted(q: String) = Action { request =>
+    // ok: scala-regex-injection
+    val re = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(q))
+    Ok(items.filter(i => re.matcher(i).find()).mkString(","))
+  }
+
+  def scalaQuote(q: String) = Action { request =>
+    // ok: scala-regex-injection
+    val re = scala.util.matching.Regex.quote(q).r
+    Ok(items.filter(i => re.findFirstIn(i).isDefined).mkString(","))
+  }
+
+  def userTextConstantPattern(email: String) = Action { request =>
+    // ok: scala-regex-injection
+    Ok(email.matches("[a-z0-9.]+@[a-z0-9.]+").toString)
+  }
+
+  def plainContains(q: String) = Action { request =>
+    // ok: scala-regex-injection
+    Ok(items.filter(_.contains(q)).mkString(","))
+  }
+}

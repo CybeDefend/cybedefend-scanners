@@ -25,3 +25,11 @@ async function web(key, iv, data) {
   // ok: javascript-crypto-gcm-short-tag
   return crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, data);
 }
+
+// ---- More shapes
+import crypto from "crypto";
+
+// ruleid: javascript-crypto-gcm-short-tag
+const g3 = crypto.createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 4 });
+// ok: javascript-crypto-gcm-short-tag
+const g4 = crypto.createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });

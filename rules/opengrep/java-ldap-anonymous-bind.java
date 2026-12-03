@@ -35,3 +35,15 @@ public class Bind {
         settings.put("compression", "none");
     }
 }
+
+// Fully qualified names.
+class FullyQualified_java_ldap_anonymous_bind {
+    void environment() {
+        java.util.Hashtable<String, Object> env = new java.util.Hashtable<>();
+        // ruleid: java-ldap-anonymous-bind
+        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "none");
+        java.util.Hashtable<String, Object> bound = new java.util.Hashtable<>();
+        // ok: java-ldap-anonymous-bind
+        bound.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
+    }
+}

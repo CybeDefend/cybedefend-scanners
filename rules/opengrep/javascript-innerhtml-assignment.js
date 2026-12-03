@@ -105,3 +105,33 @@ async function fromApi(el) {
   // todoruleid: javascript-innerhtml-assignment
   el.innerHTML = (await res.json()).html; // stored XSS from an API response is not modelled as a source
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import DOMPurify from "dompurify";
+
+function render(el, data) {
+  // ruleid: javascript-innerhtml-assignment
+  document.write("<p>" + location.hash.slice(1) + "</p>");
+  // ok: javascript-innerhtml-assignment
+  el.innerHTML = "";
+  // ok: javascript-innerhtml-assignment
+  el.innerHTML = "<b>loading</b>";
+  // ok: javascript-innerhtml-assignment
+  el.textContent = data.name;
+  // ok: javascript-innerhtml-assignment
+  el.innerHTML = DOMPurify.sanitize(data.html);
+  // ok: javascript-innerhtml-assignment
+  el.innerHTML = escapeHtml(data.name);
+  // (other rule) browser-open-redirect
+  window.location.href = new URLSearchParams(location.search).get("next");
+  // (other rule) browser-open-redirect
+  location.assign(new URL(location.href).searchParams.get("returnUrl"));
+  // (other rule) browser-open-redirect
+  window.location.href = "/login";
+  // (other rule) browser-open-redirect
+  window.location.href = "/items/" + data.id;
+  // (other rule) postmessage-wildcard-origin
+  parent.postMessage({ token: data.token }, "*");
+  // (other rule) postmessage-wildcard-origin
+  parent.postMessage({ token: data.token }, "https://app.example.com");
+}

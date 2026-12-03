@@ -29,3 +29,16 @@ func configure(_ app: Application) async throws {
     // ok: swift-jwt-hardcoded-secret
     app.jwt.signers.use(.hs256(key: ""))
 }
+
+
+// --- adversarial cases ---
+func configureSigners(app: Application, fromEnv: String) async throws {
+    // ruleid: swift-jwt-hardcoded-secret
+    app.jwt.signers.use(.hs256(key: "change-me-in-production"))
+    // ok: swift-jwt-hardcoded-secret
+    app.jwt.signers.use(.hs256(key: fromEnv))
+    // ok: swift-jwt-hardcoded-secret
+    app.jwt.signers.use(.hs256(key: Environment.get("JWT_SECRET") ?? ""))
+    // ruleid: swift-jwt-hardcoded-secret
+    await app.jwt.keys.add(hmac: "change-me-in-production", digestAlgorithm: .sha256)
+}

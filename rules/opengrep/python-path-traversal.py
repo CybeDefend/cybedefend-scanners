@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 from django.http import FileResponse
+from django.views import View
 from fastapi import FastAPI
 from fastapi.responses import FileResponse as FastFileResponse
 from flask import Flask, request, send_file, send_from_directory
@@ -223,3 +224,102 @@ def cell():
     blob = conn.download_binary_data(cur, data)
     # ok: python-path-traversal
     return send_file(BytesIO(blob), as_attachment=True, download_name="binary_data")
+
+
+@app.route("/dots-guard")
+def dots_guard():
+    name = request.args.get("name", "")
+    if "../" in name:
+        return "File name must not include a parent directory", 400
+    # ok: python-path-traversal
+    return open(f"/srv/reports/{name}").read()
+
+
+@app.route("/dots-guard-2")
+def dots_guard_2():
+    name = request.args.get("name", "")
+    if ".." not in name:
+        # ok: python-path-traversal
+        return open("/srv/reports/" + name).read()
+    return "no", 400
+
+
+@app.route("/dot-only")
+def dot_only():
+    name = request.args.get("name", "")
+    # A test for a single dot or an extension does not stop "../".
+    if "." in name:
+        # ruleid: python-path-traversal
+        return open("/srv/reports/" + name).read()
+    return "no", 400
+
+
+@app.route("/path-var")
+def path_var():
+    target = pathlib.Path("/srv/reports") / request.args["name"]
+    # ruleid: python-path-traversal
+    body = target.read_text()
+    # ruleid: python-path-traversal
+    with target.open() as handle:
+        body += handle.read()
+    fixed = pathlib.Path("/srv/reports") / "summary.txt"
+    # ok: python-path-traversal
+    return body + fixed.read_text()
+
+
+@app.route("/path-var-checked")
+def path_var_checked():
+    base = pathlib.Path("/srv/reports").resolve()
+    target = (base / request.args["name"]).resolve()
+    if not target.is_relative_to(base):
+        return "no", 400
+    # ok: python-path-traversal
+    return target.read_text()
+
+
+@app.route("/not-a-path")
+def not_a_path():
+    upload = request.files["doc"]
+    # An uploaded file object, not a path built from the request.
+    # ok: python-path-traversal
+    return upload.read_text()
+
+
+@app.route("/sliced-name")
+def sliced_name():
+    raw = request.args.get("name", "")
+    name = raw[1:]
+    # ruleid: python-path-traversal
+    return open("/srv/reports/" + name).read()
+
+
+@app.route("/validated-result")
+def validated_result():
+    path = validate_path_is_safe(request.args.get("path"))
+    # ok: python-path-traversal
+    return open(os.path.join("/srv/artifacts", path)).read()
+
+
+@app.route("/validated-effect")
+def validated_effect():
+    path = request.args.get("path")
+    check_file_path(path)
+    # ok: python-path-traversal
+    return open(os.path.join("/srv/artifacts", path)).read()
+
+
+@app.route("/renamed-only")
+def renamed_only():
+    # A helper that only builds the path does not check it.
+    path = build_artifact_location(request.args.get("path"))
+    # todoruleid: python-path-traversal
+    return open(path).read()
+
+
+class ReportDownloadView(View):
+    def get(self, request, *args, **kwargs):
+        # ruleid: python-path-traversal
+        handle = open(os.path.join("/srv/reports", self.kwargs["name"]), "rb")
+        # ok: python-path-traversal
+        safe = open(os.path.join("/srv/reports", os.path.basename(self.kwargs["name"])), "rb")
+        return FileResponse(handle), safe

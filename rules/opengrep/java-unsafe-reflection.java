@@ -158,3 +158,20 @@ class FrameworkSources_java_unsafe_reflection {
         Class.forName("com.example.handlers." + v);
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_unsafe_reflection {
+    static final java.util.Map<String, String> HANDLERS = java.util.Map.of("csv", "com.example.CsvHandler");
+
+    void load(javax.servlet.http.HttpServletRequest req) throws Exception {
+        String c = req.getParameter("c");
+        // ruleid: java-unsafe-reflection
+        Object o = Class.forName(c).getDeclaredConstructor().newInstance();
+        // ruleid: java-unsafe-reflection
+        Class<?> k = Thread.currentThread().getContextClassLoader().loadClass(c);
+        // ok: java-unsafe-reflection
+        Object s = Class.forName(HANDLERS.get(c)).getDeclaredConstructor().newInstance();
+        // ok: java-unsafe-reflection
+        Class<?> fixed = Class.forName("com.example.CsvHandler");
+    }
+}

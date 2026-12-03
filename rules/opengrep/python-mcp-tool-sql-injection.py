@@ -94,3 +94,27 @@ def run_command(command: str) -> str:
     # implementation reaches a shell.
     # ok: python-mcp-tool-sql-injection
     return executor.execute(command)
+
+
+@app.read_resource()
+async def read_resource(uri: AnyUrl) -> str:
+    """The table name is cut out of the resource URI."""
+    uri_text = str(uri)
+    table = uri_text[8:].split("/")[0]
+    cursor = connection.cursor()
+    # ruleid: python-mcp-tool-sql-injection
+    cursor.execute(f"SELECT * FROM {table} LIMIT 100")
+    checked = validate_identifier(table)
+    return str(cursor.fetchall())
+
+
+@app.read_resource()
+async def read_resource_checked(uri: AnyUrl) -> str:
+    """Only a known table name reaches the statement."""
+    table = str(uri).split("/")[-1]
+    if table not in KNOWN_TABLES:
+        raise ValueError("unknown table")
+    cursor = connection.cursor()
+    # ok: python-mcp-tool-sql-injection
+    cursor.execute(f"SELECT * FROM {table} LIMIT 100")
+    return str(cursor.fetchall())

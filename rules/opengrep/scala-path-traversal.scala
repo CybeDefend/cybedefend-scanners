@@ -145,3 +145,93 @@ class FileServlet extends ScalatraServlet {
     new FileInputStream(new File("/srv/raw", path))
   }
 }
+
+// --- Adversarial cases ---
+
+class Round5FileController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  private val baseDir = new File("/var/app/files")
+
+  def parent(dir: String) = Action { request =>
+    // ruleid: scala-path-traversal
+    Ok.sendFile(new File(dir, "report.txt"))
+  }
+
+  def interpolated(name: String) = Action { request =>
+    // ruleid: scala-path-traversal
+    Ok.sendFile(new File(s"/var/app/files/$name"))
+  }
+
+  def nioResolve(name: String) = Action { request =>
+    val target = baseDir.toPath.resolve(name)
+    // ruleid: scala-path-traversal
+    Ok(Files.readAllBytes(target))
+  }
+
+  def upload = Action(parse.multipartFormData) { request =>
+    request.body.file("doc").map { part =>
+      // ruleid: scala-path-traversal
+      part.ref.moveTo(new File(baseDir, part.filename), replace = true)
+      Ok("stored")
+    }.getOrElse(BadRequest("missing"))
+  }
+
+  def optionDefault = Action { request =>
+    val name = request.getQueryString("name").getOrElse("index.html")
+    // ruleid: scala-path-traversal
+    Ok(Source.fromFile("/var/app/files/" + name).mkString)
+  }
+
+  def prefixWithoutSeparator(name: String) = Action { request =>
+    val target = new File(baseDir, name)
+    if (!target.getCanonicalPath.startsWith(baseDir.getCanonicalPath)) throw new SecurityException("outside")
+    // The prefix test is reported by scala-partial-path-traversal.
+    // ok: scala-path-traversal
+    Ok(Files.readAllBytes(target.toPath))
+  }
+
+  // --- negatives ---
+
+  def uploadNameOnly = Action(parse.multipartFormData) { request =>
+    request.body.file("doc").map { part =>
+      val leaf = Paths.get(part.filename).getFileName.toString
+      // ok: scala-path-traversal
+      part.ref.moveTo(new File(baseDir, leaf), replace = true)
+      Ok("stored")
+    }.getOrElse(BadRequest("missing"))
+  }
+
+  def contained(name: String) = Action { request =>
+    val target = baseDir.toPath.resolve(name).normalize()
+    if (!target.startsWith(baseDir.toPath)) throw new SecurityException("outside")
+    // ok: scala-path-traversal
+    Ok(Files.readAllBytes(target))
+  }
+
+  def dotsRejected(name: String) = Action { request =>
+    if (name.contains("..")) throw new IllegalArgumentException("bad name")
+    // ok: scala-path-traversal
+    Ok.sendFile(new File(baseDir, name))
+  }
+
+  def regexChecked(name: String) = Action { request =>
+    require(name.matches("[A-Za-z0-9_-]+"), "bad name")
+    // ok: scala-path-traversal
+    Ok.sendFile(new File(baseDir, s"$name.json"))
+  }
+
+  def matchAllowlist(page: String) = Action { request =>
+    val file = page match {
+      case "terms"   => "terms.html"
+      case "privacy" => "privacy.html"
+      case _         => throw new IllegalArgumentException("unknown")
+    }
+    // ok: scala-path-traversal
+    Ok.sendFile(new File(baseDir, file))
+  }
+
+  def numeric(id: String) = Action { request =>
+    val n = id.toLong
+    // ok: scala-path-traversal
+    Ok.sendFile(new File(baseDir, s"$n.pdf"))
+  }
+}

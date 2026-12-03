@@ -73,3 +73,25 @@ class CatalogController @Inject() (cc: ControllerComponents, doc: Document) exte
     xpath.evaluate(path, doc)
   }
 }
+
+// --- Adversarial cases ---
+class Round5XPathController @Inject() (cc: ControllerComponents, doc: Document) extends AbstractController(cc) {
+  def role(user: String) = Action { request =>
+    val xpath = XPathFactory.newInstance().newXPath()
+    // ruleid: scala-xpath-injection
+    Ok(xpath.evaluate(s"/users/user[@name='$user']/role", doc))
+  }
+
+  def byIndex(index: String) = Action { request =>
+    val xpath = XPathFactory.newInstance().newXPath()
+    val i = index.toInt
+    // ok: scala-xpath-injection
+    Ok(xpath.evaluate(s"/users/user[$i]/name", doc))
+  }
+
+  def constant = Action { request =>
+    val xpath = XPathFactory.newInstance().newXPath()
+    // ok: scala-xpath-injection
+    Ok(xpath.evaluate("/users/user[1]/name", doc))
+  }
+}

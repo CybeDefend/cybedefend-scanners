@@ -99,3 +99,16 @@ function streaming(req, res) {
   // ok: javascript-decompression-bomb
   req.pipe(zlib.createGunzip()).pipe(res);
 }
+
+// ---- More shapes
+import zlib from "zlib";
+
+// ---- decompression
+app2.post("/unpack", (req, res) => {
+  // ruleid: javascript-decompression-bomb
+  zlib.gunzip(req.body, (err, out) => res.send(out));
+});
+app2.post("/unpack2", (req, res) => {
+  // ok: javascript-decompression-bomb
+  zlib.gunzip(req.body, { maxOutputLength: 10 * 1024 * 1024 }, (err, out) => res.send(out));
+});

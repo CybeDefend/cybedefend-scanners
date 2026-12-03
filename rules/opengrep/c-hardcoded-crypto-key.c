@@ -54,3 +54,35 @@ void cipher_only(EVP_CIPHER_CTX *ctx) {
     // ok: c-hardcoded-crypto-key
     EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL);
 }
+
+
+/* --- adversarial cases --- */
+int seal_with_literal(EVP_CIPHER_CTX *ctx, const unsigned char *iv) {
+    // ruleid: c-hardcoded-crypto-key
+    return EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, (const unsigned char *)"0123456789abcdef0123456789abcdef", iv);
+}
+
+int seal_with_loaded_key(EVP_CIPHER_CTX *ctx, const unsigned char *iv, FILE *keyfile) {
+    unsigned char key[32] = {0};
+    if (fread(key, 1, sizeof(key), keyfile) != sizeof(key)) return 0;
+    // ok: c-hardcoded-crypto-key
+    return EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, key, iv);
+}
+
+int seal_with_parameter(EVP_CIPHER_CTX *ctx, const unsigned char *key, const unsigned char *iv) {
+    // ok: c-hardcoded-crypto-key
+    return EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, key, iv);
+}
+
+int two_step_init(EVP_CIPHER_CTX *ctx, const unsigned char *iv) {
+    /* cipher chosen first, key set later with a NULL cipher: the key argument is still the literal array */
+    static const unsigned char fixed[16] = { 0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0xfe, 1, 2, 3, 4, 5, 6, 7, 8 };
+    EVP_EncryptInit_ex(ctx, EVP_aes_128_gcm(), NULL, NULL, NULL);
+    // ruleid: c-hardcoded-crypto-key
+    return EVP_EncryptInit_ex(ctx, NULL, NULL, fixed, iv);
+}
+
+int mac_with_literal(const unsigned char *msg, size_t n, unsigned char *out, unsigned int *outlen) {
+    // ruleid: c-hardcoded-crypto-key
+    return HMAC(EVP_sha256(), "service-shared-secret", 21, msg, n, out, outlen) != NULL;
+}

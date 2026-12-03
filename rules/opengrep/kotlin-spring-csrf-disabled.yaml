@@ -16,6 +16,11 @@ rules:
           - pattern: $H.csrf().disable()
           - pattern: |
               $H.csrf { it.disable() }
+          # Named lambda parameter: csrf { spec -> spec.disable() }
+          - pattern-regex: \.csrf\s*\{\s*(\w+)\s*->\s*\1\.disable\(\)\s*\}
+          # Method reference: csrf(AbstractHttpConfigurer<*, *>::disable),
+          # csrf(ServerHttpSecurity.CsrfSpec::disable).
+          - pattern-regex: \.csrf\(\s*[\w.]+(<[^>()]*>)?::disable\s*\)
           - pattern: |
               csrf { disable() }
       - pattern-not-inside: <... SessionCreationPolicy.STATELESS ...>

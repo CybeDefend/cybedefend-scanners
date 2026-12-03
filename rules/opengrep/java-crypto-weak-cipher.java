@@ -41,3 +41,25 @@ public class WeakCiphers {
         String label = "DES";
     }
 }
+
+// Fully qualified names, provider argument, look-alike receivers.
+class FullyQualified_java_crypto_weak_cipher {
+    void names(byte[] key) throws Exception {
+        // ruleid: java-crypto-weak-cipher
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding", "SunJCE");
+        // ruleid: java-crypto-weak-cipher
+        javax.crypto.SecretKey k = javax.crypto.KeyGenerator.getInstance("DES").generateKey();
+        // ruleid: java-crypto-weak-cipher
+        javax.crypto.Cipher p = javax.crypto.Cipher.getInstance("DESede/ECB/PKCS5Padding", java.security.Security.getProvider("SunJCE"));
+        // ruleid: java-crypto-weak-cipher
+        java.security.Key spec = new javax.crypto.spec.SecretKeySpec(key, "Blowfish");
+        // ok: java-crypto-weak-cipher
+        javax.crypto.Cipher g = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding", "SunJCE");
+        // ok: java-crypto-weak-cipher
+        javax.crypto.SecretKey a = javax.crypto.KeyGenerator.getInstance("AES").generateKey();
+        // ok: java-crypto-weak-cipher
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("DES");
+        // ok: java-crypto-weak-cipher
+        Object other = CodecRegistry.getInstance("DES");
+    }
+}

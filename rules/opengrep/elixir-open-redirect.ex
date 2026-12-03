@@ -61,3 +61,80 @@ defmodule MyAppWeb.LinkLive do
     {:noreply, redirect(socket, external: href)}
   end
 end
+
+defmodule MyAppWeb.Round5RedirectController do
+  use MyAppWeb, :controller
+
+  def clauses(conn, %{"next" => next}) do
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: next)
+  end
+
+  def clauses(conn, _params), do: redirect(conn, to: "/")
+
+  def piped(conn, %{"next" => next}) do
+    # ruleid: elixir-open-redirect
+    conn |> put_flash(:info, "ok") |> redirect(external: next)
+  end
+
+  def host_checked(conn, %{"next" => next}) do
+    if URI.parse(next).host == "app.example.com" do
+      # ok: elixir-open-redirect
+      redirect(conn, external: next)
+    else
+      redirect(conn, to: "/")
+    end
+  end
+
+  def host_allowlist(conn, %{"next" => next}) do
+    uri = URI.parse(next)
+
+    if uri.host in @allowed_hosts do
+      # ok: elixir-open-redirect
+      redirect(conn, external: next)
+    else
+      redirect(conn, to: "/")
+    end
+  end
+
+  def base_then_path(conn, %{"id" => id}) do
+    base = Application.fetch_env!(:my_app, :docs_url)
+    # ok: elixir-open-redirect
+    conn = redirect(conn, external: base <> "/articles/" <> id)
+    # ok: elixir-open-redirect
+    redirect(conn, external: "#{base}/articles/#{id}")
+  end
+
+  def tainted_base(conn, %{"site" => site, "id" => id}) do
+    # ruleid: elixir-open-redirect
+    conn = redirect(conn, external: site <> "/articles/" <> id)
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: "#{site}/articles/#{id}")
+  end
+
+  def allowlisted(conn, %{"next" => next}) do
+    if next in ["https://docs.example.com", "https://status.example.com"] do
+      # ok: elixir-open-redirect
+      redirect(conn, external: next)
+    else
+      redirect(conn, to: "/")
+    end
+  end
+end
+
+defmodule MyAppWeb.Round5OauthController do
+  use MyAppWeb, :controller
+
+  # The URL is built by the module's own function from the provider name.
+  def request(conn, %{"provider" => provider}) do
+    # ok: elixir-open-redirect
+    redirect(conn, external: authorize_url!(provider))
+  end
+
+  def raw(conn, %{"next" => next}) do
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: to_string(next))
+  end
+
+  defp authorize_url!("github"), do: "https://github.com/login/oauth/authorize"
+end

@@ -69,3 +69,17 @@ Route::get('/go/{target}', function ($target) {
     // ruleid: php-laravel-open-redirect
     return redirect()->away($target);
 });
+
+// ---- Adversarial cases ----
+class Adv5LaravelController
+{
+  function adv5_la8(Request $request) {
+    // ruleid: php-laravel-open-redirect
+    return redirect($request->input('next')); }
+  function adv5_la9(Request $request) {
+    // ok: php-laravel-open-redirect
+    return redirect()->route('home', ['q' => $request->input('q')]); }
+  function adv5_la10(Request $request) {
+    // ruleid: php-laravel-open-redirect
+    return redirect()->away($request->query('url')); }
+}

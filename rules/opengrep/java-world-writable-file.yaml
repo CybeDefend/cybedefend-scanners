@@ -14,16 +14,22 @@ rules:
       Files.createFile(path, PosixFilePermissions.asFileAttribute(...)).
     pattern-either:
       - patterns:
-          - pattern: PosixFilePermissions.fromString("$PERM")
+          - pattern-either:
+              - pattern: PosixFilePermissions.fromString("$PERM")
+              - pattern: java.nio.file.attribute.PosixFilePermissions.fromString("$PERM")
           - metavariable-regex:
               metavariable: $PERM
               regex: ^[r-][w-][xsS-][r-][w-][xsS-][r-]w[xtT-]$
       - pattern: $SET.add(PosixFilePermission.OTHERS_WRITE)
+      - pattern: $SET.add(java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE)
       - pattern: EnumSet.of(..., PosixFilePermission.OTHERS_WRITE, ...)
+      - pattern: EnumSet.of(..., java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE, ...)
       - pattern: Set.of(..., PosixFilePermission.OTHERS_WRITE, ...)
+      - pattern: Set.of(..., java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE, ...)
       - pattern: $SET.add(OTHERS_WRITE)
       - pattern: EnumSet.of(..., OTHERS_WRITE, ...)
       - pattern: (File $F).setWritable(true, false)
+      - pattern: (java.io.File $F).setWritable(true, false)
     metadata:
       cwe:
         - "CWE-732: Incorrect Permission Assignment for Critical Resource"

@@ -54,3 +54,11 @@ app.whenReady().then(() => {
   // ok: javascript-electron-permission-handler-allow-all
   ses.setPermissionCheckHandler(() => false);
 });
+
+// ---- More shapes
+import { app, BrowserWindow, shell, session, ipcMain } from "electron";
+
+// ruleid: javascript-electron-permission-handler-allow-all
+session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => callback(true));
+// ok: javascript-electron-permission-handler-allow-all
+session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => callback(permission === "notifications"));

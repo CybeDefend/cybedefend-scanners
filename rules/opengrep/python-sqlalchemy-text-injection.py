@@ -83,3 +83,17 @@ def from_dependency(db: Session = Depends(get_session)):
 def migration(conn, table):
     # ok: python-sqlalchemy-text-injection
     conn.execute(text(f"ANALYZE {table}"))
+
+
+@app.route("/more-text")
+def more_text():
+    column = request.args.get("sort", "id")
+    # ruleid: python-sqlalchemy-text-injection
+    ordered = db.session.query(User).order_by(text(column)).all()
+    # ok: python-sqlalchemy-text-injection
+    bound = db.session.execute(text("SELECT * FROM users WHERE name = :name"), {"name": column}).all()
+    if column not in ("id", "name", "created_at"):
+        column = "id"
+    # ok: python-sqlalchemy-text-injection
+    checked = db.session.execute(text("SELECT * FROM users ORDER BY " + column)).all()
+    return str(len(ordered) + len(bound) + len(checked))

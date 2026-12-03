@@ -42,3 +42,23 @@ class UserController
         return [$user, $post, $all];
     }
 }
+
+// ---- Adversarial cases ----
+class Adv5LaravelController
+{
+  function adv5_la11(Request $request) {
+    // ruleid: php-laravel-mass-assignment
+    return User::create($request->all()); }
+  function adv5_la12(Request $request) {
+    // ok: php-laravel-mass-assignment
+    return User::create($request->only(['name', 'email'])); }
+  function adv5_la13(Request $request) {
+    // ok: php-laravel-mass-assignment
+    return User::create($request->validated()); }
+  function adv5_la14(Request $request, User $user) {
+    // ruleid: php-laravel-mass-assignment
+    $user->forceFill($request->all())->save(); }
+  function adv5_la15(Request $request, User $user) {
+    // ruleid: php-laravel-mass-assignment
+    $user->update($request->all()); }
+}

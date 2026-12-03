@@ -1,4 +1,7 @@
 # Annotated test file for python-pickle-loads. Deliberately vulnerable: do not run.
+import io
+import joblib
+import cloudpickle
 import base64
 import json
 import marshal
@@ -144,3 +147,26 @@ def cached(key):
     blob = cache.get(f"state:{key}")
     # ok: python-pickle-loads
     return pickle.loads(blob)
+
+
+@app.route("/more-loaders", methods=["POST"])
+def more_loaders():
+    blob = request.get_data()
+    # ruleid: python-pickle-loads
+    first = cloudpickle.loads(blob)
+    # ruleid: python-pickle-loads
+    second = joblib.load(io.BytesIO(blob))
+    # ok: python-pickle-loads
+    third = json.loads(blob)
+    # A model file shipped with the application.
+    # ok: python-pickle-loads
+    fourth = joblib.load("models/classifier.joblib")
+    return str([first, second, third, fourth])
+
+
+@app.route("/sliced-cookie")
+def sliced_cookie():
+    raw = request.cookies.get("state", "")
+    payload = raw[len("v1:"):]
+    # ruleid: python-pickle-loads
+    return str(pickle.loads(base64.b64decode(payload)))

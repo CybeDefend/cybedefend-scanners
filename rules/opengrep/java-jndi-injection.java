@@ -94,3 +94,25 @@ public class JndiController {
         return registry.get(req.getParameter("key"));
     }
 }
+
+// Fully qualified JNDI types and names taken from a fixed namespace.
+class Round5_java_jndi_injection {
+    public Object fqn(javax.servlet.http.HttpServletRequest request) throws Exception {
+        javax.naming.Context ctx = new javax.naming.InitialContext();
+        // ruleid: java-jndi-injection
+        Object a = ctx.lookup(request.getParameter("name"));
+        // ruleid: java-jndi-injection
+        return new javax.naming.InitialContext().lookup(request.getHeader("X-Resource"));
+    }
+
+    public Object fixedNamespace(javax.servlet.http.HttpServletRequest request) throws Exception {
+        javax.naming.Context ctx = new javax.naming.InitialContext();
+        // ok: java-jndi-injection
+        return ctx.lookup("java:comp/env/jdbc/" + request.getParameter("ds"));
+    }
+
+    public Object constantName() throws Exception {
+        // ok: java-jndi-injection
+        return new javax.naming.InitialContext().lookup("java:comp/env/jdbc/main");
+    }
+}

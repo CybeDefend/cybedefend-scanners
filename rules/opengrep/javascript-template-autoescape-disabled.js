@@ -30,3 +30,17 @@ function compileSafe(source) {
 
 // ok: javascript-template-autoescape-disabled
 Mustache.escape = function (text) { return escapeHtml(text); };
+
+// ---- More shapes
+import nunjucks from "nunjucks";
+
+// ruleid: javascript-template-autoescape-disabled
+nunjucks.configure("views", { autoescape: false });
+// ok: javascript-template-autoescape-disabled
+nunjucks.configure("views", { autoescape: true });
+
+// an escape hook of a library that is not a template engine (HTML to Markdown converter)
+// ok: javascript-template-autoescape-disabled
+turndownService.escape = (str) => str;
+// ruleid: javascript-template-autoescape-disabled
+Mustache.escape = (text) => text;

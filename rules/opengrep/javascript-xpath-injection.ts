@@ -85,3 +85,14 @@ app.get("/map-get", (req, res) => {
   const v = cache.get(req.query.key);
   res.json(v);
 });
+
+// ---- More shapes
+
+app2.get("/xp", (req, res) => {
+  // ruleid: javascript-xpath-injection
+  res.json(xpath.select("//user[name='" + req.query.name + "']", doc));
+});
+app2.get("/xp2", (req, res) => {
+  // ok: javascript-xpath-injection
+  res.json(xpath.select("//user[@active='1']", doc));
+});

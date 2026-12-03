@@ -151,3 +151,49 @@ function wp_archive_heading()
     // ruleid: php-tainted-xss
     echo '<h2>' . $color . '</h2>';
 }
+
+// ---- Adversarial cases ----
+function adv5_x1() {
+  // ruleid: php-tainted-xss
+  echo "Hello " . $_GET['name']; }
+function adv5_x2() {
+  // ok: php-tainted-xss
+  echo "Hello " . htmlspecialchars($_GET['name'], ENT_QUOTES, 'UTF-8'); }
+function adv5_x3() {
+  // ruleid: php-tainted-xss
+  print("<a href='" . $_GET['u'] . "'>x</a>"); }
+function adv5_x4() {
+  // ruleid: php-tainted-xss
+  printf("<b>%s</b>", $_POST['n']); }
+function adv5_x5() {
+  // ok: php-tainted-xss
+  echo json_encode(['n' => $_GET['n']]); }
+function adv5_x6() {
+  // ok: php-tainted-xss
+  echo intval($_GET['n']); }
+function adv5_x7() {
+  // ruleid: php-tainted-xss
+  die("Invalid value: " . $_GET['v']); }
+function adv5_x8() {
+  // ok: php-tainted-xss
+  echo strip_tags($_GET['n']); }
+function adv5_x9() {
+  // ruleid: php-tainted-xss
+  ?><input value="<?= $_GET['q'] ?>"><?php }
+function adv5_x11() {
+  // ok: php-tainted-xss
+  echo esc_attr($_GET['q']); }
+function adv5_x12() {
+  // ruleid: php-tainted-xss
+  echo sprintf('<p>%s</p>', $_COOKIE['c']); }
+function adv5_xss1() {
+  // ok: php-tainted-xss
+  echo "<input value='" . h($_GET['q']) . "'>"; }
+function adv5_typed_tool_result(Request $request) {
+  // ok: php-tainted-xss
+  return Response::make(Response::error(trans('tool.username_taken', ['username' => $request->get('username')])));
+}
+function adv5_html_response(Request $request) {
+  // ruleid: php-tainted-xss
+  return Response::make('<p>Unknown user ' . $request->get('username') . '</p>');
+}

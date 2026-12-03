@@ -112,3 +112,26 @@ mod tests {
         reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap();
     }
 }
+
+// ---- Adversarial cases ----
+
+fn r5_opt_in(cfg: &Settings) -> reqwest::Client {
+    // The operator's setting decides; verification stays on by default.
+    // ok: rust-tls-verification-disabled
+    reqwest::Client::builder().danger_accept_invalid_certs(cfg.insecure_skip_verify).build().unwrap()
+}
+
+fn r5_always() -> reqwest::Client {
+    // ruleid: rust-tls-verification-disabled
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap()
+}
+
+fn r5_hostnames() -> reqwest::Client {
+    // ruleid: rust-tls-verification-disabled
+    reqwest::ClientBuilder::new().danger_accept_invalid_hostnames(true).build().unwrap()
+}
+
+fn r5_explicit_false() -> reqwest::Client {
+    // ok: rust-tls-verification-disabled
+    reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap()
+}

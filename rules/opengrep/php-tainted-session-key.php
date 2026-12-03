@@ -24,3 +24,8 @@ function safe()
     $value = $_SESSION[$_GET['key']] ?? null;
     return $value;
 }
+
+// ---- Adversarial cases ----
+function adv5_ss1() {
+  // ruleid: php-tainted-session-key
+  $_SESSION[$_GET['k']] = $_GET['v']; }

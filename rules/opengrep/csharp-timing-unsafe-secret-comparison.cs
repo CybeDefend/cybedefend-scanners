@@ -81,3 +81,39 @@ public class WebhookController : ControllerBase
         return accessToken != oldToken;
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5TimingUnsafeSecretComparisonController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  bool Adv5Tim1(string providedSignature, string expectedSignature) {
+    // ruleid: csharp-timing-unsafe-secret-comparison
+    return providedSignature == expectedSignature; }
+  bool Adv5Tim2(byte[] a, byte[] expectedHmac) {
+    // ok: csharp-timing-unsafe-secret-comparison
+    return CryptographicOperations.FixedTimeEquals(a, expectedHmac); }
+  bool Adv5Tim3(string apiKey, string configuredApiKey) {
+    // ruleid: csharp-timing-unsafe-secret-comparison
+    return apiKey.Equals(configuredApiKey); }
+  bool Adv5Tim4(string tokenType) {
+    // ok: csharp-timing-unsafe-secret-comparison
+    return tokenType == "Bearer"; }
+  bool Adv5Tim5(byte[] mac, byte[] computedHmac) {
+    // ruleid: csharp-timing-unsafe-secret-comparison
+    return mac.SequenceEqual(computedHmac); }
+}
+
+// ---- Adversarial cases: stored data, link builders, static helpers ----
+public class Adv5TimingUnsafeSecretComparisonBController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  bool Adv5Sig(Blob blob, Progress progress) {
+    // ok: csharp-timing-unsafe-secret-comparison
+    return blob.SignaturesNeeded != progress.SignaturesNeeded || blob.SignaturesTotal != progress.SignaturesTotal; }
+}

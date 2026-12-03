@@ -31,3 +31,11 @@ defmodule MyAppWeb.PrefsController do
     |> send_resp(204, "")
   end
 end
+
+# Adversarial cases (evasions and their safe twins).
+defmodule Round5CookieSecurityDisabledWeb.Endpoint do
+  use Phoenix.Endpoint, otp_app: :probe
+
+  # ruleid: elixir-cookie-security-disabled
+  plug Plug.Session, store: :cookie, key: "_probe_key", signing_salt: "abc", http_only: false
+end

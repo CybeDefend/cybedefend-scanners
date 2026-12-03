@@ -30,3 +30,17 @@ void more(EVP_PKEY_CTX *ctx, DSA *dsa, mbedtls_rsa_context *rsa, int bits) {
     // ok: c-weak-rsa-key
     mbedtls_rsa_gen_key(rsa, mbedtls_ctr_drbg_random, &drbg, 2048, 65537);
 }
+
+
+/* --- adversarial cases --- */
+int make_keys(EVP_PKEY_CTX *ctx, RSA *rsa, BIGNUM *e, int configured_bits) {
+    // ruleid: c-weak-rsa-key
+    int a = EVP_PKEY_CTX_set_rsa_keygen_bits(ctx, 1024);
+    // ok: c-weak-rsa-key
+    int b = EVP_PKEY_CTX_set_rsa_keygen_bits(ctx, 3072);
+    // ok: c-weak-rsa-key
+    int c = RSA_generate_key_ex(rsa, configured_bits, e, NULL);
+    // ok: c-weak-rsa-key
+    int d = RSA_generate_key_ex(rsa, 2048, e, NULL);
+    return a + b + c + d;
+}

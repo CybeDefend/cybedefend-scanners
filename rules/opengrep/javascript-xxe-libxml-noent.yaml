@@ -11,14 +11,21 @@ rules:
       server send requests to internal hosts. Remove noent (it is off by
       default) and keep dtdload and dtdvalid off for documents that do not
       come from a trusted source.
-    patterns:
-      - pattern-either:
-          - pattern: '$LIBXML.$PARSE($XML, {..., noent: true, ...}, ...)'
-          - pattern: 'new $LIBXML.SaxParser({..., noent: true, ...})'
-      - metavariable-regex:
-          metavariable: $PARSE
-          regex: ^(parseXml|parseXmlString|parseXmlAsync|parseHtml|parseHtmlString|parseXmlFile)$
-      - pattern-not: $LIBXML.$PARSE("...", ...)
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: '$LIBXML.$PARSE($XML, {..., noent: true, ...}, ...)'
+              - pattern: '$LIBXML.$PARSE($XML, {..., replaceEntities: true, ...}, ...)'
+              - pattern: '$PARSE($XML, {..., noent: true, ...}, ...)'
+              - pattern: '$PARSE($XML, {..., replaceEntities: true, ...}, ...)'
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(parseXml|parseXmlString|parseXmlAsync|parseHtml|parseHtmlString|parseXmlFile)$
+          - pattern-not: $LIBXML.$PARSE("...", ...)
+          - pattern-not: $PARSE("...", ...)
+      # the name check above does not apply to the SAX parser constructor
+      - pattern: 'new $LIBXML.SaxParser({..., noent: true, ...})'
+      - pattern: 'new $LIBXML.SaxPushParser({..., noent: true, ...})'
     metadata:
       cwe:
         - "CWE-611: Improper Restriction of XML External Entity Reference"

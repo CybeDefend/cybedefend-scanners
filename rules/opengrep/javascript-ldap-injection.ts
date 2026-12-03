@@ -69,3 +69,17 @@ app.post("/bind-config", async (req, res) => {
   await ts.bind(process.env.LDAP_BIND_DN, process.env.LDAP_BIND_PW);
   res.end();
 });
+
+// ---- More shapes
+import xpath from "xpath";
+import jwt from "jsonwebtoken";
+
+// ---- ldap / xpath / headless / csv / host header / jwt decode
+app2.post("/ldap", (req, res) => {
+  // ruleid: javascript-ldap-injection
+  client.search("ou=users,dc=example,dc=com", { filter: `(uid=${req.body.user})`, scope: "sub" }, cb);
+});
+app2.post("/ldap2", (req, res) => {
+  // ok: javascript-ldap-injection
+  client.search("ou=users,dc=example,dc=com", { filter: new ldap.EqualityFilter({ attribute: "uid", value: req.body.user }), scope: "sub" }, cb);
+});

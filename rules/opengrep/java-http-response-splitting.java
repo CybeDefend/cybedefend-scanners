@@ -92,3 +92,20 @@ public class DownloadController {
         resp.addCookie(new Cookie("iconSize", IconSizes.validateIconSize(size)));
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_http_response_splitting {
+    void headers(javax.servlet.http.HttpServletRequest req, javax.servlet.http.HttpServletResponse resp) {
+        String t = req.getParameter("t");
+        // ruleid: java-http-response-splitting
+        resp.addHeader("X-Trace", t);
+        // ruleid: java-http-response-splitting
+        resp.setHeader("Content-Disposition", "attachment; filename=\"" + t + "\"");
+        // ok: java-http-response-splitting
+        resp.setHeader("X-Trace", t.replaceAll("[\r\n]", ""));
+        // ok: java-http-response-splitting
+        resp.setIntHeader("X-Count", Integer.parseInt(t));
+        // ok: java-http-response-splitting
+        resp.setHeader("X-Trace", "constant");
+    }
+}

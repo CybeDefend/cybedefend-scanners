@@ -103,6 +103,29 @@ rules:
               regex: ^(count|isEmpty|hashValue|hasPrefix|hasSuffix|contains)$
       - pattern: 'URI(scheme: $SCH, host: "$HOST", ...)'
       - pattern: 'URI(host: "$HOST", ...)'
+      # A value checked to start with "/" is a path: appended to a configured
+      # base it cannot change the host (the reverse-proxy shape).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  guard $V.first == "/" else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.first == nil || $V.first == "/" else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.isEmpty || $V.first == "/" else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.isEmpty || $V.hasPrefix("/") else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.hasPrefix("/") else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.hasPrefix("/"), ... else { ... }
+                  ...
+          - pattern: $V
     pattern-sinks:
       - patterns:
           - pattern-either:

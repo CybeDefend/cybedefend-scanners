@@ -68,3 +68,47 @@ fun Application.configureSecurity(secret: String) {
         }
     }
 }
+
+// --- Adversarial cases ---
+
+class Round5Tokens(private val key: java.security.Key) {
+    fun genericParseOldApi(token: String): Any {
+        // ruleid: kotlin-jwt-signature-not-verified
+        return Jwts.parser().setSigningKey(key).parse(token).body
+    }
+
+    fun genericParseBuilderApi(token: String): Any {
+        // ruleid: kotlin-jwt-signature-not-verified
+        return Jwts.parserBuilder().setSigningKey(key).build().parse(token).body
+    }
+
+    fun signedClaimsOldApi(token: String): Claims {
+        // ok: kotlin-jwt-signature-not-verified
+        return Jwts.parser().setSigningKey(key).parseClaimsJws(token).body
+    }
+
+    fun signedClaimsBuilderApi(token: String): Claims {
+        // ok: kotlin-jwt-signature-not-verified
+        return Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token).body
+    }
+
+    fun newApiGenericParse(token: String): Any {
+        // ok: kotlin-jwt-signature-not-verified
+        return Jwts.parser().verifyWith(secretKey).build().parse(token)
+    }
+
+    fun newApiSignedClaims(token: String): Claims {
+        // ok: kotlin-jwt-signature-not-verified
+        return Jwts.parser().verifyWith(secretKey).build().parseSignedClaims(token).payload
+    }
+
+    fun javaJwtVerified(token: String): DecodedJWT {
+        // ok: kotlin-jwt-signature-not-verified
+        return JWT.require(Algorithm.HMAC256(secret)).build().verify(token)
+    }
+
+    fun unrelatedParse(text: String): Any {
+        // ok: kotlin-jwt-signature-not-verified
+        return jsonParser.parse(text)
+    }
+}

@@ -76,3 +76,34 @@ class DirectoryController @Inject() (cc: ControllerComponents, ctx: DirContext) 
     ctx.search("ou=people,dc=example,dc=com", s"(uid=$uid)", controls)
   }
 }
+
+// --- Adversarial cases ---
+class Round5DirectoryController @Inject() (cc: ControllerComponents, ctx: DirContext) extends AbstractController(cc) {
+  def bind(username: String) = Action { request =>
+    val env = new java.util.Hashtable[String, String]()
+    // ruleid: scala-ldap-injection
+    env.put(Context.SECURITY_PRINCIPAL, s"uid=$username,ou=people,dc=example,dc=org")
+    Ok("bound")
+  }
+
+  def serviceBind = Action { request =>
+    val env = new java.util.Hashtable[String, String]()
+    // ok: scala-ldap-injection
+    env.put(Context.SECURITY_PRINCIPAL, config.get[String]("ldap.managerDn"))
+    Ok("bound")
+  }
+
+  def filterArguments(uid: String) = Action { request =>
+    // ok: scala-ldap-injection
+    val res = ctx.search("ou=people,dc=example,dc=org", "(uid={0})", Array[AnyRef](uid), new SearchControls())
+    Ok(res.hasMore.toString)
+  }
+
+  def optionFilter = Action { request =>
+    request.getQueryString("uid").map { uid =>
+      // ruleid: scala-ldap-injection
+      val res = ctx.search("ou=people,dc=example,dc=org", s"(uid=$uid)", new SearchControls())
+      Ok(res.hasMore.toString)
+    }.getOrElse(BadRequest(""))
+  }
+}

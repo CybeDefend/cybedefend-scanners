@@ -224,3 +224,86 @@ async fn opaque_macro(State(pool): State<PgPool>, Query(s): Query<Search>) -> St
     sqlx::query(&format!("SELECT * FROM t WHERE a = '{name}'")).fetch_all(&pool).await;
     String::new()
 }
+
+// ---- Adversarial cases ----
+
+// actix-web: form body, rusqlite connection held in app state
+async fn r5_rusqlite(state: web::Data<AppState>, form: web::Form<Search>) -> HttpResponse {
+    let conn = state.db.lock().unwrap();
+    let sql = format!("SELECT id FROM users WHERE name = '{}'", form.name);
+    // ruleid: rust-sql-injection
+    let mut stmt = conn.prepare(&sql).unwrap();
+    // ok: rust-sql-injection
+    conn.execute("INSERT INTO log (who) VALUES (?1)", [&form.name]).unwrap();
+    HttpResponse::Ok().finish()
+}
+
+// axum: raw request headers reach an ORDER BY clause
+async fn r5_header(State(pool): State<PgPool>, headers: HeaderMap) -> String {
+    let sort = headers.get("x-sort").and_then(|v| v.to_str().ok()).unwrap_or("id");
+    let sql = ["SELECT * FROM items ORDER BY ", sort].concat();
+    // ruleid: rust-sql-injection
+    sqlx::query(&sql).fetch_all(&pool).await;
+    String::new()
+}
+
+// axum: the sort column is matched against fixed arms
+async fn r5_match_allow(State(pool): State<PgPool>, Query(s): Query<Search>) -> String {
+    let column = match s.sort.as_str() {
+        "name" => "name",
+        "date" => "created_at",
+        _ => "id",
+    };
+    let sql = format!("SELECT * FROM items ORDER BY {}", column);
+    // ok: rust-sql-injection
+    sqlx::query(&sql).fetch_all(&pool).await;
+    String::new()
+}
+
+// axum: allowlist held in a constant slice
+async fn r5_slice_allow(State(pool): State<PgPool>, Query(s): Query<Search>) -> String {
+    if !ALLOWED_SORT.contains(&s.sort.as_str()) {
+        return String::new();
+    }
+    let sql = format!("SELECT * FROM items ORDER BY {}", s.sort);
+    // ok: rust-sql-injection
+    sqlx::query(&sql).fetch_all(&pool).await;
+    String::new()
+}
+
+// axum: join over request values
+async fn r5_join(State(pool): State<PgPool>, Json(ids): Json<Vec<String>>) -> String {
+    let list = ids.join(",");
+    let sql = format!("DELETE FROM items WHERE id IN ({})", list);
+    // ruleid: rust-sql-injection
+    sqlx::query(&sql).execute(&pool).await;
+    String::new()
+}
+
+// axum: numeric ids joined into the statement cannot carry SQL
+async fn r5_join_numbers(State(pool): State<PgPool>, Json(ids): Json<Vec<i64>>) -> String {
+    let list = ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+    let sql = format!("DELETE FROM items WHERE id IN ({})", list);
+    // ok: rust-sql-injection
+    sqlx::query(&sql).execute(&pool).await;
+    String::new()
+}
+
+// rocket: form guard with tokio-postgres
+#[post("/find", data = "<input>")]
+async fn r5_rocket_form(client: &State<Client>, input: Form<Search>) -> String {
+    let sql = format!("SELECT * FROM users WHERE name = '{}'", input.name);
+    // ruleid: rust-sql-injection
+    client.query(&sql, &[]).await;
+    // ok: rust-sql-injection
+    client.query("SELECT * FROM users WHERE name = $1", &[&input.name]).await;
+    String::new()
+}
+
+// sea-orm raw statement
+async fn r5_sea_orm(State(db): State<DatabaseConnection>, Path(table): Path<String>) -> String {
+    let sql = format!("SELECT count(*) FROM {}", table);
+    // ruleid: rust-sql-injection
+    db.query_one(Statement::from_string(DbBackend::Postgres, sql)).await;
+    String::new()
+}

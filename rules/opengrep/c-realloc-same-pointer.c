@@ -30,3 +30,24 @@ void more(struct buf *b, size_t n, int **arr, size_t m) {
     void *grown = realloc(b->data, n);
     if (grown) b->data = grown;
 }
+
+/* --- adversarial cases --- */
+int grow_field(struct vec *v, size_t n) {
+    // ruleid: c-realloc-same-pointer
+    v->items = realloc(v->items, n * sizeof(*v->items));
+    return v->items ? 0 : -1;
+}
+
+int grow_through_temp(struct vec *v, size_t n) {
+    // ok: c-realloc-same-pointer
+    void *bigger = realloc(v->items, n * sizeof(*v->items));
+    if (!bigger) return -1;
+    v->items = bigger;
+    return 0;
+}
+
+int grow_other(struct vec *v, struct vec *w, size_t n) {
+    // ok: c-realloc-same-pointer
+    w->items = realloc(v->items, n);
+    return 0;
+}

@@ -59,3 +59,26 @@ func jitter() -> Double {
     let delay = drand48() * 0.5
     return delay
 }
+
+
+// --- adversarial cases ---
+func makeResetToken() -> String {
+    // ok: swift-insecure-random-token
+    let resetToken = UUID().uuidString
+    // ok: swift-insecure-random-token
+    var bytes = [UInt8](repeating: 0, count: 32)
+    _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+    return resetToken + Data(bytes).base64EncodedString()
+}
+
+func rollDice() -> Int {
+    // ok: swift-insecure-random-token
+    let face = Int(rand() % 6) + 1
+    return face
+}
+
+func makeWeakToken() -> String {
+    // ruleid: swift-insecure-random-token
+    let sessionToken = String(rand())
+    return sessionToken
+}

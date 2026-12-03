@@ -44,3 +44,27 @@ function chacha(key, iv, data) {
   // ok: javascript-weak-cipher
   return crypto.createCipheriv("chacha20-poly1305", key, iv, { authTagLength: 16 }).update(data);
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import crypto, { createCipheriv, randomBytes, createHash, timingSafeEqual } from "crypto";
+import CryptoJS from "crypto-js";
+import forge from "node-forge";
+
+// ruleid: javascript-weak-cipher
+const c1 = CryptoJS.DES.encrypt(data, key);
+// ruleid: javascript-weak-cipher
+const c2 = CryptoJS.RC4.encrypt(data, key);
+// ruleid: javascript-weak-cipher
+const c3 = CryptoJS.AES.encrypt(data, key, { mode: CryptoJS.mode.ECB });
+// ruleid: javascript-weak-cipher
+const c4 = forge.cipher.createCipher("DES-ECB", key);
+// ruleid: javascript-weak-cipher
+const c5 = createCipheriv("aes-256-ecb", key, null);
+// ruleid: javascript-weak-cipher
+const c6 = crypto.createCipheriv("des-ede3-cbc", key, iv);
+// ok: javascript-weak-cipher
+const c7 = crypto.createCipheriv("aes-256-gcm", key, iv);
+// ok: javascript-weak-cipher
+const c8 = CryptoJS.AES.encrypt(data, key, { mode: CryptoJS.mode.CBC, iv });
+// ok: javascript-weak-cipher
+const c9 = crypto.createCipheriv("chacha20-poly1305", key, iv, { authTagLength: 16 });

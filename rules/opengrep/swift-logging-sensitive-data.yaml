@@ -6,7 +6,9 @@ rules:
     message: >-
       A password, token, API key or other secret is written to the log with
       print, debugPrint, NSLog, a %{public} os_log format or a Logger
-      interpolation marked privacy: .public. Device logs are readable through
+      interpolation marked privacy: .public, or a log line whose text
+      labels the value it prints as a password, PIN, card number or key.
+      Device logs are readable through
       Console, sysdiagnose and crash reports, and server logs are shipped to
       log platforms that many people can query, so the secret leaks to anyone
       who can read them and can be replayed. Do not log secrets; log an
@@ -21,6 +23,14 @@ rules:
           - metavariable-regex:
               metavariable: $MSG
               regex: '(?i)^(.*\\\(\s*)?(self\.)?([\w]+(\?|!)?\.)*([a-z]*(password|passwd|passcode|secret|apikey|api_key|accesstoken|access_token|refreshtoken|refresh_token|authtoken|auth_token|sessiontoken|idtoken|bearertoken|privatekey)|token|jwt|credentials?)(\s*\).*|\s*\)?)$'
+      - patterns:
+          - pattern-either:
+              - pattern: print($LBL, ...)
+              - pattern: debugPrint($LBL, ...)
+              - pattern: NSLog($LBL, ...)
+          - metavariable-regex:
+              metavariable: $LBL
+              regex: '(?i)^"[^"]*\b(password|passwd|passcode|pin|cvv|cvc|card ?(no|number)|cc ?(no|number)|ssn|secret|(api|encryption|private|secret|session) ?key|(access|auth|refresh|session|bearer) ?token)( ?(no|number|code))?( is| was)? ?[:=]? ?(%@|\\\()'
       - patterns:
           - pattern: NSLog($FMT, ..., $ARG, ...)
           - metavariable-regex:

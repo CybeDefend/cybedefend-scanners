@@ -49,3 +49,15 @@ window.addEventListener("resize", (event) => {
 self.addEventListener("message", (event) => {
   postMessage(work(event.data));
 });
+
+// ---- Adversarial cases (evasions and their safe twins)
+
+// ruleid: javascript-postmessage-origin-check
+window.addEventListener("message", (e) => {
+  document.getElementById("out").innerHTML = e.data.html;
+});
+// ok: javascript-postmessage-origin-check
+window.addEventListener("message", (e) => {
+  if (e.origin !== "https://app.example.com") return;
+  handle(e.data);
+});

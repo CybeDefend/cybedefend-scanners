@@ -35,11 +35,13 @@ rules:
               - pattern: "($F $X).$D(...)"
           - metavariable-regex:
               metavariable: $F
-              regex: ^(System\.Runtime\.Serialization\.Formatters\.(Binary|Soap)\.)?(BinaryFormatter|SoapFormatter|NetDataContractSerializer|LosFormatter|ObjectStateFormatter)$
+              regex: ^(System\.(Runtime\.Serialization(\.Formatters\.(Binary|Soap))?|Web\.UI)\.)?(BinaryFormatter|SoapFormatter|NetDataContractSerializer|LosFormatter|ObjectStateFormatter)$
           - metavariable-regex:
               metavariable: $D
               regex: ^(Deserialize|UnsafeDeserialize|UnsafeDeserializeMethodResponse|ReadObject)$
       - pattern: new JavaScriptSerializer(new SimpleTypeResolver())
+      - pattern: new System.Web.Script.Serialization.JavaScriptSerializer(new System.Web.Script.Serialization.SimpleTypeResolver())
+      - pattern: new JavaScriptSerializer(new System.Web.Script.Serialization.SimpleTypeResolver())
       - patterns:
           - pattern-either:
               - pattern: $PICKLER.$CREATE(...).$D(...)

@@ -49,6 +49,13 @@ rules:
               - metavariable-regex:
                   metavariable: $FN
                   regex: (?i)^((send|deliver|queue|enqueue|dispatch|notify)_\w*(mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|login_link)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*_(link|url|mail|email|message|notification|sms))[!?]?$
+    # Request sources only exist in application code: test suites are not scanned
+    # (their large top-level blocks are slow to analyse and hold no request handling).
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
     metadata:
       cwe:
         - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"

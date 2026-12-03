@@ -63,3 +63,27 @@ namespace Samples.Configured
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5DeveloperExceptionPageController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  public void Adv5Dev1(IApplicationBuilder app) {
+    // ruleid: csharp-developer-exception-page
+    app.UseDeveloperExceptionPage(); }
+  public void Adv5Dev2(IApplicationBuilder app, IWebHostEnvironment env) {
+    // ok: csharp-developer-exception-page
+    if (env.IsDevelopment()) { app.UseDeveloperExceptionPage(); } else { app.UseExceptionHandler("/error"); } }
+  public void Adv5Dev3(IApplicationBuilder app, IWebHostEnvironment env) {
+    if (!env.IsProduction() || true) { app.UseHsts(); }
+    // ruleid: csharp-developer-exception-page
+    app.UseDeveloperExceptionPage(); }
+  public void Adv5Dev4(IApplicationBuilder app, IWebHostEnvironment env) {
+    // ok: csharp-developer-exception-page
+    if (env.IsDevelopment() || env.IsEnvironment("Local")) app.UseDeveloperExceptionPage(); }
+}

@@ -45,3 +45,18 @@ struct SettingsView: View {
 
     var body: some View { Text("") }
 }
+
+
+// --- PIN keys ---
+func storePin(code: String, pinned: [String]) {
+    // ruleid: swift-userdefaults-sensitive-data
+    UserDefaults.standard.set(code, forKey: "PIN")
+    // ruleid: swift-userdefaults-sensitive-data
+    UserDefaults.standard.set(code, forKey: "user_pin")
+    // ok: swift-userdefaults-sensitive-data
+    UserDefaults.standard.set(pinned, forKey: "pinnedChats")
+    // ok: swift-userdefaults-sensitive-data
+    UserDefaults.standard.set(code, forKey: "spinnerStyle")
+    // ok: swift-userdefaults-sensitive-data
+    UserDefaults.standard.set(true, forKey: "PIN")
+}

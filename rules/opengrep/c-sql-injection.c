@@ -107,3 +107,62 @@ void from_config(sqlite3 *db, const char *table) {
     // ok: c-sql-injection
     sqlite3_exec(db, sql, NULL, NULL, NULL);
 }
+
+
+/* --- adversarial cases --- */
+void lookup_appended(sqlite3 *db, int sock) {
+    char name[64] = "";
+    char sql[256];
+    size_t used = strlen(name);
+    recv(sock, name + used, sizeof(name) - used - 1, 0);
+    snprintf(sql, sizeof(sql), "SELECT id FROM users WHERE name = '%s'", name);
+    // ruleid: c-sql-injection
+    sqlite3_exec(db, sql, NULL, NULL, NULL);
+}
+
+void lookup_bound(sqlite3 *db, int sock) {
+    char name[64];
+    sqlite3_stmt *st;
+    int got = recv(sock, name, sizeof(name) - 1, 0);
+    if (got <= 0) return;
+    name[got] = '\0';
+    // ok: c-sql-injection
+    sqlite3_prepare_v2(db, "SELECT id FROM users WHERE name = ?1", -1, &st, NULL);
+    sqlite3_bind_text(st, 1, name, -1, SQLITE_TRANSIENT);
+}
+
+void lookup_numeric(MYSQL *conn, int sock) {
+    char raw[32];
+    char sql[128];
+    int got = recv(sock, raw, sizeof(raw) - 1, 0);
+    if (got <= 0) return;
+    raw[got] = '\0';
+    snprintf(sql, sizeof(sql), "SELECT name FROM users WHERE id = %ld", strtol(raw, NULL, 10));
+    // ok: c-sql-injection
+    mysql_query(conn, sql);
+}
+
+void lookup_escaped(MYSQL *conn, int sock) {
+    char raw[64];
+    char safe[129];
+    char sql[256];
+    int got = recv(sock, raw, sizeof(raw) - 1, 0);
+    if (got <= 0) return;
+    raw[got] = '\0';
+    mysql_real_escape_string(conn, safe, raw, strlen(raw));
+    snprintf(sql, sizeof(sql), "SELECT id FROM users WHERE name = '%s'", safe);
+    // ok: c-sql-injection
+    mysql_query(conn, sql);
+}
+
+void lookup_strcat(PGconn *conn, int sock) {
+    char raw[64];
+    char sql[256] = "SELECT id FROM users WHERE name = '";
+    int got = recv(sock, raw, sizeof(raw) - 1, 0);
+    if (got <= 0) return;
+    raw[got] = '\0';
+    strcat(sql, raw);
+    strcat(sql, "'");
+    // ruleid: c-sql-injection
+    PQexec(conn, sql);
+}

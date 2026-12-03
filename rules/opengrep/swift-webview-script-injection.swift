@@ -67,3 +67,20 @@ struct ContentView: View {
             }
     }
 }
+
+
+// --- adversarial cases ---
+final class NoteBridge: NSObject, WKScriptMessageHandler {
+    var webView: WKWebView!
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let text = message.body as? String ?? ""
+        // ruleid: swift-webview-script-injection
+        webView.evaluateJavaScript("showNote('\(text)')")
+        // ok: swift-webview-script-injection
+        webView.evaluateJavaScript("refreshNotes()")
+        let count = Int(text) ?? 0
+        // ok: swift-webview-script-injection
+        webView.evaluateJavaScript("setBadge(\(count))")
+    }
+}

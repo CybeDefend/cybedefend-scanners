@@ -192,6 +192,13 @@ rules:
                       metavariable: $SHEET
                       regex: (?i)^@?(ws\d*|\w*_ws\d*|\w*sheet\w*)$
           - focus-metavariable: $ROW
+    # Request sources only exist in application code: test suites are not scanned
+    # (their large top-level blocks are slow to analyse and hold no request handling).
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
     metadata:
       cwe:
         - "CWE-1236: Improper Neutralization of Formula Elements in a CSV File"

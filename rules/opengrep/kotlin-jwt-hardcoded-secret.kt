@@ -109,3 +109,26 @@ class Holder {
     // ok: kotlin-jwt-hardcoded-secret
     fun issueRotating(): String = JWT.create().sign(Algorithm.HMAC256(rotating))
 }
+
+// --- Adversarial cases ---
+class Round5JwtKeys(private val properties: JwtProperties) {
+    fun environment(): Algorithm =
+        // ok: kotlin-jwt-hardcoded-secret
+        Algorithm.HMAC256(System.getenv("JWT_SECRET"))
+
+    fun configured(): Algorithm =
+        // ok: kotlin-jwt-hardcoded-secret
+        Algorithm.HMAC512(properties.secret)
+
+    fun keyPair(publicKey: RSAPublicKey, privateKey: RSAPrivateKey): Algorithm =
+        // ok: kotlin-jwt-hardcoded-secret
+        Algorithm.RSA256(publicKey, privateKey)
+
+    fun literalBytes(): Algorithm =
+        // ruleid: kotlin-jwt-hardcoded-secret
+        Algorithm.HMAC384("s3cr3t-signing-key".toByteArray(Charsets.UTF_8))
+
+    fun nimbus(): MACSigner =
+        // ruleid: kotlin-jwt-hardcoded-secret
+        MACSigner("0123456789abcdef0123456789abcdef")
+}

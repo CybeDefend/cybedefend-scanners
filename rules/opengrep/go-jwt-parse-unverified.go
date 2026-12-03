@@ -52,3 +52,18 @@ func jwxVerified(raw []byte, keys jwk.Set) {
 	tok, _ := jwx.Parse(raw, jwx.WithKeySet(keys))
 	_ = tok
 }
+
+// ---- Adversarial cases ----
+
+func r5ParserStruct(raw string) (jwt.MapClaims, error) {
+	claims := jwt.MapClaims{}
+	p := jwt.NewParser()
+	// ruleid: go-jwt-parse-unverified
+	_, _, err := p.ParseUnverified(raw, claims)
+	return claims, err
+}
+
+func r5Verified(raw string, key []byte) (*jwt.Token, error) {
+	// ok: go-jwt-parse-unverified
+	return jwt.Parse(raw, func(t *jwt.Token) (interface{}, error) { return key, nil }, jwt.WithValidMethods([]string{"HS256"}))
+}

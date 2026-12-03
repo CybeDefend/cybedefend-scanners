@@ -44,3 +44,27 @@ object Keys {
     val curveOk = new ECGenParameterSpec("secp256r1")
   }
 }
+
+// --- Adversarial cases ---
+object Round5KeySizes {
+  def strong(): KeyPair = {
+    val generator = KeyPairGenerator.getInstance("RSA")
+    // ok: scala-crypto-weak-key-size
+    generator.initialize(3072)
+    generator.generateKeyPair()
+  }
+
+  def curve(): KeyPair = {
+    val generator = KeyPairGenerator.getInstance("EC")
+    // ok: scala-crypto-weak-key-size
+    generator.initialize(256)
+    generator.generateKeyPair()
+  }
+
+  def legacy(): KeyPair = {
+    val generator = KeyPairGenerator.getInstance("RSA")
+    // ruleid: scala-crypto-weak-key-size
+    generator.initialize(1024)
+    generator.generateKeyPair()
+  }
+}

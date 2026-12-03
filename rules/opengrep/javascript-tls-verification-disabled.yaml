@@ -23,6 +23,10 @@ rules:
       - pattern: '{..., checkServerIdentity: () => undefined, ...}'
       - pattern: '{..., checkServerIdentity: () => {}, ...}'
       - pattern: '{..., checkServerIdentity: function () {}, ...}'
+      - pattern: '{..., checkServerIdentity: (...) => undefined, ...}'
+      - pattern: '{..., checkServerIdentity: (...) => null, ...}'
+      - pattern: '{..., checkServerIdentity: (...) => {}, ...}'
+      - pattern: $AGENT.rejectUnauthorized = false
     metadata:
       cwe:
         - "CWE-295: Improper Certificate Validation"

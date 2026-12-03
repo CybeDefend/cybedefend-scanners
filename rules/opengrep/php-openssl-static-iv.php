@@ -38,3 +38,17 @@ function reassigned($data, $key)
     // ok: php-openssl-static-iv
     return openssl_encrypt($data, 'aes-256-cbc', $key, 0, $iv);
 }
+
+// ---- Adversarial cases ----
+function adv5_iv1($d, $key) {
+  // ruleid: php-openssl-static-iv
+  return openssl_encrypt($d, 'aes-256-cbc', $key, 0, '1234567890123456'); }
+function adv5_iv2($d, $key) {
+  // ruleid: php-openssl-static-iv
+  $iv = str_repeat("\0", 16); return openssl_encrypt($d, 'aes-256-cbc', $key, 0, $iv); }
+function adv5_iv3($d, $key) {
+  // ok: php-openssl-static-iv
+  $iv = random_bytes(16); return openssl_encrypt($d, 'aes-256-cbc', $key, 0, $iv); }
+function adv5_iv4($d, $key) {
+  // ok: php-openssl-static-iv
+  $iv = openssl_random_pseudo_bytes(openssl_cipher_iv_length('aes-256-cbc')); return openssl_encrypt($d, 'aes-256-cbc', $key, 0, $iv); }

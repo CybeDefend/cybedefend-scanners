@@ -46,6 +46,29 @@ rules:
                   metavariable: $ARG
                   regex: (?s)^(%\{\s*"|\w*params$|%\{\s*".*\}\s*=\s*\w*params$)
               - focus-metavariable: $ARG
+          # Several clauses of one function (def show(conn, %{"id" => id}) ... def show(conn, _))
+          # are analysed as a single function whose parameters have no source text: the
+          # clause head is checked on the text after the first `def`.
+          - patterns:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F($C, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          defp $F($C, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($C, $ARG), do: $BODY
+                      - pattern: |
+                          defp $F($C, $ARG), do: $BODY
+                  - metavariable-regex:
+                      metavariable: $ARG
+                      regex: ^defp?$
+                  - focus-metavariable: $ARG
+              - pattern-regex: \bdefp?(?=\s+[a-z_]\w*[?!]?\(\s*(_?conn|%Plug\.Conn\{[^}]*\}\s*=\s*_?conn)\s*,\s*(%\{\s*"|\w*params\s*[,)=]))
           - patterns:
               - pattern-either:
                   - pattern: |
@@ -77,6 +100,29 @@ rules:
           - pattern: read_body(...)
           - pattern: Plug.Conn.read_body(...)
     pattern-sanitizers:
+      # A value tested for membership in a list or set (if kind in ["a", "b"],
+      # Enum.member?(@allowed, kind)) is an allowlisted value afterwards.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $LIST
+              - pattern: $X not in $LIST
+              - pattern: Enum.member?($LIST, $X)
+              - pattern: MapSet.member?($LIST, $X)
+          - focus-metavariable: $X
+      # A value looked up in a module attribute (a constant table) is the
+      # table's value, not the request's.
+      - patterns:
+          - pattern-either:
+              - pattern: Map.get($TABLE, ...)
+              - pattern: Map.fetch!($TABLE, ...)
+              - pattern: Map.fetch($TABLE, ...)
+              - pattern: Keyword.get($TABLE, ...)
+              - pattern: Keyword.fetch!($TABLE, ...)
+              - pattern: $TABLE[$KEY]
+          - metavariable-regex:
+              metavariable: $TABLE
+              regex: ^@[a-z_]\w*$
       # The result of an application function (a lookup, a token check, a URL
       # builder) is not the raw request value; standard library string and
       # path helpers keep the taint.
@@ -100,6 +146,44 @@ rules:
           - metavariable-regex:
               metavariable: $FN
               regex: ^(String\.to_integer|String\.to_float|Integer\.parse|Float\.parse|Ecto\.UUID\.cast!?|Ecto\.UUID\.dump|UUID\.info!?|String\.length|byte_size|length|Enum\.count|is_binary|is_integer|Map\.has_key\?)$
+      # The host of the parsed URL is checked before the URL is used
+      # (if URI.parse(url).host in @allowed, uri = URI.parse(url) ... if uri.host == ...).
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      $URI = URI.parse($X)
+                      ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          if <... $URI.host ...> do
+                            ...
+                          end
+                      - pattern-inside: |
+                          if <... $URI.host ...> do
+                            ...
+                          else
+                            ...
+                          end
+              - pattern-inside: |
+                  if <... URI.parse($X).host ...> do
+                    ...
+                  end
+              - pattern-inside: |
+                  if <... URI.parse($X).host ...> do
+                    ...
+                  else
+                    ...
+                  end
+          - pattern: $X
+      # A value appended after a literal path ("/items/" <> id) cannot change the host:
+      # the part before it (base <> "/items/" <> id) is still checked.
+      - patterns:
+          - pattern-inside: $PREFIX <> $X
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^"/([^/"]|"$)
+          - pattern: $X
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -119,6 +203,19 @@ rules:
                   - metavariable-regex:
                       metavariable: $FN
                       regex: ^(request|request!|build)$
+              - patterns:
+                  - pattern: :hackney.$FN($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(get|post|put|patch|delete|head|options)$
+              - patterns:
+                  - pattern: Tesla.$FN($CLIENT, $Q, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(get|get!|post|post!|put|put!|patch|patch!|delete|delete!|head|head!|options|options!)$
+                  - metavariable-regex:
+                      metavariable: $CLIENT
+                      regex: ^(\w*client\w*|Tesla\.client\(.*\))$
               - pattern: "Req.request(..., url: $Q, ...)"
               - pattern: "Req.request!(..., url: $Q, ...)"
               - pattern: "Req.new(..., url: $Q, ...)"
@@ -127,10 +224,58 @@ rules:
               - pattern: :httpc.request($Q)
               - pattern: :httpc.request($METHOD, {$Q, ...}, ...)
           - focus-metavariable: $Q
-          # a literal scheme and host keep the request on that host
+          # a literal scheme and host keep the request on that host; a string that
+          # starts with an interpolated base followed by a path is handled below
           - metavariable-regex:
               metavariable: $Q
-              regex: ^(?!"https?://[^/"#{]+/)
+              regex: ^(?!"https?://[^/"#{]+/)(?!"#\{[^}]*\}/[^/])
+      # "#{base}/items/#{id}": only the first interpolated value chooses the host.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $HTTP.$FN($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $HTTP
+                      regex: ^(HTTPoison|HTTPotion|Req|Tesla|HTTPClient)$
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(get|get!|post|post!|put|put!|patch|patch!|delete|delete!|head|head!|options|options!|run|run!)$
+              - patterns:
+                  - pattern: $HTTP.$FN($METHOD, $Q, ...)
+                  - metavariable-regex:
+                      metavariable: $HTTP
+                      regex: ^(HTTPoison|HTTPotion|Finch|:hackney)$
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(request|request!|build)$
+              - patterns:
+                  - pattern: :hackney.$FN($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(get|post|put|patch|delete|head|options)$
+              - patterns:
+                  - pattern: Tesla.$FN($CLIENT, $Q, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(get|get!|post|post!|put|put!|patch|patch!|delete|delete!|head|head!|options|options!)$
+                  - metavariable-regex:
+                      metavariable: $CLIENT
+                      regex: ^(\w*client\w*|Tesla\.client\(.*\))$
+              - pattern: "Req.request(..., url: $Q, ...)"
+              - pattern: "Req.request!(..., url: $Q, ...)"
+              - pattern: "Req.new(..., url: $Q, ...)"
+              - pattern: "Req.get(..., url: $Q, ...)"
+              - pattern: "Req.get!(..., url: $Q, ...)"
+              - pattern: :httpc.request($Q)
+              - pattern: :httpc.request($METHOD, {$Q, ...}, ...)
+          - metavariable-regex:
+              metavariable: $Q
+              regex: ^"#\{[^}]*\}/[^/]
+          - metavariable-pattern:
+              metavariable: $Q
+              pattern: |
+                "#{$BASE}..."
+          - focus-metavariable: $BASE
     metadata:
       cwe:
         - "CWE-918: Server-Side Request Forgery (SSRF)"

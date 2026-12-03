@@ -37,3 +37,16 @@ fn blake(data: &[u8]) {
     // ok: rust-weak-hash-algorithm
     let d = openssl::hash::hash(MessageDigest::sha256(), data).unwrap();
 }
+
+// ---- Adversarial cases ----
+
+fn r5_md5_digest(data: &[u8]) -> String {
+    // Known limit: a call written inside the arguments of a macro is opaque to the engine.
+    // todoruleid: rust-weak-hash-algorithm
+    format!("{:x}", md5::compute(data))
+}
+
+fn r5_sha256(data: &[u8]) -> Vec<u8> {
+    // ok: rust-weak-hash-algorithm
+    Sha256::digest(data).to_vec()
+}

@@ -14,12 +14,17 @@ rules:
       encode with Base64.getUrlEncoder.withoutPadding.
     patterns:
       - pattern-either:
-          - pattern: Random.$NEXT
+          # The forms without an argument list, when no call follows (a call
+          # is reported once, by the patterns below).
+          - patterns:
+              - pattern-either:
+                  - pattern: Random.$NEXT
+                  - pattern: scala.util.Random.$NEXT
+                  - pattern: new Random(...).$NEXT
+              - pattern-not-inside: $ANYRANDOM.$NEXT(...)
           - pattern: Random.$NEXT(...)
-          - pattern: scala.util.Random.$NEXT
           - pattern: scala.util.Random.$NEXT(...)
           - pattern: util.Random.$NEXT(...)
-          - pattern: new Random(...).$NEXT
           - pattern: new Random(...).$NEXT(...)
           - pattern: new scala.util.Random(...).$NEXT(...)
           - pattern: new java.util.Random(...).$NEXT(...)

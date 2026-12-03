@@ -5,7 +5,7 @@ rules:
     severity: WARNING
     message: >-
       A pointer is dereferenced or handed to a string or memory function
-      after free() or delete released it in the same block, and nothing
+      after free(), delete or delete[] released it in the same block, and nothing
       assigned it a new value in between. The memory may already hold
       another object, so the read returns attacker-shaped data and a write
       corrupts that object; use-after-free bugs are a common way to take
@@ -40,6 +40,14 @@ rules:
               delete $PTR;
               ...
               return <... $USE ...>;
+          - pattern: |
+              delete[] $PTR;
+              ...
+              return <... $USE ...>;
+          - pattern: |
+              delete[] $PTR;
+              ...
+              <... $USE ...>;
       - metavariable-pattern:
           metavariable: $USE
           patterns:
@@ -51,7 +59,7 @@ rules:
                     - pattern: $STRFN(..., $PTR, ...)
                     - metavariable-regex:
                         metavariable: $STRFN
-                        regex: ^(strlen|strcpy|strncpy|strcat|strcmp|strncmp|strdup|memcpy|memmove|memset|memcmp|puts|fputs)$
+                        regex: ^(strlen|strnlen|strcpy|strncpy|strlcpy|strcat|strlcat|strcmp|strncmp|strcasecmp|strdup|strchr|strrchr|strstr|strtok|memcpy|memmove|memset|memcmp|memchr|puts|fputs|printf|fprintf|dprintf|fwrite|write|send|atoi|atol|strtol|sscanf|wcslen|wcscpy)$
       - pattern-not: |
           free($PTR);
           ...
@@ -113,6 +121,11 @@ rules:
           ...
       - pattern-not: |
           delete $PTR;
+          ...
+          $PTR = $NEW;
+          ...
+      - pattern-not: |
+          delete[] $PTR;
           ...
           $PTR = $NEW;
           ...

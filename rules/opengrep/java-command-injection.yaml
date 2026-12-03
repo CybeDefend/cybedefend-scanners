@@ -22,7 +22,7 @@ rules:
                   $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
           - metavariable-regex:
               metavariable: $ANN
-              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
           - metavariable-regex:
               metavariable: $TYPE
               regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
@@ -48,7 +48,7 @@ rules:
               - pattern: (Context $REQ).$GETTER(...)
           - metavariable-regex:
               metavariable: $GETTER
-              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
       - patterns:
           - pattern-either:
               - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
@@ -59,6 +59,17 @@ rules:
       - pattern: (Cookie $COOKIE).getValue()
       - pattern: (Part $PART).getSubmittedFileName()
       - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+      # Liferay: ParamUtil.getString(request, "name")
+      - patterns:
+          - pattern: ParamUtil.$PARAMGET($PARAMREQ, ...)
+          - metavariable-regex:
+              metavariable: $PARAMGET
+              regex: ^(get|getString|getStringValues|getParameterValues)$
+      - pattern: (FileItem $UPLOAD).getName()
+      - pattern: (FormDataContentDisposition $UPLOAD).getFileName()
+      - pattern: (CompletedFileUpload $UPLOAD).getFilename()
+      - pattern: (FileUpload $UPLOAD).fileName()
+      - pattern: (FileUpload $UPLOAD).getClientFileName()
       - pattern-either:
           - pattern: $CTX.queryParam($KEY)
           - pattern: $CTX.pathParam($KEY)
@@ -98,9 +109,18 @@ rules:
       - pattern: $SB.insert($I, $X)
         from: $X
         to: $SB
+      - pattern: $COLL.add($X)
+        from: $X
+        to: $COLL
     pattern-sanitizers:
       - pattern: Integer.valueOf(...)
       - pattern: Long.valueOf(...)
+      # A lookup in a constant map returns a value the code chose, whatever the key.
+      - patterns:
+          - pattern: $CONSTMAP.get(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
       - patterns:
           - pattern: $OBJ.$LOOKUP(...)
           - metavariable-regex:
@@ -113,6 +133,7 @@ rules:
               metavariable: $GETTER
               regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$)[A-Z]\w*$
           - pattern-not: $JSONBODY.asJsonObject().$GETTER(...)
+          - pattern-not: ParamUtil.$GETTER(...)
           - pattern-not: $JSONBODY.getBodyAsJson().$GETTER(...)
           - pattern-not: (JsonObject $JSONBODY).$GETTER(...)
         exact: true
@@ -136,6 +157,8 @@ rules:
               - pattern: List.of($SH, $FLAG, $SCRIPT, ...)
               - pattern: new ProcessBuilder($SH, $FLAG, $SCRIPT, ...)
               - pattern: $PB.command($SH, $FLAG, $SCRIPT, ...)
+              - pattern: |
+                  String[] $ARR = {$SH, $FLAG, $SCRIPT, ...};
           - metavariable-regex:
               metavariable: $SH
               regex: ^"(/usr)?(/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)"$
@@ -143,6 +166,50 @@ rules:
               metavariable: $FLAG
               regex: ^"(-c|/c|/C|-Command)"$
           - focus-metavariable: $SCRIPT
+      # The shell and its flag held in variables (chosen per operating system),
+      # then the script as the next element.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $FLAG = "=~/^(-c|\/c|\/C|-Command)$/";
+                  ...
+              - pattern-inside: |
+                  if (...) { ... $FLAG = "=~/^(-c|\/c|\/C|-Command)$/"; ... }
+                  ...
+              - pattern-inside: |
+                  if (...) { ... } else { ... $FLAG = "=~/^(-c|\/c|\/C|-Command)$/"; ... }
+                  ...
+          - pattern-either:
+              - pattern: new String[] {$SH, $FLAG, $SCRIPT, ...}
+              - pattern: |
+                  String[] $ARR = {$SH, $FLAG, $SCRIPT, ...};
+              - pattern: Arrays.asList($SH, $FLAG, $SCRIPT, ...)
+              - pattern: List.of($SH, $FLAG, $SCRIPT, ...)
+              - pattern: new ProcessBuilder($SH, $FLAG, $SCRIPT, ...)
+              - pattern: $PB.command($SH, $FLAG, $SCRIPT, ...)
+          - focus-metavariable: $SCRIPT
+      # A command list built with add(): the element added after the shell flag
+      # is the script.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $L.add("=~/^(-c|\/c|\/C|-Command)$/");
+                  ...
+              - pattern-inside: |
+                  if (...) { ... $L.add("=~/^(-c|\/c|\/C|-Command)$/"); ... }
+                  ...
+              - pattern-inside: |
+                  if (...) { ... } else { ... $L.add("=~/^(-c|\/c|\/C|-Command)$/"); ... }
+                  ...
+          - pattern: $L.add($SCRIPT)
+          - focus-metavariable: $SCRIPT
+      # The environment array of Runtime.exec: a request value there sets any
+      # variable of the child process (PATH, LD_PRELOAD, BASH_ENV).
+      - patterns:
+          - pattern-either:
+              - pattern: Runtime.getRuntime().exec($CMD, $ENV, ...)
+              - pattern: (Runtime $RT).exec($CMD, $ENV, ...)
+          - focus-metavariable: $ENV
       - patterns:
           - pattern-either:
               - pattern: new ProcessBuilder($PROG, $ARG, ...)

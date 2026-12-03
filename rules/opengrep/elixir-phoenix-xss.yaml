@@ -45,6 +45,29 @@ rules:
                   metavariable: $ARG
                   regex: (?s)^(%\{\s*"|\w*params$|%\{\s*".*\}\s*=\s*\w*params$)
               - focus-metavariable: $ARG
+          # Several clauses of one function (def show(conn, %{"id" => id}) ... def show(conn, _))
+          # are analysed as a single function whose parameters have no source text: the
+          # clause head is checked on the text after the first `def`.
+          - patterns:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F($C, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          defp $F($C, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($C, $ARG), do: $BODY
+                      - pattern: |
+                          defp $F($C, $ARG), do: $BODY
+                  - metavariable-regex:
+                      metavariable: $ARG
+                      regex: ^defp?$
+                  - focus-metavariable: $ARG
+              - pattern-regex: \bdefp?(?=\s+[a-z_]\w*[?!]?\(\s*(_?conn|%Plug\.Conn\{[^}]*\}\s*=\s*_?conn)\s*,\s*(%\{\s*"|\w*params\s*[,)=]))
           - patterns:
               - pattern-either:
                   - pattern: |
@@ -76,6 +99,29 @@ rules:
           - pattern: read_body(...)
           - pattern: Plug.Conn.read_body(...)
     pattern-sanitizers:
+      # A value tested for membership in a list or set (if kind in ["a", "b"],
+      # Enum.member?(@allowed, kind)) is an allowlisted value afterwards.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $LIST
+              - pattern: $X not in $LIST
+              - pattern: Enum.member?($LIST, $X)
+              - pattern: MapSet.member?($LIST, $X)
+          - focus-metavariable: $X
+      # A value looked up in a module attribute (a constant table) is the
+      # table's value, not the request's.
+      - patterns:
+          - pattern-either:
+              - pattern: Map.get($TABLE, ...)
+              - pattern: Map.fetch!($TABLE, ...)
+              - pattern: Map.fetch($TABLE, ...)
+              - pattern: Keyword.get($TABLE, ...)
+              - pattern: Keyword.fetch!($TABLE, ...)
+              - pattern: $TABLE[$KEY]
+          - metavariable-regex:
+              metavariable: $TABLE
+              regex: ^@[a-z_]\w*$
       # The result of an application function (a lookup, a token check, a URL
       # builder) is not the raw request value; standard library string and
       # path helpers keep the taint.

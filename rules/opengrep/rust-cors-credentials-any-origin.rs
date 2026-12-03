@@ -73,3 +73,20 @@ fn dev_cors(settings: &Settings) -> Cors {
     }
     Cors::default()
 }
+
+// ---- Adversarial cases ----
+
+fn r5_fixed_origin() -> CorsLayer {
+    // ok: rust-cors-credentials-any-origin
+    CorsLayer::new().allow_origin("https://app.example.com".parse::<HeaderValue>().unwrap()).allow_credentials(true)
+}
+
+fn r5_any_no_credentials() -> CorsLayer {
+    // ok: rust-cors-credentials-any-origin
+    CorsLayer::new().allow_origin(Any).allow_methods(Any)
+}
+
+fn r5_mirror() -> CorsLayer {
+    // ruleid: rust-cors-credentials-any-origin
+    CorsLayer::new().allow_origin(AllowOrigin::mirror_request()).allow_credentials(true)
+}

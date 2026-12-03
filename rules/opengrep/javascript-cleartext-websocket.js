@@ -25,3 +25,12 @@ const auto = new WebSocket(`${proto}//${location.host}/socket`);
 
 // ok: javascript-cleartext-websocket
 const configured = new WebSocket(process.env.WS_URL);
+
+// ---- More shapes
+
+// ruleid: javascript-cleartext-websocket
+const ws = new WebSocket("ws://api.example.com/stream");
+// ok: javascript-cleartext-websocket
+const ws2 = new WebSocket("wss://api.example.com/stream");
+// ok: javascript-cleartext-websocket
+const ws3 = new WebSocket("ws://localhost:8080");

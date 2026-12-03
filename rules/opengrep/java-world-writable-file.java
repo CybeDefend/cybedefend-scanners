@@ -35,3 +35,17 @@ public class Permissions {
         boolean bad = Files.getPosixFilePermissions(p).contains(PosixFilePermission.OTHERS_WRITE);
     }
 }
+
+// Fully qualified names.
+class FullyQualified_java_world_writable_file {
+    void permissions(java.io.File f) throws Exception {
+        // ruleid: java-world-writable-file
+        f.setWritable(true, false);
+        // ruleid: java-world-writable-file
+        java.nio.file.Files.setPosixFilePermissions(f.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxrwx"));
+        // ok: java-world-writable-file
+        f.setWritable(true, true);
+        // ok: java-world-writable-file
+        java.nio.file.Files.setPosixFilePermissions(f.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rw-r-----"));
+    }
+}

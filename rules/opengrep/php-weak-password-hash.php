@@ -43,3 +43,20 @@ function safe($user, $token)
     $bcrypt = password_hash(hash('sha384', $password, true), PASSWORD_BCRYPT);
     return [$hash, $ok, $cacheKey, $etag, $resetKey, $policy, $same, $prehashed, $bcrypt];
 }
+
+// ---- Adversarial cases ----
+function adv5_h1($p) {
+  // ruleid: php-weak-password-hash
+  $hash = md5($p['password']); }
+function adv5_h2($password) {
+  // ruleid: php-weak-password-hash
+  $h = sha1($password . $salt); }
+function adv5_h3($password) {
+  // ok: php-weak-password-hash
+  $h = password_hash($password, PASSWORD_DEFAULT); }
+function adv5_h4($file) {
+  // ok: php-weak-password-hash
+  $etag = md5_file($file); $k = md5($url); }
+function adv5_h5($password) {
+  // ruleid: php-weak-password-hash
+  $h = hash('sha256', $password); }

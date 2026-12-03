@@ -4,10 +4,9 @@ rules:
     languages: [javascript, typescript]
     severity: ERROR
     message: >-
-      A value from the HTTP request (including the client-supplied name of an
-      uploaded file) is used as a file path for a file-system call,
-      res.sendFile/res.download, express-fileupload's mv() or the filename
-      callback of multer's diskStorage. path.join and path.resolve do
+      A value from the HTTP request is used as a file path for a file-system
+      call, res.sendFile/res.download, express-fileupload's mv() or the
+      filename callback of multer's diskStorage. path.join and path.resolve do
       not stop "../" sequences or absolute paths, so an attacker reads,
       overwrites or deletes files outside the intended folder (configuration,
       keys, source code). Keep only the file name with path.basename(), or
@@ -16,6 +15,8 @@ rules:
       pass the base folder as the root option: res.sendFile(name, { root:
       base }).
     mode: taint
+    options:
+      taint_assume_safe_indexes: true
     pattern-sources:
       - patterns:
           - pattern-either:
@@ -37,6 +38,8 @@ rules:
               - pattern: $REQ.json()
               - pattern: $REQ.formData()
               - pattern: $REQ.text()
+              - pattern: $REQ.parseBody(...)
+              - pattern: $REQ.queries(...)
               - pattern: $REQ.state
               - patterns:
                   - pattern: $REQ.get("$HEADER")
@@ -96,8 +99,15 @@ rules:
                   ($FD: FormData) => $BODY
           - focus-metavariable: $FD
       - patterns:
-          - pattern: |
-              function $F($PARENT, $ARGS, $CTX, ...) { ... }
+          - pattern-either:
+              - pattern: |
+                  function $F($PARENT, $ARGS, $CTX, ...) { ... }
+              - patterns:
+                  - pattern: |
+                      function $F($PARENT, $ARGS) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(_+\w*|parent)$
           - metavariable-regex:
               metavariable: $PARENT
               regex: ^(_+\w*|parent|root|obj|source)$
@@ -105,20 +115,129 @@ rules:
               metavariable: $ARGS
               regex: ^(args|_args)$
           - focus-metavariable: $ARGS
+      # GraphQL resolvers that destructure their arguments: (_, { id }, ctx).
       - patterns:
-          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?)\((?![^)]*Parse(?:Int|Float|Bool|UUID|Enum)Pipe)[^)]*\)\s+(\w+)'
-          - focus-metavariable: $1
+          # (root, { name }) is also the shape of ordinary helpers: without an
+          # underscore parent, a context or info parameter must follow.
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}, ...) { ... }
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}: $TY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(_|__|_parent|_root|_source|_obj)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}, $GQLCTX, ...) { ... }
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}: $TY, $GQLCTX, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(parent|root|obj|source)$
+                  - metavariable-regex:
+                      metavariable: $GQLCTX
+                      regex: ^(ctx|context|_ctx|_context|contextValue)$
+              - patterns:
+                  - pattern: |
+                      function $F($PARENT, {..., $A, ...}, {...}, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(parent|root|obj|source)$
+          - focus-metavariable: $A
+      # Next.js Server Actions: every exported function of a "use server"
+      # file is a public endpoint, its arguments come from the client.
+      - patterns:
+          - pattern-inside: |
+              "use server";
+              ...
+          - pattern-either:
+              - pattern: |
+                  export async function $F(..., $ARG, ...) { ... }
+              - pattern: |
+                  export const $F = async function (..., $ARG, ...) { ... }
+          - focus-metavariable: $ARG
+      # tRPC procedures: the client-supplied input.
+      - patterns:
+          - pattern-either:
+              - pattern: $PROC.query(function ({..., $IN, ...}) { ... })
+              - pattern: $PROC.mutation(function ({..., $IN, ...}) { ... })
+              - pattern: $PROC.subscription(function ({..., $IN, ...}) { ... })
+          - metavariable-regex:
+              metavariable: $IN
+              regex: ^(input|rawInput)$
+          - focus-metavariable: $IN
+      # next/headers: request headers and cookies in the App Router.
+      - patterns:
+          - pattern-either:
+              - pattern: headers()
+              - pattern: cookies()
+          - pattern-inside: |
+              import { ..., $NH, ... } from "next/headers"
+              ...
+      # SvelteKit request event.
+      - pattern: event.params
+      - pattern: event.url.searchParams
+      - pattern: event.url.pathname
+      - pattern: event.url.search
+      - pattern: event.request.json()
+      - pattern: event.request.formData()
+      - pattern: event.request.text()
+      # A handler that destructures the request object in its signature:
+      # ({ params, query }: Request, res, next) => ...
       - patterns:
           - pattern-either:
               - pattern: |
-                  {..., filename: ($R, $FILE, $CB) => $BODY, ...}
+                  function $F({..., $P, ...}: Request, ...) { ... }
               - pattern: |
-                  {..., filename: function ($R, $FILE, $CB) { ... }, ...}
-              - pattern: |
-                  {..., filename($R, $FILE, $CB) { ... }, ...}
-          - focus-metavariable: $FILE
-    pattern-sanitizers:
+                  function $F({..., $P, ...}: $NS.Request, ...) { ... }
+              - patterns:
+                  - pattern: |
+                      function $F({..., $P, ...}, $RES, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $RES
+                      regex: ^(res|response|reply)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|query|body|headers|cookies|files|file)$
+          - focus-metavariable: $P
+      # const { query, body } = req
       - patterns:
+          - pattern: const {..., $P, ...} = $REQ
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(query|body|params|headers|cookies|files|file)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?|Args|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
+          - focus-metavariable: $1
+    pattern-propagators:
+      # a value stored in a collection and read back (parts.push(x);
+      # parts.join(" "), m.set(k, x); m.get(k))
+      - pattern: $COLL.push(..., $ITEM, ...)
+        from: $ITEM
+        to: $COLL
+      - pattern: $COLL.unshift(..., $ITEM, ...)
+        from: $ITEM
+        to: $COLL
+      - patterns:
+          - pattern-either:
+              - pattern: $COLL.set($KEY, $ITEM)
+              - pattern: $COLL.add($ITEM)
+          - metavariable-regex:
+              metavariable: $COLL
+              regex: ^(?!(res|response|reply|resp|ctx|c|h|headers|\w+\.headers|\w+\.searchParams|searchParams|app|router|server)$)
+        from: $ITEM
+        to: $COLL
+    pattern-sanitizers:
+      - exact: true
+        patterns:
           - pattern-either:
               - pattern: await $STORE.$READ(...)
               - pattern: await $STORE.$CHAIN(...).$READ(...)
@@ -145,6 +264,79 @@ rules:
       - pattern: Number.parseInt(...)
       - pattern: Number.parseFloat(...)
       - pattern: Boolean(...)
+      - pattern: +$X
+      # an array mapped to numbers, or to a constant (placeholder lists)
+      - pattern: $ARR.map(Number)
+      - pattern: $ARR.map(parseInt)
+      - pattern: $ARR.map(parseFloat)
+      - pattern: $ARR.map(($EL, ...) => parseInt($EL, ...))
+      - pattern: $ARR.map(($EL, ...) => Number($EL))
+      - pattern: $ARR.map(($EL, ...) => +$EL)
+      - pattern: $ARR.map((...) => "...")
+      # a value looked up in a module constant map
+      - patterns:
+          - pattern: $CONSTMAP.get(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^[A-Z][A-Z0-9_]*$
+      - pattern: z.coerce.number().$PARSE(...)
+      - pattern: z.coerce.number().$ZA(...).$PARSE(...)
+      - pattern: z.coerce.number().$ZA(...).$ZB(...).$PARSE(...)
+      - pattern: z.number().$PARSE(...)
+      - pattern: z.number().$ZA(...).$PARSE(...)
+      - pattern: z.number().$ZA(...).$ZB(...).$PARSE(...)
+      # A request field validated in place (allowlist, anchored regex or a
+      # validator) and then read again from the request object.
+      - patterns:
+          - pattern: $REQ.$P.$F
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|ctx\.request|c\.req|event)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $LIST.includes($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $LIST.includes($REQ.$P.$F) ...> ? $THEN : $ELSE
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $LIST.has($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $LIST.has($REQ.$P.$F) ...> ? $THEN : $ELSE
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $RE.test($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $RE.test($REQ.$P.$F) ...> ? $THEN : $ELSE
+                  - metavariable-regex:
+                      metavariable: $RE
+                      regex: (?i)^(/\^.*\$/[a-z]*|.*(pattern|regex|regexp|re|rx))$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $CHECK($REQ.$P.$F, ...) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $CHECK($REQ.$P.$F, ...) ...> ? $THEN : $ELSE
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
+      - patterns:
+          - pattern: $REQ.$P.$F
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|ctx\.request|c\.req|event)$
+          - pattern-inside: |
+              if (<... $REQ.$P.$F.includes("..") ...>) $GUARD
+              ...
+      # A hex or base64 digest of the value carries no injection.
+      - pattern: $HASH.digest(...)
       - pattern: Math.$FN(...)
       - pattern: $X.length
       - by-side-effect: true
@@ -154,7 +346,7 @@ rules:
               - pattern: $VAL.match($RE)
           - metavariable-regex:
               metavariable: $RE
-              regex: (?i)^(/|.*(pattern|regex|regexp|re|rx)$)
+              regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
           - focus-metavariable: $VAL
       - by-side-effect: true
         patterns:
@@ -171,7 +363,7 @@ rules:
           - pattern: $CHECK($VAL, ...)
           - metavariable-regex:
               metavariable: $CHECK
-              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*$
+              regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
           - metavariable-regex:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
@@ -195,7 +387,20 @@ rules:
           - metavariable-regex:
               metavariable: $REQ
               regex: ^(req|request)$
+      # multer file object taken out of the request (`const { file } = req`):
+      # path, filename and destination are chosen by the server.
+      - patterns:
+          - pattern: $FILE.$SERVERSIDE
+          - metavariable-regex:
+              metavariable: $FILE
+              regex: ^(file|uploadedFile|upload)$
+          - metavariable-regex:
+              metavariable: $SERVERSIDE
+              regex: ^(path|filename|destination)$
       - pattern: $UPLOAD.tempFilePath
+      # multer: originalname went through the multipart parser's basename()
+      # (unless preservePath is set), it holds no directory part.
+      - pattern: $UPLOADED.originalname
       - pattern: path.basename(...)
       - pattern: $PATH.basename(...)
       - patterns:
@@ -203,21 +408,12 @@ rules:
           - metavariable-regex:
               metavariable: $FN
               regex: (?i)^(\w+\.)*(sanitize|sanitizeFilename|sanitizeFileName|sanitizePath|secureFilename|uuid\w*|randomUUID|nanoid)$
-      # The containment check kept in a flag first (ok = p === root ||
-      # p.startsWith(root + sep); if (!ok) return): the path is clean after it.
-      - patterns:
-          - pattern-inside: |
-              $OK = <... $VAL.startsWith(...) ...>;
-              ...
-              if (!$OK) { ... }
-              ...
-          - pattern: $VAL
       - by-side-effect: true
         patterns:
           - pattern-either:
               - pattern: $VAL.startsWith(...)
               - pattern: $VAL.includes("..")
-              - pattern: $VAL.indexOf("..")
+              - pattern: $VAL.indexOf(...)
               - pattern: $PATH.relative($BASE, $VAL)
           - focus-metavariable: $VAL
     pattern-sinks:
@@ -232,7 +428,7 @@ rules:
                       regex: ^(fs|fsp|fse|fsExtra|fsPromises|nodeFs|fs\.promises)$
                   - metavariable-regex:
                       metavariable: $METHOD
-                      regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|readdir|readdirSync|open|openSync|rename|renameSync|copyFile|copyFileSync|cp|cpSync|truncate|truncateSync|readJson|readJsonSync|writeJson|writeJsonSync|outputFile|outputFileSync|outputJson|remove|removeSync|move|moveSync|copy|copySync|emptyDir|emptyDirSync)$
+                      regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|readdir|readdirSync|open|openSync|rename|renameSync|copyFile|copyFileSync|cp|cpSync|truncate|truncateSync|readJson|readJsonSync|writeJson|writeJsonSync|outputFile|outputFileSync|outputJson|remove|removeSync|move|moveSync|copy|copySync|emptyDir|emptyDirSync|mkdir|mkdirSync|opendir|opendirSync|chmod|chmodSync|chown|chownSync|ensureDir|ensureDirSync|ensureFile|ensureFileSync|mkdirp|mkdirpSync|outputJsonSync|readlink|readlinkSync)$
               - patterns:
                   - pattern-either:
                       - pattern: $FS.$METHOD($SRC, $FILE, ...)
@@ -256,7 +452,7 @@ rules:
                       regex: ^(node:)?(fs|fs/promises|fs-extra)$
                   - metavariable-regex:
                       metavariable: $METHOD
-                      regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|readdir|readdirSync|open|openSync|rename|renameSync|copyFile|copyFileSync|truncate|truncateSync|remove|outputFile)$
+                      regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|readdir|readdirSync|open|openSync|rename|renameSync|copyFile|copyFileSync|truncate|truncateSync|remove|outputFile|mkdir|mkdirSync|cp|cpSync|opendir|chmod|ensureDir|copy|move)$
                   - pattern: $METHOD($FILE, ...)
               - patterns:
                   - pattern-either:
@@ -271,6 +467,29 @@ rules:
                   - metavariable-regex:
                       metavariable: $RES
                       regex: ^(res|response|reply)$
+              - pattern: Bun.file($FILE, ...)
+              - pattern: Bun.write($FILE, ...)
+              - patterns:
+                  - pattern: Deno.$DENO($FILE, ...)
+                  - metavariable-regex:
+                      metavariable: $DENO
+                      regex: ^(readFile|readTextFile|readFileSync|readTextFileSync|writeFile|writeTextFile|writeFileSync|writeTextFileSync|open|openSync|remove|removeSync|readDir|readDirSync|mkdir|mkdirSync)$
+              # send / koa-send without a root option
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $SEND = require("$SENDLIB")
+                          ...
+                      - pattern-inside: |
+                          import $SEND from "$SENDLIB"
+                          ...
+                  - metavariable-regex:
+                      metavariable: $SENDLIB
+                      regex: ^(send|koa-send)$
+                  - pattern-either:
+                      - pattern: $SEND($R, $FILE)
+                      - pattern: $SEND($R, $FILE, $OPTS)
+                  - pattern-not: '$SEND($R, $FILE, {..., root: $ROOT, ...})'
               - patterns:
                   - pattern: $UPLOAD.mv($FILE, ...)
                   - metavariable-regex:
@@ -285,6 +504,20 @@ rules:
                       - pattern-inside: |
                           {..., filename($R, $F, $CB) { ... }, ...}
                   - pattern: $CB(null, $FILE)
+          # The containment check written inside a longer condition, or kept
+          # in a flag first (ok = p === root || p.startsWith(root + sep);
+          # if (!ok) return): the path that was checked is the one used.
+          - pattern-not-inside: |
+              if (<... $FILE.startsWith(...) ...>) $GUARD
+              ...
+          - pattern-not-inside: |
+              if (<... $FILE.indexOf(...) ...>) $GUARD
+              ...
+          - pattern-not-inside: |
+              $OK = <... $FILE.startsWith(...) ...>;
+              ...
+              if (!$OK) $GUARD
+              ...
           - pattern-not-inside: |
               if (<... $RE.test(...) ...>) $GUARD;
               ...

@@ -127,3 +127,30 @@ class BreachCheck(private val api: PwnedApi) {
 }
 
 class User(val password: String)
+
+// --- Adversarial cases ---
+class Round5Passwords(private val encoder: PasswordEncoder) {
+    fun sha256(password: String): ByteArray =
+        // ruleid: kotlin-weak-password-hash
+        MessageDigest.getInstance("SHA-256").digest(password.toByteArray())
+
+    fun commonsCodec(userPassword: String): String =
+        // ruleid: kotlin-weak-password-hash
+        DigestUtils.sha256Hex(userPassword)
+
+    fun bcrypt(password: String): String =
+        // ok: kotlin-weak-password-hash
+        encoder.encode(password)
+
+    fun argon2(password: String): String =
+        // ok: kotlin-weak-password-hash
+        Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(password)
+
+    fun fileChecksum(file: File): ByteArray =
+        // ok: kotlin-weak-password-hash
+        MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+
+    fun resetTokenDigest(passwordResetToken: String): String =
+        // ok: kotlin-weak-password-hash
+        DigestUtils.sha256Hex(passwordResetToken)
+}

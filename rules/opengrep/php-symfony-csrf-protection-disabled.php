@@ -89,3 +89,17 @@ class SafeType extends AbstractType
         ]);
     }
 }
+
+// ---- Adversarial cases ----
+class Adv5SymfonyType extends AbstractType
+{
+  function adv5_cs1(OptionsResolver $resolver) {
+    // ruleid: php-symfony-csrf-protection-disabled
+    $resolver->setDefaults(['data_class' => Contact::class, 'csrf_protection' => false]); }
+  function adv5_cs2(OptionsResolver $resolver) {
+    // ok: php-symfony-csrf-protection-disabled
+    $resolver->setDefaults(['data_class' => Contact::class, 'csrf_protection' => true]); }
+  function adv5_cs3(OptionsResolver $resolver) {
+    // ok: php-symfony-csrf-protection-disabled
+    $resolver->setDefaults(['method' => 'GET', 'csrf_protection' => false]); }
+}

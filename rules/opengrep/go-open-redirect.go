@@ -10,9 +10,12 @@ import (
 
 	"context"
 	"github.com/aws/aws-lambda-go/events"
+	"github.com/beego/beego/v2/server/web"
 	"github.com/gin-gonic/gin"
 	"github.com/gofiber/fiber/v2"
+	"github.com/kataras/iris/v12"
 	"github.com/labstack/echo/v4"
+	"strings"
 )
 
 func login(w http.ResponseWriter, r *http.Request) {
@@ -164,4 +167,136 @@ func fiberRedirect(c *fiber.Ctx) error {
 func fiberRedirectLocal(c *fiber.Ctx) error {
 	// ok: go-open-redirect
 	return c.Redirect("/login?next=" + url.QueryEscape(c.Query("next")))
+}
+
+// ---- Adversarial cases ----
+
+func r5Next(w http.ResponseWriter, r *http.Request) {
+	next := r.URL.Query().Get("next")
+	if next == "" {
+		next = "/"
+	}
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, next, http.StatusFound)
+}
+
+func r5Referer(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, r.Header.Get("Referer"), http.StatusSeeOther)
+}
+
+func r5PrefixOnly(w http.ResponseWriter, r *http.Request) {
+	next := r.FormValue("next")
+	// A leading-slash test still lets //evil.example through.
+	if strings.HasPrefix(next, "/") {
+		// todoruleid: go-open-redirect
+		http.Redirect(w, r, next, http.StatusFound)
+	}
+}
+
+func r5LocalOnly(w http.ResponseWriter, r *http.Request) {
+	next := r.FormValue("next")
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, "\\") {
+		next = "/"
+	}
+	// ok: go-open-redirect
+	http.Redirect(w, r, next, http.StatusFound)
+}
+
+func r5ParsedHost(w http.ResponseWriter, r *http.Request) {
+	u, err := url.Parse(r.FormValue("next"))
+	if err != nil || u.Host != "" || u.Scheme != "" {
+		http.Error(w, "bad redirect", 400)
+		return
+	}
+	// ok: go-open-redirect
+	http.Redirect(w, r, u.String(), http.StatusFound)
+}
+
+func r5SamePath(w http.ResponseWriter, r *http.Request) {
+	// Trailing-slash normalisation: a request for //evil.example/ is sent to //evil.example.
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, strings.TrimSuffix(r.URL.Path, "/"), http.StatusMovedPermanently)
+}
+
+func r5HTTPS(w http.ResponseWriter, r *http.Request) {
+	// ok: go-open-redirect
+	http.Redirect(w, r, "/login?return="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+}
+
+func r5Iris(ctx iris.Context) {
+	// ruleid: go-open-redirect
+	ctx.Redirect(ctx.URLParam("next"), iris.StatusFound)
+}
+
+func r5Fiber3(c fiber.Ctx) error {
+	// ruleid: go-open-redirect
+	return c.Redirect().To(c.Query("next"))
+}
+
+func (c *r5Controller) Get() {
+	// ruleid: go-open-redirect
+	c.Redirect(c.GetString("next"), 302)
+}
+
+func r5ParsedPath(w http.ResponseWriter, r *http.Request) {
+	next := "/"
+	u, err := url.Parse(r.FormValue("next"))
+	if err == nil && u.Path != "" {
+		// The path of //evil.example//x is //x: still protocol-relative.
+		next = u.Path
+	}
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, next, http.StatusFound)
+}
+
+func r5ForcedSlash(w http.ResponseWriter, r *http.Request) {
+	next := "/"
+	u, err := url.Parse(r.FormValue("next"))
+	if err == nil && u.EscapedPath() != "" {
+		next = "/" + strings.TrimLeft(u.EscapedPath(), "/")
+	}
+	// ok: go-open-redirect
+	http.Redirect(w, r, next, http.StatusFound)
+}
+
+func r5SlashMiddleware(w http.ResponseWriter, r *http.Request) {
+	p := "/" + strings.Trim(r.URL.Path, "/")
+	if r.URL.RawQuery != "" {
+		p = fmt.Sprintf("%s?%s", p, r.URL.RawQuery)
+	}
+	// ok: go-open-redirect
+	http.Redirect(w, r, p, http.StatusMovedPermanently)
+}
+
+func r5Wrapper(w http.ResponseWriter, r *http.Request) {
+	target := r.FormValue("redirect_url")
+	if u, err := url.Parse(target); err == nil && !u.IsAbs() {
+		// Not absolute still allows //evil.example.
+		// ruleid: go-open-redirect
+		html.Redirect(w, r, target)
+		return
+	}
+	if target != "" && urllib.IsRelativePath(target) {
+		// ok: go-open-redirect
+		html.Redirect(w, r, target)
+	}
+}
+
+func r5PickConstant(c *gin.Context) {
+	action := c.Query("action")
+	// Both targets are constants; the request only selects one.
+	// ok: go-open-redirect
+	c.Redirect(http.StatusFound, ifOr(action == "bind", "/profile?linked=true", "/login?linked=true"))
+}
+
+func r5RedirectURI(c *gin.Context) {
+	target := strings.TrimSpace(c.Query("redirect_uri"))
+	if strings.Contains(target, "?") {
+		target += "&ok=1"
+	} else {
+		target += "?ok=1"
+	}
+	// ruleid: go-open-redirect
+	c.Redirect(http.StatusTemporaryRedirect, target)
 }

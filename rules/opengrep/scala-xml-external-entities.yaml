@@ -16,6 +16,32 @@ rules:
       on the factory, or for StAX
       setProperty(XMLInputFactory.SUPPORT_DTD, false).
     pattern-either:
+      # SAX XMLReader obtained directly from XMLReaderFactory.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $F = XMLReaderFactory.createXMLReader(...)
+                  ...
+              - pattern-inside: |
+                  val $F = XMLReaderFactory.createXMLReader
+                  ...
+          - pattern: $F.parse(...)
+          - pattern-not-inside: |
+              val $F = $ANYINIT
+              ...
+              $F.setFeature($FEATURE, $VALUE)
+              ...
+          - pattern-not-inside: |
+              val $F = $ANYINIT
+              ...
+              $F.setEntityResolver($RESOLVER)
+              ...
+      # A protection switched off, or external entities switched on, explicitly.
+      - pattern: $XMLFACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false)
+      - pattern: $XMLFACTORY.setFeature("http://xml.org/sax/features/external-general-entities", true)
+      - pattern: $XMLFACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", true)
+      - pattern: $XMLFACTORY.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, true)
+      - pattern: $XMLFACTORY.setProperty("javax.xml.stream.isSupportingExternalEntities", true)
       - patterns:
           - pattern-either:
               - pattern: DocumentBuilderFactory.newInstance().newDocumentBuilder()
@@ -24,6 +50,11 @@ rules:
               - pattern: SAXParserFactory.newInstance.newSAXParser
               - pattern: DocumentBuilderFactory.newInstance().newDocumentBuilder
               - pattern: SAXParserFactory.newInstance().newSAXParser
+          # A builder used only to create an empty document parses nothing.
+          - pattern-not-inside: $ANYFACTORY.newDocumentBuilder().newDocument()
+          - pattern-not-inside: $ANYFACTORY.newDocumentBuilder.newDocument()
+          - pattern-not-inside: $ANYFACTORY.newDocumentBuilder().newDocument
+          - pattern-not-inside: $ANYFACTORY.newDocumentBuilder.newDocument
       - patterns:
           - pattern-either:
               - pattern-inside: |

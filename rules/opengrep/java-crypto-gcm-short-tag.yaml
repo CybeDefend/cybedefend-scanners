@@ -12,7 +12,9 @@ rules:
       key. Use the full 128-bit tag, new GCMParameterSpec(128, nonce), on both
       the encrypting and the decrypting side.
     patterns:
-      - pattern: new GCMParameterSpec($TLEN, ...)
+      - pattern-either:
+          - pattern: new GCMParameterSpec($TLEN, ...)
+          - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, ...)
       - metavariable-comparison:
           metavariable: $TLEN
           comparison: $TLEN < 128

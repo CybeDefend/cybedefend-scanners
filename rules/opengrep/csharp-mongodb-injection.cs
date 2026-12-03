@@ -100,3 +100,29 @@ public class TextService
         return haystack.IndexOf(needle);
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5MongodbInjectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  public IActionResult Adv5Mg1(string filter) {
+    // ruleid: csharp-mongodb-injection
+    return Ok(_users.Find(BsonDocument.Parse(filter)).ToList()); }
+  public IActionResult Adv5Mg2(string name) {
+    // ok: csharp-mongodb-injection
+    return Ok(_users.Find(Builders<BsonDocument>.Filter.Eq("name", name)).ToList()); }
+  public IActionResult Adv5Mg3(string name) {
+    // ruleid: csharp-mongodb-injection
+    return Ok(_users.Find("{ name: '" + name + "' }").ToList()); }
+  public IActionResult Adv5Mg4(string js) {
+    // ruleid: csharp-mongodb-injection
+    return Ok(_users.Find(new BsonDocument("$where", js)).ToList()); }
+  public IActionResult Adv5Mg5(string name) {
+    // ok: csharp-mongodb-injection
+    return Ok(_users.Find(u => u["name"] == name).ToList()); }
+}

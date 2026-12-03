@@ -75,3 +75,29 @@ export function Json() {
   // ok: javascript-react-xss
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(SCHEMA) }} />;
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import { marked } from "marked";
+
+export function Comment({ html, text, user }) {
+  return (
+    <div>
+      {/* ruleid: javascript-react-xss */}
+      <div dangerouslySetInnerHTML={{ __html: html }} />
+      {/* ruleid: javascript-react-xss */}
+      <div dangerouslySetInnerHTML={{ __html: marked(text) }} />
+      {/* ok: javascript-react-xss */}
+      <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }} />
+      {/* ok: javascript-react-xss */}
+      <div dangerouslySetInnerHTML={{ __html: "<b>static</b>" }} />
+      {/* ok: javascript-react-xss */}
+      <div>{text}</div>
+      {/* ruleid: javascript-react-xss */}
+      <a href={user.website}>site</a>
+      {/* ok: javascript-react-xss */}
+      <a href={`/users/${user.id}`}>profile</a>
+      {/* ok: javascript-react-xss */}
+      <a href="https://example.com">x</a>
+    </div>
+  );
+}

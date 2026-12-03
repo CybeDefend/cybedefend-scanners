@@ -56,3 +56,19 @@ public class Ivs {
         IvParameterSpec spec = new IvParameterSpec(iv);
     }
 }
+
+// Fully qualified names.
+class FullyQualified_java_crypto_static_iv {
+    void ivs(byte[] random) throws Exception {
+        // ruleid: java-crypto-static-iv
+        javax.crypto.spec.IvParameterSpec a = new javax.crypto.spec.IvParameterSpec("0123456789abcdef".getBytes());
+        // ruleid: java-crypto-static-iv
+        javax.crypto.spec.GCMParameterSpec b = new javax.crypto.spec.GCMParameterSpec(128, new byte[12]);
+        byte[] fresh = new byte[12];
+        new java.security.SecureRandom().nextBytes(fresh);
+        // ok: java-crypto-static-iv
+        javax.crypto.spec.GCMParameterSpec c = new javax.crypto.spec.GCMParameterSpec(128, fresh);
+        // ok: java-crypto-static-iv
+        javax.crypto.spec.IvParameterSpec d = new javax.crypto.spec.IvParameterSpec(random);
+    }
+}

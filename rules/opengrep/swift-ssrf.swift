@@ -61,3 +61,38 @@ func refresh(client: Client, feed: String) async throws {
     // ok: swift-ssrf
     _ = try await client.get(URI(string: feed))
 }
+
+
+// --- adversarial cases ---
+func preview(req: Request) async throws -> ClientResponse {
+    let target = try req.query.get(String.self, at: "url")
+    // ruleid: swift-ssrf
+    return try await req.client.get(URI(string: target))
+}
+
+func previewFixedHost(req: Request) async throws -> ClientResponse {
+    let page = try req.query.get(Int.self, at: "page")
+    // ok: swift-ssrf
+    return try await req.client.get(URI(string: "https://api.example.com/items?page=\(page)"))
+}
+
+func previewOwnConfig(req: Request, settings: Settings) async throws -> ClientResponse {
+    // ok: swift-ssrf
+    return try await req.client.get(URI(string: settings.upstreamURL))
+}
+
+// --- reverse proxy: only a path that starts with "/" is appended to the configured upstream ---
+func forward(request: Request, upstream: String, client: HTTPClient) async throws -> HTTPClientResponse? {
+    let rest = request.uri.description.dropFirst(4)
+    guard rest.first == nil || rest.first == "/" else { return nil }
+    // ok: swift-ssrf
+    let outgoing = HTTPClientRequest(url: "\(upstream)\(rest)")
+    return try await client.execute(outgoing, timeout: .seconds(30))
+}
+
+func forwardAnywhere(request: Request, client: HTTPClient) async throws -> HTTPClientResponse? {
+    let rest = request.uri.description.dropFirst(4)
+    // ruleid: swift-ssrf
+    let outgoing = HTTPClientRequest(url: "\(rest)")
+    return try await client.execute(outgoing, timeout: .seconds(30))
+}

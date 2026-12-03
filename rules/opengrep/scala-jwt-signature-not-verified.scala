@@ -24,3 +24,31 @@ object Verify {
     val signed = Jwts.parser().verifyWith(null).build().parseSignedClaims(token)
   }
 }
+
+// --- Adversarial cases ---
+
+class Round5Tokens(key: java.security.Key) {
+  def genericParseOldApi(token: String) =
+    // ruleid: scala-jwt-signature-not-verified
+    Jwts.parser().setSigningKey(key).parse(token).getBody
+
+  def genericParseBuilderApi(token: String) =
+    // ruleid: scala-jwt-signature-not-verified
+    Jwts.parserBuilder().setSigningKey(key).build().parse(token).getBody
+
+  def signedClaims(token: String) =
+    // ok: scala-jwt-signature-not-verified
+    Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token).getBody
+
+  def newApi(token: String) =
+    // ok: scala-jwt-signature-not-verified
+    Jwts.parser().verifyWith(secretKey).build().parseSignedClaims(token).getPayload
+
+  def verifiedDecode(token: String) =
+    // ok: scala-jwt-signature-not-verified
+    Jwt.decode(token, secret, Seq(JwtAlgorithm.HS256))
+
+  def unrelatedParse(text: String) =
+    // ok: scala-jwt-signature-not-verified
+    jsonParser.parse(text)
+}

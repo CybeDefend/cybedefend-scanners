@@ -57,3 +57,16 @@ async function webEncryptRandom(key, data) {
   // ok: javascript-crypto-static-iv
   return crypto.subtle.encrypt({ name: "AES-GCM", iv: crypto.getRandomValues(new Uint8Array(12)) }, key, data);
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import crypto, { createCipheriv, randomBytes, createHash, timingSafeEqual } from "crypto";
+
+// ruleid: javascript-crypto-static-iv
+const s1 = crypto.createCipheriv("aes-256-cbc", key, Buffer.alloc(16, 0));
+const fixedIv = Buffer.from("0123456789abcdef");
+// ruleid: javascript-crypto-static-iv
+const s2 = crypto.createCipheriv("aes-256-cbc", key, fixedIv);
+// ruleid: javascript-crypto-static-iv
+const s3 = createCipheriv("aes-256-cbc", key, "0000000000000000");
+// ok: javascript-crypto-static-iv
+const s4 = crypto.createCipheriv("aes-256-cbc", key, crypto.randomBytes(16));

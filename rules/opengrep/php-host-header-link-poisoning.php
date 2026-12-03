@@ -48,3 +48,11 @@ class PasswordController
         return response()->json(['host' => $request->getHost()]);
     }
 }
+
+// ---- Adversarial cases ----
+function adv5_hh1($email) {
+  // ruleid: php-host-header-link-poisoning
+  $link = 'https://' . $_SERVER['HTTP_HOST'] . '/reset?token=' . $token; mail($email, 'Reset', $link); }
+function adv5_hh2($email) {
+  // ok: php-host-header-link-poisoning
+  $link = config('app.url') . '/reset?token=' . $token; mail($email, 'Reset', $link); }

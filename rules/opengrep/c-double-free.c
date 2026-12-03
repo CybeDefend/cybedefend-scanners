@@ -155,3 +155,203 @@ void reload_in_condition(const char *a, const char *b2) {
         abort();
     free(o);
 }
+
+/* --- conditional release shapes --- */
+/* Not reported: releases in two separate branches. Matching them needs statement-sequence
+   patterns that start at every "if"; on files of 20 000+ lines they ran past the per-file
+   time limit, so the shape was left out. */
+int error_path_falls_through(int err) {
+    char *line = malloc(64);
+    /* released in a branch that falls through to the common release. Not reported: on real
+       code this shape could not be told apart from branches that end in a project-specific
+       function that never returns, without making the rule slow on large files. */
+    // todoruleid: c-double-free
+    if (err) {
+        log_msg("bad input");
+        free(line);
+    }
+    finish();
+    free(line);
+    return 0;
+}
+
+int same_condition_twice(struct session *s) {
+    // todoruleid: c-double-free
+    if (s->closing) {
+        free(s->scratch);
+    }
+    flush(s);
+    if (s->closing) {
+        free(s->scratch);
+    }
+    return 0;
+}
+
+int conditional_then_return(int err) {
+    char *line = malloc(64);
+    // ok: c-double-free
+    if (err) {
+        free(line);
+        return -1;
+    }
+    free(line);
+    return 0;
+}
+
+int conditional_then_null(int err) {
+    char *line = malloc(64);
+    // ok: c-double-free
+    if (err) {
+        free(line);
+        line = NULL;
+    }
+    free(line);
+    return 0;
+}
+
+int conditional_then_goto(int err) {
+    char *line = malloc(64);
+    // ok: c-double-free
+    if (err) {
+        free(line);
+        goto out;
+    }
+    free(line);
+out:
+    return 0;
+}
+
+int opposite_conditions(int owned) {
+    char *line = malloc(64);
+    // ok: c-double-free
+    if (owned) {
+        free(line);
+    }
+    if (!owned) {
+        free(line);
+    }
+    return 0;
+}
+
+int reallocated_between(int err) {
+    char *line = malloc(64);
+    // ok: c-double-free
+    if (err) {
+        free(line);
+    }
+    line = malloc(16);
+    free(line);
+    return 0;
+}
+
+int counter_condition(int left) {
+    char *chunk;
+    /* the condition has a side effect: the two tests are not the same test */
+    // ok: c-double-free
+    if (left-- > 0) {
+        chunk = malloc(8);
+        free(chunk);
+    }
+    if (left-- > 0) {
+        chunk = malloc(8);
+        free(chunk);
+    }
+    return 0;
+}
+
+int switch_released_twice(int kind) {
+    char *line = malloc(64);
+    switch (kind) {
+    case 1:
+        // todoruleid: c-double-free
+        free(line);
+        break;
+    default:
+        break;
+    }
+    /* released in a switch arm, then again: the arm ends with break, which the rule treats as leaving */
+    free(line);
+    return 0;
+}
+
+int release_then_die(int kind) {
+    char *value = read_object(kind);
+    /* the branch ends in a function that does not return */
+    // ok: c-double-free
+    if (kind != 3) {
+        free(value);
+        die("cannot read note data from this kind of object");
+    }
+    consume(value);
+    free(value);
+    return 0;
+}
+
+int release_then_longjmp(lua_State *L, int failed) {
+    char *err = build_error(L);
+    /* the wrapper never returns: it unwinds with longjmp */
+    // ok: c-double-free
+    if (failed) {
+        push_error(L, err);
+        free(err);
+        WILL_LJMP(lua_error(L));
+    }
+    free(err);
+    return 0;
+}
+
+int allocation_check_before_release(int ready) {
+    int *vals = NULL;
+    /* the early exit sits before the release: the branch still falls through after freeing.
+       Not reported yet: the engine also sees the nested exit() as "this branch leaves". */
+    // todoruleid: c-double-free
+    if (ready) {
+        vals = malloc(100 * sizeof(int));
+        if (vals == NULL) { exit(1); }
+        free(vals);
+    }
+    if (ready) {
+        free(vals);
+    }
+    return 0;
+}
+
+int rebuilt_through_address(int argc, char **av) {
+    char *command = join_args(argc, av);
+    /* released, then filled again through its address inside the same branch */
+    // ok: c-double-free
+    if (argc == 1) {
+        free(command);
+        xasprintf(&command, "%s %s", av[0], "default");
+    }
+    run(command);
+    free(command);
+    return 0;
+}
+
+int reloaded_in_a_condition(const char *path, int have) {
+    char *comment = NULL;
+    load_public(path, &comment);
+    // ok: c-double-free
+    if (!have) {
+        free(comment);
+        if (load_private(path, &comment) != 0)
+            log_msg("no private key");
+    }
+    show(comment);
+    free(comment);
+    return 0;
+}
+
+int project_fatal_helper(struct buf *b, const char *remote) {
+    char *name = copy_name(remote);
+    int r = buf_put(b, name);
+    /* fatal_fr() does not return */
+    // ok: c-double-free
+    if (r != 0) {
+        free(name);
+        fatal_fr(r, "buf_put");
+    }
+    free(name);
+    return 0;
+}

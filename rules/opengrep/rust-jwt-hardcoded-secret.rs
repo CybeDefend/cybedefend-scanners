@@ -52,3 +52,21 @@ fn hmac_from_secret(secret: &[u8]) {
     // ok: rust-jwt-hardcoded-secret
     let mac = Hmac::<Sha256>::new_from_slice(secret).unwrap();
 }
+
+// ---- Adversarial cases ----
+
+fn r5_literal(claims: &Claims) -> String {
+    // ruleid: rust-jwt-hardcoded-secret
+    encode(&Header::default(), claims, &EncodingKey::from_secret(b"super-secret")).unwrap()
+}
+
+fn r5_env(claims: &Claims) -> String {
+    let secret = std::env::var("JWT_SECRET").unwrap();
+    // ok: rust-jwt-hardcoded-secret
+    encode(&Header::default(), claims, &EncodingKey::from_secret(secret.as_bytes())).unwrap()
+}
+
+fn r5_config(claims: &Claims, cfg: &Config) -> String {
+    // ok: rust-jwt-hardcoded-secret
+    encode(&Header::default(), claims, &EncodingKey::from_secret(cfg.jwt_secret.as_ref())).unwrap()
+}

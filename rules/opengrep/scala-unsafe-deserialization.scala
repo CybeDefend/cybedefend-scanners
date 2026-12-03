@@ -78,3 +78,33 @@ object Rpc {
       complete(ois.readObject().toString)
     }
 }
+
+// --- Adversarial cases ---
+
+class Round5DeserializeController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  def hessian = Action(parse.raw) { request =>
+    val bytes = request.body.asBytes().get.toArray
+    // ruleid: scala-unsafe-deserialization
+    val in = new Hessian2Input(new ByteArrayInputStream(bytes))
+    Ok(in.readObject().toString)
+  }
+
+  def base64Cookie = Action { request =>
+    val raw = java.util.Base64.getDecoder.decode(request.cookies.get("state").get.value)
+    // ruleid: scala-unsafe-deserialization
+    val ois = new ObjectInputStream(new ByteArrayInputStream(raw))
+    Ok(ois.readObject().toString)
+  }
+
+  def json = Action(parse.json) { request =>
+    // ok: scala-unsafe-deserialization
+    val order = request.body.as[Order]
+    Ok(order.id)
+  }
+
+  def localState = Action { request =>
+    // ok: scala-unsafe-deserialization
+    val ois = new ObjectInputStream(new FileInputStream("/var/app/state.bin"))
+    Ok(ois.readObject().toString)
+  }
+}

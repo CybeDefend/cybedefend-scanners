@@ -53,3 +53,36 @@ class TokenBox
     record.key = "site_title_setting"
   end
 end
+
+# The key is a constant of the class, used inside a method.
+class Round5Vault
+  MASTER_KEY = "0123456789abcdef0123456789abcdef"
+  KEY_FROM_ENV = ENV.fetch("VAULT_KEY")
+
+  def seal(data)
+    cipher = OpenSSL::Cipher.new("aes-256-gcm")
+    cipher.encrypt
+    # ruleid: ruby-hardcoded-crypto-key
+    cipher.key = MASTER_KEY
+    cipher.update(data) + cipher.final
+  end
+
+  def open(data)
+    cipher = OpenSSL::Cipher.new("aes-256-gcm")
+    cipher.decrypt
+    # ok: ruby-hardcoded-crypto-key
+    cipher.key = KEY_FROM_ENV
+    # ok: ruby-hardcoded-crypto-key
+    cipher.key = OpenSSL::Random.random_bytes(32)
+    cipher.update(data) + cipher.final
+  end
+end
+
+module Round5Signing
+  SIGNING_SECRET = "an-application-secret-of-32-bytes!"
+
+  def self.verifier
+    # ruleid: ruby-hardcoded-crypto-key
+    ActiveSupport::MessageVerifier.new(SIGNING_SECRET)
+  end
+end

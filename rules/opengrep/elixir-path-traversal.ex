@@ -89,3 +89,149 @@ defmodule MyApp.Cleaner do
     File.rm!(Path.join("/var/app/uploads", name))
   end
 end
+
+# Several clauses of one action. The clauses are analysed as one
+# function, so the request map of every clause must still be a source.
+defmodule MyAppWeb.ClausesPathTraversalController do
+  use MyAppWeb, :controller
+
+  def show(conn, %{"v" => v}) do
+    # ruleid: elixir-path-traversal
+    res = File.read!("priv/docs/" <> v)
+    text(conn, inspect(res))
+  end
+
+  def show(conn, %{"alt" => v, "mode" => _mode}) do
+    # ruleid: elixir-path-traversal
+    res = File.read!("priv/docs/" <> v)
+    text(conn, inspect(res))
+  end
+
+  def show(conn, _params) do
+    v = "default"
+    # ok: elixir-path-traversal
+    res = File.read!("priv/docs/" <> v)
+    text(conn, inspect(res))
+  end
+
+  # ruleid: elixir-path-traversal
+  defp lookup(conn, %{"v" => v}), do: File.read!("priv/docs/" <> v)
+  defp lookup(_conn, _), do: :none
+
+  # An allowlist test (in, Enum.member?, MapSet.member?) validates the value.
+  def allowed(conn, %{"v" => v}) do
+    if v in ["alpha", "beta"] do
+      # ok: elixir-path-traversal
+      res = File.read!("priv/docs/" <> v)
+      text(conn, inspect(res))
+    else
+      send_resp(conn, 400, "")
+    end
+  end
+
+  def allowed_member(conn, %{"v" => v}) do
+    unless Enum.member?(@known, v), do: raise(ArgumentError, "unknown")
+    # ok: elixir-path-traversal
+    res = File.read!("priv/docs/" <> v)
+    text(conn, inspect(res))
+  end
+
+  # A value looked up in a module attribute is the table's value.
+  def table(conn, %{"v" => key}) do
+    v = Map.get(@table, key, "alpha")
+    # ok: elixir-path-traversal
+    res = File.read!("priv/docs/" <> v)
+    text(conn, inspect(res))
+  end
+
+  # Another parameter was checked, not this one.
+  def other_checked(conn, %{"v" => v, "kind" => kind}) do
+    if kind in ["a", "b"] do
+      # ruleid: elixir-path-traversal
+      res = File.read!("priv/docs/" <> v)
+      text(conn, inspect(res))
+    end
+  end
+end
+
+# A two-argument function of a module that is not a controller action: the
+# first clause does not take `conn`, so its arguments are not request data.
+defmodule MyApp.ClausesPathTraversalWorker do
+  def run(job, %{"v" => v}) do
+    # ok: elixir-path-traversal
+    File.read!("priv/docs/" <> v)
+  end
+
+  def run(job, _other) do
+    :noop
+  end
+end
+
+defmodule MyAppWeb.Round5PathController do
+  use MyAppWeb, :controller
+
+  def piped(conn, %{"file" => file}) do
+    # ruleid: elixir-path-traversal
+    body = "priv/uploads" |> Path.join(file) |> File.read!()
+    text(conn, body)
+  end
+
+  # Containment check on the expanded path.
+  def contained(conn, %{"file" => file}) do
+    root = Path.expand("priv/uploads")
+    full = Path.expand(file, root)
+
+    if String.starts_with?(full, root <> "/") do
+      # ok: elixir-path-traversal
+      send_file(conn, 200, full)
+    else
+      send_resp(conn, 403, "")
+    end
+  end
+
+  # A prefix test on a path that was not expanded proves nothing.
+  def prefix_only(conn, %{"file" => file}) do
+    if String.starts_with?(file, "docs/") do
+      # ruleid: elixir-path-traversal
+      send_file(conn, 200, Path.join("priv", file))
+    else
+      send_resp(conn, 403, "")
+    end
+  end
+
+  def safe_relative(conn, %{"file" => file}) do
+    case Path.safe_relative(file) do
+      {:ok, rel} ->
+        # ok: elixir-path-traversal
+        send_file(conn, 200, Path.join("priv/uploads", rel))
+
+      :error ->
+        send_resp(conn, 403, "")
+    end
+  end
+
+  # The temporary path of an upload is chosen by the server, its file name by the client.
+  def upload_tmp(conn, %{"doc" => doc}) do
+    # ok: elixir-path-traversal
+    body = File.read!(doc.path)
+    # ruleid: elixir-path-traversal
+    File.cp!(doc.path, Path.join("priv/uploads", doc.filename))
+    text(conn, body)
+  end
+
+  # Known limit: the temporary path taken apart in the function head is still
+  # seen as request data.
+  def upload_head(conn, %{"doc" => %Plug.Upload{path: tmp}}) do
+    # todook: elixir-path-traversal
+    body = File.read!(tmp)
+    text(conn, body)
+  end
+
+  # The path component of a parsed URL is request text.
+  def uri_path(conn, %{"url" => url}) do
+    uri = URI.parse(url)
+    # ruleid: elixir-path-traversal
+    body = File.read!(Path.join("priv/static", uri.path))
+    text(conn, body)
+  end
+end

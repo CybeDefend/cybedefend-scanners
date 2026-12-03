@@ -55,3 +55,18 @@ class Webhooks(cc: ControllerComponents, apiKey: String) extends AbstractControl
     token == lastToken
   }
 }
+
+// --- Adversarial cases ---
+object Round5Webhooks {
+  def constantTime(expectedSignature: Array[Byte], provided: Array[Byte]): Boolean =
+    // ok: scala-timing-unsafe-secret-comparison
+    MessageDigest.isEqual(expectedSignature, provided)
+
+  def presenceOnly(signatureHeader: Option[String]): Boolean =
+    // ok: scala-timing-unsafe-secret-comparison
+    signatureHeader.isEmpty
+
+  def kindOfToken(tokenType: String): Boolean =
+    // ok: scala-timing-unsafe-secret-comparison
+    tokenType == "Bearer"
+}

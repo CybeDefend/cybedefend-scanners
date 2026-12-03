@@ -123,3 +123,56 @@ void offset_checked_nowrap(int sock, const unsigned char *src) {
     // ok: c-buffer-overflow-tainted-length
     memcpy(out + off, src, len);
 }
+
+/* --- adversarial cases --- */
+struct hdr { unsigned short len; unsigned char kind; };
+
+void length_from_header(int sock, char *out) {
+    struct hdr h;
+    char body[256];
+    recv(sock, &h, sizeof(h), 0);
+    recv(sock, body, sizeof(body), 0);
+    // todoruleid: c-buffer-overflow-tainted-length
+    memcpy(out, body, h.len);
+    /* the header is filled through its address (&h): the engine does not taint the struct fields */
+}
+
+void length_from_bytes(int sock, char *out) {
+    unsigned char raw[260];
+    int got = recv(sock, raw, sizeof(raw), 0);
+    if (got < 4) return;
+    unsigned int n = raw[0] << 8 | raw[1];
+    // ruleid: c-buffer-overflow-tainted-length
+    memcpy(out, raw + 4, n);
+}
+
+void length_from_bytes_checked(int sock, char *out, size_t cap) {
+    unsigned char raw[260];
+    int got = recv(sock, raw, sizeof(raw), 0);
+    if (got < 4) return;
+    unsigned int n = raw[0] << 8 | raw[1];
+    if (n > cap || n > sizeof(raw) - 4) return;
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(out, raw + 4, n);
+}
+
+void received_count_as_length(int sock, char *out) {
+    char raw[128];
+    int got = recv(sock, raw, sizeof(raw), 0);
+    if (got <= 0) return;
+    /* the count returned by recv is bounded by the size passed to it */
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(out, raw, got);
+}
+
+/* --- a growing response buffer: the size comes from the buffer bookkeeping, not from the peer --- */
+int read_more(int fd, struct chunk *b, size_t want) {
+    size_t avail = chunk_prepare_append(b, want);
+    int n = recv(fd, b->ptr + chunk_len(b), avail, 0);
+    if (n <= 0) return n;
+    chunk_commit(b, n);
+    b->ptr[chunk_len(b)] = 0;
+    avail = chunk_prepare_append(b, want);
+    // ok: c-buffer-overflow-tainted-length
+    return recv(fd, b->ptr + chunk_len(b), avail, 0);
+}

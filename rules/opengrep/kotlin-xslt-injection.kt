@@ -99,3 +99,21 @@ fun Application.xsltRoutes() {
 }
 
 interface TemplateCache { fun newTemplates(name: String): Any }
+
+// --- Adversarial cases ---
+@RestController
+class Round5Xslt {
+    @PostMapping("/r5/xslt")
+    fun userStylesheet(@RequestBody stylesheet: String): Transformer {
+        val factory = TransformerFactory.newInstance()
+        // ruleid: kotlin-xslt-injection
+        return factory.newTransformer(StreamSource(StringReader(stylesheet)))
+    }
+
+    @PostMapping("/r5/xslt-ok")
+    fun bundledStylesheet(@RequestBody xml: String): Transformer {
+        val factory = TransformerFactory.newInstance()
+        // ok: kotlin-xslt-injection
+        return factory.newTransformer(StreamSource(javaClass.getResourceAsStream("/report.xsl")))
+    }
+}

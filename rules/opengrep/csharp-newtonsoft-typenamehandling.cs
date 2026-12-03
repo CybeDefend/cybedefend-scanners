@@ -59,3 +59,24 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5NewtonsoftTypenamehandlingController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public IActionResult Adv5D2(string json) {
+    // ruleid: csharp-newtonsoft-typenamehandling
+    return Ok(JsonConvert.DeserializeObject(json, new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All })); }
+  public IActionResult Adv5D3(string json) {
+    // ok: csharp-newtonsoft-typenamehandling
+    return Ok(JsonConvert.DeserializeObject<Dto>(json)); }
+  public IActionResult Adv5D4(string json) {
+    // ok: csharp-newtonsoft-typenamehandling
+    return Ok(JsonConvert.DeserializeObject(json, new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.None })); }
+  public IActionResult Adv5D5(string json) {
+    // ruleid: csharp-newtonsoft-typenamehandling
+    var s = new JsonSerializerSettings(); s.TypeNameHandling = TypeNameHandling.Auto; return Ok(JsonConvert.DeserializeObject(json, s)); }
+}

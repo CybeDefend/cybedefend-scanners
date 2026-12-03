@@ -136,3 +136,25 @@ async fn other_header(q: web::Query<Next>) -> HttpResponse {
     // ok: rust-open-redirect
     HttpResponse::Ok().insert_header(("X-Page", q.page.as_str())).finish()
 }
+
+// ---- Adversarial cases ----
+
+async fn r5_next(Query(q): Query<Login>) -> Redirect {
+    let next = q.next.clone().unwrap_or_else(|| "/".to_string());
+    // ruleid: rust-open-redirect
+    Redirect::to(&next)
+}
+
+async fn r5_local_only(Query(q): Query<Login>) -> Redirect {
+    let next = q.next.clone().unwrap_or_default();
+    if !next.starts_with('/') || next.starts_with("//") {
+        return Redirect::to("/");
+    }
+    // ok: rust-open-redirect
+    Redirect::to(&next)
+}
+
+async fn r5_fixed_prefix(Path(id): Path<String>) -> Redirect {
+    // ok: rust-open-redirect
+    Redirect::to(&format!("/items/{}", id))
+}

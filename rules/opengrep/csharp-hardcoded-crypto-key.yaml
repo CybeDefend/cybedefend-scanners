@@ -44,6 +44,18 @@ rules:
               - pattern-inside: |
                   static readonly byte[] $KEY = new byte[] { ... };
                   ...
+              - pattern-inside: |
+                  var $KEY = new byte[] { ... };
+                  ...
+              - pattern-inside: |
+                  byte[] $KEY = new byte[] { ... };
+                  ...
+              - pattern-inside: |
+                  byte[] $KEY = { ... };
+                  ...
+              - pattern-inside: |
+                  var $KEY = Encoding.$KENC.GetBytes("...");
+                  ...
           - pattern-either:
               - patterns:
                   - pattern-either:

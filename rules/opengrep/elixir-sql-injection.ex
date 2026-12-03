@@ -103,3 +103,105 @@ defmodule MyApp.Reports do
     Repo.query!("SELECT * FROM reports WHERE kind = '#{params["kind"]}'")
   end
 end
+
+# Several clauses of one action. The clauses are analysed as one
+# function, so the request map of every clause must still be a source.
+defmodule MyAppWeb.ClausesSqlInjectionController do
+  use MyAppWeb, :controller
+
+  def show(conn, %{"v" => v}) do
+    # ruleid: elixir-sql-injection
+    res = MyApp.Repo.query!("SELECT * FROM items WHERE name = '" <> v <> "'")
+    text(conn, inspect(res))
+  end
+
+  def show(conn, %{"alt" => v, "mode" => _mode}) do
+    # ruleid: elixir-sql-injection
+    res = MyApp.Repo.query!("SELECT * FROM items WHERE name = '" <> v <> "'")
+    text(conn, inspect(res))
+  end
+
+  def show(conn, _params) do
+    v = "default"
+    # ok: elixir-sql-injection
+    res = MyApp.Repo.query!("SELECT * FROM items WHERE name = '" <> v <> "'")
+    text(conn, inspect(res))
+  end
+
+  # ruleid: elixir-sql-injection
+  defp lookup(conn, %{"v" => v}), do: MyApp.Repo.query!("SELECT * FROM items WHERE name = '" <> v <> "'")
+  defp lookup(_conn, _), do: :none
+
+  # An allowlist test (in, Enum.member?, MapSet.member?) validates the value.
+  def allowed(conn, %{"v" => v}) do
+    if v in ["alpha", "beta"] do
+      # ok: elixir-sql-injection
+      res = MyApp.Repo.query!("SELECT * FROM items WHERE name = '" <> v <> "'")
+      text(conn, inspect(res))
+    else
+      send_resp(conn, 400, "")
+    end
+  end
+
+  def allowed_member(conn, %{"v" => v}) do
+    unless Enum.member?(@known, v), do: raise(ArgumentError, "unknown")
+    # ok: elixir-sql-injection
+    res = MyApp.Repo.query!("SELECT * FROM items WHERE name = '" <> v <> "'")
+    text(conn, inspect(res))
+  end
+
+  # A value looked up in a module attribute is the table's value.
+  def table(conn, %{"v" => key}) do
+    v = Map.get(@table, key, "alpha")
+    # ok: elixir-sql-injection
+    res = MyApp.Repo.query!("SELECT * FROM items WHERE name = '" <> v <> "'")
+    text(conn, inspect(res))
+  end
+
+  # Another parameter was checked, not this one.
+  def other_checked(conn, %{"v" => v, "kind" => kind}) do
+    if kind in ["a", "b"] do
+      # ruleid: elixir-sql-injection
+      res = MyApp.Repo.query!("SELECT * FROM items WHERE name = '" <> v <> "'")
+      text(conn, inspect(res))
+    end
+  end
+end
+
+# A two-argument function of a module that is not a controller action: the
+# first clause does not take `conn`, so its arguments are not request data.
+defmodule MyApp.ClausesSqlInjectionWorker do
+  def run(job, %{"v" => v}) do
+    # ok: elixir-sql-injection
+    MyApp.Repo.query!("SELECT * FROM items WHERE name = '" <> v <> "'")
+  end
+
+  def run(job, _other) do
+    :noop
+  end
+end
+
+defmodule MyAppWeb.Round5SqlController do
+  use MyAppWeb, :controller
+  import Ecto.Query
+  alias MyApp.Repo
+
+  def piped(conn, %{"q" => q}) do
+    # ruleid: elixir-sql-injection
+    res = "SELECT * FROM items WHERE name = '" <> q <> "'" |> Repo.query!()
+    json(conn, res.rows)
+  end
+
+  def sorted(conn, %{"sort" => sort}) do
+    col = if sort in ["name", "price"], do: sort, else: "id"
+    # ok: elixir-sql-injection
+    res = Repo.query!("SELECT id FROM items ORDER BY #{col}", [])
+    json(conn, res.rows)
+  end
+
+  def fragment_bound(conn, %{"q" => q}) do
+    # ok: elixir-sql-injection
+    items = Repo.all(from i in Item, where: fragment("lower(?) = ?", i.name, ^q))
+    json(conn, items)
+  end
+end

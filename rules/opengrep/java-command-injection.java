@@ -212,4 +212,107 @@ class FrameworkSources_java_command_injection {
         // ok: java-command-injection
         Runtime.getRuntime().exec("ping -c 1 " + v);
     }
+
+    // --- Shell chosen per operating system, list built with add(), environment ---
+
+    public void shellFlagInVariables(HttpServletRequest req) throws Exception {
+        String name = req.getParameter("name");
+        String sh;
+        String flag;
+        if (System.getProperty("os.name").contains("Windows")) {
+            sh = "cmd.exe";
+            flag = "/c";
+        } else {
+            sh = "sh";
+            flag = "-c";
+        }
+        // ruleid: java-command-injection
+        String[] argv = {sh, flag, "echo " + name};
+        Runtime.getRuntime().exec(argv);
+    }
+
+    public void shellFlagSameBlock(HttpServletRequest req) throws Exception {
+        String name = req.getParameter("name");
+        String flag = "-c";
+        // ruleid: java-command-injection
+        new ProcessBuilder("/bin/bash", flag, "id " + name).start();
+    }
+
+    public void shellArrayDeclaration(HttpServletRequest req) throws Exception {
+        String name = req.getParameter("name");
+        // ruleid: java-command-injection
+        String[] argv = {"sh", "-c", "echo " + name};
+        Runtime.getRuntime().exec(argv);
+    }
+
+    public void shellListWithAdd(HttpServletRequest req) throws Exception {
+        String name = req.getParameter("name");
+        java.util.List<String> argv = new java.util.ArrayList<String>();
+        if (System.getProperty("os.name").indexOf("Windows") != -1) {
+            argv.add("cmd.exe");
+            argv.add("/c");
+        } else {
+            argv.add("sh");
+            argv.add("-c");
+        }
+        // ruleid: java-command-injection
+        argv.add("echo " + name);
+        new ProcessBuilder(argv).start();
+    }
+
+    public void shellListFlat(HttpServletRequest req) throws Exception {
+        String name = req.getParameter("name");
+        java.util.List<String> argv = new java.util.ArrayList<>();
+        argv.add("bash");
+        argv.add("-c");
+        // ruleid: java-command-injection
+        argv.add(name);
+        ProcessBuilder pb = new ProcessBuilder();
+        pb.command(argv);
+    }
+
+    public void environmentArray(HttpServletRequest req) throws Exception {
+        String[] env = {req.getParameter("env")};
+        // ruleid: java-command-injection
+        Runtime.getRuntime().exec("report.sh", env);
+    }
+
+    public void environmentArrayWithDir(HttpServletRequest req) throws Exception {
+        String[] env = {req.getHeader("X-Env")};
+        Runtime rt = Runtime.getRuntime();
+        // ruleid: java-command-injection
+        rt.exec(new String[] {"report.sh"}, env, new java.io.File("/srv"));
+    }
+
+    public void listWithoutShell(HttpServletRequest req) throws Exception {
+        String name = req.getParameter("name");
+        java.util.List<String> argv = new java.util.ArrayList<>();
+        argv.add("wc");
+        argv.add("-l");
+        // ok: java-command-injection
+        argv.add(name);
+        java.util.List<String> other = new java.util.ArrayList<>();
+        other.add("-c");
+        new ProcessBuilder(argv).start();
+    }
+
+    public void flagVariableNotShell(HttpServletRequest req) throws Exception {
+        String name = req.getParameter("name");
+        String flag = "--count";
+        // ok: java-command-injection
+        String[] argv = {"grep", flag, name};
+        Runtime.getRuntime().exec(argv);
+    }
+
+    public void constantEnvironment(HttpServletRequest req) throws Exception {
+        String[] env = {"LANG=C"};
+        // ok: java-command-injection
+        Runtime.getRuntime().exec("report.sh", env);
+    }
+
+    public void nullEnvironment(HttpServletRequest req) throws Exception {
+        String name = req.getParameter("name");
+        // ok: java-command-injection
+        Runtime.getRuntime().exec(new String[] {"wc", "-l", name}, null, new java.io.File("/srv"));
+    }
 }

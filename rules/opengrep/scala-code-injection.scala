@@ -82,3 +82,24 @@ object Frontend {
     dom.console.log(frag)
   }
 }
+
+// --- Adversarial cases ---
+class Round5EvalController @Inject() (cc: ControllerComponents, engine: ScriptEngine) extends AbstractController(cc) {
+  def formula = Action { request =>
+    request.getQueryString("expr").map { expr =>
+      // ruleid: scala-code-injection
+      Ok(engine.eval(expr).toString)
+    }.getOrElse(BadRequest(""))
+  }
+
+  def bundledScript = Action { request =>
+    // ok: scala-code-injection
+    Ok(engine.eval("1 + 1").toString)
+  }
+
+  def numericInput(n: String) = Action { request =>
+    val value = n.toInt
+    // ok: scala-code-injection
+    Ok(engine.eval(s"$value * 2").toString)
+  }
+}

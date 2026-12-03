@@ -189,3 +189,85 @@ module API
     end
   end
 end
+
+# Adversarial cases (evasions and their safe twins).
+class Round5CodeProbeController < ApplicationController
+  HANDLERS = %w[export import].freeze
+
+  def a
+    result = eval(params[:formula])
+    r2 = instance_eval(params[:code])
+    r3 = Kernel.eval("1 + #{params[:n]}")
+    r4 = binding.eval(params[:code])
+    render json: [result, r2, r3, r4]
+  end
+
+  def b
+    klass = Object
+    klass.class_eval("def #{params[:meth]}; end")
+    klass.module_eval(params[:src])
+  end
+
+  def ok
+    eval("1 + #{params[:n].to_i}")
+    instance_eval { @x = params[:x] }
+    r = JSON.parse(params[:json])
+    eval("CONFIG_#{Rails.env.upcase}")
+    render json: r
+  end
+
+  def refl
+    # ruleid: ruby-unsafe-reflection
+    r = send(params[:method])
+    # ruleid: ruby-unsafe-reflection
+    r2 = User.public_send(params[:scope], params[:arg])
+    # ruleid: ruby-unsafe-reflection
+    k = params[:type].constantize
+    # ruleid: ruby-unsafe-reflection
+    k2 = Object.const_get(params[:type])
+    # ruleid: ruby-unsafe-reflection
+    k3 = params[:kind].camelize.safe_constantize
+    # ruleid: ruby-unsafe-reflection
+    m = User.method(params[:m]).call
+    render json: [r, r2, k, k2, k3, m]
+  end
+
+  def refl_ok
+    # ok: ruby-unsafe-reflection
+    r = send("#{params[:kind]}_handler") if HANDLERS.include?(params[:kind])
+    kind = HANDLERS.include?(params[:kind]) ? params[:kind] : "export"
+    # ok: ruby-unsafe-reflection
+    k = "#{kind.camelize}Job".constantize
+    # ok: ruby-unsafe-reflection
+    v = @record.public_send(:name)
+    # ok: ruby-unsafe-reflection
+    w = User.send(:sanitize_sql, ["x = ?", params[:x]])
+    # ok: ruby-unsafe-reflection
+    z = { "a" => AJob, "b" => BJob }.fetch(params[:kind]).new
+    render json: [r, k, v, w, z]
+  end
+
+  def refl_attr_ok
+    attr = params[:field]
+    return head(:bad_request) unless User.column_names.include?(attr)
+    # ok: ruby-unsafe-reflection
+    render json: current_user.public_send(attr)
+  end
+end
+
+# The event name is checked (as a symbol) against the object's own list
+# of events in the same method.
+class Round5EventsController < ApplicationController
+  def fire
+    action = "#{params[:e]}!"
+    if @order.state_events.include?(params[:e].to_sym) && @order.send(action)
+      # ok: ruby-unsafe-reflection
+      @order.public_send("#{params[:e]}!")
+    end
+  end
+
+  def fire_unchecked
+    # ruleid: ruby-unsafe-reflection
+    @order.send("#{params[:e]}!")
+  end
+end

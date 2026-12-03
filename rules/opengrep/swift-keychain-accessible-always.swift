@@ -46,3 +46,25 @@ func good(token: String) {
 
 // ok: swift-keychain-accessible-always
 let note = "never use kSecAttrAccessibleAlways"
+
+
+// --- adversarial cases ---
+func storeToken(_ token: Data) {
+    let strict: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        // ok: swift-keychain-accessible-always
+        kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+        kSecValueData as String: token,
+    ]
+    let loose: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        // ruleid: swift-keychain-accessible-always
+        kSecAttrAccessible as String: kSecAttrAccessibleAlways,
+        kSecValueData as String: token,
+    ]
+    // ok: swift-keychain-accessible-always
+    let afterUnlock = kSecAttrAccessibleAfterFirstUnlock
+    SecItemAdd(strict as CFDictionary, nil)
+    SecItemAdd(loose as CFDictionary, nil)
+    _ = afterUnlock
+}

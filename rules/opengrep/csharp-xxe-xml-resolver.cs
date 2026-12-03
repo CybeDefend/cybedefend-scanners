@@ -42,3 +42,18 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5XxeXmlResolverController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Xxe2(string xml) {
+    // ruleid: csharp-xxe-xml-resolver
+    var d = new XmlDocument(); d.XmlResolver = new XmlUrlResolver(); d.LoadXml(xml); }
+  void Adv5Xxe3(string xml) {
+    // ok: csharp-xxe-xml-resolver
+    var d = new XmlDocument { XmlResolver = null }; d.LoadXml(xml); }
+}

@@ -21,3 +21,15 @@ public class Tags
         using var f = new AesGcm(key, AesGcm.TagByteSizes.MaxSize);
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5CryptoGcmShortTagController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Gcm3(byte[] key, byte[] pt, byte[] nonce) {
+    // ruleid: csharp-crypto-gcm-short-tag
+    using var g = new AesGcm(key, 8); }
+}

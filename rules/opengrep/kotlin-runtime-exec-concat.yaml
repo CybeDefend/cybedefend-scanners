@@ -15,6 +15,12 @@ rules:
     patterns:
       - pattern-either:
           - pattern: Runtime.getRuntime().exec($CMD, ...)
+          # The command line is built in a local value first.
+          - patterns:
+              - pattern-inside: |
+                  val $CMDVAR = $CMD
+                  ...
+              - pattern: Runtime.getRuntime().exec($CMDVAR, ...)
           - patterns:
               - pattern-either:
                   - pattern: ProcessBuilder($SH, $FLAG, $CMD, ...)

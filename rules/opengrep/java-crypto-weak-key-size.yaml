@@ -13,9 +13,13 @@ rules:
       or Ed25519.
     pattern-either:
       - patterns:
-          - pattern-inside: |
-              $G = KeyPairGenerator.getInstance("$ALG", ...);
-              ...
+          - pattern-either:
+              - pattern-inside: |
+                  $G = KeyPairGenerator.getInstance("$ALG", ...);
+                  ...
+              - pattern-inside: |
+                  $G = java.security.KeyPairGenerator.getInstance("$ALG", ...);
+                  ...
           - pattern: $G.initialize($BITS, ...)
           - metavariable-regex:
               metavariable: $ALG
@@ -24,7 +28,9 @@ rules:
               metavariable: $BITS
               comparison: $BITS < 2048
       - patterns:
-          - pattern: new RSAKeyGenParameterSpec($BITS, ...)
+          - pattern-either:
+              - pattern: new RSAKeyGenParameterSpec($BITS, ...)
+              - pattern: new java.security.spec.RSAKeyGenParameterSpec($BITS, ...)
           - metavariable-comparison:
               metavariable: $BITS
               comparison: $BITS < 2048

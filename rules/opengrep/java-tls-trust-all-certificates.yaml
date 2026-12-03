@@ -24,6 +24,11 @@ rules:
       - pattern: TrustAllStrategy.INSTANCE
       - pattern: new TrustAllStrategy()
       - pattern: new TrustSelfSignedStrategy()
+      - patterns:
+          - pattern: new $STRATEGY()
+          - metavariable-regex:
+              metavariable: $STRATEGY
+              regex: ^org\.apache\.[\w.]+\.(TrustAllStrategy|TrustSelfSignedStrategy)$
       - pattern: $B.loadTrustMaterial($KS, ($CHAIN, $AUTH) -> true)
       - pattern: InsecureTrustManagerFactory.INSTANCE
     metadata:

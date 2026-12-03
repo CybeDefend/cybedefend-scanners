@@ -126,3 +126,34 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5XssRawHtmlController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public IActionResult Adv5X1(string q) {
+    // ruleid: csharp-xss-raw-html
+    return Content("<h1>" + q + "</h1>", "text/html"); }
+  public IActionResult Adv5X2(string q) {
+    // ok: csharp-xss-raw-html
+    return Content("<h1>" + WebUtility.HtmlEncode(q) + "</h1>", "text/html"); }
+  public IActionResult Adv5X3(string q) {
+    // ok: csharp-xss-raw-html
+    return Content(q, "text/plain"); }
+  public IActionResult Adv5X4(string q) {
+    // ruleid: csharp-xss-raw-html
+    ViewBag.Html = new HtmlString("<b>" + q + "</b>"); return View(); }
+  public IActionResult Adv5X5(string q) {
+    // ruleid: csharp-xss-raw-html
+    return new ContentResult { Content = $"<p>{q}</p>", ContentType = "text/html; charset=utf-8" }; }
+  public IActionResult Adv5X6(string q) {
+    // ok: csharp-xss-raw-html
+    return new ContentResult { Content = System.Text.Encodings.Web.HtmlEncoder.Default.Encode(q), ContentType = "text/html" }; }
+  public IActionResult Adv5X7(string q) {
+    return Json(new { q }); }
+  // ok: csharp-xss-raw-html
+  // ldap
+}

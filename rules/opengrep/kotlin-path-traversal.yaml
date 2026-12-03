@@ -37,7 +37,7 @@ rules:
                   fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT = $BODY
           - metavariable-regex:
               metavariable: $ANN
-              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
           - metavariable-regex:
               metavariable: $TYPE
               regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Pageable|Sort|Locale)\??$)
@@ -61,6 +61,13 @@ rules:
               - pattern: $REQ.reader
               - pattern: $REQ.pathInfo
               - pattern: $REQ.cookies
+              - pattern: $REQ.parameterMap
+              - pattern: $REQ.getParameterMap()
+              - pattern: $REQ.parameterNames
+              - pattern: $REQ.headerNames
+              - pattern: $REQ.getHeaders(...)
+              - pattern: $REQ.getPart(...)
+              - pattern: $REQ.parts
       - pattern-either:
           - pattern: call.parameters[...]
           - pattern: call.parameters.get(...)
@@ -88,6 +95,13 @@ rules:
           - pattern: call.receiveStream()
           - pattern: call.receiveChannel()
           - pattern: call.receiveNullable<$T>()
+          - pattern: $PART.originalFileName
+          # File names sent by the client with an upload.
+          - pattern: "($UPLOAD : MultipartFile).originalFilename"
+          - pattern: "($UPLOAD : MultipartFile).getOriginalFilename()"
+          - pattern: "($UPLOAD : CompletedFileUpload).filename"
+          - pattern: "($UPLOAD : StreamingFileUpload).filename"
+          - pattern: "($UPLOAD : FilePart).filename()"
           - pattern: $CTX.queryParam($KEY)
           - pattern: $CTX.queryParamOrNull($KEY)
           - pattern: $CTX.pathParam($KEY)
@@ -188,7 +202,49 @@ rules:
           - metavariable-regex:
               metavariable: $LOOKUP
               regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
+          # These two tests clean their operand by side effect (below); a value
+          # sanitizer on the same call would switch that off.
+          - pattern-not: $OBJ.contains("..")
+          - pattern-not: $OBJ.matches(...)
+          - pattern-not-regex: (?i)\b[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted)\w*\.contains\b
         exact: true
+      # Membership in an allowlist: the code after the test only sees a listed value.
+      - patterns:
+          - pattern-either:
+              - pattern: $LISTEDVALUE in $ALLOWSET
+              - pattern: $LISTEDVALUE !in $ALLOWSET
+              - pattern: $ALLOWSET.contains($LISTEDVALUE)
+          - metavariable-regex:
+              metavariable: $ALLOWSET
+              regex: (?i)^[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted)\w*$
+          - focus-metavariable: $LISTEDVALUE
+        by-side-effect: true
+      # The name was tested for ".." or against a regular expression: the code
+      # after the test only sees an accepted name.
+      - patterns:
+          - pattern-either:
+              - pattern: $CHECKEDNAME.contains("..")
+              - pattern: '".." in $CHECKEDNAME'
+              - pattern: '".." !in $CHECKEDNAME'
+              - pattern: $RE.matches($CHECKEDNAME)
+              - pattern: $RE.matchEntire($CHECKEDNAME)
+              - pattern: $CHECKEDNAME.matches($RE)
+          - focus-metavariable: $CHECKEDNAME
+        by-side-effect: true
+      # A lookup in a constant map returns a value the code chose, whatever the key.
+      - patterns:
+          - pattern-either:
+              - pattern: $CONSTMAP.get(...)
+              - pattern: $CONSTMAP[...]
+              - pattern: $CONSTMAP.getValue(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
+      - pattern: java.io.File($X).name
+      # The extension or the bare name of a file name holds no separator.
+      - pattern: File($X).extension
+      - pattern: File($X).nameWithoutExtension
+      - pattern: FilenameUtils.getBaseName(...)
       - pattern: File($X).name
       - pattern: Paths.get($X).fileName
       - pattern: Path.of($X).fileName
@@ -198,6 +254,16 @@ rules:
           - pattern-either:
               - pattern: File($P)
               - pattern: File($PARENT, $P)
+              - pattern: File($P, $CHILD)
+              - pattern: java.io.File($P)
+              - pattern: java.io.File($PARENT, $P)
+              - pattern: java.io.File($P, $CHILD)
+              - pattern: Path($P)
+              - pattern: Path($PARENT, ..., $P, ...)
+              - pattern: kotlin.io.path.Path($P)
+              - pattern: kotlin.io.path.Path($PARENT, ..., $P, ...)
+              - pattern: $BASE.resolveSibling($P)
+              - pattern: RandomAccessFile($P, ...)
               - pattern: FileInputStream($P)
               - pattern: FileOutputStream($P, ...)
               - pattern: FileReader($P, ...)
@@ -209,6 +275,9 @@ rules:
               - pattern: call.respondFile($P)
               - pattern: call.respondFile($BASE, $P, ...)
           - pattern-not-inside: File($X).name
+          - pattern-not-inside: File($X).extension
+          - pattern-not-inside: File($X).nameWithoutExtension
+          - pattern-not-inside: java.io.File($X).name
           - pattern-not-inside: Paths.get($X).fileName
           - pattern-not-inside: |
               fun $F(...) {

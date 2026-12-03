@@ -28,9 +28,23 @@ rules:
                       return ...
                     }
                     ...
+                - pattern-inside: |
+                    switch {
+                    case $COND:
+                      ...
+                    }
+                - patterns:
+                    - pattern-inside: |
+                        switch $COND {
+                        case $MODEVALUE:
+                          ...
+                        }
+                    - metavariable-regex:
+                        metavariable: $MODEVALUE
+                        regex: ^"
             - metavariable-regex:
                 metavariable: $COND
-                regex: (?i).*(skip|insecure|verify|noverify|selfsigned|self_signed|allowinvalid|trustall).*
+                regex: (?i).*(skip|insecure|verify|noverify|selfsigned|self_signed|allowinvalid|trustall|strict|validat|ssl_?mode|tls_?mode).*
             - pattern-either:
                 - pattern: tls.Config{...}
                 - pattern: $CFG.InsecureSkipVerify = true

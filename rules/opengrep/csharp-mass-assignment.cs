@@ -91,3 +91,26 @@ namespace Samples
             => TryUpdateModelAsync(model, string.Empty);
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5MassAssignmentController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  public async Task<IActionResult> Adv5Ma1(int id) {
+    var user = await _db.Users.FindAsync(id);
+    // ruleid: csharp-mass-assignment
+    await TryUpdateModelAsync(user); return Ok(); }
+  public async Task<IActionResult> Adv5Ma2(int id) {
+    var user = await _db.Users.FindAsync(id);
+    // ok: csharp-mass-assignment
+    await TryUpdateModelAsync(user, "", u => u.Name, u => u.Email); return Ok(); }
+  public async Task<IActionResult> Adv5Ma3() {
+    var vm = new ProfileViewModel();
+    // ok: csharp-mass-assignment
+    await TryUpdateModelAsync(vm); return Ok(); }
+}

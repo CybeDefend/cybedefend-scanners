@@ -41,3 +41,18 @@ fn other_type(v: &mut Settings) {
     // ok: rust-jwt-verification-disabled
     v.validate_signature = true;
 }
+
+// ---- Adversarial cases ----
+
+fn r5_insecure(token: &str) -> Claims {
+    let mut validation = Validation::new(Algorithm::HS256);
+    // ruleid: rust-jwt-verification-disabled
+    validation.insecure_disable_signature_validation();
+    decode::<Claims>(token, &DecodingKey::from_secret(&[]), &validation).unwrap().claims
+}
+
+fn r5_verified(token: &str, key: &DecodingKey) -> Claims {
+    let validation = Validation::new(Algorithm::RS256);
+    // ok: rust-jwt-verification-disabled
+    decode::<Claims>(token, key, &validation).unwrap().claims
+}

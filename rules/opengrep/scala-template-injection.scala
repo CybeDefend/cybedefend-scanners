@@ -77,3 +77,22 @@ class MailController @Inject() (cc: ControllerComponents, cfg: Configuration) ex
     new Template("internal", new StringReader(source), cfg).toString
   }
 }
+
+// --- Adversarial cases ---
+class Round5TemplateController @Inject() (cc: ControllerComponents, cfg: Configuration) extends AbstractController(cc) {
+  def preview = Action { request =>
+    request.body.asText.map { source =>
+      // ruleid: scala-template-injection
+      val template = new Template("preview", new StringReader(source), cfg)
+      Ok(template.toString)
+    }.getOrElse(BadRequest(""))
+  }
+
+  def bundled(name: String) = Action { request =>
+    // ok: scala-template-injection
+    val template = cfg.getTemplate("welcome.ftl")
+    val out = new StringWriter()
+    template.process(Map("name" -> name).asJava, out)
+    Ok(out.toString)
+  }
+}

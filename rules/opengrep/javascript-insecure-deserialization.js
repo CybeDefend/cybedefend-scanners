@@ -40,3 +40,24 @@ function fixture() {
   // ok: javascript-insecure-deserialization
   return serialize.unserialize('{"a":1}');
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import serialize from "node-serialize";
+import yaml from "js-yaml";
+
+app.post("/v11", (req, res) => {
+  // ruleid: javascript-insecure-deserialization
+  res.json(serialize.unserialize(req.body.data));
+});
+app.post("/v12", (req, res) => {
+  // ruleid: javascript-insecure-deserialization
+  res.json(yaml.load(req.body.doc, { schema: yaml.DEFAULT_FULL_SCHEMA }));
+});
+app.post("/w7", (req, res) => {
+  // ok: javascript-insecure-deserialization
+  res.json(yaml.load(req.body.doc));
+});
+app.post("/w8", (req, res) => {
+  // ok: javascript-insecure-deserialization
+  res.json(JSON.parse(req.body.data));
+});

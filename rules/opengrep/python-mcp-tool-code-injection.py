@@ -78,3 +78,26 @@ def double(x: float) -> float:
 def not_a_tool(source):
     # ok: python-mcp-tool-code-injection
     return eval(source)
+
+
+@mcp.tool()
+def calculate(expression: str) -> str:
+    """Evaluate a formula."""
+    # ruleid: python-mcp-tool-code-injection
+    first = sympy.sympify(expression)
+    # ruleid: python-mcp-tool-code-injection
+    second = numexpr.evaluate(expression)
+    # ruleid: python-mcp-tool-code-injection
+    third = sales_df.query(expression)
+    # ok: python-mcp-tool-code-injection
+    fourth = sales_df.query("region == @region", local_dict={"region": expression})
+    return str([first, second, third, fourth])
+
+
+@mcp.tool()
+def calculate_checked(expression: str) -> str:
+    """Only digits and operators reach the evaluator."""
+    if not re.fullmatch(r"[0-9+*/() .-]+", expression):
+        return "invalid"
+    # ok: python-mcp-tool-code-injection
+    return str(numexpr.evaluate(expression))

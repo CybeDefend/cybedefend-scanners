@@ -24,3 +24,22 @@ object Protocols {
     socket.setEnabledProtocols(Array("TLSv1.3", "TLSv1.2"))
   }
 }
+
+// --- Adversarial cases ---
+object Round5Protocols {
+  // ruleid: scala-weak-tls-protocol
+  def withProvider = SSLContext.getInstance("TLSv1.1", "SunJSSE")
+
+  // ok: scala-weak-tls-protocol
+  def generic = SSLContext.getInstance("TLS")
+
+  // ok: scala-weak-tls-protocol
+  def modern = SSLContext.getInstance("TLSv1.3")
+
+  def engine(e: SSLEngine): Unit = {
+    // ok: scala-weak-tls-protocol
+    e.setEnabledProtocols(Array("TLSv1.2", "TLSv1.3"))
+    // ruleid: scala-weak-tls-protocol
+    e.setEnabledProtocols(Array("TLSv1", "TLSv1.2"))
+  }
+}

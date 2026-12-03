@@ -44,3 +44,17 @@ const decoder = {
   // ok: javascript-jwt-decode-without-verify
   decode: (text) => Buffer.from(text, "base64").toString(),
 };
+
+// ---- More shapes
+import jwt from "jsonwebtoken";
+
+app2.get("/me", (req, res) => {
+  // ruleid: javascript-jwt-decode-without-verify
+  const payload = jwt.decode(req.headers.authorization.split(" ")[1]);
+  if (payload.role === "admin") return res.json(secrets);
+});
+app2.get("/me2", (req, res) => {
+  // ok: javascript-jwt-decode-without-verify
+  const payload = jwt.verify(req.headers.authorization.split(" ")[1], PUBLIC_KEY, { algorithms: ["RS256"] });
+  res.json(payload);
+});

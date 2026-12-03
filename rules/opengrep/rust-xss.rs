@@ -94,3 +94,25 @@ async fn constant() -> Html<&'static str> {
     // ok: rust-xss
     Html("<h1>Welcome</h1>")
 }
+
+// ---- Adversarial cases ----
+
+async fn r5_reflect(Query(q): Query<Page>) -> Html<String> {
+    // ruleid: rust-xss
+    Html(format!("<h1>Results for {}</h1>", q.term))
+}
+
+async fn r5_escaped(Query(q): Query<Page>) -> Html<String> {
+    // ok: rust-xss
+    Html(format!("<h1>Results for {}</h1>", html_escape::encode_text(&q.term)))
+}
+
+async fn r5_number(Path(id): Path<u32>) -> Html<String> {
+    // ok: rust-xss
+    Html(format!("<p>Item {}</p>", id))
+}
+
+async fn r5_json(Query(q): Query<Page>) -> Json<Value> {
+    // ok: rust-xss
+    Json(json!({ "term": q.term }))
+}

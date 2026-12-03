@@ -44,6 +44,29 @@ rules:
                   metavariable: $ARG
                   regex: (?s)^(%\{\s*"|\w*params$|%\{\s*".*\}\s*=\s*\w*params$)
               - focus-metavariable: $ARG
+          # Several clauses of one function (def show(conn, %{"id" => id}) ... def show(conn, _))
+          # are analysed as a single function whose parameters have no source text: the
+          # clause head is checked on the text after the first `def`.
+          - patterns:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F($C, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          defp $F($C, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($C, $ARG), do: $BODY
+                      - pattern: |
+                          defp $F($C, $ARG), do: $BODY
+                  - metavariable-regex:
+                      metavariable: $ARG
+                      regex: ^defp?$
+                  - focus-metavariable: $ARG
+              - pattern-regex: \bdefp?(?=\s+[a-z_]\w*[?!]?\(\s*(_?conn|%Plug\.Conn\{[^}]*\}\s*=\s*_?conn)\s*,\s*(%\{\s*"|\w*params\s*[,)=]))
           - patterns:
               - pattern-either:
                   - pattern: |
@@ -75,6 +98,29 @@ rules:
           - pattern: read_body(...)
           - pattern: Plug.Conn.read_body(...)
     pattern-sanitizers:
+      # A value tested for membership in a list or set (if kind in ["a", "b"],
+      # Enum.member?(@allowed, kind)) is an allowlisted value afterwards.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $LIST
+              - pattern: $X not in $LIST
+              - pattern: Enum.member?($LIST, $X)
+              - pattern: MapSet.member?($LIST, $X)
+          - focus-metavariable: $X
+      # A value looked up in a module attribute (a constant table) is the
+      # table's value, not the request's.
+      - patterns:
+          - pattern-either:
+              - pattern: Map.get($TABLE, ...)
+              - pattern: Map.fetch!($TABLE, ...)
+              - pattern: Map.fetch($TABLE, ...)
+              - pattern: Keyword.get($TABLE, ...)
+              - pattern: Keyword.fetch!($TABLE, ...)
+              - pattern: $TABLE[$KEY]
+          - metavariable-regex:
+              metavariable: $TABLE
+              regex: ^@[a-z_]\w*$
       # The result of an application function (a lookup, a token check, a URL
       # builder) is not the raw request value; standard library string and
       # path helpers keep the taint.
@@ -98,6 +144,44 @@ rules:
           - metavariable-regex:
               metavariable: $FN
               regex: ^(String\.to_integer|String\.to_float|Integer\.parse|Float\.parse|Ecto\.UUID\.cast!?|Ecto\.UUID\.dump|UUID\.info!?|String\.length|byte_size|length|Enum\.count|is_binary|is_integer|Map\.has_key\?)$
+      # The host of the parsed URL is checked before the URL is used
+      # (if URI.parse(url).host in @allowed, uri = URI.parse(url) ... if uri.host == ...).
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      $URI = URI.parse($X)
+                      ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          if <... $URI.host ...> do
+                            ...
+                          end
+                      - pattern-inside: |
+                          if <... $URI.host ...> do
+                            ...
+                          else
+                            ...
+                          end
+              - pattern-inside: |
+                  if <... URI.parse($X).host ...> do
+                    ...
+                  end
+              - pattern-inside: |
+                  if <... URI.parse($X).host ...> do
+                    ...
+                  else
+                    ...
+                  end
+          - pattern: $X
+      # A value appended after a literal path that has a first segment
+      # (base <> "/items/" <> id) cannot change the host; the part before it is still checked.
+      - patterns:
+          - pattern-inside: $PREFIX <> $X
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^"/[^/"\\#]
+          - pattern: $X
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -107,10 +191,29 @@ rules:
               - pattern: put_resp_header($CONN, "location", $Q)
               - pattern: Plug.Conn.put_resp_header($CONN, "location", $Q)
           - focus-metavariable: $Q
-          # a literal path prefix with a first segment keeps the target on this site
+          # a literal path prefix with a first segment keeps the target on this site;
+          # a string that starts with an interpolated base and a path is handled below
           - metavariable-regex:
               metavariable: $Q
-              regex: ^(?!"/[^/\\"#]|~p"|[\w.]*Endpoint\.url\(\))
+              # the result of the module's own function (authorize_url!(provider))
+              # is not the request text: the analysis is per function
+              regex: ^(?!"/[^/\\"#]|~p"|[\w.]*Endpoint\.url\(\))(?!"#\{[^}]*\}/[^/])(?!(?!to_string\()[a-z_]\w*[!?]?\()
+      # "#{base}/items/#{id}": only the first interpolated value chooses the host.
+      - patterns:
+          - pattern-either:
+              - pattern: "redirect($CONN, external: $Q)"
+              - pattern: "Phoenix.Controller.redirect($CONN, external: $Q)"
+              - pattern: "Phoenix.LiveView.redirect($CONN, external: $Q)"
+              - pattern: put_resp_header($CONN, "location", $Q)
+              - pattern: Plug.Conn.put_resp_header($CONN, "location", $Q)
+          - metavariable-regex:
+              metavariable: $Q
+              regex: ^"#\{[^}]*\}/[^/]
+          - metavariable-pattern:
+              metavariable: $Q
+              pattern: |
+                "#{$BASE}..."
+          - focus-metavariable: $BASE
     metadata:
       cwe:
         - "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"

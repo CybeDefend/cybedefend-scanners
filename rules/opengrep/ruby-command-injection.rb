@@ -251,3 +251,123 @@ class FormatsController < ApplicationController
     end
   end
 end
+
+# Adversarial cases (evasions and their safe twins).
+class Round5CmdProbeController < ApplicationController
+  TOOLS = { "disk" => "df -h", "mem" => "free -m" }.freeze
+
+  def a
+    # ruleid: ruby-command-injection
+    out = `convert #{params[:file]} -resize 50% out.png`
+    # ruleid: ruby-command-injection
+    out2 = %x(identify #{params[:file]})
+    render plain: out + out2
+  end
+
+  def sh_c
+    # ruleid: ruby-command-injection
+    system("bash", "-c", "tar xf #{params[:archive]}")
+    # ruleid: ruby-command-injection
+    Open3.capture2("sh", "-c", params[:cmd])
+  end
+
+  def popen
+    # ruleid: ruby-command-injection
+    IO.popen("grep #{params[:q]} /var/log/app.log") { |io| io.read }
+    # ruleid: ruby-command-injection
+    stdout, status = Open3.capture2e("git log --oneline #{params[:ref]}")
+    render plain: stdout
+  end
+
+  def kernel_open
+    # ruleid: ruby-command-injection
+    data = open(params[:source]).read
+    render plain: data
+  end
+
+  def upload_name
+    file = params[:upload]
+    # ruleid: ruby-command-injection
+    system("clamscan /tmp/uploads/#{file.original_filename}")
+  end
+
+  def argv_ok
+    # ok: ruby-command-injection
+    system("git", "log", "--oneline", params[:ref])
+    # ok: ruby-command-injection
+    out, _ = Open3.capture2("identify", params[:file])
+    # ok: ruby-command-injection
+    IO.popen(["grep", params[:q], "/var/log/app.log"]) { |io| io.read }
+    render plain: out
+  end
+
+  def escape_ok
+    # ok: ruby-command-injection
+    system("convert #{Shellwords.escape(params[:file])} out.png")
+    # ok: ruby-command-injection
+    system("convert #{params[:file].shellescape} out.png")
+    # ok: ruby-command-injection
+    system("convert " + Shellwords.shellescape(params[:file]))
+    args = Shellwords.join(["convert", params[:file]])
+    # ok: ruby-command-injection
+    system(args)
+  end
+
+  def table_ok
+    cmd = TOOLS[params[:tool]]
+    # ok: ruby-command-injection
+    out = `#{cmd}`
+    # ok: ruby-command-injection
+    out2 = `#{TOOLS.fetch(params[:tool])}`
+    render plain: out + out2
+  end
+
+  def int_ok
+    # ok: ruby-command-injection
+    system("kill -9 #{params[:pid].to_i}")
+    # ok: ruby-command-injection
+    system("renice #{Integer(params[:n])} 1")
+  end
+
+  def allow_ok
+    return head(:bad_request) unless %w[start stop restart].include?(params[:action_name])
+    # ok: ruby-command-injection
+    system("systemctl #{params[:action_name]} app")
+  end
+
+  def case_ok
+    verb =
+      case params[:op]
+      when "up" then "start"
+      when "down" then "stop"
+      else "status"
+      end
+    # ok: ruby-command-injection
+    system("systemctl #{verb} app")
+  end
+
+  def const_ok
+    # ok: ruby-command-injection
+    system("uptime")
+    # ok: ruby-command-injection
+    `df -h #{Rails.root}`
+    # ok: ruby-command-injection
+    system("backup --target #{ENV['BACKUP_DIR']}")
+  end
+end
+
+# The upload object reaches a model; its client-chosen name is request text.
+class Round5Attachment < ApplicationRecord
+  def self.store(file, dir)
+    target = "#{dir}/#{file.original_filename}"
+    # ruleid: ruby-command-injection
+    system("cp #{file.path} #{target}")
+    # ok: ruby-command-injection
+    system("cp", file.path, target)
+    # ok: ruby-command-injection
+    system("cp #{file.path} #{Shellwords.escape(target)}")
+    # The temporary path is chosen by the server.
+    # ok: ruby-command-injection
+    system("clamscan #{file.path}")
+  end
+end

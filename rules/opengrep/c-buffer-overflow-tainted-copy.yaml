@@ -81,7 +81,12 @@ rules:
         patterns:
           - pattern-either:
               - patterns:
-                  - pattern: $READ($SOCK, $BUF, ...)
+                  - pattern-either:
+                      - pattern: $READ($SOCK, $BUF, ...)
+                      - pattern: $READ($SOCK, $BUF + $OFF, ...)
+                      - pattern: $READ($SOCK, ($CT)($BUF + $OFF), ...)
+                      - pattern: $READ($SOCK, ($CT)$BUF, ...)
+                      - pattern: $READ($SOCK, &$BUF[$OFF], ...)
                   - metavariable-regex:
                       metavariable: $READ
                       regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
@@ -99,6 +104,24 @@ rules:
                           ...
                       - pattern-inside: |
                           $RT $RN = $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RD2($SOCK, $BUF + $OFF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RN = $RD2($SOCK, $BUF + $OFF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = $RD2($SOCK, $BUF + $OFF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RD2($SOCK, ($CT)($BUF + $OFF), ...);
+                          ...
+                      - pattern-inside: |
+                          $RN = $RD2($SOCK, ($CT)($BUF + $OFF), ...);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = $RD2($SOCK, ($CT)($BUF + $OFF), ...);
                           ...
                       - pattern-inside: |
                           if (<... $RD2($SOCK, $BUF, ...) ...>) $RBODY;
@@ -123,6 +146,8 @@ rules:
         patterns:
           - pattern-either:
               - pattern: fgets($BUF, $N, stdin)
+              - pattern: fgets($BUF + $OFF, $N, stdin)
+              - pattern: fgets(&$BUF[$OFF], $N, stdin)
               - pattern: gets($BUF)
               - pattern: getline(&$BUF, $N, stdin)
               - pattern: std::cin >> $BUF
@@ -150,6 +175,15 @@ rules:
     pattern-propagators:
       - patterns:
           - pattern: $COPY($DST, ..., $SRC, ...)
+          - metavariable-regex:
+              metavariable: $COPY
+              regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$
+        from: $SRC
+        to: $DST
+      - patterns:
+          - pattern-either:
+              - pattern: $COPY($DST + $OFF, ..., $SRC, ...)
+              - pattern: $COPY(&$DST[$OFF], ..., $SRC, ...)
           - metavariable-regex:
               metavariable: $COPY
               regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$

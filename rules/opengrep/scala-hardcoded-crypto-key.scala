@@ -57,3 +57,18 @@ object Keys {
     new SecretKeySpec(sys.env("APP_KEY").getBytes(StandardCharsets.UTF_8), "AES")
   }
 }
+
+// --- Adversarial cases ---
+object Round5CryptoKeys {
+  // ok: scala-hardcoded-crypto-key
+  def fromEnvironment = new SecretKeySpec(Base64.getDecoder.decode(sys.env("DATA_KEY")), "AES")
+
+  // ok: scala-hardcoded-crypto-key
+  def fromConfig(config: Configuration) = new SecretKeySpec(config.get[String]("crypto.key").getBytes("UTF-8"), "AES")
+
+  // ruleid: scala-hardcoded-crypto-key
+  def literal = new SecretKeySpec("0123456789abcdef".getBytes("UTF-8"), "AES")
+
+  // ruleid: scala-hardcoded-crypto-key
+  def zeroKey = new SecretKeySpec(new Array[Byte](32), "AES")
+}

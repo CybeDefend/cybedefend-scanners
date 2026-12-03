@@ -44,3 +44,18 @@ sealed trait Message
 trait Plain
 
 case class Created(id: String) extends Command
+
+// --- Adversarial cases ---
+object Round5Mappers {
+  def restricted: ObjectMapper = {
+    val validator = BasicPolymorphicTypeValidator.builder().allowIfSubType("com.example.events.").build()
+    // ok: scala-jackson-unsafe-default-typing
+    new ObjectMapper().activateDefaultTyping(validator, ObjectMapper.DefaultTyping.NON_FINAL)
+  }
+
+  // ok: scala-jackson-unsafe-default-typing
+  def plain: ObjectMapper = new ObjectMapper().registerModule(DefaultScalaModule)
+
+  // ruleid: scala-jackson-unsafe-default-typing
+  def open: ObjectMapper = new ObjectMapper().enableDefaultTyping()
+}

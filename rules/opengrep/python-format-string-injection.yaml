@@ -126,6 +126,18 @@ rules:
           - pattern: 'self.get_body_argument(...)'
           - pattern: 'self.get_body_arguments(...)'
           - pattern: 'self.get_cookie(...)'
+          # URL keyword arguments of a Django class-based view.
+          - pattern: 'self.kwargs'
+          # A message read from a WebSocket client (Starlette, FastAPI, aiohttp,
+          # websockets, Django Channels).
+          - pattern: $WS.receive_text(...)
+          - pattern: $WS.receive_json(...)
+          - pattern: $WS.receive_bytes(...)
+          # What the visitor types into a Streamlit application.
+          - pattern: streamlit.text_input(...)
+          - pattern: streamlit.text_area(...)
+          - pattern: streamlit.chat_input(...)
+          - pattern: streamlit.query_params
           - pattern: 'req.params'
           - pattern: 'req.media'
           - pattern: 'req.bounded_stream'
@@ -197,12 +209,45 @@ rules:
         patterns:
           - pattern-either:
               - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
               - pattern: $X.isdigit()
               - pattern: $X.isnumeric()
               - pattern: $X.isdecimal()
               - pattern: $X.isalnum()
               - pattern: $X.isidentifier()
           - focus-metavariable: $X
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -210,6 +255,9 @@ rules:
               - pattern: $FMT.format_map(...)
           - pattern-not: '"...".format(...)'
           - pattern-not: '"...".format_map(...)'
+          # A format() without arguments has nothing to read attributes from
+          # (and is often a method of an unrelated object, such as a formatter).
+          - pattern-not: $FMT.format()
           - focus-metavariable: $FMT
     metadata:
       cwe:

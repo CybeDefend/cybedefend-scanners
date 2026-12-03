@@ -114,3 +114,17 @@ def constant_where():
 def not_mongo(text):
     # ok: python-mongodb-injection
     return text.find(request.json["needle"])
+
+
+@app.route("/more-mongo", methods=["POST"])
+def more_mongo():
+    body = request.get_json()
+    # ruleid: python-mongodb-injection
+    first = db.users.find_one({"name": body["name"]})
+    # A value cast to str cannot be an operator document.
+    # ok: python-mongodb-injection
+    second = db.users.find_one({"name": str(body["name"])})
+    # A query-string value is always a string.
+    # ok: python-mongodb-injection
+    third = db.users.find_one({"name": request.args.get("name")})
+    return str([first, second, third])

@@ -13,6 +13,11 @@ rules:
       IV and an HMAC over the ciphertext.
     pattern-either:
       - pattern: DES.Create(...)
+      - pattern: System.Security.Cryptography.DES.Create(...)
+      - pattern: System.Security.Cryptography.TripleDES.Create(...)
+      - pattern: System.Security.Cryptography.RC2.Create(...)
+      - pattern: new System.Security.Cryptography.DESCryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.TripleDESCryptoServiceProvider(...)
       - pattern: TripleDES.Create(...)
       - pattern: RC2.Create(...)
       - pattern: new DESCryptoServiceProvider(...)

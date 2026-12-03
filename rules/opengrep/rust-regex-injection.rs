@@ -78,3 +78,17 @@ async fn allowlisted(Query(s): Query<Search>) -> String {
     let re = Regex::new(&s.pattern).unwrap();
     String::new()
 }
+
+// ---- Adversarial cases ----
+
+async fn r5_search(Query(q): Query<Search>) -> String {
+    // ruleid: rust-regex-injection
+    let re = Regex::new(&q.pattern).unwrap();
+    re.is_match("text").to_string()
+}
+
+async fn r5_escaped(Query(q): Query<Search>) -> String {
+    // ok: rust-regex-injection
+    let re = Regex::new(&regex::escape(&q.pattern)).unwrap();
+    re.is_match("text").to_string()
+}

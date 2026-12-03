@@ -33,3 +33,11 @@ def export_mkstemp():
 def workdir():
     # ok: python-tempfile-mktemp
     return tempfile.mkdtemp()
+
+
+def more_temp_files():
+    # ok: python-tempfile-mktemp
+    handle = tempfile.NamedTemporaryFile(suffix=".csv")
+    # ok: python-tempfile-mktemp
+    directory = tempfile.mkdtemp()
+    return handle, directory

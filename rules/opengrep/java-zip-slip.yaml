@@ -16,11 +16,31 @@ rules:
     mode: taint
     pattern-sources:
       - pattern: (ZipEntry $E).getName()
+      - pattern: (java.util.zip.ZipEntry $E).getName()
+      - pattern: (java.util.jar.JarEntry $E).getName()
       - pattern: (JarEntry $E).getName()
       - pattern: (ArchiveEntry $E).getName()
       - pattern: (ZipArchiveEntry $E).getName()
       - pattern: (TarArchiveEntry $E).getName()
     pattern-sanitizers:
+      # A resolver whose class or method name says it confines the path
+      # (PathSafety.resolveEntry(dir, name), resolveSafely(dir, name)): its
+      # result is trusted.
+      - patterns:
+          - pattern: $SAFECLASS.$RESOLVER(...)
+          - metavariable-regex:
+              metavariable: $SAFECLASS
+              regex: (?i)^(\w+\.)*\w*(safe|secur|sanit|zipslip|traversal)\w*$
+          - metavariable-regex:
+              metavariable: $RESOLVER
+              regex: ^(?!(?i:check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict|require))\w+$
+      - patterns:
+          - pattern-either:
+              - pattern: $ANYRECEIVER.$RESOLVER(...)
+              - pattern: $RESOLVER(...)
+          - metavariable-regex:
+              metavariable: $RESOLVER
+              regex: ^(?!(?i:check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict|require))\w*(Safe|Secure|Sanitiz|Confin|Within)\w*$
       - pattern: FilenameUtils.getName(...)
       - pattern: (Path $PATH).getFileName()
       - pattern: Paths.get(...).getFileName()
@@ -54,6 +74,8 @@ rules:
       - patterns:
           - pattern-either:
               - pattern: new FileOutputStream($P, ...)
+              - pattern: new java.io.FileOutputStream($P, ...)
+              - pattern: java.nio.file.Files.copy($IN, $P, ...)
               - pattern: new FileWriter($P, ...)
               - pattern: new RandomAccessFile($P, $MODE)
               - pattern: Files.copy($IN, $P, ...)

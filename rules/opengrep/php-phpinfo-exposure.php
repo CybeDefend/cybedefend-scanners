@@ -17,3 +17,11 @@ function diagnostics()
     // ok: php-phpinfo-exposure
     return $this->phpinfo();
 }
+
+// ---- Adversarial cases ----
+function adv5_pi1() {
+  // ruleid: php-phpinfo-exposure
+  phpinfo(); }
+function adv5_pi2() {
+  // ok: php-phpinfo-exposure
+  if (PHP_SAPI === 'cli') { echo 'x'; } }

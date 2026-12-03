@@ -46,3 +46,28 @@ enum Vault {
         return SymmetricKey(data: Data(secret.utf8))
     }
 }
+
+
+// --- password-based encryptor with a literal password ---
+func sealNote(_ note: Data, userPhrase: String) throws -> Data {
+    // ruleid: swift-hardcoded-crypto-key
+    let sealed = try RNEncryptor.encryptData(note, with: kRNCryptorAES256Settings, password: "s3al-th1s-n0te")
+    // ruleid: swift-hardcoded-crypto-key
+    _ = RNCryptor.encrypt(data: note, withPassword: "s3al-th1s-n0te")
+    // ok: swift-hardcoded-crypto-key
+    _ = RNCryptor.encrypt(data: note, withPassword: userPhrase)
+    // ok: swift-hardcoded-crypto-key
+    _ = try RNEncryptor.encryptData(note, with: kRNCryptorAES256Settings, password: userPhrase)
+    return sealed
+}
+
+func keyFromOtherSources(stored: Data, env: [String: String]) {
+    // ok: swift-hardcoded-crypto-key
+    _ = SymmetricKey(data: stored)
+    // ok: swift-hardcoded-crypto-key
+    _ = SymmetricKey(data: Data(base64Encoded: env["APP_KEY"] ?? "")!)
+    // ok: swift-hardcoded-crypto-key
+    _ = SymmetricKey(size: .bits256)
+    // ruleid: swift-hardcoded-crypto-key
+    _ = SymmetricKey(data: Data("0123456789abcdef0123456789abcdef".utf8))
+}

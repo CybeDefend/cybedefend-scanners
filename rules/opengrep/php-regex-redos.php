@@ -71,3 +71,14 @@ function methods($value) {
     // ok: php-regex-redos
     return preg_match('/^(GET|POST)+$/', $value);
 }
+
+// ---- Adversarial cases ----
+function adv5_rd1($s) {
+  // ruleid: php-regex-redos
+  return preg_match('/^(a+)+$/', $s); }
+function adv5_rd2($s) {
+  // ok: php-regex-redos
+  return preg_match('/^[a-z0-9_-]+$/', $s); }
+function adv5_rd3($s) {
+  // ruleid: php-regex-redos
+  return preg_match('/^(\w+\s?)*$/', $s); }

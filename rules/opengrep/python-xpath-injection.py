@@ -2,6 +2,10 @@
 from fastapi import FastAPI
 from flask import Flask, request
 from lxml import etree
+import elementpath
+from selenium.webdriver.common.by import By
+import lxml.etree as LET
+import xml.etree.ElementTree as ET
 
 app = Flask(__name__)
 api = FastAPI()
@@ -44,3 +48,90 @@ def all_users():
 def by_tag(tag):
     # ok: python-xpath-injection
     return TREE.xpath("//" + tag)
+
+
+@app.route("/employee")
+def employee():
+    emp = request.form.get("id", "")
+    root = ET.parse("employees.xml")
+    query = f"/Employees/Employee[@emplid='{emp}']"
+    # ruleid: python-xpath-injection
+    nodes = elementpath.select(root, query)
+    # ruleid: python-xpath-injection
+    more = list(elementpath.iter_select(root, "/Employees/Employee[@name='" + request.form["n"] + "']"))
+    return str(len(nodes) + len(more))
+
+
+@app.route("/employee-selector")
+def employee_selector():
+    # ruleid: python-xpath-injection
+    selector = elementpath.Selector("//Employee[@dept='%s']" % request.args["dept"])
+    return str(selector.select(ET.parse("employees.xml")))
+
+
+@app.route("/employee-quote-check")
+def employee_quote_check():
+    emp = request.args.get("id", "")
+    if "'" in emp:
+        return "The id must not contain a quote", 400
+    root = LET.parse("employees.xml")
+    # ok: python-xpath-injection
+    return str(root.xpath(f"/Employees/Employee[@emplid='{emp}']"))
+
+
+@app.route("/employee-number")
+def employee_number():
+    emp = int(request.args.get("id", "0"))
+    # ok: python-xpath-injection
+    return str(TREE.xpath("/Employees/Employee[@emplid=%d]" % emp))
+
+
+@app.route("/employee-allowlist")
+def employee_allowlist():
+    dept = request.args.get("dept")
+    if dept not in ("sales", "support"):
+        return "unknown", 400
+    # ok: python-xpath-injection
+    return str(TREE.xpath("//Employee[@dept='" + dept + "']"))
+
+
+@app.route("/aliased")
+def aliased():
+    expr = "//user[@name='{}']".format(request.args.get("name"))
+    # ruleid: python-xpath-injection
+    compiled = LET.XPath(expr)
+    # ruleid: python-xpath-injection
+    return str(LET.parse("users.xml").xpath(expr, namespaces={"a": "urn:a"}))
+
+
+@app.route("/sliced")
+def sliced():
+    raw = request.args.get("name", "")
+    name = raw[:32]
+    # ruleid: python-xpath-injection
+    return str(TREE.xpath("//user[@name='" + name + "']"))
+
+
+@app.route("/variables")
+def variables():
+    find = etree.XPath("//user[@name=$name]")
+    # ok: python-xpath-injection
+    return str(find(TREE, name=request.args["name"]))
+
+
+@app.route("/constant-select")
+def constant_select():
+    # ok: python-xpath-injection
+    return str(elementpath.select(ET.parse("employees.xml"), "/Employees/Employee/@name"))
+
+
+@app.route("/find-on-page")
+def find_on_page():
+    text = request.args.get("text", "")
+    # ruleid: python-xpath-injection
+    found = driver.find_elements(By.XPATH, f"//*[contains(text(), '{text}')]")
+    # ok: python-xpath-injection
+    by_id = driver.find_element(By.ID, text)
+    # ok: python-xpath-injection
+    fixed = driver.find_elements(By.XPATH, "//button[@type='submit']")
+    return str(len(found)) + str(by_id) + str(fixed)

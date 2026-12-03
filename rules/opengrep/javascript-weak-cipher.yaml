@@ -17,6 +17,14 @@ rules:
       - pattern: $CRYPTO.createDecipher(...)
       - patterns:
           - pattern-either:
+              - pattern: CryptoJS.$WEAK.encrypt(...)
+              - pattern: CryptoJS.$WEAK.decrypt(...)
+          - metavariable-regex:
+              metavariable: $WEAK
+              regex: ^(DES|TripleDES|RC4|RC4Drop|Rabbit|RabbitLegacy)$
+      - pattern: '{..., mode: CryptoJS.mode.ECB, ...}'
+      - patterns:
+          - pattern-either:
               - pattern: $CRYPTO.createCipheriv("$ALG", ...)
               - pattern: $CRYPTO.createDecipheriv("$ALG", ...)
           - metavariable-regex:

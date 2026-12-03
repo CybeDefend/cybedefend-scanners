@@ -55,3 +55,29 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5TlsCertificateValidationDisabledController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  public void Adv5Tc1(HttpClientHandler h) {
+    // ruleid: csharp-tls-certificate-validation-disabled
+    h.ServerCertificateCustomValidationCallback = (m, c, ch, e) => true; }
+  public void Adv5Tc2(HttpClientHandler h) {
+    // ok: csharp-tls-certificate-validation-disabled
+    h.ServerCertificateCustomValidationCallback = (m, c, ch, e) => e == System.Net.Security.SslPolicyErrors.None; }
+  public void Adv5Tc3(HttpClientHandler h) {
+    // ruleid: csharp-tls-certificate-validation-disabled
+    h.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator; }
+  public void Adv5Tc4(SocketsHttpHandler h) {
+    // ruleid: csharp-tls-certificate-validation-disabled
+    h.SslOptions.RemoteCertificateValidationCallback = delegate { return true; }; }
+  public void Adv5Tc5(HttpClientHandler h, string pinned) {
+    // ok: csharp-tls-certificate-validation-disabled
+    h.ServerCertificateCustomValidationCallback = (m, cert, ch, e) => cert != null && cert.GetCertHashString() == pinned; }
+}

@@ -70,3 +70,11 @@ class Indexer
   # ok: ruby-regex-redos
   PARSE = /(([0-9]+[A-D]?,?)+)/
 end
+
+# A repeated group of a negated class followed by a dot that the class
+# does not exclude (shape seen in a real advisory on an e-mail validator).
+# ruleid: ruby-regex-redos
+LOOSE_EMAIL = /\A[^@\s]+@([^@\s]+\.)+[^@\s]+\z/
+# The class excludes the dot: each label can be consumed in one way only.
+# ok: ruby-regex-redos
+STRICT_EMAIL = /\A[^@\s]+@([^@\s.]+\.)+[^@\s.]+\z/

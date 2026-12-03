@@ -4,7 +4,7 @@ The rules the `opengrep` image bundles at `/opt/cybedefend-scanners/rules/opengr
 Every rule here is CybeDefend's own, written from the CWE it names, under
 Apache-2.0 (`metadata.license`); no third-party rule set is copied in.
 
-588 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby,
+593 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby,
 C and C++, Swift and Elixir.
 
 Rules that report a value from a request reaching a dangerous call run in
@@ -168,7 +168,7 @@ cannot make a match backtrack.
 | `javascript-helmet-protection-disabled` | CWE-693, CWE-1021 | 3.7 | pattern |
 | `javascript-postmessage-wildcard-origin` | CWE-201 | 3.7 | pattern |
 
-### Java (63)
+### Java (64)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -224,7 +224,8 @@ cannot make a match backtrack.
 | `java-crypto-insecure-mode` | CWE-327, CWE-780 | 5.3 | pattern |
 | `java-crypto-static-iv` | CWE-329, CWE-1204 | 5.3 | pattern |
 | `java-crypto-weak-key-size` | CWE-326 | 5.3 | pattern |
-| `java-insecure-random` | CWE-330, CWE-338 | 5.3 | pattern |
+| `java-insecure-random` | CWE-330, CWE-338 | 5.3 | taint |
+| `java-partial-path-traversal` | CWE-22 | 5.3 | pattern |
 | `java-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
 | `java-spring-actuator-exposed` | CWE-200 | 5.3 | pattern |
 | `java-spring-actuator-permit-all` | CWE-200 | 5.3 | pattern |
@@ -236,7 +237,7 @@ cannot make a match backtrack.
 | `java-weak-hash` | CWE-328 | 3.7 | pattern |
 | `java-weak-tls-protocol` | CWE-327 | 3.7 | pattern |
 
-### Kotlin (63)
+### Kotlin (64)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -294,6 +295,7 @@ cannot make a match backtrack.
 | `kotlin-crypto-static-iv` | CWE-329, CWE-1204 | 5.3 | pattern |
 | `kotlin-crypto-weak-key-size` | CWE-326 | 5.3 | pattern |
 | `kotlin-insecure-random` | CWE-330, CWE-338 | 5.3 | pattern |
+| `kotlin-partial-path-traversal` | CWE-22 | 5.3 | pattern |
 | `kotlin-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
 | `kotlin-spring-actuator-permit-all` | CWE-200 | 5.3 | pattern |
 | `kotlin-ldap-anonymous-bind` | CWE-287 | 4.8 | pattern |
@@ -304,7 +306,7 @@ cannot make a match backtrack.
 | `kotlin-weak-hash` | CWE-328 | 3.7 | pattern |
 | `kotlin-weak-tls-protocol` | CWE-327 | 3.7 | pattern |
 
-### Scala (36)
+### Scala (37)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -338,6 +340,7 @@ cannot make a match backtrack.
 | `scala-crypto-static-iv` | CWE-329, CWE-1204 | 5.3 | pattern |
 | `scala-crypto-weak-key-size` | CWE-326 | 5.3 | pattern |
 | `scala-insecure-random` | CWE-330, CWE-338 | 5.3 | pattern |
+| `scala-partial-path-traversal` | CWE-22 | 5.3 | pattern |
 | `scala-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
 | `scala-cookie-missing-secure-httponly` | CWE-614, CWE-1004 | 4.3 | pattern |
 | `scala-play-insecure-session-cookie` | CWE-614, CWE-1004 | 4.3 | pattern |
@@ -357,7 +360,6 @@ cannot make a match backtrack.
 | `go-sql-injection` | CWE-89 | 8.8 | taint |
 | `go-jwt-none-algorithm` | CWE-347, CWE-327 | 8.1 | pattern |
 | `go-archive-zip-slip` | CWE-22 | 7.5 | taint |
-| `go-crypto-gcm-nonce-reuse` | CWE-323, CWE-329 | 7.5 | pattern |
 | `go-hardcoded-crypto-key` | CWE-321, CWE-798 | 7.5 | pattern |
 | `go-jwt-hardcoded-key` | CWE-798 | 7.5 | pattern |
 | `go-ldap-injection` | CWE-90 | 7.5 | taint |
@@ -373,6 +375,7 @@ cannot make a match backtrack.
 | `go-open-redirect` | CWE-601 | 6.1 | taint |
 | `go-template-trusted-type-tainted` | CWE-79 | 6.1 | taint |
 | `go-xss-response-writer` | CWE-79 | 6.1 | taint |
+| `go-crypto-gcm-nonce-reuse` | CWE-323, CWE-329 | 5.9 | pattern |
 | `go-ssh-insecure-host-key` | CWE-322, CWE-295 | 5.9 | pattern |
 | `go-timing-unsafe-secret-comparison` | CWE-208 | 5.9 | pattern |
 | `go-tls-weak-config` | CWE-327 | 5.9 | pattern |
@@ -482,7 +485,7 @@ cannot make a match backtrack.
 | `csharp-regex-redos` | CWE-1333 | 3.7 | pattern |
 | `csharp-cookie-missing-httponly` | CWE-1004 | 3.1 | pattern |
 
-### PHP (49)
+### PHP (50)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -505,6 +508,7 @@ cannot make a match backtrack.
 | `php-tainted-ssrf` | CWE-918 | 7.5 | taint |
 | `php-tainted-xpath-injection` | CWE-643 | 7.5 | taint |
 | `php-laravel-unique-rule-ignore-injection` | CWE-89 | 7.3 | taint |
+| `php-unrestricted-file-upload` | CWE-434 | 6.8 | taint |
 | `php-host-header-link-poisoning` | CWE-640, CWE-644 | 6.5 | taint |
 | `php-tainted-variable-extraction` | CWE-621, CWE-473 | 6.5 | taint |
 | `php-weak-password-hash` | CWE-916, CWE-327 | 6.5 | pattern |
@@ -536,7 +540,7 @@ cannot make a match backtrack.
 | `php-phpinfo-exposure` | CWE-200 | 3.7 | pattern |
 | `php-regex-redos` | CWE-1333 | 3.1 | pattern |
 
-### Ruby (39)
+### Ruby (40)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -551,6 +555,7 @@ cannot make a match backtrack.
 | `ruby-ldap-injection` | CWE-90 | 7.5 | taint |
 | `ruby-path-traversal` | CWE-22 | 7.5 | taint |
 | `ruby-rails-hardcoded-http-basic-auth` | CWE-798 | 7.5 | pattern |
+| `ruby-rails-hardcoded-secret-key-base` | CWE-798, CWE-321 | 7.5 | pattern |
 | `ruby-rails-render-path-injection` | CWE-22, CWE-73 | 7.5 | taint |
 | `ruby-ssrf` | CWE-918 | 7.5 | taint |
 | `ruby-xpath-injection` | CWE-643 | 7.5 | taint |

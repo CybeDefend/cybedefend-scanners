@@ -206,3 +206,92 @@ class FrameworkSources_java_path_traversal {
         new FileInputStream("/srv/files/" + v);
     }
 }
+
+// Fully qualified java.io / java.nio names, request value as the parent directory.
+class Round5_java_path_traversal {
+    static final String BASE_DIR = "/srv/files/";
+
+    public void fqn(javax.servlet.http.HttpServletRequest request) throws Exception {
+        String name = request.getParameter("name");
+        // ruleid: java-path-traversal
+        java.io.File a = new java.io.File(new java.io.File(BASE_DIR), name);
+        // ruleid: java-path-traversal
+        java.io.File b = new java.io.File(name, "/Test.txt");
+        // ruleid: java-path-traversal
+        java.io.InputStream c = new java.io.FileInputStream(BASE_DIR + name);
+        // ruleid: java-path-traversal
+        java.io.OutputStream d = new java.io.FileOutputStream(BASE_DIR + name, false);
+        // ruleid: java-path-traversal
+        java.nio.file.Path e = java.nio.file.Paths.get(BASE_DIR + name);
+        // ruleid: java-path-traversal
+        java.io.InputStream f = java.nio.file.Files.newInputStream(java.nio.file.Path.of(BASE_DIR, name));
+        // ruleid: java-path-traversal
+        java.io.File g = new java.io.File(new java.net.URI("file", null, "/srv/files/" + name, null, null));
+    }
+
+    public void fqnSafe(javax.servlet.http.HttpServletRequest request) throws Exception {
+        String name = request.getParameter("name");
+        String base = new java.io.File(name).getName();
+        // ok: java-path-traversal
+        java.io.File a = new java.io.File(new java.io.File(BASE_DIR), base);
+        // ok: java-path-traversal
+        java.io.File b = new java.io.File(BASE_DIR, "report-" + Integer.parseInt(name) + ".pdf");
+        // ok: java-path-traversal
+        java.io.InputStream c = new java.io.FileInputStream(new java.io.File(BASE_DIR, "fixed.txt"));
+    }
+
+    public void canonicalContainment(javax.servlet.http.HttpServletRequest request) throws Exception {
+        String name = request.getParameter("name");
+        java.io.File root = new java.io.File(BASE_DIR);
+        // ok: java-path-traversal
+        java.io.File target = new java.io.File(root, name);
+        if (!target.getCanonicalPath().startsWith(root.getCanonicalPath() + java.io.File.separator)) {
+            throw new SecurityException("outside of the base directory");
+        }
+        // ok: java-path-traversal
+        java.io.InputStream in = new java.io.FileInputStream(target);
+    }
+}
+
+// Client file names of upload APIs other than Spring's MultipartFile.
+class Round5Uploads_java_path_traversal {
+    public void commonsFileUpload(java.util.List<FileItem> items, java.io.File uploadDir) throws Exception {
+        for (FileItem item : items) {
+            // ruleid: java-path-traversal
+            java.io.File target = new java.io.File(uploadDir, item.getName());
+            item.write(target);
+        }
+    }
+
+    public void jersey(FormDataContentDisposition disposition, java.io.InputStream in) throws Exception {
+        // ruleid: java-path-traversal
+        java.nio.file.Files.copy(in, java.nio.file.Paths.get("/srv/uploads", disposition.getFileName()));
+    }
+
+    public void micronaut(CompletedFileUpload upload) throws Exception {
+        // ruleid: java-path-traversal
+        java.io.File target = new java.io.File("/srv/uploads/" + upload.getFilename());
+    }
+
+    public void vertx(FileUpload upload) throws Exception {
+        // ruleid: java-path-traversal
+        java.io.File target = new java.io.File("/srv/uploads/" + upload.fileName());
+    }
+
+    public void commonsFileUploadBaseName(java.util.List<FileItem> items, java.io.File uploadDir) throws Exception {
+        for (FileItem item : items) {
+            String name = org.apache.commons.io.FilenameUtils.getName(item.getName());
+            // ok: java-path-traversal
+            java.io.File target = new java.io.File(uploadDir, name);
+            item.write(target);
+        }
+    }
+
+    public void generatedName(java.util.List<FileItem> items, java.io.File uploadDir) throws Exception {
+        for (FileItem item : items) {
+            // ok: java-path-traversal
+            java.io.File target = new java.io.File(uploadDir, java.util.UUID.randomUUID() + ".bin");
+            item.write(target);
+        }
+    }
+}

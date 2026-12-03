@@ -78,3 +78,17 @@ function apiKey(knex) {
   // ok: javascript-hardcoded-secret
   return knex("api_keys").insert({ type: "admin", secret: createSecret("admin") });
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import jwt from "jsonwebtoken";
+
+// ruleid: javascript-hardcoded-secret
+const jwtToken = jwt.sign({ id }, "s3cr3t-signing-key-123");
+// ruleid: javascript-hardcoded-secret
+app.use(session({ secret: "keyboard cat", resave: false }));
+// ok: javascript-hardcoded-secret
+const jwtToken2 = jwt.sign({ id }, config.jwtSecret);
+// ok: javascript-hardcoded-secret
+const passwordField = "password";
+// ok: javascript-hardcoded-secret
+const SECRET_HEADER = "x-webhook-secret";

@@ -100,3 +100,21 @@ def nightly_backup(settings):
     # A command built from configuration, not from a request.
     # ok: python-subprocess-shell-true
     subprocess.run(f"pg_dump {settings.DB_NAME} > /backup/db.sql", shell=True)
+
+
+@app.route("/more-shell")
+def more_shell():
+    parts = ["convert"]
+    parts.append(request.args.get("file", ""))
+    # ruleid: python-subprocess-shell-true
+    subprocess.run(" ".join(parts), shell=True)
+    raw = request.args.get("host", "")
+    host = raw[:253]
+    # ruleid: python-subprocess-shell-true
+    subprocess.check_output("ping -c 1 " + host, shell=True)
+    count = int(request.args.get("count", "1"))
+    # ok: python-subprocess-shell-true
+    subprocess.run("ping -c %d example.org" % count, shell=True)
+    # ok: python-subprocess-shell-true
+    subprocess.run(["ping", "-c", "1", host])
+    return "ok"

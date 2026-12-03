@@ -50,3 +50,19 @@ fn shuffle_cards(cards: &mut Vec<u8>) {
     let mut rng = SmallRng::seed_from_u64(7);
     cards.shuffle(&mut rng);
 }
+
+// ---- Adversarial cases ----
+
+fn r5_session_token() -> String {
+    // ruleid: rust-insecure-random-token
+    let mut rng = SmallRng::seed_from_u64(42);
+    let token: String = (0..32).map(|_| rng.sample(Alphanumeric) as char).collect();
+    token
+}
+
+fn r5_os_token() -> String {
+    let mut bytes = [0u8; 32];
+    // ok: rust-insecure-random-token
+    OsRng.fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}

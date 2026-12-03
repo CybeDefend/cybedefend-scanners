@@ -42,3 +42,29 @@ object Verifiers {
     conn.setHostnameVerifier((h, s) => h.endsWith(".example.com"))
   }
 }
+
+// --- Adversarial cases ---
+object Round5Hostnames {
+  def underscores(conn: HttpsURLConnection): Unit = {
+    // ruleid: scala-tls-hostname-verification-disabled
+    conn.setHostnameVerifier((_, _) => true)
+  }
+
+  def typedLambda(conn: HttpsURLConnection): Unit = {
+    // ruleid: scala-tls-hostname-verification-disabled
+    conn.setHostnameVerifier((hostname: String, session: SSLSession) => true)
+  }
+
+  def comparing(conn: HttpsURLConnection): Unit = {
+    // ok: scala-tls-hostname-verification-disabled
+    conn.setHostnameVerifier((hostname, _) => hostname == "api.example.org")
+  }
+
+  def delegating(conn: HttpsURLConnection): Unit = {
+    // ok: scala-tls-hostname-verification-disabled
+    conn.setHostnameVerifier((hostname, session) => defaultVerifier.verify(hostname, session))
+  }
+
+  // ok: scala-tls-hostname-verification-disabled
+  def verify(order: Order, session: UserSession): Boolean = true
+}

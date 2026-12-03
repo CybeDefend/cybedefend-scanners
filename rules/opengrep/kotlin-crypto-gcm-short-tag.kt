@@ -17,3 +17,24 @@ fun tags(nonce: ByteArray, buf: ByteArray, tagLen: Int) {
     // ok: kotlin-crypto-gcm-short-tag
     val e = GCMParameterSpec(tagLen, nonce)
 }
+
+// --- Adversarial cases ---
+object Round5Gcm {
+    private const val TAG_BITS = 128
+    private const val SHORT_TAG_BITS = 64
+
+    fun constantShort(iv: ByteArray): GCMParameterSpec {
+        // ruleid: kotlin-crypto-gcm-short-tag
+        return GCMParameterSpec(SHORT_TAG_BITS, iv)
+    }
+
+    fun constantFull(iv: ByteArray): GCMParameterSpec {
+        // ok: kotlin-crypto-gcm-short-tag
+        return GCMParameterSpec(TAG_BITS, iv)
+    }
+
+    fun computed(iv: ByteArray): GCMParameterSpec {
+        // ok: kotlin-crypto-gcm-short-tag
+        return GCMParameterSpec(16 * 8, iv)
+    }
+}

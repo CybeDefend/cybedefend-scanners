@@ -118,6 +118,14 @@ rules:
           - metavariable-regex:
               metavariable: $CONV
               regex: ^(to_i|to_f|to_r|presence_in|present\?|blank\?|nil\?|empty\?|any\?|size|length|count)$
+      # Every element converted to a number (params[:ids].map(&:to_i).join(",")).
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$MAP(&:to_i)
+              - pattern: $X.$MAP(&:to_f)
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^(map|collect|filter_map|flat_map)$
       - patterns:
           - pattern: "$COND ? $A : $B"
           - metavariable-pattern:
@@ -139,6 +147,22 @@ rules:
               metavariable: $PRED
               regex: ^(?!(exist|exists|file|directory|readable|writable|executable|symlink|present|blank|nil|empty|start_with|end_with|match|any|all)\?$)\w+\?$
           - focus-metavariable: $X
+      # A variable matched against a regular expression anchored at both ends, with
+      # no wildcard, is a validated value afterwards (raise unless id =~ /\A[\w-]+\z/).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.match?($RE)
+              - pattern: $X.match($RE)
+              - pattern: $X =~ $RE
+              - pattern: $X !~ $RE
+              - pattern: $RE.match?($X)
+              - pattern: $RE.match($X)
+              - pattern: $RE === $X
+          - metavariable-regex:
+              metavariable: $RE
+              regex: ^(/|%r\{)\\A(?!.*(\.[*+]|\[\^)).*\\z(/|\})[a-z]*$
+          - focus-metavariable: $X
       # A value looked up in a constant table is the table's value, not the request's.
       - patterns:
           - pattern-either:
@@ -146,7 +170,7 @@ rules:
               - pattern: $H.fetch($K, ...)
           - metavariable-regex:
               metavariable: $H
-              regex: ^([A-Z][A-Za-z0-9_]*::)*[A-Z][A-Z0-9_]*$
+              regex: ^(?!(.*::)?DB$)([A-Z][A-Za-z0-9_]*::)*[A-Z][A-Z0-9_]*$
       # The return value of the application's own helper methods (validate_back_url(x),
       # url_method(x)) is not assumed to be the request value: the analysis is per method.
       # A call that takes a block (a route, respond_to, a loop) is not a helper:
@@ -161,7 +185,7 @@ rules:
               end
           - metavariable-regex:
               metavariable: $HELPER
-              regex: ^(?!(declared|get|post|put|patch|delete|head|options|route|route_param|resource|resources|namespace|group|segment|scope|respond_to|helpers|before|after|around|loop|lambda|proc|catch|tap|then|with_options|configure|transaction|params|cookies|request|session|response|format|sprintf|system|exec|spawn|open|eval|instance_eval|class_eval|module_eval|send|public_send|__send__|const_get|render|render_to_string|redirect_to|redirect|link_to|raw|send_file|erb|haml|slim|where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by|find_by_sql|count_by_sql|update_all|delete_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum|calculate|quote|binding|to)$)([a-z_]\w*[?!]?|Integer|Float)$
+              regex: ^(?!(send_data|puts|print|halt|json|body|declared|get|post|put|patch|delete|head|options|route|route_param|resource|resources|namespace|group|segment|scope|respond_to|helpers|before|after|around|loop|lambda|proc|catch|tap|then|with_options|configure|transaction|params|cookies|request|session|response|format|sprintf|system|exec|spawn|open|eval|instance_eval|class_eval|module_eval|send|public_send|__send__|const_get|render|render_to_string|redirect_to|redirect|link_to|raw|send_file|erb|haml|slim|where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by|find_by_sql|count_by_sql|update_all|delete_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum|calculate|quote|binding|to|sanitize_sql_like)$)([a-z_]\w*[?!]?|Integer|Float)$
       # A request value that the same method checks against an allowlist
       # (raise unless ALLOWED.include?(params[:sort])) or passes to a validator
       # (TopTopic.validate_period(period)) is treated as checked.
@@ -252,6 +276,9 @@ rules:
       - pattern: $REL.arel
       # A permitted or converted Parameters object is a Hash: where(hash) binds its values.
       - pattern: $P.permit(...)
+      - pattern: $P.permit!
+      - pattern: $P.slice(:$KEY, ...)
+      - pattern: $P.except(:$KEY, ...)
       - pattern: $P.to_h
       - pattern: $P.to_unsafe_h
       - pattern: $C.quote(...)
@@ -278,6 +305,9 @@ rules:
           - metavariable-regex:
               metavariable: $SQL
               regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:|\*|"[^"]*":|'[^']*':|[^"']*=>)
+          # ActiveRecord's lock takes one argument: a lock(scope, name, user) call
+          # is another class's own method.
+          - pattern-not: $R.lock($FIRST, $SECOND, ...)
           # A variable built as a hash literal is hash conditions or a hash order:
           # Rails binds the values, quotes the keys and checks order directions.
           - pattern-not-inside: |
@@ -292,6 +322,26 @@ rules:
           - metavariable-regex:
               metavariable: $SQL
               regex: ^("|'|%Q|%q|params|request\.|cookies)(?!.*=>)(?![^"]*":)
+          - focus-metavariable: $SQL
+      # exists? takes an id, a Hash or conditions: only a String, or an Array whose
+      # SQL text is built with interpolation, is SQL.
+      - patterns:
+          - pattern: $R.exists?($SQL, ...)
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^("|'|%Q|%q|\[\s*"[^"]*#\{)
+          - focus-metavariable: $SQL
+      # Sequel: DB["SELECT ..."] and DB.fetch("SELECT ...") run the string as SQL.
+      - patterns:
+          - pattern-either:
+              - pattern: $DB[$SQL, ...]
+              - pattern: $DB.fetch($SQL, ...)
+          - metavariable-regex:
+              metavariable: $DB
+              regex: ^(([A-Z]\w*::)*DB|Sequel::Model\.db|@?db|@?database)$
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^(?!:)
           - focus-metavariable: $SQL
       - patterns:
           - pattern-either:

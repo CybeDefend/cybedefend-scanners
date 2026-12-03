@@ -34,6 +34,25 @@ rules:
               - pattern-inside: |
                   $CONST = "..."
                   ...
+              # a constant of the class or module, used in one of its methods
+              - pattern-inside: |
+                  class $KLASS
+                    ...
+                    $CONST = "..."
+                    ...
+                  end
+              - pattern-inside: |
+                  class $KLASS < $PARENT
+                    ...
+                    $CONST = "..."
+                    ...
+                  end
+              - pattern-inside: |
+                  module $KLASS
+                    ...
+                    $CONST = "..."
+                    ...
+                  end
           - pattern-either:
               - patterns:
                   - pattern: $C.key = $CONST

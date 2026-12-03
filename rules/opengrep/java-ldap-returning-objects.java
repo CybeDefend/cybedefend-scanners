@@ -28,3 +28,16 @@ public class Searches {
         return sc;
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_ldap_returning_objects {
+
+    void controls() {
+        javax.naming.directory.SearchControls sc = new javax.naming.directory.SearchControls();
+        // ruleid: java-ldap-returning-objects
+        sc.setReturningObjFlag(true);
+        javax.naming.directory.SearchControls safe = new javax.naming.directory.SearchControls();
+        // ok: java-ldap-returning-objects
+        safe.setReturningObjFlag(false);
+    }
+}

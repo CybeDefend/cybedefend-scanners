@@ -40,3 +40,11 @@ function plainReplace($text)
     // ok: php-regex-eval-modifier
     return mb_ereg_replace('[a-z]+', 'x', $text, 'i');
 }
+
+// ---- Adversarial cases ----
+function adv5_re1($s, $r) {
+  // ruleid: php-regex-eval-modifier
+  return preg_replace('/(\w+)/e', 'strtoupper("$1")', $s); }
+function adv5_re2($s) {
+  // ok: php-regex-eval-modifier
+  return preg_replace('/(\w+)/i', 'x', $s); }

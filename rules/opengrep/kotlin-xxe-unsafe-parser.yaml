@@ -18,6 +18,33 @@ rules:
       setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "") on a
       TransformerFactory.
     pattern-either:
+      # SAX XMLReader obtained directly from XMLReaderFactory.
+      - patterns:
+          - pattern-inside: |
+              val $F = XMLReaderFactory.createXMLReader(...)
+              ...
+          - pattern: $F.parse(...)
+          - pattern-not-inside: |
+              val $F = XMLReaderFactory.createXMLReader(...)
+              ...
+              $F.setFeature($FEATURE, $VALUE)
+              ...
+          - pattern-not-inside: |
+              val $F = XMLReaderFactory.createXMLReader(...)
+              ...
+              $F.setEntityResolver($RESOLVER)
+              ...
+          - pattern-not-inside: |
+              val $F = XMLReaderFactory.createXMLReader(...)
+              ...
+              $F.entityResolver = $RESOLVER
+              ...
+      # A protection switched off, or external entities switched on, explicitly.
+      - pattern: $XMLFACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false)
+      - pattern: $XMLFACTORY.setFeature("http://xml.org/sax/features/external-general-entities", true)
+      - pattern: $XMLFACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", true)
+      - pattern: $XMLFACTORY.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, true)
+      - pattern: $XMLFACTORY.setProperty("javax.xml.stream.isSupportingExternalEntities", true)
       - patterns:
           - pattern-either:
               - pattern: DocumentBuilderFactory.$NEW(...).newDocumentBuilder()
@@ -40,6 +67,8 @@ rules:
           - metavariable-regex:
               metavariable: $NEW
               regex: ^(newInstance|newDefaultInstance|newNSInstance|newDefaultNSInstance)$
+          # A builder used only to create an empty document parses nothing.
+          - pattern-not-inside: $ANYFACTORY.newDocumentBuilder().newDocument()
           - pattern-not-inside: |
               val $F = DocumentBuilderFactory.$NEW(...)
               ...

@@ -33,7 +33,7 @@ rules:
                 - pattern: $O.$V()
             - metavariable-regex:
                 metavariable: $V
-                regex: ^(?i)(get)?(password|passwd|passwort|pwd|passphrase|secret|clientsecret|client_secret|apikey|api_key|accesstoken|access_token|authtoken|auth_token|refreshtoken|refresh_token|idtoken|id_token|bearertoken|sessiontoken|session_token|privatekey|private_key|pincode|pin_code|cvv|cardnumber|card_number|creditcard|credit_card)$
+                regex: ^(?i)(get)?(password|passwd|passwort|pwd|passphrase|secret|clientsecret|client_secret|(aws_?)?secret_?(access_?)?key|apikey|api_key|accesstoken|access_token|authtoken|auth_token|refreshtoken|refresh_token|idtoken|id_token|bearertoken|sessiontoken|session_token|privatekey|private_key|pincode|pin_code|cvv|cardnumber|card_number|creditcard|credit_card)$
             - pattern-not-inside: $V.$CALL(...)
             - pattern-not-inside: $O.$V.$CALL(...)
             - pattern-not-inside: $O.$V().$CALL(...)

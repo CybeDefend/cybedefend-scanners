@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Annotated test file for go-crypto-gcm-short-tag. Deliberately vulnerable: do not run.
 package sealer
 

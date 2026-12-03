@@ -10,8 +10,9 @@ rules:
       the external entity features turned on). A document that declares <!ENTITY
       x SYSTEM "file:///etc/passwd"> then makes the server read local files or
       call internal URLs and return their content, and nested entities can
-      exhaust memory. Keep the defaults (resolve_entities=False,
-      no_network=True) or parse untrusted XML with defusedxml.
+      exhaust memory. Pass resolve_entities=False and keep no_network=True
+      (before lxml 5.0 the default parser resolved entities), or parse
+      untrusted XML with defusedxml.
     pattern-either:
       - pattern: lxml.etree.XMLParser(..., resolve_entities=True, ...)
       - pattern: lxml.etree.XMLParser(..., no_network=False, ...)

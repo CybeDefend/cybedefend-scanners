@@ -2,17 +2,19 @@
 rules:
   - id: go-crypto-gcm-nonce-reuse
     languages: [go]
-    severity: ERROR
+    severity: WARNING
     message: >-
       AEAD.Seal (AES-GCM or ChaCha20-Poly1305) encrypts with a constant nonce:
       a string literal, or a buffer made with make([]byte, n) that is never
-      filled with random bytes, so it stays all zeros. Every message encrypted
-      with the same key then reuses the same nonce, which reveals the XOR of
-      the plaintexts and lets an attacker recover the GHASH key and forge
-      ciphertexts that decrypt as valid. Fill the nonce from crypto/rand before
-      each Seal, for example io.ReadFull(rand.Reader, nonce) with a buffer of
-      aead.NonceSize() bytes, and prepend it to the ciphertext so Open can read
-      it back.
+      filled with random bytes, so it stays all zeros. If the same key
+      encrypts more than one message, they all reuse that nonce, which reveals
+      the XOR of the plaintexts and lets an attacker recover the GHASH key and
+      forge ciphertexts that decrypt as valid. Fill the nonce from crypto/rand
+      before each Seal, for example io.ReadFull(rand.Reader, nonce) with a
+      buffer of aead.NonceSize() bytes, and prepend it to the ciphertext so
+      Open can read it back. A fixed nonce is only acceptable when the key is
+      provably used for a single message (a fresh random or per-message
+      derived key); the rule cannot see a key that arrives as a parameter.
     patterns:
       - pattern-either:
           - pattern: $AEAD.Seal($DST, []byte("..."), $PT, $AD)
@@ -326,6 +328,83 @@ rules:
                   ...
                   $NONCE = $V
                   ...
+      # A key filled from crypto/rand in the same function is used for this one message only,
+      # so a fixed nonce cannot repeat under it.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    $KFILL(..., $FKEY)
+                    ...
+                    $AEAD, $AERR := $NEWAEAD($FKEY)
+                    ...
+                - pattern-inside: |
+                    $KFILL(..., $FKEY)
+                    ...
+                    $FBLOCK, $BERR := aes.NewCipher($FKEY)
+                    ...
+                    $AEAD, $AERR := cipher.$NEWGCM($FBLOCK, ...)
+                    ...
+                - pattern-inside: |
+                    _, $KERR := $KFILL(..., $FKEY)
+                    ...
+                    $AEAD, $AERR := $NEWAEAD($FKEY)
+                    ...
+                - pattern-inside: |
+                    _, $KERR := $KFILL(..., $FKEY)
+                    ...
+                    $FBLOCK, $BERR := aes.NewCipher($FKEY)
+                    ...
+                    $AEAD, $AERR := cipher.$NEWGCM($FBLOCK, ...)
+                    ...
+                - pattern-inside: |
+                    _, $KERR = $KFILL(..., $FKEY)
+                    ...
+                    $AEAD, $AERR := $NEWAEAD($FKEY)
+                    ...
+                - pattern-inside: |
+                    _, $KERR = $KFILL(..., $FKEY)
+                    ...
+                    $FBLOCK, $BERR := aes.NewCipher($FKEY)
+                    ...
+                    $AEAD, $AERR := cipher.$NEWGCM($FBLOCK, ...)
+                    ...
+                - pattern-inside: |
+                    if _, $KERR := $KFILL(..., $FKEY); $KCOND {
+                    ...
+                    }
+                    ...
+                    $AEAD, $AERR := $NEWAEAD($FKEY)
+                    ...
+                - pattern-inside: |
+                    if _, $KERR := $KFILL(..., $FKEY); $KCOND {
+                    ...
+                    }
+                    ...
+                    $FBLOCK, $BERR := aes.NewCipher($FKEY)
+                    ...
+                    $AEAD, $AERR := cipher.$NEWGCM($FBLOCK, ...)
+                    ...
+                - pattern-inside: |
+                    if _, $KERR = $KFILL(..., $FKEY); $KCOND {
+                    ...
+                    }
+                    ...
+                    $AEAD, $AERR := $NEWAEAD($FKEY)
+                    ...
+                - pattern-inside: |
+                    if _, $KERR = $KFILL(..., $FKEY); $KCOND {
+                    ...
+                    }
+                    ...
+                    $FBLOCK, $BERR := aes.NewCipher($FKEY)
+                    ...
+                    $AEAD, $AERR := cipher.$NEWGCM($FBLOCK, ...)
+                    ...
+            - metavariable-regex:
+                metavariable: $KFILL
+                regex: ^(rand\.Read|io\.ReadFull|io\.ReadAtLeast|[\w.]*[Rr]and[\w.]*\.Read)$
+            - pattern: $AEAD.Seal(...)
       - pattern-not: secretbox.Seal(...)
       - pattern-not: box.Seal(...)
     metadata:
@@ -334,7 +413,7 @@ rules:
         - "CWE-329: Generation of Predictable IV with CBC Mode"
       category: security
       confidence: HIGH
-      security-severity: "7.5"
+      security-severity: "5.9"
       license: Apache-2.0
       references:
         - https://cwe.mitre.org/data/definitions/323.html

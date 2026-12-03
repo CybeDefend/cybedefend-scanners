@@ -94,3 +94,24 @@ function changed($old_token, $access_token)
     // ok: php-timing-unsafe-secret-comparison
     return $access_token !== $old_token;
 }
+
+// ---- Adversarial cases ----
+function adv5_tm1($sig, $expected) {
+  // ruleid: php-timing-unsafe-secret-comparison
+  return $sig === hash_hmac('sha256', $body, $secret); }
+function adv5_tm2($provided) {
+  // ruleid: php-timing-unsafe-secret-comparison
+  if ($provided !== $this->apiKey) { throw new \Exception(); } }
+function adv5_tm3($provided) {
+  // ok: php-timing-unsafe-secret-comparison
+  if (!hash_equals($this->apiKey, $provided)) { throw new \Exception(); } }
+function adv5_tm4($type) {
+  // ok: php-timing-unsafe-secret-comparison
+  if ($type === 'token') { return 1; } }
+function adv5_enum_case_is_not_a_secret($signature) {
+  // ok: php-timing-unsafe-secret-comparison
+  if ($signature === HookSignature::OneToOne) { return 1; }
+  // ok: php-timing-unsafe-secret-comparison
+  elseif (HookSignature::PassArguments === $signature) { return 2; }
+  return 0;
+}

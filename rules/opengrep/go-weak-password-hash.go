@@ -58,3 +58,23 @@ func passwordResetTokenHash(token string) [32]byte {
 	// ok: go-weak-password-hash
 	return sha256.Sum256([]byte(token))
 }
+
+// ---- Adversarial cases ----
+
+func r5SaltedSHA(password, salt string) string {
+	// ruleid: go-weak-password-hash
+	sum := sha256.Sum256([]byte(salt + password))
+	return hex.EncodeToString(sum[:])
+}
+
+func r5Bcrypt(password string) ([]byte, error) {
+	// ok: go-weak-password-hash
+	return bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+}
+
+func r5FileDigest(data []byte) string {
+	// A checksum of file content, not a credential.
+	// ok: go-weak-password-hash
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}

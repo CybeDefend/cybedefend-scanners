@@ -151,3 +151,20 @@ class QuarkusResource {
 
 interface MarkdownProcessor { fun parse(text: String): String }
 interface SearchEngine { fun query(q: String): Any }
+
+// --- Adversarial cases ---
+@RestController
+class Round5Expressions(private val parser: SpelExpressionParser) {
+    @GetMapping("/r5/spel")
+    fun evaluate(@RequestParam filter: String): Any? =
+        // ruleid: kotlin-expression-injection
+        parser.parseExpression("items.?[$filter]").getValue(StandardEvaluationContext())
+
+    @GetMapping("/r5/ok-variable")
+    fun variable(@RequestParam min: String): Any? {
+        val context = SimpleEvaluationContext.forReadOnlyDataBinding().build()
+        context.setVariable("min", min)
+        // ok: kotlin-expression-injection
+        return parser.parseExpression("items.?[price > #min]").getValue(context)
+    }
+}

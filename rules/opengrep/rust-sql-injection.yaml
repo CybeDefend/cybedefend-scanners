@@ -28,7 +28,7 @@ rules:
                           fn $H(..., $P: $TY, ...) { ... }
                       - metavariable-regex:
                           metavariable: $TY
-                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
                   - patterns:
                       - pattern: |
                           #[$ATTR(...)]

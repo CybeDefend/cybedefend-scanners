@@ -37,7 +37,7 @@ rules:
                   fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT = $BODY
           - metavariable-regex:
               metavariable: $ANN
-              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
           - metavariable-regex:
               metavariable: $TYPE
               regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Pageable|Sort|Locale)\??$)
@@ -61,6 +61,13 @@ rules:
               - pattern: $REQ.reader
               - pattern: $REQ.pathInfo
               - pattern: $REQ.cookies
+              - pattern: $REQ.parameterMap
+              - pattern: $REQ.getParameterMap()
+              - pattern: $REQ.parameterNames
+              - pattern: $REQ.headerNames
+              - pattern: $REQ.getHeaders(...)
+              - pattern: $REQ.getPart(...)
+              - pattern: $REQ.parts
       - pattern-either:
           - pattern: call.parameters[...]
           - pattern: call.parameters.get(...)
@@ -88,6 +95,7 @@ rules:
           - pattern: call.receiveStream()
           - pattern: call.receiveChannel()
           - pattern: call.receiveNullable<$T>()
+          - pattern: $PART.originalFileName
           - pattern: $CTX.queryParam($KEY)
           - pattern: $CTX.queryParamOrNull($KEY)
           - pattern: $CTX.pathParam($KEY)

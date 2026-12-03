@@ -90,3 +90,18 @@ public class TokenSealer
         aesGcm.Encrypt(nonce, plaintext, ciphertext, tag);
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5CryptoGcmNonceReuseController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Gcm1(byte[] key, byte[] pt) {
+    // ruleid: csharp-crypto-gcm-nonce-reuse
+    var nonce = new byte[12]; using var g = new AesGcm(key); g.Encrypt(nonce, pt, new byte[pt.Length], new byte[16]); }
+  void Adv5Gcm2(byte[] key, byte[] pt) {
+    // ok: csharp-crypto-gcm-nonce-reuse
+    var nonce = RandomNumberGenerator.GetBytes(12); using var g = new AesGcm(key, 16); g.Encrypt(nonce, pt, new byte[pt.Length], new byte[16]); }
+}

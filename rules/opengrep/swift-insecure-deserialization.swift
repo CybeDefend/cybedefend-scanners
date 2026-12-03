@@ -28,3 +28,21 @@ func load(data: Data, path: String) throws -> Any? {
     let f = try JSONDecoder().decode([String].self, from: data)
     return [a as Any, b as Any, c as Any, d as Any, e as Any, f]
 }
+
+
+// --- adversarial cases ---
+func loadProfile(from blob: Data) throws -> Profile? {
+    // ok: swift-insecure-deserialization
+    let typed = try NSKeyedUnarchiver.unarchivedObject(ofClass: Profile.self, from: blob)
+    // ok: swift-insecure-deserialization
+    let decoded = try JSONDecoder().decode(ProfileDTO.self, from: blob)
+    // ruleid: swift-insecure-deserialization
+    let legacy = NSKeyedUnarchiver.unarchiveObject(with: blob) as? Profile
+    let reader = try NSKeyedUnarchiver(forReadingFrom: blob)
+    // ruleid: swift-insecure-deserialization
+    reader.requiresSecureCoding = false
+    // ok: swift-insecure-deserialization
+    reader.requiresSecureCoding = true
+    _ = decoded
+    return typed ?? legacy
+}

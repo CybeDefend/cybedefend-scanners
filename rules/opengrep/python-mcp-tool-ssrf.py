@@ -116,3 +116,64 @@ def query(term: str) -> str:
 def not_a_tool(url):
     # ok: python-mcp-tool-ssrf
     return requests.get(url).text
+
+
+_ROLE_REQUESTS = {}
+pending_requests = {}
+webhooks = {}
+
+
+@mcp.tool()
+def get_role_request(request_id: str) -> str:
+    """A dictionary lookup, not an HTTP call."""
+    # ok: python-mcp-tool-ssrf
+    req = _ROLE_REQUESTS.get(request_id)
+    # ok: python-mcp-tool-ssrf
+    other = pending_requests.get(request_id)
+    # ok: python-mcp-tool-ssrf
+    hook = webhooks.get(request_id)
+    return str(req or other or hook)
+
+
+@mcp.tool()
+def fetch_with_named_client(url: str) -> str:
+    """Clients whose name says HTTP."""
+    # ruleid: python-mcp-tool-ssrf
+    first = http_client.get(url)
+    # ruleid: python-mcp-tool-ssrf
+    second = requests_session.get(url)
+    return first.text + second.text
+
+
+@mcp.tool()
+def fetch_sliced(url: str) -> str:
+    """The slice of the argument is still the argument."""
+    target = url[:2048]
+    # The engine drops taint on a slice; the rule only recovers it when the
+    # sliced variable was assigned in the function, not for a parameter.
+    # todoruleid: python-mcp-tool-ssrf
+    first = requests.get(target).text
+    address = url.strip()
+    cut = address[:2048]
+    # ruleid: python-mcp-tool-ssrf
+    return first + requests.get(cut).text
+
+
+@mcp.tool()
+def fetch_allowlisted_host(url: str) -> str:
+    """The host is read into a variable and compared with the allowlist."""
+    host = urllib.parse.urlparse(url).hostname
+    if host not in ALLOWED_HOSTS:
+        return "host not allowed"
+    # ok: python-mcp-tool-ssrf
+    return requests.get(url, timeout=5).text
+
+
+@mcp.tool()
+def fetch_scheme_checked(url: str) -> str:
+    """Only the scheme is looked at."""
+    parts = urllib.parse.urlparse(url)
+    if parts.scheme != "https":
+        return "https only"
+    # ruleid: python-mcp-tool-ssrf
+    return requests.get(url, timeout=5).text

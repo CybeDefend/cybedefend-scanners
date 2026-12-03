@@ -103,3 +103,21 @@ fun Application.templates() {
         }
     }
 }
+
+// --- Adversarial cases ---
+@RestController
+class Round5Templates(private val configuration: Configuration) {
+    @PostMapping("/r5/preview")
+    fun preview(@RequestBody body: String): String {
+        // ruleid: kotlin-template-injection
+        val template = Template("preview", StringReader(body), configuration)
+        return StringWriter().also { template.process(emptyMap<String, Any>(), it) }.toString()
+    }
+
+    @PostMapping("/r5/ok-data")
+    fun dataOnly(@RequestBody name: String): String {
+        // ok: kotlin-template-injection
+        val template = configuration.getTemplate("welcome.ftl")
+        return StringWriter().also { template.process(mapOf("name" to name), it) }.toString()
+    }
+}

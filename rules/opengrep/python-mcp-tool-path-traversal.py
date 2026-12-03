@@ -125,3 +125,30 @@ def fixed() -> str:
 def not_a_tool(path):
     # ok: python-mcp-tool-path-traversal
     return open(path).read()
+
+
+@mcp.tool()
+def read_checked(path: str) -> str:
+    """The resolved path is compared with the allowed roots by a helper."""
+    resolved = os.path.realpath(path)
+    if not _path_within(resolved, ALLOWED_ROOTS):
+        return "outside the project"
+    # ok: python-mcp-tool-path-traversal
+    with open(resolved, "r") as handle:
+        return handle.read()
+
+
+@mcp.resource("notes://{name}")
+def read_note(name: str) -> str:
+    """The URI part of a resource template is sent by the client."""
+    # ruleid: python-mcp-tool-path-traversal
+    with open("/srv/notes/" + name) as handle:
+        return handle.read()
+
+
+@mcp.resource("notes://index")
+def read_index() -> str:
+    """A fixed resource."""
+    # ok: python-mcp-tool-path-traversal
+    with open("/srv/notes/index.md") as handle:
+        return handle.read()

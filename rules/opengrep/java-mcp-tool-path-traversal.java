@@ -90,3 +90,23 @@ public class FileTools {
         return ROOT;
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_mcp_tool_path_traversal {
+
+    @Tool(description = "read a document")
+    String read(String path) throws Exception {
+        // ruleid: java-mcp-tool-path-traversal
+        String a = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path)));
+        // ruleid: java-mcp-tool-path-traversal
+        String b = java.nio.file.Files.readString(java.nio.file.Path.of("/srv/docs").resolve(path));
+        // ok: java-mcp-tool-path-traversal
+        String c = java.nio.file.Files.readString(java.nio.file.Path.of("/srv/docs/index.md"));
+        return a + b + c;
+    }
+
+    String notATool(String path) throws Exception {
+        // ok: java-mcp-tool-path-traversal
+        return new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path)));
+    }
+}

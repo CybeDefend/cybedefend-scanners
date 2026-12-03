@@ -60,3 +60,17 @@ public class SecurityConfig {
         return http.build();
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_spring_csrf_disabled {
+    void configure(HttpSecurity http) throws Exception {
+        // ruleid: java-spring-csrf-disabled
+        http.csrf(csrf -> csrf.disable());
+        // ruleid: java-spring-csrf-disabled
+        http.csrf(AbstractHttpConfigurer::disable);
+        // ok: java-spring-csrf-disabled
+        http.csrf(csrf -> csrf.ignoringRequestMatchers("/webhook/**"));
+        // ok: java-spring-csrf-disabled
+        http.csrf(Customizer.withDefaults());
+    }
+}

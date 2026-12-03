@@ -63,3 +63,19 @@ app.post("/other-run", (req, res) => {
   job.run(req.body.code);
   res.end();
 });
+
+// ---- Adversarial cases (evasions and their safe twins)
+import vm from "node:vm";
+
+app.post("/v5", (req, res) => {
+  // ruleid: javascript-node-vm-code-injection
+  res.json(vm.runInNewContext(req.body.code, {}));
+});
+app.post("/v6", (req, res) => {
+  // ruleid: javascript-node-vm-code-injection
+  res.json(new vm.Script(`(${req.body.code})`).runInNewContext({}));
+});
+app.post("/w10", (req, res) => {
+  // ok: javascript-node-vm-code-injection
+  res.json(vm.runInNewContext("a + b", { a: req.body.a, b: req.body.b }));
+});

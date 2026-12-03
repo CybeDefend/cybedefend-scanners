@@ -85,3 +85,33 @@ func backup(directory: String) throws {
     task.arguments = ["-c", "tar czf backup.tgz " + directory]
     try task.run()
 }
+
+
+// --- adversarial cases ---
+func convertUpload(req: Request) throws {
+    let name = try req.query.get(String.self, at: "file")
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/bin/sh")
+    // ruleid: swift-command-injection
+    task.arguments = ["-c", "convert /srv/in/\(name) /srv/out/\(name).png"]
+    try task.run()
+}
+
+func convertUploadArgv(req: Request) throws {
+    let name = try req.query.get(String.self, at: "file")
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/convert")
+    /* a fixed program and the value as one argument: no shell parses it */
+    // ok: swift-command-injection
+    task.arguments = ["/srv/in/" + name, "/srv/out/out.png"]
+    try task.run()
+}
+
+func resizeBy(req: Request) throws {
+    let width = try req.query.get(Int.self, at: "w")
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/bin/sh")
+    // ok: swift-command-injection
+    task.arguments = ["-c", "mogrify -resize \(width) /srv/in/a.png"]
+    try task.run()
+}

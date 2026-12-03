@@ -54,3 +54,18 @@ public class TokenService
         return JwtBuilder.Create().WithSecret(_config["Jwt:Secret"]).Encode();
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5JwtHardcodedSecretController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Jwt1() {
+    // ruleid: csharp-jwt-hardcoded-secret
+    var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("this-is-my-very-long-jwt-secret-key")); }
+  void Adv5Jwt2(IConfiguration cfg) {
+    // ok: csharp-jwt-hardcoded-secret
+    var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(cfg["Jwt:Key"])); }
+}

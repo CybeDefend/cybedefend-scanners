@@ -62,6 +62,18 @@ rules:
               metavariable: $X
               regex: ^\w+$
           - focus-metavariable: $X
+      # The allowlist check as a later operand of the guard.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $LEFT || !$LIST.Contains($X, ...) ...>) $STMT;
+                  ...
+              - pattern-inside: |
+                  if (<... $LEFT || !$LIST.Contains($X, ...) ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $LEFT && $LIST.Contains($X, ...) ...>) { ... }
+          - pattern: $X
       - pattern: Path.GetFileName(...)
       - pattern: Path.GetFileNameWithoutExtension(...)
       - by-side-effect: true

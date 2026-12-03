@@ -165,3 +165,20 @@ class FrameworkSources_java_mongodb_injection {
         users.find(Document.parse(v)).first();
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_mongodb_injection {
+    void queries(javax.servlet.http.HttpServletRequest req, MongoCollection<Document> c) {
+        String n = req.getParameter("n");
+        // ruleid: java-mongodb-injection
+        c.find(org.bson.Document.parse("{name: '" + n + "'}"));
+        // ruleid: java-mongodb-injection
+        c.find(new org.bson.Document("$where", "this.name == '" + n + "'"));
+        // ok: java-mongodb-injection
+        c.find(Filters.eq("name", n));
+        // ok: java-mongodb-injection
+        c.find(new org.bson.Document("name", n));
+        // ok: java-mongodb-injection
+        c.find(org.bson.Document.parse("{active: true}"));
+    }
+}

@@ -47,6 +47,12 @@ rules:
                   tool(async ($ARGS, ...) => $BODY, {...})
               - pattern: |
                   new DynamicStructuredTool({..., func: async ($ARGS, ...) => $BODY, ...})
+              - pattern: |
+                  new DynamicStructuredTool({..., func: async function ($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  new DynamicTool({..., func: async function ($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  tool(async function ($ARGS, ...) { ... }, {...})
           - focus-metavariable: $ARGS
     pattern-sanitizers:
       - pattern: parseInt(...)

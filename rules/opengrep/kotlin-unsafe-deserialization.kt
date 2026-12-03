@@ -195,3 +195,58 @@ fun notAHandler(request: OutgoingCall) {
 }
 
 class OutgoingCall(val label: String)
+
+// --- Adversarial cases ---
+
+@RestController
+class Round5Deserialize {
+    @PostMapping("/r5/fq")
+    fun fullyQualified(request: HttpServletRequest): Any {
+        // ruleid: kotlin-unsafe-deserialization
+        return java.io.ObjectInputStream(request.inputStream).readObject()
+    }
+
+    @PostMapping("/r5/hessian")
+    fun hessian(request: HttpServletRequest): Any {
+        // ruleid: kotlin-unsafe-deserialization
+        return Hessian2Input(request.inputStream).readObject()
+    }
+
+    @PostMapping("/r5/base64")
+    fun base64Body(@RequestBody body: String): Any {
+        val bytes = Base64.getDecoder().decode(body)
+        // ruleid: kotlin-unsafe-deserialization
+        return ObjectInputStream(ByteArrayInputStream(bytes)).use { it.readObject() }
+    }
+
+    @PostMapping("/r5/cookie")
+    fun cookieValue(@CookieValue("state") state: String): Any {
+        val bytes = Base64.getUrlDecoder().decode(state)
+        // ruleid: kotlin-unsafe-deserialization
+        ObjectInputStream(bytes.inputStream()).use { return it.readObject() }
+    }
+
+    @PostMapping("/r5/ok-json")
+    fun jackson(@RequestBody body: String): Order {
+        // ok: kotlin-unsafe-deserialization
+        return objectMapper.readValue(body, Order::class.java)
+    }
+
+    @PostMapping("/r5/ok-kx")
+    fun kotlinxSerialization(@RequestBody body: String): Order {
+        // ok: kotlin-unsafe-deserialization
+        return Json.decodeFromString<Order>(body)
+    }
+
+    fun internalFile(): Any {
+        // ok: kotlin-unsafe-deserialization
+        return ObjectInputStream(FileInputStream("/var/app/state.bin")).use { it.readObject() }
+    }
+
+    @PostMapping("/r5/ok-safe-yaml")
+    fun safeYaml(@RequestBody body: String): Any {
+        val yaml = Yaml(SafeConstructor(LoaderOptions()))
+        // ok: kotlin-unsafe-deserialization
+        return yaml.load(body)
+    }
+}

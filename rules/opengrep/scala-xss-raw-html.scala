@@ -105,3 +105,65 @@ class LegacyServlet extends javax.servlet.http.HttpServlet {
     response.getWriter.write("<p>" + who + "</p>")
   }
 }
+
+// --- Adversarial cases ---
+
+class Round5HtmlController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+
+  def optionMap = Action { implicit request =>
+    val result = request.getQueryString("q").map { text =>
+      // ruleid: scala-xss-raw-html
+      Ok(Html(text))
+    }.getOrElse(Ok(""))
+    result
+  }
+
+  def cookieValue = Action { implicit request =>
+    request.cookies.get("banner").map { c =>
+      // ruleid: scala-xss-raw-html
+      Ok(Html(c.value))
+    }.getOrElse(Ok(""))
+  }
+
+  def formFold = Action { implicit request =>
+    val bound = commentForm.bindFromRequest()
+    // ruleid: scala-xss-raw-html
+    bound.fold(bad => BadRequest("bad form"), data => Ok(Html(data.text)))
+  }
+
+  def requestHeaderParameter(rh: RequestHeader) = {
+    val name = rh.getQueryString("name").getOrElse("")
+    // ruleid: scala-xss-raw-html
+    Html(s"<b>$name</b>")
+  }
+
+  // --- negatives ---
+
+  def escapedOption = Action { implicit request =>
+    request.getQueryString("q").map { text =>
+      // ok: scala-xss-raw-html
+      Ok(Html(HtmlFormat.escape(text).body))
+    }.getOrElse(Ok(""))
+  }
+
+  def numericOption = Action { implicit request =>
+    request.getQueryString("page").map(_.toInt).map { page =>
+      // ok: scala-xss-raw-html
+      Ok(Html(s"<p>Page $page</p>"))
+    }.getOrElse(Ok(""))
+  }
+
+  def configuredBanner = Action { implicit request =>
+    config.getOptional[String]("banner.html").map { banner =>
+      // ok: scala-xss-raw-html
+      Ok(Html(banner))
+    }.getOrElse(Ok(""))
+  }
+
+  def plainText = Action { implicit request =>
+    request.getQueryString("q").map { text =>
+      // ok: scala-xss-raw-html
+      Ok(text)
+    }.getOrElse(Ok(""))
+  }
+}

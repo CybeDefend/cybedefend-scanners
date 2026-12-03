@@ -34,3 +34,10 @@ const negotiated = https.createServer({ secureProtocol: "TLS_method" });
 const pkg = { name: "lib", minVersion: "1.0.0" };
 
 export { socket, agent, server, capped, modern, strict, negotiated, pkg };
+
+// ---- More shapes
+
+// ruleid: javascript-weak-tls-version
+const srv = https.createServer({ minVersion: "TLSv1", key: k, cert: c });
+// ok: javascript-weak-tls-version
+const srv2 = https.createServer({ minVersion: "TLSv1.2", key: k, cert: c });

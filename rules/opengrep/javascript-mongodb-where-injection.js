@@ -43,3 +43,16 @@ app.get("/operators", async (req, res) => {
   // ok: javascript-mongodb-where-injection
   res.json(await User.find({ name: { $eq: String(req.query.name) } }));
 });
+
+// ---- Adversarial cases (evasions and their safe twins)
+
+app.post("/m5", async (req, res) => {
+  // ruleid: javascript-mongodb-where-injection
+  const r = await db.collection("orders").find({ $where: "this.owner == '" + req.body.owner + "'" }).toArray();
+  res.json(r);
+});
+app.post("/m6", async (req, res) => {
+  // ruleid: javascript-mongodb-where-injection
+  const r = await Order.find().$where(`this.total > ${req.query.min}`);
+  res.json(r);
+});

@@ -148,3 +148,84 @@ class AdminServlet extends ScalatraServlet {
     Seq("du", "-sh", "--", path).!!
   }
 }
+
+// --- Adversarial cases ---
+
+class Round5CommandController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  import scala.sys.process._
+
+  def shellSeqProcess(dir: String) = Action { request =>
+    // ruleid: scala-command-injection
+    val out = Process(Seq("sh", "-c", "ls " + dir)).!!
+    Ok(out)
+  }
+
+  def javaList(host: String) = Action { request =>
+    val cmd = new java.util.ArrayList[String]()
+    cmd.add("/bin/sh")
+    cmd.add("-c")
+    // ruleid: scala-command-injection
+    cmd.add(s"ping -c 1 $host")
+    new ProcessBuilder(cmd).start()
+    Ok("")
+  }
+
+  def wholeLineSplit(line: String) = Action { request =>
+    // ruleid: scala-command-injection
+    new ProcessBuilder(line.split(" "): _*).start()
+    Ok("")
+  }
+
+  def piped(pattern: String) = Action { request =>
+    // ruleid: scala-command-injection
+    val out = (s"grep $pattern /var/log/app.log" #| "wc -l").!!
+    Ok(out)
+  }
+
+  def optionDefault = Action { request =>
+    val host = request.getQueryString("host").getOrElse("localhost")
+    // ruleid: scala-command-injection
+    Ok(s"ping -c 1 $host".!!)
+  }
+
+  def runtimeArray(script: String) = Action { request =>
+    // ruleid: scala-command-injection
+    Runtime.getRuntime.exec(Array("/bin/bash", "-c", script))
+    Ok("")
+  }
+
+  // --- negatives ---
+
+  def matchAllowlist(action: String) = Action { request =>
+    val tool = action match {
+      case "status"  => "/usr/bin/status"
+      case "restart" => "/usr/bin/restart"
+      case _         => throw new IllegalArgumentException("unknown")
+    }
+    // ok: scala-command-injection
+    Ok(Seq(tool, "--now").!!)
+  }
+
+  def regexChecked(host: String) = Action { request =>
+    if (!host.matches("[a-z0-9.-]+")) throw new IllegalArgumentException("bad host")
+    // ok: scala-command-injection
+    Ok(s"ping -c 1 $host".!!)
+  }
+
+  def numeric(count: String) = Action { request =>
+    val n = count.toInt
+    // ok: scala-command-injection
+    Ok(s"ping -c $n localhost".!!)
+  }
+
+  def argumentOnly(host: String) = Action { request =>
+    // ok: scala-command-injection
+    Ok(Seq("ping", "-c", "1", host).!!)
+  }
+
+  def actorTell(name: String) = Action { request =>
+    // ok: scala-command-injection
+    auditActor ! Audit(name)
+    Ok("")
+  }
+}

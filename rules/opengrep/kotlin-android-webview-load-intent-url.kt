@@ -54,3 +54,34 @@ class BrowserActivity : Activity() {
         webView.loadUrl(if (dark) "https://app.example.com/?dark" else "https://app.example.com/")
     }
 }
+
+// --- Adversarial cases ---
+class Round5BrowserActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val webView = findViewById<WebView>(R.id.web)
+
+        val target = intent.data?.getQueryParameter("url")
+        // ruleid: kotlin-android-webview-load-intent-url
+        webView.loadUrl(target!!)
+
+        val page = intent.getStringExtra("page") ?: "index"
+        // ruleid: kotlin-android-webview-load-intent-url
+        webView.loadUrl("https://docs.example.org.$page")
+
+        // ok: kotlin-android-webview-load-intent-url
+        webView.loadUrl("https://docs.example.org/help")
+
+        val tab = intent.getIntExtra("tab", 0)
+        // ok: kotlin-android-webview-load-intent-url
+        webView.loadUrl("https://docs.example.org/tabs/$tab")
+    }
+
+    fun openChecked(webView: WebView) {
+        val uri = intent.data ?: return
+        if (uri.host == "docs.example.org") {
+            // ok: kotlin-android-webview-load-intent-url
+            webView.loadUrl(uri.toString())
+        }
+    }
+}

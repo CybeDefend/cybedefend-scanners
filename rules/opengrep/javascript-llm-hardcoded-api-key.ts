@@ -55,3 +55,12 @@ const serverOnly = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, dangerouslyA
 // A test assertion on a configuration object is not a client.
 // ok: javascript-llm-hardcoded-api-key
 expect(result.llmConfig).toMatchObject({ apiKey: "sk-ant-AbCdEfGhIjKlMnOpQrStUvWx0123", model: "claude" });
+
+// ---- Adversarial cases (evasions and their safe twins)
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+const server = new McpServer({ name: "files", version: "1.0.0" });
+
+// ruleid: javascript-llm-hardcoded-api-key
+const c2 = new OpenAI({ apiKey: "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH" });
+// ok: javascript-llm-hardcoded-api-key
+const c3 = new OpenAI({ apiKey: config.openaiKey });

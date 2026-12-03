@@ -96,6 +96,12 @@ rules:
           - pattern-not-inside: |
               if (<... $P.StartsWith(...) ...>) $STMT;
               ...
+          # The check is made on the canonical form held in another variable.
+          - pattern-not-inside: |
+              var $FULL = Path.GetFullPath($P);
+              ...
+              if (<... $FULL.StartsWith(...) ...>) { ... }
+              ...
           - focus-metavariable: $P
     # Test suites extract archives they built themselves.
     paths:

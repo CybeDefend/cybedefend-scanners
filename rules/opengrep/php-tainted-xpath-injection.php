@@ -35,3 +35,11 @@ function safe(DOMDocument $doc, SimpleXMLElement $xml, PDO $pdo)
     $d = $pdo->query('SELECT 1');
     return [$a, $b, $c, $d];
 }
+
+// ---- Adversarial cases ----
+function adv5_xp1($xp) {
+  // ruleid: php-tainted-xpath-injection
+  $xp->query("//user[name='" . $_GET['n'] . "']"); }
+function adv5_xp2($xml) {
+  // ruleid: php-tainted-xpath-injection
+  $xml->xpath("//user[@id='{$_GET['id']}']"); }

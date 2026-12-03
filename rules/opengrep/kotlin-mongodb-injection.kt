@@ -118,3 +118,22 @@ fun Application.mongoRoutes(users: MongoCollection<Document>) {
 }
 
 interface UserRepository { fun find(id: String): User? }
+
+// --- Adversarial cases ---
+@RestController
+class Round5Mongo(private val collection: MongoCollection<Document>) {
+    @GetMapping("/r5/where")
+    fun whereClause(@RequestParam name: String): Any =
+        // ruleid: kotlin-mongodb-injection
+        collection.find(Document.parse("{ \"name\": \"$name\" }")).first()
+
+    @GetMapping("/r5/ok-filters")
+    fun typedFilter(@RequestParam name: String): Any =
+        // ok: kotlin-mongodb-injection
+        collection.find(Filters.eq("name", name)).first()
+
+    @GetMapping("/r5/ok-document")
+    fun documentValue(@RequestParam name: String): Any =
+        // ok: kotlin-mongodb-injection
+        collection.find(Document("name", name)).first()
+}

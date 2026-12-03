@@ -23,7 +23,9 @@ class LoginController @Inject() (cc: ControllerComponents) extends AbstractContr
 
   def referer = Action { implicit request =>
     val target = request.headers.get("Referer").getOrElse("/")
-    // ruleid: scala-open-redirect
+    // Back to the previous page: not attacker-chosen, same verdict as the
+    // Java and Kotlin rules.
+    // ok: scala-open-redirect
     Results.Redirect(target).flashing("info" -> "saved")
   }
 
@@ -125,5 +127,137 @@ class OldServlet extends ScalatraServlet {
   get("/home") {
     // ok: scala-open-redirect
     redirect("/")
+  }
+}
+
+// --- Adversarial cases ---
+
+class Round5RedirectController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+
+  def optionDefault = Action { request =>
+    val next = request.getQueryString("next").getOrElse("/")
+    // ruleid: scala-open-redirect
+    Redirect(next)
+  }
+
+  def seeOther(next: String) = Action { request =>
+    // ruleid: scala-open-redirect
+    SeeOther(next)
+  }
+
+  def found(next: String) = Action { request =>
+    // ruleid: scala-open-redirect
+    Found(next)
+  }
+
+  def locationHeader(next: String) = Action { request =>
+    // ruleid: scala-open-redirect
+    Status(302).withHeaders("Location" -> next)
+  }
+
+  def slashOnly(next: String) = Action { request =>
+    // A test on the first slash alone lets "//host" through.
+    // todoruleid: scala-open-redirect
+    if (next.startsWith("/")) Redirect(next) else Redirect("/")
+  }
+
+  // --- negatives ---
+
+  def localChecked(next: String) = Action { request =>
+    // ok: scala-open-redirect
+    if (next.startsWith("/") && !next.startsWith("//")) Redirect(next) else Redirect("/")
+  }
+
+  def hostChecked(next: String) = Action { request =>
+    val host = new java.net.URI(next).getHost
+    if (host != "www.example.org") throw new IllegalArgumentException("foreign host")
+    // ok: scala-open-redirect
+    Redirect(next)
+  }
+
+  def queryValue(q: String) = Action { request =>
+    // ok: scala-open-redirect
+    Redirect("/search?q=" + q)
+  }
+
+  def reverseRoute(id: String) = Action { request =>
+    // ok: scala-open-redirect
+    Redirect(routes.OrderController.show(id))
+  }
+
+  def matchAllowlist(section: String) = Action { request =>
+    val target = section match {
+      case "billing" => "/account/billing"
+      case _         => "/account"
+    }
+    // ok: scala-open-redirect
+    Redirect(target)
+  }
+
+  def setAllowlist(next: String) = Action { request =>
+    if (!allowedTargets.contains(next)) throw new IllegalArgumentException("unknown target")
+    // ok: scala-open-redirect
+    Redirect(next)
+  }
+}
+
+class Round5RedirectShapes @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+
+  def ownBaseAndPath = Action { request =>
+    // ok: scala-open-redirect
+    MovedPermanently(baseUrl + "/git" + request.path)
+  }
+
+  def queryStringKept(section: String) = Action { request =>
+    // ok: scala-open-redirect
+    Found(s"${pathWithoutEdition(sectionId)}?${request.rawQueryString}")
+  }
+
+  def foldOverLocalPaths(competitionId: Long) = Action { request =>
+    val url = request.body.asFormUrlEncoded.get.get("group").flatMap(_.headOption)
+      .fold(s"/admin/tables/$competitionId")(group => s"/admin/tables/$competitionId/$group")
+    // ok: scala-open-redirect
+    SeeOther(url)
+  }
+
+  def foldIdentity = Action { request =>
+    val url = request.getQueryString("next").fold("/")(n => n)
+    // ruleid: scala-open-redirect
+    SeeOther(url)
+  }
+
+  def requestValueFirst = Action { request =>
+    val next = request.getQueryString("next").getOrElse("")
+    // ruleid: scala-open-redirect
+    Found(next + "/done")
+  }
+}
+
+class Round5BackController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  def otherHeader = Action { request =>
+    // ruleid: scala-open-redirect
+    Redirect(request.headers.get("X-Return-To").getOrElse("/"))
+  }
+}
+
+class Round5OwnBaseController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  def ownBasePathAndQuery = Action { request =>
+    val query = if (request.rawQueryString.isEmpty) "" else "?" + request.rawQueryString
+    // ok: scala-open-redirect
+    MovedPermanently(baseUrl + "/git" + request.path + query)
+  }
+}
+
+class Round5RedirectServlet(dest: String) extends HttpServlet {
+  override def doGet(req: HttpServletRequest, resp: HttpServletResponse): Unit = {
+    // A configured destination resolved against the URL of the request itself.
+    val newURL = new URL(new URL(req.getRequestURL.toString), dest).toString
+    // ok: scala-open-redirect
+    resp.sendRedirect(newURL)
+  }
+
+  override def doPost(req: HttpServletRequest, resp: HttpServletResponse): Unit = {
+    // ruleid: scala-open-redirect
+    resp.sendRedirect(req.getParameter("next"))
   }
 }

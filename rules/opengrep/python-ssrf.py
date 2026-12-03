@@ -163,3 +163,74 @@ def follow_api():
     # A response named req is not an incoming request.
     # ok: python-ssrf
     return requests.get(req.json()["next"], timeout=5).text
+
+
+@app.route("/chained-client")
+def chained_client():
+    target = request.args.get("url")
+    # ruleid: python-ssrf
+    first = httpx.Client().get(target)
+    # ruleid: python-ssrf
+    second = requests.Session().post(url=target, json={})
+    # ok: python-ssrf
+    third = httpx.Client().get("https://status.example.com/ping", params={"q": target})
+    return first.text + second.text + third.text
+
+
+@app.route("/host-allowlist")
+def host_allowlist():
+    target = request.args.get("url")
+    host = urlparse(target).hostname
+    if host not in ALLOWED_HOSTS:
+        return "host not allowed", 400
+    # ok: python-ssrf
+    return requests.get(target).text
+
+
+@app.route("/host-allowlist-2")
+def host_allowlist_2():
+    target = request.args.get("url")
+    parts = urlparse(target)
+    if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS:
+        return "host not allowed", 400
+    # ok: python-ssrf
+    return requests.get(target).text
+
+
+@app.route("/scheme-only")
+def scheme_only():
+    target = request.args.get("url")
+    parts = urlparse(target)
+    # The scheme says nothing about the host.
+    if parts.scheme not in ("http", "https"):
+        return "bad scheme", 400
+    # ruleid: python-ssrf
+    return requests.get(target).text
+
+
+@app.route("/prefix-check")
+def prefix_check():
+    target = request.json["url"]
+    if not target.startswith("https://api.example.com/"):
+        return "no", 400
+    # ok: python-ssrf
+    first = requests.get(target).text
+    other = request.json["other"]
+    # Without the slash after the host, "https://api.example.com.attacker.net" passes.
+    if not other.startswith("https://api.example.com"):
+        return "no", 400
+    # ruleid: python-ssrf
+    return first + requests.get(other).text
+
+
+@app.route("/gateway-proxy", methods=["POST"])
+def gateway_proxy():
+    path = request.json.get("gateway_path")
+    # The validator takes the HTTP method first and the value second.
+    _validate_gateway_path(request.method, path)
+    target_uri = DEPLOYMENTS_TARGET.get()
+    # ok: python-ssrf
+    checked = requests.request(request.method, f"{target_uri}/{path}", json={}).text
+    other = request.json.get("other_path")
+    # ruleid: python-ssrf
+    return checked + requests.request(request.method, f"{target_uri}/{other}", json={}).text

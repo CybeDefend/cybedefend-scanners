@@ -230,3 +230,215 @@ fun notAHandler(request: OutgoingCall, jdbc: org.springframework.jdbc.core.JdbcT
 }
 
 class OutgoingCall(val label: String)
+
+// --- Adversarial cases ---
+
+@RestController
+class Round5Sql(
+    private val jdbcTemplate: JdbcTemplate,
+    private val named: NamedParameterJdbcTemplate,
+    private val databaseClient: DatabaseClient,
+    private val jdbcClient: JdbcClient,
+    private val dsl: DSLContext,
+    private val dataSource: DataSource,
+    private val em: EntityManager,
+) {
+    @GetMapping("/r5/conditions")
+    fun conditionsJoined(@RequestParam name: String, @RequestParam(required = false) city: String?): Any {
+        val conditions = mutableListOf<String>()
+        conditions.add("name = '$name'")
+        if (city != null) conditions += "city = '$city'"
+        val sql = "SELECT * FROM users WHERE " + conditions.joinToString(" AND ")
+        // ruleid: kotlin-sql-injection
+        return jdbcTemplate.queryForList(sql)
+    }
+
+    @GetMapping("/r5/trim")
+    fun rawString(@RequestParam name: String): Any {
+        val sql = """
+            SELECT id, name
+            FROM users
+            WHERE name = '$name'
+        """.trimIndent()
+        // ruleid: kotlin-sql-injection
+        return jdbcTemplate.queryForList(sql)
+    }
+
+    @GetMapping("/r5/builder")
+    fun stringBuilder(@RequestParam sort: String): Any {
+        val sb = StringBuilder("SELECT * FROM users ORDER BY ")
+        sb.append(sort)
+        // ruleid: kotlin-sql-injection
+        return jdbcTemplate.queryForList(sb.toString())
+    }
+
+    @GetMapping("/r5/statement")
+    fun plainJdbc(@RequestParam id: String) {
+        dataSource.connection.use { conn ->
+            // ruleid: kotlin-sql-injection
+            conn.createStatement().executeQuery("SELECT * FROM users WHERE id = '$id'")
+        }
+    }
+
+    @GetMapping("/r5/prepared")
+    fun preparedButConcatenated(@RequestParam id: String) {
+        val connection = dataSource.connection
+        // ruleid: kotlin-sql-injection
+        connection.prepareStatement("SELECT * FROM users WHERE id = '" + id + "'").executeQuery()
+    }
+
+    @GetMapping("/r5/r2dbc")
+    fun r2dbc(@RequestParam name: String): Any =
+        // ruleid: kotlin-sql-injection
+        databaseClient.sql("SELECT * FROM users WHERE name = '$name'").fetch().all()
+
+    @GetMapping("/r5/jdbc-client")
+    fun springJdbcClient(@RequestParam name: String): Any =
+        // ruleid: kotlin-sql-injection
+        jdbcClient.sql("SELECT * FROM users WHERE name = '$name'").query().listOfRows()
+
+    @GetMapping("/r5/jooq")
+    fun jooqPlainSql(@RequestParam name: String): Any =
+        // ruleid: kotlin-sql-injection
+        dsl.fetch("SELECT * FROM users WHERE name = '$name'")
+
+    @GetMapping("/r5/jooq2")
+    fun jooqResultQuery(@RequestParam name: String): Any =
+        // ruleid: kotlin-sql-injection
+        dsl.resultQuery("SELECT * FROM users WHERE name = '$name'").fetch()
+
+    @GetMapping("/r5/jpql")
+    fun jpql(@RequestParam name: String): Any =
+        // ruleid: kotlin-sql-injection
+        em.createQuery("select u from User u where u.name = '$name'").resultList
+
+    @GetMapping("/r5/named")
+    fun namedTemplateConcatenated(@RequestParam name: String): Any =
+        // ruleid: kotlin-sql-injection
+        named.queryForList("SELECT * FROM users WHERE name = '$name'", emptyMap<String, Any>())
+
+    @GetMapping("/r5/named-update")
+    fun namedTemplateUpdate(@RequestParam name: String): Any =
+        // ruleid: kotlin-sql-injection
+        named.update("DELETE FROM users WHERE name = '$name'", emptyMap<String, Any>())
+
+    @GetMapping("/r5/let")
+    fun scope(@RequestParam name: String): Any =
+        // ruleid: kotlin-sql-injection
+        name.let { jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$it'") }
+
+    // --- negatives ---
+
+    @GetMapping("/r5/ok-named")
+    fun namedParameters(@RequestParam name: String): Any =
+        // ok: kotlin-sql-injection
+        named.queryForList("SELECT * FROM users WHERE name = :name", mapOf("name" to name))
+
+    @GetMapping("/r5/ok-r2dbc")
+    fun r2dbcBound(@RequestParam name: String): Any =
+        // ok: kotlin-sql-injection
+        databaseClient.sql("SELECT * FROM users WHERE name = :name").bind("name", name).fetch().all()
+
+    @GetMapping("/r5/ok-jooq")
+    fun jooqBound(@RequestParam name: String): Any =
+        // ok: kotlin-sql-injection
+        dsl.fetch("SELECT * FROM users WHERE name = ?", name)
+
+    @GetMapping("/r5/ok-jpql")
+    fun jpqlBound(@RequestParam name: String): Any =
+        // ok: kotlin-sql-injection
+        em.createQuery("select u from User u where u.name = :name").setParameter("name", name).resultList
+
+    @GetMapping("/r5/ok-sort")
+    fun sortAllowlist(@RequestParam sort: String): Any {
+        val column = when (sort) {
+            "name" -> "name"
+            "created" -> "created_at"
+            else -> "id"
+        }
+        // ok: kotlin-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM users ORDER BY $column")
+    }
+
+    @GetMapping("/r5/ok-const-map")
+    fun sortConstantMap(@RequestParam sort: String): Any {
+        val column = SORT_COLUMNS[sort] ?: "id"
+        // ok: kotlin-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM users ORDER BY $column")
+    }
+
+    @GetMapping("/r5/ok-in")
+    fun sortInSet(@RequestParam sort: String): Any {
+        if (sort !in ALLOWED_SORTS) throw IllegalArgumentException("bad sort")
+        // ok: kotlin-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM users ORDER BY $sort")
+    }
+
+    @GetMapping("/r5/ok-regex")
+    fun identifierRegex(@RequestParam table: String): Any {
+        require(IDENTIFIER.matches(table)) { "bad table" }
+        // ok: kotlin-sql-injection
+        return jdbcTemplate.queryForList("SELECT count(*) FROM $table")
+    }
+
+    @GetMapping("/r5/ok-placeholders")
+    fun placeholdersBuilt(@RequestParam ids: List<String>): Any {
+        val marks = ids.joinToString(",") { "?" }
+        // ok: kotlin-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM users WHERE id IN ($marks)", *ids.toTypedArray())
+    }
+
+    @GetMapping("/r5/ok-from-db")
+    fun valueFromDatabase(@RequestParam id: Long): Any {
+        val tenant = tenantRepository.findById(id).schemaName
+        // ok: kotlin-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM $tenant.users")
+    }
+
+    @GetMapping("/r5/ok-lookalike")
+    fun unrelatedQuery(@RequestParam q: String, search: SearchIndex): Any =
+        // ok: kotlin-sql-injection
+        search.query("title:$q")
+
+    companion object {
+        val SORT_COLUMNS = mapOf("name" to "name", "created" to "created_at")
+        val ALLOWED_SORTS = setOf("name", "created_at")
+        val IDENTIFIER = Regex("[a-z_]+")
+    }
+}
+
+class Round5Android(private val db: SQLiteDatabase) {
+    fun find(intent: Intent): Cursor {
+        val name = intent.getStringExtra("name")
+        // todoruleid: kotlin-sql-injection
+        return db.rawQuery("SELECT * FROM notes WHERE title = '$name'", null)
+    }
+}
+
+@RestController
+class Round5SqlAllowlist(private val jdbcTemplate: JdbcTemplate) {
+    @GetMapping("/r5/ok-contains")
+    fun sortContains(@RequestParam sort: String): Any {
+        if (!allowedSorts.contains(sort)) throw IllegalArgumentException("bad sort")
+        // ok: kotlin-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM users ORDER BY $sort")
+    }
+
+    @GetMapping("/r5/ok-contains-branch")
+    fun sortContainsBranch(@RequestParam sort: String): Any {
+        if (allowedSorts.contains(sort)) {
+            // ok: kotlin-sql-injection
+            return jdbcTemplate.queryForList("SELECT * FROM users ORDER BY $sort")
+        }
+        return emptyList<Any>()
+    }
+
+    @GetMapping("/r5/seen")
+    fun unrelatedMembership(@RequestParam sort: String): Any {
+        if (recentSorts.contains(sort)) log.info("again")
+        // ruleid: kotlin-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM users ORDER BY $sort")
+    }
+
+    private val allowedSorts = setOf("name", "created_at")
+}

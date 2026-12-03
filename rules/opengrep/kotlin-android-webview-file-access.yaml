@@ -18,6 +18,11 @@ rules:
       - pattern: $SETTINGS.setAllowFileAccessFromFileURLs(true)
       - pattern: $SETTINGS.allowUniversalAccessFromFileURLs = true
       - pattern: $SETTINGS.allowFileAccessFromFileURLs = true
+      # Inside settings.apply { ... } or with(settings) { ... }.
+      - pattern: allowUniversalAccessFromFileURLs = true
+      - pattern: allowFileAccessFromFileURLs = true
+      - pattern: $SETTINGS?.setAllowUniversalAccessFromFileURLs(true)
+      - pattern: $SETTINGS?.setAllowFileAccessFromFileURLs(true)
     metadata:
       cwe:
         - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"

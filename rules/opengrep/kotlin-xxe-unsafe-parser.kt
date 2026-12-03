@@ -180,3 +180,76 @@ object XmlSecurity {
         return factory
     }
 }
+
+// --- Adversarial cases ---
+
+fun round5DoctypeAllowedExplicitly(input: InputStream): Document {
+    val factory = DocumentBuilderFactory.newInstance()
+    // ruleid: kotlin-xxe-unsafe-parser
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false)
+    return factory.newDocumentBuilder().parse(input)
+}
+
+fun round5ExternalEntitiesOn(input: InputStream) {
+    val factory = SAXParserFactory.newInstance()
+    // ruleid: kotlin-xxe-unsafe-parser
+    factory.setFeature("http://xml.org/sax/features/external-general-entities", true)
+    factory.newSAXParser().parse(input, handler)
+}
+
+fun round5StaxExternalEntitiesOn(input: InputStream): XMLStreamReader {
+    val factory = XMLInputFactory.newInstance()
+    // ruleid: kotlin-xxe-unsafe-parser
+    factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, true)
+    return factory.createXMLStreamReader(input)
+}
+
+fun round5UnrelatedFeatureOnly(input: InputStream): Document {
+    val factory = DocumentBuilderFactory.newInstance()
+    factory.setFeature("http://xml.org/sax/features/namespaces", true)
+    // Any setFeature call is taken as a hardening step.
+    // todoruleid: kotlin-xxe-unsafe-parser
+    return factory.newDocumentBuilder().parse(input)
+}
+
+fun round5DoctypeRefused(input: InputStream): Document {
+    val factory = DocumentBuilderFactory.newInstance()
+    // ok: kotlin-xxe-unsafe-parser
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    // ok: kotlin-xxe-unsafe-parser
+    return factory.newDocumentBuilder().parse(input)
+}
+
+fun round5ExternalEntitiesOff(input: InputStream) {
+    val factory = SAXParserFactory.newInstance()
+    // ok: kotlin-xxe-unsafe-parser
+    factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+    // ok: kotlin-xxe-unsafe-parser
+    factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+    factory.newSAXParser().parse(input, handler)
+}
+
+fun round5EmptyDocument(): Document {
+    // ok: kotlin-xxe-unsafe-parser
+    return DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument()
+}
+
+fun round5ParseInline(input: InputStream): Document {
+    // ruleid: kotlin-xxe-unsafe-parser
+    return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(input)
+}
+
+fun round5XmlReader(input: InputSource, handler: ContentHandler) {
+    val reader = XMLReaderFactory.createXMLReader()
+    reader.contentHandler = handler
+    // ruleid: kotlin-xxe-unsafe-parser
+    reader.parse(input)
+}
+
+fun round5XmlReaderHardened(input: InputSource, handler: ContentHandler) {
+    val reader = XMLReaderFactory.createXMLReader()
+    reader.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    reader.contentHandler = handler
+    // ok: kotlin-xxe-unsafe-parser
+    reader.parse(input)
+}

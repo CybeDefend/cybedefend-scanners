@@ -146,3 +146,83 @@ func echoFetch(c echo.Context) error {
 	_, err := http.Post(in.Webhook, "application/json", nil)
 	return err
 }
+
+// ---- Adversarial cases ----
+
+func r5ClientDo(w http.ResponseWriter, r *http.Request) {
+	target := r.URL.Query().Get("url")
+	// ruleid: go-ssrf
+	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil)
+	http.DefaultClient.Do(req)
+}
+
+func r5FieldClient(s *Server, w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-ssrf
+	s.httpClient.Get(r.FormValue("webhook"))
+}
+
+func r5HostConcat(w http.ResponseWriter, r *http.Request) {
+	// The request chooses the host.
+	// ruleid: go-ssrf
+	http.Get("http://" + r.FormValue("host") + "/status")
+	// ruleid: go-ssrf
+	http.Get(fmt.Sprintf("https://%s/api/v1/ping", r.FormValue("host")))
+}
+
+func r5Resty(c *gin.Context) {
+	// ruleid: go-ssrf
+	resty.New().R().Get(c.Query("url"))
+}
+
+func r5Parsed(w http.ResponseWriter, r *http.Request) {
+	u, err := url.Parse(r.FormValue("url"))
+	if err != nil {
+		return
+	}
+	// Parsing alone validates nothing.
+	// ruleid: go-ssrf
+	http.Get(u.String())
+}
+
+func r5HostAllow(w http.ResponseWriter, r *http.Request) {
+	u, err := url.Parse(r.FormValue("url"))
+	if err != nil || !allowedHosts[u.Hostname()] {
+		http.Error(w, "forbidden", 403)
+		return
+	}
+	// ok: go-ssrf
+	http.Get(u.String())
+}
+
+func r5HostAllow2(w http.ResponseWriter, r *http.Request) {
+	u, _ := url.Parse(r.FormValue("url"))
+	if u.Host != "api.example.com" {
+		return
+	}
+	// ok: go-ssrf
+	http.Get(u.String())
+}
+
+func r5PathOnly(w http.ResponseWriter, r *http.Request) {
+	// Only the path and a query value come from the request; the host is fixed.
+	// ok: go-ssrf
+	http.Get("https://api.example.com/users/" + url.PathEscape(r.FormValue("id")))
+	// ok: go-ssrf
+	http.Get(upstreamBase + "/v1/items?q=" + url.QueryEscape(r.FormValue("q")))
+	// ok: go-ssrf
+	http.Get(fmt.Sprintf("https://api.example.com/v1/items/%s", r.FormValue("id")))
+}
+
+func r5Proxy(w http.ResponseWriter, r *http.Request) {
+	// A reverse proxy to a configured upstream that keeps the incoming path.
+	// ok: go-ssrf
+	req, _ := http.NewRequest(r.Method, cfg.Upstream+r.URL.Path, r.Body)
+	http.DefaultClient.Do(req)
+}
+
+func r5HTTPCache(s *Server, w http.ResponseWriter, r *http.Request) {
+	// A lookup in a response cache keyed by the request URL, not an outgoing request.
+	// ok: go-ssrf
+	entry := s.httpCache.Get(r.URL.String())
+	_ = entry
+}

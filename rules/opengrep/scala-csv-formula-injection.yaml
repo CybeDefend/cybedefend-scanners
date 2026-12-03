@@ -22,10 +22,10 @@ rules:
                       - pattern: $REQ.$ACC(...)
                   - metavariable-regex:
                       metavariable: $REQ
-                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
                   - metavariable-regex:
                       metavariable: $ACC
-                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
               - patterns:
                   - pattern-either:
                       - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'
@@ -66,7 +66,7 @@ rules:
                       - pattern: '$REQ.body.validate[$T].fold($E, $X => $B)'
                   - metavariable-regex:
                       metavariable: $REQ
-                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
                   - focus-metavariable: $X
               - pattern: $F.bindFromRequest(...)
               - pattern: params($K)
@@ -80,6 +80,30 @@ rules:
                       regex: ^(get|getOrElse|getAs|apply|lift|getOrElseUpdate|head|headOption)$
               - pattern: multiParams($K)
               - pattern: fileParams($K)
+    pattern-propagators:
+      # Option / collection combinators: the lambda parameter carries the value
+      # (request.getQueryString("q").map { q => ... }).
+      - pattern: $HOFRECV.map { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.map($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.fold($FOLDEMPTY, $LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
     pattern-sanitizers:
       # A helper whose name says it neutralises formulas (escape_csv_cell,
       # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.

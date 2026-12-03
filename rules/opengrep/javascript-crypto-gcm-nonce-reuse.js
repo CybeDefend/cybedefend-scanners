@@ -68,3 +68,10 @@ function encryptCbc(text) {
 }
 
 const top = crypto.createCipheriv("aes-256-gcm", KEY, crypto.randomBytes(12));
+
+// ---- More shapes
+import crypto from "crypto";
+
+// ---- GCM
+// ok: javascript-crypto-gcm-nonce-reuse
+const g2 = crypto.createCipheriv("aes-256-gcm", key, crypto.randomBytes(12));

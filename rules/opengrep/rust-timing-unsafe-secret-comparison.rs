@@ -62,3 +62,20 @@ fn changed(old_token: &str, access_token: &str) -> bool {
     // ok: rust-timing-unsafe-secret-comparison
     access_token != old_token
 }
+
+// ---- Adversarial cases ----
+
+fn r5_api_key(provided: &str, cfg: &Config) -> bool {
+    // ruleid: rust-timing-unsafe-secret-comparison
+    provided == cfg.api_key
+}
+
+fn r5_constant_time(provided: &str, cfg: &Config) -> bool {
+    // ok: rust-timing-unsafe-secret-comparison
+    provided.as_bytes().ct_eq(cfg.api_key.as_bytes()).into()
+}
+
+fn r5_presence(token: &str) -> bool {
+    // ok: rust-timing-unsafe-secret-comparison
+    token.is_empty()
+}

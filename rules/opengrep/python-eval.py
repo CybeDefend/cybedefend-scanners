@@ -1,4 +1,8 @@
 # Annotated test file for python-eval. Deliberately vulnerable: do not run.
+import pandas
+import streamlit
+import numexpr
+import sympy
 import ast
 import builtins
 import json
@@ -152,3 +156,68 @@ async def aio_calc(request):
     data = await request.json()
     # ruleid: python-eval
     return eval(data["expr"])
+
+
+@app.route("/math")
+def math_helpers():
+    expr = request.args.get("expr", "")
+    # ruleid: python-eval
+    first = sympy.sympify(expr)
+    # ruleid: python-eval
+    second = numexpr.evaluate(expr)
+    # ruleid: python-eval
+    third = pandas.eval("total * " + expr)
+    # ok: python-eval
+    fixed = numexpr.evaluate("a + b", local_dict={"a": 1, "b": 2})
+    # ok: python-eval
+    literal = ast.literal_eval(expr)
+    # A number parsed from the request cannot carry code.
+    # ok: python-eval
+    scaled = eval("2 ** %d" % int(expr))
+    return str([first, second, third, fixed, literal, scaled])
+
+
+@app.route("/math-sliced")
+def math_sliced():
+    raw = request.args.get("expr", "")
+    body = raw[1:-1]
+    # ruleid: python-eval
+    return str(eval(body))
+
+
+@app.route("/math-collected")
+def math_collected():
+    terms = []
+    for key in ("a", "b"):
+        terms.append(request.args.get(key, "0"))
+    # ruleid: python-eval
+    return str(eval(" + ".join(terms)))
+
+
+@app.route("/restricted-globals")
+def restricted_globals():
+    # Empty builtins do not make eval safe (object subclasses stay reachable).
+    # ruleid: python-eval
+    return str(eval(request.args["expr"], {"__builtins__": {}}, {}))
+
+
+class Evaluator:
+    def eval(self, text):
+        return text
+
+
+@app.route("/own-eval")
+def own_eval():
+    # A method named eval on an application object.
+    # ok: python-eval
+    return Evaluator().eval(request.args["expr"])
+
+
+def streamlit_page():
+    formula = streamlit.text_input("Formula")
+    # ruleid: python-eval
+    streamlit.write(eval(formula))
+    amount = streamlit.number_input("Amount")
+    # A number widget returns a number.
+    # ok: python-eval
+    streamlit.write(eval("2 * %f" % amount))

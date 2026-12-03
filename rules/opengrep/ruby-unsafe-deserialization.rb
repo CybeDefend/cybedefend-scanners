@@ -90,3 +90,44 @@ class ImportsController < ApplicationController
     Marshal.load(cookies.signed[:state])
   end
 end
+
+# Adversarial cases (evasions and their safe twins).
+class Round5DeserProbeController < ApplicationController
+  def a
+    # ruleid: ruby-unsafe-deserialization
+    obj = Marshal.load(Base64.decode64(params[:state]))
+    # ruleid: ruby-unsafe-deserialization
+    cfg = YAML.load(params[:config])
+    # ruleid: ruby-unsafe-deserialization
+    cfg2 = YAML.unsafe_load(request.body.read)
+    # ruleid: ruby-unsafe-deserialization
+    cfg3 = Psych.load(cookies[:prefs])
+    # ruleid: ruby-unsafe-deserialization
+    o = Oj.load(params[:data])
+    # ruleid: ruby-unsafe-deserialization
+    o2 = Oj.object_load(params[:data])
+    # ruleid: ruby-unsafe-deserialization
+    c = Marshal.restore(params[:blob])
+    render json: [obj, cfg, cfg2, cfg3, o, o2, c]
+  end
+
+  def ok
+    # ok: ruby-unsafe-deserialization
+    cfg = YAML.safe_load(params[:config])
+    # ok: ruby-unsafe-deserialization
+    cfg2 = YAML.safe_load(params[:config], permitted_classes: [Date])
+    # ok: ruby-unsafe-deserialization
+    cfg3 = YAML.load(params[:config], permitted_classes: [Symbol])
+    # ok: ruby-unsafe-deserialization
+    o = Oj.load(params[:data], mode: :strict)
+    # ok: ruby-unsafe-deserialization
+    o2 = Oj.safe_load(params[:data])
+    # ok: ruby-unsafe-deserialization
+    j = JSON.parse(params[:data])
+    # ok: ruby-unsafe-deserialization
+    y = YAML.load_file(Rails.root.join("config", "settings.yml"))
+    # ok: ruby-unsafe-deserialization
+    m = Marshal.load(Rails.cache.read("k"))
+    render json: [cfg, cfg2, cfg3, o, o2, j, y, m]
+  end
+end

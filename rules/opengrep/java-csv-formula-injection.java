@@ -80,3 +80,17 @@ public class ExportController {
         System.out.print(expr);
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_csv_formula_injection {
+
+    void export(javax.servlet.http.HttpServletRequest req, javax.servlet.http.HttpServletResponse resp) throws Exception {
+        CSVPrinter printer = new CSVPrinter(resp.getWriter(), CSVFormat.DEFAULT);
+        // ruleid: java-csv-formula-injection
+        printer.printRecord(req.getParameter("name"), "x");
+        // ok: java-csv-formula-injection
+        printer.printRecord("constant", "x");
+        // ok: java-csv-formula-injection
+        printer.printRecord(Integer.parseInt(req.getParameter("count")), "x");
+    }
+}

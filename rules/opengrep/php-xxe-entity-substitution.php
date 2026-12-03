@@ -38,3 +38,20 @@ function safe(string $xml)
     $fixed = simplexml_load_string('<config><debug>0</debug></config>', 'SimpleXMLElement', LIBXML_NOENT);
     return [$sx, $fixed];
 }
+
+// ---- Adversarial cases ----
+function adv5_xxe1($xml) {
+  // ruleid: php-xxe-entity-substitution
+  $d = new DOMDocument(); $d->loadXML($xml, LIBXML_NOENT); }
+function adv5_xxe2($xml) {
+  // ruleid: php-xxe-entity-substitution
+  libxml_disable_entity_loader(false); }
+function adv5_xxe3($xml) {
+  // ok: php-xxe-entity-substitution
+  $d = new DOMDocument(); $d->loadXML($xml, LIBXML_NONET); }
+function adv5_xxe4($xml) {
+  // ruleid: php-xxe-entity-substitution
+  $x = simplexml_load_string($xml, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD); }
+function adv5_xxe5($xml) {
+  // ruleid: php-xxe-entity-substitution
+  $r = new XMLReader(); $r->xml($xml); $r->setParserProperty(XMLReader::SUBST_ENTITIES, true); }

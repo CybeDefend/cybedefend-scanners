@@ -113,3 +113,24 @@ fun vertx(ctx: RoutingContext) {
     // ruleid: kotlin-cors-origin-reflection
     ctx.response().putHeader("Access-Control-Allow-Origin", origin)
 }
+
+// --- Adversarial cases ---
+class Round5Cors {
+    fun reflected(request: HttpServletRequest, response: HttpServletResponse) {
+        val origin = request.getHeader("Origin")
+        // ruleid: kotlin-cors-origin-reflection
+        response.addHeader("Access-Control-Allow-Origin", origin)
+    }
+
+    fun allowlistedEarlyExit(request: HttpServletRequest, response: HttpServletResponse) {
+        val origin = request.getHeader("Origin")
+        if (origin !in allowedOrigins) return
+        // ok: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", origin)
+    }
+
+    fun constantOrigin(response: HttpServletResponse) {
+        // ok: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", "https://app.example.org")
+    }
+}

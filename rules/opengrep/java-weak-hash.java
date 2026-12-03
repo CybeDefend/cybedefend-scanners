@@ -71,3 +71,19 @@ public class Hashes {
         return "MD5";
     }
 }
+
+// Fully qualified names and provider argument.
+class FullyQualified_java_weak_hash {
+    void names() throws Exception {
+        // ruleid: java-weak-hash
+        java.security.MessageDigest a = java.security.MessageDigest.getInstance("SHA1", "SUN");
+        // ruleid: java-weak-hash
+        java.security.MessageDigest b = java.security.MessageDigest.getInstance("MD5", java.security.Security.getProvider("SUN"));
+        // ruleid: java-weak-hash
+        java.security.MessageDigest c = org.apache.commons.codec.digest.DigestUtils.getDigest("md5");
+        // ok: java-weak-hash
+        java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-512", "SUN");
+        // ok: java-weak-hash
+        java.security.MessageDigest e = java.security.MessageDigest.getInstance("SHA-384");
+    }
+}

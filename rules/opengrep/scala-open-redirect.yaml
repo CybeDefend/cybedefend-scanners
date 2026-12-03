@@ -23,10 +23,10 @@ rules:
                       - pattern: $REQ.$ACC(...)
                   - metavariable-regex:
                       metavariable: $REQ
-                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
                   - metavariable-regex:
                       metavariable: $ACC
-                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
               - patterns:
                   - pattern-either:
                       - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'
@@ -67,7 +67,7 @@ rules:
                       - pattern: '$REQ.body.validate[$T].fold($E, $X => $B)'
                   - metavariable-regex:
                       metavariable: $REQ
-                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
                   - focus-metavariable: $X
               - pattern: $F.bindFromRequest(...)
               - pattern: params($K)
@@ -81,7 +81,40 @@ rules:
                       regex: ^(get|getOrElse|getAs|apply|lift|getOrElseUpdate|head|headOption)$
               - pattern: multiParams($K)
               - pattern: fileParams($K)
+    pattern-propagators:
+      # Option / collection combinators: the lambda parameter carries the value
+      # (request.getQueryString("q").map { q => ... }).
+      - pattern: $HOFRECV.map { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.map($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.fold($FOLDEMPTY, $LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
     pattern-sanitizers:
+      # Sending the user back to the page they came from: the Referer is set
+      # by the browser, not by the link an attacker hands out.
+      - pattern: $REFREQ.headers.get("Referer")
+      - pattern: $REFREQ.headers.get("referer")
+      - pattern: $REFREQ.headers.get(HeaderNames.REFERER)
+      - pattern: $REFREQ.headers.get(REFERER)
+      - pattern: $REFREQ.headers("Referer")
+      - pattern: $REFREQ.getHeader("Referer")
+      - pattern: $REFREQ.getHeader("referer")
       - patterns:
           - pattern-either:
               - pattern: $X.$CONV
@@ -89,7 +122,30 @@ rules:
               - pattern: $O.$HOF(_.$CONV)
           - metavariable-regex:
               metavariable: $CONV
-              regex: ^(toInt|toLong|toShort|toByte|toDouble|toFloat|toBoolean|toIntOption|toLongOption|toDoubleOption|toBooleanOption|toShortOption|length|size|isEmpty|nonEmpty|isDefined|hashCode|contains|startsWith|endsWith|matches|equals|equalsIgnoreCase|exists|forall|count|indexOf)$
+              regex: ^(toInt|toLong|toShort|toByte|toDouble|toFloat|toBoolean|toIntOption|toLongOption|toDoubleOption|toBooleanOption|toShortOption|length|size|isEmpty|nonEmpty|isDefined|hashCode|contains|startsWith|endsWith|equals|equalsIgnoreCase|exists|forall|count|indexOf)$
+          # "matches" is not listed: that test cleans its operand by side effect
+          # (below), and a value sanitizer on the same call would switch that off.
+          - pattern-not-regex: (?i)\b[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted|column|sort|order|mapping|options|choices)\w*\.contains\b
+      # Early-exit validation: membership in an allowlist, or a regular
+      # expression test. The code after the test only sees an accepted value.
+      - patterns:
+          - pattern: $ALLOWSET.contains($LISTEDVALUE)
+          - metavariable-regex:
+              metavariable: $ALLOWSET
+              regex: (?i)^[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted|column|sort|order|mapping|options|choices)\w*$
+          - focus-metavariable: $LISTEDVALUE
+        by-side-effect: true
+      - patterns:
+          - pattern-either:
+              - pattern: $CHECKEDVALUE.matches($RE)
+              - pattern: $RE.matches($CHECKEDVALUE)
+              - pattern: $RE.pattern.matcher($CHECKEDVALUE)
+              - pattern: $RE.findFirstIn($CHECKEDVALUE)
+          - metavariable-regex:
+              metavariable: $CHECKEDVALUE
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKEDVALUE
+        by-side-effect: true
       - patterns:
           - pattern: $N.$PARSE(...)
           - metavariable-regex:
@@ -119,8 +175,6 @@ rules:
               regex: (?i)^(?!.*(params|querystring|headers|cookies|body|form|data|query|args|fields|request|req|requests|client|http|ws|sttp|backend)$)[\w.]+$
       - patterns:
           - pattern-either:
-              - pattern-inside: if (<... $S.contains($A) ...>) $T
-              - pattern-inside: if (<... $S.contains($A) ...>) $T else $E
               - pattern-inside: if (<... $S.exists(...) ...>) $T
               - pattern-inside: |
                   $V match { case $P if <... $S.contains($A) ...> => $B }
@@ -169,17 +223,57 @@ rules:
               - pattern-inside: if (<... $C($X) ...>) $T else $E
               - pattern-inside: if (<... $O.$C($X) ...>) $T
               - pattern-inside: if (<... $O.$C($X) ...>) $T else $E
+          # The operand of an allowlist test is cleaned by side effect (above).
+          - pattern-not-inside: $ANYSET.contains(...)
           - pattern: $X
       - patterns:
           - pattern: $F(...)
           - metavariable-regex:
               metavariable: $F
               regex: (?i)^(\w+\.)*(isSafe\w*|isLocal\w*|isRelative\w*|isValid\w*|isAllowed\w*|safe\w*Url|sanitize\w*|validate\w*)$
+      # The URL of the request itself, with the host the client already used.
+      - pattern: $ANYREQ.getRequestURL
+      - pattern: $ANYREQ.getRequestURL()
+      # The raw query string can only be appended to a target, it is not one.
+      - pattern: $ANYREQ.rawQueryString
+      # The application's own base URL followed by a constant path: the
+      # request value cannot change the host.
+      - patterns:
+          - pattern-either:
+              - pattern: $OWNBASE + "$LIT" + $X
+              - pattern: $OWNBASE + "$LIT" + $X + $X2
+              - pattern: $OWNBASE + "$LIT" + $X + $X2 + $X3
+          - metavariable-regex:
+              metavariable: $OWNBASE
+              regex: (?i)^[\w.]*(base|root|context|site|app|server|public|external|canonical)\w*(url|uri|path)$
+          - metavariable-regex:
+              metavariable: $LIT
+              regex: ^/
+      # Option.fold whose two branches are local paths.
+      - patterns:
+          - pattern: $OPT.fold($LOCALDEFAULT)($LP => $LOCALBODY)
+          - metavariable-regex:
+              metavariable: $LOCALDEFAULT
+              regex: ^s?"/(?![/\\])
+          - metavariable-regex:
+              metavariable: $LOCALBODY
+              regex: ^s?"/(?![/\\])
+      # Play reverse routes build a local URL of the application.
+      - pattern: routes.$CTRL.$ACTION(...)
+      - pattern: $PKG.routes.$CTRL.$ACTION(...)
     pattern-sinks:
       - patterns:
           - pattern-either:
               - pattern: Redirect($U, ...)
               - pattern: Results.Redirect($U, ...)
+              - pattern: SeeOther($U)
+              - pattern: Found($U)
+              - pattern: MovedPermanently($U)
+              - pattern: TemporaryRedirect($U)
+              - pattern: PermanentRedirect($U)
+              - pattern: $RESULT.withHeaders(..., "Location" -> $U, ...)
+              - pattern: $RESULT.withHeaders(..., LOCATION -> $U, ...)
+              - pattern: $RESULT.withHeaders(..., HeaderNames.LOCATION -> $U, ...)
               - pattern: redirect($U, ...)
               - pattern: Location(Uri.unsafeFromString($U))
               - pattern: Location(Uri.fromString($U).$G(...))
@@ -187,6 +281,16 @@ rules:
               - pattern: Location($U)
               - pattern: $RESP.sendRedirect($U)
               - pattern: $RESP.setHeader("Location", $U)
+          # The host of the target is compared or looked up before the call.
+          - pattern-not-inside: |
+              val $HOSTVAR = $HOSTURL.getHost
+              ...
+          - pattern-not-inside: |
+              val $HOSTVAR = $HOSTURL.getHost()
+              ...
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost ...>) $HOSTTHEN
+              ...
           - focus-metavariable: $U
     metadata:
       cwe:

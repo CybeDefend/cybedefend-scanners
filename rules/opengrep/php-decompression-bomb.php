@@ -131,3 +131,11 @@ function plain_read($path)
     // ok: php-decompression-bomb
     return file_get_contents($path);
 }
+
+// ---- Adversarial cases ----
+function adv5_bomb1($f) {
+  // ruleid: php-decompression-bomb
+  $d = gzuncompress(file_get_contents('php://input')); }
+function adv5_bomb2($f) {
+  // ok: php-decompression-bomb
+  $d = gzuncompress($payload, 1048576); }

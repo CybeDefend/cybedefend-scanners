@@ -65,3 +65,38 @@ function compileStored(templateFromDisk) {
   // ok: javascript-template-injection
   return Handlebars.compile(templateFromDisk);
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import ejs from "ejs";
+import Handlebars from "handlebars";
+import pug from "pug";
+
+app.post("/v7", (req, res) => {
+  // ruleid: javascript-template-injection
+  res.send(ejs.render(req.body.template, { user }));
+});
+app.post("/v8", (req, res) => {
+  // ruleid: javascript-template-injection
+  res.send(Handlebars.compile(req.body.tpl)({ user }));
+});
+app.post("/v9", (req, res) => {
+  // ruleid: javascript-template-injection
+  res.send(pug.render("p Hello " + req.query.name));
+});
+app.post("/v10", (req, res) => {
+  // ruleid: javascript-template-injection
+  res.send(ejs.render("<p>" + req.query.name + "</p>"));
+});
+// ---- safe twins
+app.post("/w1", (req, res) => {
+  // ok: javascript-template-injection
+  res.send(ejs.render("<p><%= name %></p>", { name: req.query.name }));
+});
+app.post("/w2", (req, res) => {
+  // ok: javascript-template-injection
+  res.render("profile", { name: req.query.name });
+});
+app.post("/w3", (req, res) => {
+  // ok: javascript-template-injection
+  res.send(Handlebars.compile(TEMPLATES.welcome)({ name: req.body.name }));
+});

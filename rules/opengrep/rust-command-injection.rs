@@ -135,3 +135,35 @@ fn main() {
     // ok: rust-command-injection
     Command::new("sh").arg("-c").arg(arg).output();
 }
+
+// ---- Adversarial cases ----
+
+async fn r5_tokio(Query(q): Query<Run>) -> String {
+    // ruleid: rust-command-injection
+    let out = tokio::process::Command::new(&q.tool).arg("--version").output().await;
+    String::new()
+}
+
+async fn r5_shell_format(Json(body): Json<Run>) -> String {
+    let script = format!("convert {} out.png", body.file);
+    // ruleid: rust-command-injection
+    std::process::Command::new("sh").arg("-c").arg(&script).status();
+    String::new()
+}
+
+async fn r5_fixed_program(Json(body): Json<Run>) -> String {
+    // The value is one argument of a fixed program: no shell parses it.
+    // ok: rust-command-injection
+    std::process::Command::new("convert").arg(&body.file).arg("out.png").status();
+    String::new()
+}
+
+async fn r5_match_tool(Query(q): Query<Run>) -> String {
+    let bin = match q.tool.as_str() {
+        "png" => "pngcrush",
+        _ => "jpegoptim",
+    };
+    // ok: rust-command-injection
+    std::process::Command::new(bin).status();
+    String::new()
+}

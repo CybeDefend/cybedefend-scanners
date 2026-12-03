@@ -25,3 +25,18 @@ object Cookies {
     servletCookie.setSecure(true)
   }
 }
+
+// --- Adversarial cases ---
+object Round5Cookies {
+  // ok: scala-cookie-missing-secure-httponly
+  def secure(value: String) = Cookie("session", value, secure = true, httpOnly = true)
+
+  // ruleid: scala-cookie-missing-secure-httponly
+  def positional(value: String) = Cookie("session", value, None, "/", None, secure = false)
+
+  // ok: scala-cookie-missing-secure-httponly
+  def flagFromConfig(value: String) = Cookie("session", value, secure = config.secureCookies)
+
+  // ok: scala-cookie-missing-secure-httponly
+  def otherBooleanSetter(c: FeatureToggle) = c.setEnabled(false)
+}

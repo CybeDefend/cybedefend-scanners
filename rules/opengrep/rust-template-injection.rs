@@ -67,3 +67,18 @@ fn load(tera: &mut Tera, source: &str) {
     // ok: rust-template-injection
     tera.add_raw_template("custom", source).unwrap();
 }
+
+// ---- Adversarial cases ----
+
+async fn r5_user_template(Json(body): Json<Render>) -> String {
+    let mut tera = Tera::default();
+    // ruleid: rust-template-injection
+    tera.render_str(&body.template, &Context::new()).unwrap_or_default()
+}
+
+async fn r5_user_data(Json(body): Json<Render>) -> String {
+    let mut ctx = Context::new();
+    ctx.insert("name", &body.name);
+    // ok: rust-template-injection
+    Tera::one_off("Hello {{ name }}", &ctx, true).unwrap_or_default()
+}

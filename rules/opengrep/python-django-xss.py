@@ -152,3 +152,17 @@ def replay(request, ApiCall):
     # A stored row, not the request.
     # ok: python-django-xss
     return HttpResponse(content=call.response_body)
+
+
+def more_responses(request):
+    term = request.GET.get("q", "")
+    # ok: python-django-xss
+    first = HttpResponse(term, content_type="text/plain")
+    # ok: python-django-xss
+    second = HttpResponse(json.dumps({"q": term}), content_type="application/json")
+    # ok: python-django-xss
+    third = format_html("<b>{}</b>", term)
+    cut = term[:80]
+    # ruleid: python-django-xss
+    fourth = HttpResponse("<b>" + cut + "</b>")
+    return first, second, third, fourth

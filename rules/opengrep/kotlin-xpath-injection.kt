@@ -108,3 +108,42 @@ fun Application.xpathRoutes(doc: org.w3c.dom.Document, xPath: XPath) {
 }
 
 interface SomeCompiler { fun compile(s: String): Any }
+
+// --- Adversarial cases ---
+@RestController
+class Round5XPath(private val document: Document) {
+    @GetMapping("/r5/format")
+    fun formatted(@RequestParam user: String): String {
+        val xpath = XPathFactory.newInstance().newXPath()
+        val expression = String.format("/users/user[@name='%s']/role", user)
+        // ruleid: kotlin-xpath-injection
+        return xpath.evaluate(expression, document)
+    }
+
+    @GetMapping("/r5/ok-variable")
+    fun variableResolver(@RequestParam user: String): String {
+        val xpath = XPathFactory.newInstance().newXPath()
+        xpath.setXPathVariableResolver { name -> if (name.localPart == "user") user else null }
+        // ok: kotlin-xpath-injection
+        return xpath.evaluate("/users/user[@name=\$user]/role", document)
+    }
+
+    @GetMapping("/r5/ok-number")
+    fun numericIndex(@RequestParam index: Int): String {
+        val xpath = XPathFactory.newInstance().newXPath()
+        // ok: kotlin-xpath-injection
+        return xpath.evaluate("/users/user[$index]/name", document)
+    }
+
+    @GetMapping("/r5/ok-regex")
+    fun validatedName(@RequestParam user: String): String {
+        require(NAME.matches(user)) { "bad name" }
+        val xpath = XPathFactory.newInstance().newXPath()
+        // ok: kotlin-xpath-injection
+        return xpath.evaluate("/users/user[@name='$user']/role", document)
+    }
+
+    companion object {
+        val NAME = Regex("[A-Za-z0-9]+")
+    }
+}

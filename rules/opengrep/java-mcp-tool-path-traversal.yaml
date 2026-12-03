@@ -77,6 +77,7 @@ rules:
       - pattern-either:
           - pattern: $P.getFileName()
           - pattern: (File $F).getName()
+          - pattern: (java.io.File $F).getName()
           - pattern: FilenameUtils.getName(...)
       - by-side-effect: true
         patterns:
@@ -107,21 +108,31 @@ rules:
       - patterns:
           - pattern-either:
               - patterns:
-                  - pattern: Files.$OP($P, ...)
+                  - pattern-either:
+                      - pattern: Files.$OP($P, ...)
+                      - pattern: java.nio.file.Files.$OP($P, ...)
                   - metavariable-regex:
                       metavariable: $OP
                       regex: ^(readString|readAllBytes|readAllLines|lines|newInputStream|newBufferedReader|newOutputStream|newBufferedWriter|write|writeString|delete|deleteIfExists|copy|move|list|walk|newDirectoryStream|createFile|createSymbolicLink)$
               - patterns:
-                  - pattern: Files.$OP($SRC, $P, ...)
+                  - pattern-either:
+                      - pattern: Files.$OP($SRC, $P, ...)
+                      - pattern: java.nio.file.Files.$OP($SRC, $P, ...)
                   - metavariable-regex:
                       metavariable: $OP
                       regex: ^(copy|move|createSymbolicLink)$
               - pattern: new FileInputStream($P)
+              - pattern: new java.io.FileInputStream($P)
               - pattern: new FileOutputStream($P, ...)
+              - pattern: new java.io.FileOutputStream($P, ...)
               - pattern: new FileReader($P, ...)
+              - pattern: new java.io.FileReader($P, ...)
               - pattern: new FileWriter($P, ...)
+              - pattern: new java.io.FileWriter($P, ...)
               - pattern: new RandomAccessFile($P, $MODE)
+              - pattern: new java.io.RandomAccessFile($P, $MODE)
               - pattern: (File $F).delete()
+              - pattern: (java.io.File $F).delete()
               - pattern: FileUtils.readFileToString($P, ...)
               - pattern: FileUtils.writeStringToFile($P, ...)
               - pattern: FileUtils.deleteDirectory($P)
@@ -130,6 +141,8 @@ rules:
           - pattern-either:
               - pattern: new File($P).$OP(...)
               - pattern: new File($PARENT, $P).$OP(...)
+              - pattern: new java.io.File($P).$OP(...)
+              - pattern: new java.io.File($PARENT, $P).$OP(...)
           - metavariable-regex:
               metavariable: $OP
               regex: ^(delete|listFiles|list|renameTo|createNewFile|mkdirs|setWritable|setExecutable)$

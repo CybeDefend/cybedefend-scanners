@@ -13,6 +13,14 @@ rules:
       cookie.isHttpOnly = true, or Cookie(name, value, secure = true, httpOnly =
       true) in Ktor) and a SameSite attribute.
     pattern-either:
+      # Spring ResponseCookie builder with a flag switched off.
+      - patterns:
+          - pattern-either:
+              - pattern: $RCBUILDER.secure(false)
+              - pattern: $RCBUILDER.httpOnly(false)
+          - metavariable-regex:
+              metavariable: $RCBUILDER
+              regex: (?s)^ResponseCookie\.from(ClientResponse)?\(
       - patterns:
           - pattern-either:
               - pattern: $C.secure = false

@@ -110,3 +110,19 @@ function openFromRenderer(url: string) {
   // ok: javascript-electron-open-external-untrusted
   window.electron.shell.openExternal(url);
 }
+
+// ---- More shapes
+import { app, BrowserWindow, shell, session, ipcMain } from "electron";
+
+ipcMain.handle("open-link", (event, url) => {
+  // ruleid: javascript-electron-open-external-untrusted
+  shell.openExternal(url);
+});
+ipcMain.handle("open-link-checked", (event, url) => {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:") return;
+  // ok: javascript-electron-open-external-untrusted
+  shell.openExternal(url);
+});
+// ok: javascript-electron-open-external-untrusted
+shell.openExternal("https://example.com/docs");

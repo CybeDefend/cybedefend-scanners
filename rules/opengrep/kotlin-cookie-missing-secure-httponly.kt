@@ -59,3 +59,26 @@ fun Application.cookieRoutes() {
         }
     }
 }
+
+class Round5Cookies {
+    fun springBuilderInsecure(token: String): ResponseCookie =
+        // ruleid: kotlin-cookie-missing-secure-httponly
+        ResponseCookie.from("session", token).path("/").httpOnly(true).secure(false).build()
+
+    fun springBuilderReadable(token: String): ResponseCookie =
+        // ruleid: kotlin-cookie-missing-secure-httponly
+        ResponseCookie.from("session", token).httpOnly(false).secure(true).build()
+
+    fun springBuilderSafe(token: String): ResponseCookie =
+        // ok: kotlin-cookie-missing-secure-httponly
+        ResponseCookie.from("session", token).httpOnly(true).secure(true).sameSite("Lax").build()
+
+    fun springBuilderFromConfig(token: String, secureCookies: Boolean): ResponseCookie =
+        // ok: kotlin-cookie-missing-secure-httponly
+        ResponseCookie.from("session", token).httpOnly(true).secure(secureCookies).build()
+
+    fun unrelatedBuilder(channel: ChannelBuilder) {
+        // ok: kotlin-cookie-missing-secure-httponly
+        channel.secure(false)
+    }
+}

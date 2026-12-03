@@ -28,3 +28,21 @@ void contexts(CURL *h) {
     // ok: c-weak-tls-config
     curl_easy_setopt(h, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
 }
+
+
+/* --- adversarial cases --- */
+void floors(SSL_CTX *ctx, CURL *h) {
+    // ruleid: c-weak-tls-config
+    SSL_CTX_set_min_proto_version(ctx, TLS1_1_VERSION);
+    // ok: c-weak-tls-config
+    SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
+    // ok: c-weak-tls-config
+    SSL_CTX_set_max_proto_version(ctx, TLS1_3_VERSION);
+    // ok: c-weak-tls-config
+    curl_easy_setopt(h, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
+    // ruleid: c-weak-tls-config
+    curl_easy_setopt(h, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_0);
+    // ok: c-weak-tls-config
+    const SSL_METHOD *m = TLS_method();
+    use(m);
+}

@@ -46,3 +46,31 @@ class Contexts {
         println("TLSv1 is not allowed")
     }
 }
+
+// --- Adversarial cases ---
+object Round5Protocols {
+    fun withProvider(): SSLContext {
+        // ruleid: kotlin-weak-tls-protocol
+        return SSLContext.getInstance("TLSv1.1", "SunJSSE")
+    }
+
+    fun sslParameters(params: SSLParameters) {
+        // ruleid: kotlin-weak-tls-protocol
+        params.protocols = arrayOf("TLSv1", "TLSv1.2")
+    }
+
+    fun generic(): SSLContext {
+        // ok: kotlin-weak-tls-protocol
+        return SSLContext.getInstance("TLS")
+    }
+
+    fun modern(socket: SSLSocket) {
+        // ok: kotlin-weak-tls-protocol
+        socket.enabledProtocols = arrayOf("TLSv1.2", "TLSv1.3")
+    }
+
+    fun okHttpModern(builder: ConnectionSpec.Builder) {
+        // ok: kotlin-weak-tls-protocol
+        builder.tlsVersions(TlsVersion.TLS_1_2, TlsVersion.TLS_1_3)
+    }
+}

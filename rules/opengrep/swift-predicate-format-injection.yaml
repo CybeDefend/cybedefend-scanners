@@ -20,6 +20,11 @@ rules:
           metavariable: $FMT
           # an interpolation or a concatenation, unless every inserted value is a #keyPath
           regex: '^(?=.*(\\\(|"\s*\+|\+\s*"))(?!("([^"\\]|\\[^(]|\\\(#keyPath\([\w.]+\)\))*")$)'
+    paths:
+      exclude:
+        - "**/*Tests/**"
+        - "**/*UITests/**"
+        - "*Tests.swift"
     metadata:
       cwe:
         - "CWE-943: Improper Neutralization of Special Elements in Data Query Logic"

@@ -158,3 +158,18 @@ public class UploadController : Controller
         input.CopyTo(output);
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5DecompressionBombController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Bomb1(Stream body) {
+    // ruleid: csharp-decompression-bomb
+    using var gz = new GZipStream(body, CompressionMode.Decompress); using var ms = new MemoryStream(); gz.CopyTo(ms); }
+  void Adv5Bomb2(ZipArchive zip, string dir) {
+    // ruleid: csharp-decompression-bomb
+    zip.ExtractToDirectory(dir); }
+}

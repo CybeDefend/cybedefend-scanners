@@ -74,3 +74,26 @@ public class DbTools
         return connection.Query(sql).ToString();
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5McpToolSqlInjectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  [McpServerTool]
+  public object Adv5McpSql1(string table) {
+    // ruleid: csharp-mcp-tool-sql-injection
+    return new SqlCommand("SELECT * FROM " + table, _conn).ExecuteScalar(); }
+  [McpServerTool]
+  public object Adv5McpSql2(string name) {
+    // ok: csharp-mcp-tool-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM users WHERE name = @n", _conn); cmd.Parameters.AddWithValue("@n", name); return cmd.ExecuteScalar(); }
+  [McpServerTool]
+  public object Adv5McpSql3(int id) {
+    // ok: csharp-mcp-tool-sql-injection
+    return new SqlCommand("SELECT * FROM users WHERE id = " + id, _conn).ExecuteScalar(); }
+}

@@ -60,6 +60,12 @@ rules:
               - pattern: |
                   new DynamicStructuredTool({..., func: async ($ARGS, ...) => $BODY, ...})
               - pattern: |
+                  new DynamicStructuredTool({..., func: async function ($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  new DynamicTool({..., func: async function ($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  tool(async function ($ARGS, ...) { ... }, {...})
+              - pattern: |
                   $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY)
               - pattern: |
                   $SERVER.registerTool($NAME, $SPEC, async ($ARGS, ...) => $BODY)

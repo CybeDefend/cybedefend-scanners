@@ -63,3 +63,44 @@ func cleanup(name: String) throws {
     // ok: swift-path-traversal
     try FileManager.default.removeItem(atPath: uploads + name)
 }
+
+
+// --- checks that real handlers write ---
+func downloadChecked(req: Request) throws -> Response {
+    let name = try req.query.get(String.self, at: "name")
+    guard !name.contains("..") else { throw Abort(.forbidden) }
+    // ok: swift-path-traversal
+    return req.fileio.streamFile(at: "/srv/files/" + name)
+}
+
+func downloadContained(req: Request) throws -> Response {
+    let name = try req.query.get(String.self, at: "name")
+    let target = URL(fileURLWithPath: "/srv/files").appendingPathComponent(name)
+    guard target.standardizedFileURL.path.hasPrefix("/srv/files/") else { throw Abort(.forbidden) }
+    // ok: swift-path-traversal
+    return req.fileio.streamFile(at: target.path)
+}
+
+func downloadUnchecked(req: Request) throws -> Response {
+    let name = try req.query.get(String.self, at: "name")
+    guard !name.isEmpty else { throw Abort(.badRequest) }
+    // ruleid: swift-path-traversal
+    return req.fileio.streamFile(at: "/srv/files/" + name)
+}
+
+func downloadFromUrlPath(req: Request) -> Response {
+    var path = req.url.path
+    while path.hasPrefix("/") {
+        path = String(path.dropFirst())
+    }
+    // ruleid: swift-path-traversal
+    return req.fileio.streamFile(at: "/srv/public/" + (path.removingPercentEncoding ?? path))
+}
+
+func downloadDecodedAfterCheck(req: Request) throws -> Response {
+    let raw = req.url.path
+    guard !raw.contains("../") else { throw Abort(.forbidden) }
+    /* the check ran on the still-encoded text: %2e%2e passes it and is decoded here */
+    // todoruleid: swift-path-traversal
+    return req.fileio.streamFile(at: "/srv/public/" + (raw.removingPercentEncoding ?? raw))
+}

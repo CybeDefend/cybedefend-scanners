@@ -78,3 +78,66 @@ class CalculatorController < ApplicationController
     JSON.parse(params[:payload])
   end
 end
+
+# Adversarial cases (evasions and their safe twins).
+class Round5CodeProbeController < ApplicationController
+  HANDLERS = %w[export import].freeze
+
+  def a
+    # ruleid: ruby-code-injection
+    result = eval(params[:formula])
+    # ruleid: ruby-code-injection
+    r2 = instance_eval(params[:code])
+    # ruleid: ruby-code-injection
+    r3 = Kernel.eval("1 + #{params[:n]}")
+    # ruleid: ruby-code-injection
+    r4 = binding.eval(params[:code])
+    render json: [result, r2, r3, r4]
+  end
+
+  def b
+    klass = Object
+    # ruleid: ruby-code-injection
+    klass.class_eval("def #{params[:meth]}; end")
+    # ruleid: ruby-code-injection
+    klass.module_eval(params[:src])
+  end
+
+  def ok
+    # ok: ruby-code-injection
+    eval("1 + #{params[:n].to_i}")
+    # ok: ruby-code-injection
+    instance_eval { @x = params[:x] }
+    # ok: ruby-code-injection
+    r = JSON.parse(params[:json])
+    # ok: ruby-code-injection
+    eval("CONFIG_#{Rails.env.upcase}")
+    render json: r
+  end
+
+  def refl
+    r = send(params[:method])
+    r2 = User.public_send(params[:scope], params[:arg])
+    k = params[:type].constantize
+    k2 = Object.const_get(params[:type])
+    k3 = params[:kind].camelize.safe_constantize
+    m = User.method(params[:m]).call
+    render json: [r, r2, k, k2, k3, m]
+  end
+
+  def refl_ok
+    r = send("#{params[:kind]}_handler") if HANDLERS.include?(params[:kind])
+    kind = HANDLERS.include?(params[:kind]) ? params[:kind] : "export"
+    k = "#{kind.camelize}Job".constantize
+    v = @record.public_send(:name)
+    w = User.send(:sanitize_sql, ["x = ?", params[:x]])
+    z = { "a" => AJob, "b" => BJob }.fetch(params[:kind]).new
+    render json: [r, k, v, w, z]
+  end
+
+  def refl_attr_ok
+    attr = params[:field]
+    return head(:bad_request) unless User.column_names.include?(attr)
+    render json: current_user.public_send(attr)
+  end
+end

@@ -102,3 +102,44 @@ public class Factory : ControllerBase
         return Ok(w);
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5UnsafeReflectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public IActionResult Adv5RF1(string type) {
+    // ruleid: csharp-unsafe-reflection
+    var t = Type.GetType(type); return Ok(Activator.CreateInstance(t)); }
+  public IActionResult Adv5RF2(string asm) {
+    // ruleid: csharp-unsafe-reflection
+    var a = System.Reflection.Assembly.LoadFrom(asm); return Ok(a.FullName); }
+  public IActionResult Adv5RF3(string kind) {
+    var t = kind switch { "a" => typeof(string), _ => typeof(int) }; return Ok(Activator.CreateInstance(t)); }
+  // ok: csharp-unsafe-reflection
+  // deserialization
+}
+
+// ---- Adversarial cases: type name read from a request document ----
+public class Adv5UnsafeReflectionXmlController : Controller
+{
+  public IActionResult Adv5ImportEntities() {
+    XmlDocument xmlDocument = new XmlDocument();
+    xmlDocument.Load(HttpContext.Request.Body);
+    foreach (XmlElement item in xmlDocument.SelectNodes("Entities/Entity")) {
+      string typeName = item.GetAttribute("Type");
+      // ruleid: csharp-unsafe-reflection
+      var serializer = new XmlSerializer(Type.GetType(typeName));
+    }
+    return Ok(); }
+  public IActionResult Adv5ImportFromOwnFile() {
+    XmlDocument settings = new XmlDocument();
+    settings.Load("App_Data/types.xml");
+    foreach (XmlElement item in settings.SelectNodes("Types/Type")) {
+      // ok: csharp-unsafe-reflection
+      var serializer = new XmlSerializer(Type.GetType(item.GetAttribute("Name")));
+    }
+    return Ok(); }
+}

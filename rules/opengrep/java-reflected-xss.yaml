@@ -23,7 +23,7 @@ rules:
                   $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
           - metavariable-regex:
               metavariable: $ANN
-              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
           - metavariable-regex:
               metavariable: $TYPE
               regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
@@ -49,7 +49,7 @@ rules:
               - pattern: (Context $REQ).$GETTER(...)
           - metavariable-regex:
               metavariable: $GETTER
-              regex: ^(getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
       - patterns:
           - pattern-either:
               - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
@@ -60,6 +60,17 @@ rules:
       - pattern: (Cookie $COOKIE).getValue()
       - pattern: (Part $PART).getSubmittedFileName()
       - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+      # Liferay: ParamUtil.getString(request, "name")
+      - patterns:
+          - pattern: ParamUtil.$PARAMGET($PARAMREQ, ...)
+          - metavariable-regex:
+              metavariable: $PARAMGET
+              regex: ^(get|getString|getStringValues|getParameterValues)$
+      - pattern: (FileItem $UPLOAD).getName()
+      - pattern: (FormDataContentDisposition $UPLOAD).getFileName()
+      - pattern: (CompletedFileUpload $UPLOAD).getFilename()
+      - pattern: (FileUpload $UPLOAD).fileName()
+      - pattern: (FileUpload $UPLOAD).getClientFileName()
       - pattern-either:
           - pattern: $CTX.queryParam($KEY)
           - pattern: $CTX.pathParam($KEY)
@@ -99,9 +110,18 @@ rules:
       - pattern: $SB.insert($I, $X)
         from: $X
         to: $SB
+      - pattern: $COLL.add($X)
+        from: $X
+        to: $COLL
     pattern-sanitizers:
       - pattern: Integer.valueOf(...)
       - pattern: Long.valueOf(...)
+      # A lookup in a constant map returns a value the code chose, whatever the key.
+      - patterns:
+          - pattern: $CONSTMAP.get(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
       - patterns:
           - pattern: $OBJ.$LOOKUP(...)
           - metavariable-regex:
@@ -114,9 +134,15 @@ rules:
               metavariable: $GETTER
               regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$)[A-Z]\w*$
           - pattern-not: $JSONBODY.asJsonObject().$GETTER(...)
+          - pattern-not: ParamUtil.$GETTER(...)
           - pattern-not: $JSONBODY.getBodyAsJson().$GETTER(...)
           - pattern-not: (JsonObject $JSONBODY).$GETTER(...)
         exact: true
+      - patterns:
+          - pattern: $ENCODER.$ESCAPE(...)
+          - metavariable-regex:
+              metavariable: $ESCAPE
+              regex: ^(encodeFor(HTML|HTMLAttribute|XML|XMLAttribute|JavaScript|CSS|URL)|htmlEscape\w*|escapeHtml\w*|escapeXml\w*|escapeEcmaScript|escapeJavaScript|forHtml\w*|forXml\w*|forJavaScript\w*|forCssString|forUriComponent)$
       - pattern: Encode.$ENC(...)
       - pattern: StringEscapeUtils.$ESC(...)
       - pattern: HtmlUtils.htmlEscape(...)
@@ -131,22 +157,45 @@ rules:
     pattern-sinks:
       - patterns:
           - pattern-either:
-              - pattern: (HttpServletResponse $RESP).getWriter().$PRINT($X, ...)
-              - pattern: (ServletResponse $RESP).getWriter().$PRINT($X, ...)
-              - pattern: (HttpServletResponse $RESP).getOutputStream().$PRINT($X, ...)
               - patterns:
-                  - pattern-inside: |
-                      $W = $RESP.getWriter();
-                      ...
-                  - pattern: $W.$PRINT($X, ...)
+                  - pattern-either:
+                      - pattern: ($RTYPE $RESP).getWriter().$PRINT($X, ...)
+                      - pattern: ($RTYPE $RESP).getOutputStream().$PRINT($X, ...)
+                  - metavariable-regex:
+                      metavariable: $RTYPE
+                      regex: ^((javax|jakarta)\.servlet\.(http\.)?)?(Http)?ServletResponse$
+                  - metavariable-regex:
+                      metavariable: $PRINT
+                      regex: ^(print|println|write|append|printf|format)$
+              # printf / format: the values after the format string (and after
+              # an optional Locale) are written as well.
               - patterns:
-                  - pattern-inside: |
-                      $W = $RESP.getOutputStream();
-                      ...
-                  - pattern: $W.$PRINT($X, ...)
-          - metavariable-regex:
-              metavariable: $PRINT
-              regex: ^(print|println|write|append|printf|format)$
+                  - pattern: ($RTYPE $RESP).getWriter().$FORMAT($FMT, ..., $X, ...)
+                  - metavariable-regex:
+                      metavariable: $RTYPE
+                      regex: ^((javax|jakarta)\.servlet\.(http\.)?)?(Http)?ServletResponse$
+                  - metavariable-regex:
+                      metavariable: $FORMAT
+                      regex: ^(printf|format)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $W = $RESP.getWriter();
+                          ...
+                      - pattern-inside: |
+                          $W = $RESP.getOutputStream();
+                          ...
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $W.$PRINT($X, ...)
+                          - metavariable-regex:
+                              metavariable: $PRINT
+                              regex: ^(print|println|write|append|printf|format)$
+                      - patterns:
+                          - pattern: $W.$FORMAT($FMT, ..., $X, ...)
+                          - metavariable-regex:
+                              metavariable: $FORMAT
+                              regex: ^(printf|format)$
           - pattern-not-inside: |
               $RET $M(...) {
                 ...

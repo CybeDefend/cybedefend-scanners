@@ -15,6 +15,7 @@ rules:
       - patterns:
           - pattern-either:
               - pattern: Cipher.getInstance("$ALG", ...)
+              - pattern: javax.crypto.Cipher.getInstance("$ALG", ...)
               - pattern: KeyGenerator.getInstance("$ALG", ...)
               - pattern: SecretKeyFactory.getInstance("$ALG", ...)
               - pattern: SecretKeySpec($KEY, "$ALG")

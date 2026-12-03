@@ -34,3 +34,11 @@ function safe($conn, $ldap)
     $d = ldap_search($conn, 'dc=example,dc=com', '(objectClass=group)', ['cn', $_GET['attr']]);
     return [$a, $b, $c, $d];
 }
+
+// ---- Adversarial cases ----
+function adv5_l1($ds) {
+  // ruleid: php-tainted-ldap-injection
+  ldap_search($ds, 'dc=x', '(uid=' . $_POST['u'] . ')'); }
+function adv5_l2($ds) {
+  // ok: php-tainted-ldap-injection
+  ldap_search($ds, 'dc=x', '(uid=' . ldap_escape($_POST['u'], '', LDAP_ESCAPE_FILTER) . ')'); }

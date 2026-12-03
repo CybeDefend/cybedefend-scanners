@@ -195,3 +195,228 @@ fun notAHandler(request: OutgoingCall) {
 }
 
 class OutgoingCall(val label: String)
+
+// --- Adversarial cases ---
+
+@RestController
+class Round5Files(private val storage: Path) {
+
+    @GetMapping("/r5/fq")
+    fun fullyQualified(@RequestParam name: String): ByteArray {
+        // ruleid: kotlin-path-traversal
+        return java.io.File("/var/app/files/" + name).readBytes()
+    }
+
+    @GetMapping("/r5/parent")
+    fun taintedParent(@RequestParam dir: String): String {
+        // ruleid: kotlin-path-traversal
+        return File(dir, "report.txt").readText()
+    }
+
+    @GetMapping("/r5/kpath")
+    fun kotlinPathFunction(@RequestParam name: String): String {
+        // ruleid: kotlin-path-traversal
+        return kotlin.io.path.Path("/var/app/files", name).toFile().readText()
+    }
+
+    @GetMapping("/r5/kpath2")
+    fun kotlinPathFunctionImported(@RequestParam name: String): String {
+        // ruleid: kotlin-path-traversal
+        return Path("/var/app/files/$name").readText()
+    }
+
+    @GetMapping("/r5/sibling")
+    fun sibling(@RequestParam name: String): String {
+        // ruleid: kotlin-path-traversal
+        return storage.resolveSibling(name).toFile().readText()
+    }
+
+    @GetMapping("/r5/raf")
+    fun randomAccess(@RequestParam name: String) {
+        // ruleid: kotlin-path-traversal
+        RandomAccessFile("/var/app/files/$name", "r").use { it.length() }
+    }
+
+    @GetMapping("/r5/elvis")
+    fun elvisDefault(@RequestParam(required = false) name: String?): String {
+        val n = name ?: "default.txt"
+        // ruleid: kotlin-path-traversal
+        return File("/var/app/files", n).readText()
+    }
+
+    @GetMapping("/r5/let")
+    fun scopeFunction(@RequestParam name: String): String {
+        // ruleid: kotlin-path-traversal
+        return name.let { File("/var/app/files", it).readText() }
+    }
+
+    @GetMapping("/r5/format")
+    fun formatted(@RequestParam name: String): String {
+        val p = "/var/app/files/%s.txt".format(name)
+        // ruleid: kotlin-path-traversal
+        return File(p).readText()
+    }
+
+    @GetMapping("/r5/builder")
+    fun builder(@RequestParam name: String): String {
+        val p = buildString {
+            append("/var/app/files/")
+            append(name)
+        }
+        // todoruleid: kotlin-path-traversal
+        return File(p).readText()
+    }
+
+    @PostMapping("/r5/upload")
+    fun upload(@RequestParam("file") file: MultipartFile) {
+        // ruleid: kotlin-path-traversal
+        val target = File("/var/app/uploads", file.originalFilename!!)
+        file.transferTo(target)
+    }
+
+    @PostMapping("/r5/upload-ok")
+    fun uploadNameOnly(@RequestParam("file") file: MultipartFile) {
+        val name = File(file.originalFilename!!).name
+        // ok: kotlin-path-traversal
+        val target = File("/var/app/uploads", name)
+        file.transferTo(target)
+    }
+
+    @GetMapping("/r5/dots")
+    fun rejectsDotDot(@RequestParam name: String): String {
+        if (name.contains("..")) throw IllegalArgumentException("bad name")
+        // ok: kotlin-path-traversal
+        return File("/var/app/files", name).readText()
+    }
+
+    @GetMapping("/r5/dots-in")
+    fun rejectsDotDotOperator(@RequestParam name: String): String {
+        require(".." !in name) { "bad name" }
+        // ok: kotlin-path-traversal
+        return File("/var/app/files", name).readText()
+    }
+
+    @GetMapping("/r5/canonical")
+    fun canonicalContainment(@RequestParam name: String): String {
+        val baseDir = File("/var/app/files")
+        // ok: kotlin-path-traversal
+        val target = File(baseDir, name).canonicalFile
+        if (!target.toPath().startsWith(baseDir.canonicalFile.toPath())) throw SecurityException("outside")
+        return target.readText()
+    }
+
+    @GetMapping("/r5/allow")
+    fun allowlist(@RequestParam name: String): String {
+        val file = when (name) {
+            "terms" -> "terms.html"
+            "privacy" -> "privacy.html"
+            else -> throw IllegalArgumentException("unknown")
+        }
+        // ok: kotlin-path-traversal
+        return File("/var/app/pages", file).readText()
+    }
+
+    @GetMapping("/r5/regex")
+    fun fullMatch(@RequestParam name: String): String {
+        if (!Regex("[A-Za-z0-9_-]+").matches(name)) throw IllegalArgumentException("bad name")
+        // ok: kotlin-path-traversal
+        return File("/var/app/files", "$name.json").readText()
+    }
+
+    @GetMapping("/r5/uuid")
+    fun uuidOnly(@RequestParam id: String): String {
+        val key = UUID.fromString(id)
+        // ok: kotlin-path-traversal
+        return File("/var/app/files", "$key.json").readText()
+    }
+
+    @GetMapping("/r5/nio-name")
+    fun nioFileName(@RequestParam name: String): String {
+        val leaf = Paths.get(name).fileName.toString()
+        // ok: kotlin-path-traversal
+        return storage.resolve(leaf).toFile().readText()
+    }
+
+    @GetMapping("/r5/config")
+    fun fromConfiguration(@Value("\${app.dir}") dir: String): String {
+        // ok: kotlin-path-traversal
+        return File(dir, "app.log").readText()
+    }
+
+    @GetMapping("/r5/lookalike")
+    fun unrelatedResolve(@RequestParam name: String, resolver: BeanNameResolver): Any {
+        // ok: kotlin-path-traversal
+        return resolver.lookup(name)
+    }
+}
+
+fun Route.round5Upload(uploadDir: File) {
+    post("/r5/ktor-upload") {
+        val multipart = call.receiveMultipart()
+        multipart.forEachPart { part ->
+            if (part is PartData.FileItem) {
+                val fileName = part.originalFileName as String
+                // ruleid: kotlin-path-traversal
+                File(uploadDir, fileName).writeBytes(part.provider().readRemaining().readByteArray())
+            }
+            part.dispose()
+        }
+    }
+    post("/r5/ktor-upload-ok") {
+        call.receiveMultipart().forEachPart { part ->
+            if (part is PartData.FileItem) {
+                val leaf = File(part.originalFileName ?: "upload.bin").name
+                // ok: kotlin-path-traversal
+                File(uploadDir, leaf).writeBytes(part.provider().readRemaining().readByteArray())
+            }
+        }
+    }
+}
+
+fun Route.round5UploadExtension(uploadDir: File) {
+    post("/r5/ktor-upload-ext") {
+        call.receiveMultipart().forEachPart { part ->
+            if (part is PartData.FileItem) {
+                // ok: kotlin-path-traversal
+                val ext = File(part.originalFileName).extension
+                // ok: kotlin-path-traversal
+                val target = File(uploadDir, "upload-${System.currentTimeMillis()}.$ext")
+                target.writeBytes(part.provider().readRemaining().readByteArray())
+            }
+        }
+    }
+}
+
+@RestController
+class Round5Extension {
+    @PostMapping("/r5/ext")
+    fun textAfterLastDot(@RequestParam name: String, @RequestBody body: ByteArray) {
+        // "a./../../x" keeps a path after the last dot: this is not an extension check.
+        val ext = name.substringAfterLast('.')
+        // ruleid: kotlin-path-traversal
+        File("/var/app/uploads/upload.$ext").writeBytes(body)
+    }
+}
+
+class Round5UploadService(private val uploadDir: File) {
+    fun store(file: MultipartFile) {
+        // ruleid: kotlin-path-traversal
+        file.transferTo(File(uploadDir, file.originalFilename!!))
+    }
+
+    fun storeMicronaut(upload: CompletedFileUpload) {
+        // ruleid: kotlin-path-traversal
+        File(uploadDir, upload.filename).writeBytes(upload.bytes)
+    }
+
+    fun storeGeneratedName(file: MultipartFile) {
+        // ok: kotlin-path-traversal
+        file.transferTo(File(uploadDir, UUID.randomUUID().toString() + ".bin"))
+    }
+
+    fun storeLeaf(file: MultipartFile) {
+        val leaf = File(file.originalFilename ?: "upload").name
+        // ok: kotlin-path-traversal
+        file.transferTo(File(uploadDir, leaf))
+    }
+}

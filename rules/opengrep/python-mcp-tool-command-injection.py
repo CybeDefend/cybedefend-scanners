@@ -135,3 +135,19 @@ def helper(command):
     # Not a tool: arguments come from the code that calls it.
     # ok: python-mcp-tool-command-injection
     os.system(command)
+
+
+@mcp.tool()
+def run_split(command: str, target: str) -> str:
+    """The first word of the string is the program."""
+    # ruleid: python-mcp-tool-command-injection
+    first = subprocess.check_output(command.split())
+    # ruleid: python-mcp-tool-command-injection
+    second = subprocess.run([command, "--version"], capture_output=True)
+    # A fixed program with the value as one argument.
+    # ok: python-mcp-tool-command-injection
+    third = subprocess.run(["ping", "-c", "1", target], capture_output=True)
+    if command in ("uptime", "whoami"):
+        # ok: python-mcp-tool-command-injection
+        fourth = subprocess.run([command], capture_output=True)
+    return str(first) + str(second) + str(third)

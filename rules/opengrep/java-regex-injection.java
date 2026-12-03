@@ -143,3 +143,22 @@ class JaxRsResource {
         return Pattern.compile(Pattern.quote(pattern)).matcher(text).find();
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_regex_injection {
+    void patterns(javax.servlet.http.HttpServletRequest req, String text) {
+        String re = req.getParameter("re");
+        // ruleid: java-regex-injection
+        boolean a = text.matches(re);
+        // ruleid: java-regex-injection
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile(".*" + re + ".*");
+        // ok: java-regex-injection
+        java.util.regex.Pattern q = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(re));
+        // ok: java-regex-injection
+        java.util.regex.Pattern r = java.util.regex.Pattern.compile(re, java.util.regex.Pattern.LITERAL);
+        // ok: java-regex-injection
+        boolean s = re.matches("[a-z]+");
+        // ok: java-regex-injection
+        String[] t = re.split(",");
+    }
+}

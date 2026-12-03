@@ -126,3 +126,26 @@ class MicronautJndi {
 }
 
 interface DnsResolver { fun lookup(host: String): Any }
+
+// --- Adversarial cases ---
+@RestController
+class Round5Naming(private val context: Context) {
+    @GetMapping("/r5/jndi")
+    fun template(@RequestParam resource: String): Any =
+        // ruleid: kotlin-jndi-injection
+        JndiTemplate().lookup(resource)
+
+    @GetMapping("/r5/jndi-ok")
+    fun mapped(@RequestParam resource: String): Any {
+        val name = when (resource) {
+            "orders" -> "java:comp/env/jdbc/orders"
+            else -> "java:comp/env/jdbc/main"
+        }
+        // ok: kotlin-jndi-injection
+        return context.lookup(name)
+    }
+
+    fun configured(properties: DataSourceProperties): Any =
+        // ok: kotlin-jndi-injection
+        context.lookup(properties.jndiName)
+}

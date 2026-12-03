@@ -35,6 +35,21 @@ rules:
               - pattern: $X.contains("..")
           - focus-metavariable: $X
       - pattern: FilenameUtils.getName(...)
+      # A resolver whose class or method name says it confines the path
+      # (PathSafety.resolveEntry(dir, name), resolveSafely(dir, name)): its
+      # result is trusted.
+      - patterns:
+          - pattern: $SAFECLASS.$RESOLVER(...)
+          - metavariable-regex:
+              metavariable: $SAFECLASS
+              regex: (?i)^(\w+\.)*\w*(safe|secur|sanit|zipslip|traversal)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $ANYRECEIVER.$RESOLVER(...)
+              - pattern: $RESOLVER(...)
+          - metavariable-regex:
+              metavariable: $RESOLVER
+              regex: ^(resolve|get|build|to|create|make|new)\w*(Safe|Secure|Sanitiz|Confin|Within)\w*$
       - patterns:
           - pattern-either:
               - pattern: new File($X).getName
@@ -53,6 +68,8 @@ rules:
               - pattern: Files.newBufferedWriter($P, ...)
               - pattern: Files.write($P, ...)
               - pattern: Files.writeString($P, ...)
+              - pattern: new RandomAccessFile($P, $MODE)
+              - pattern: FileUtils.copyInputStreamToFile($S, $P)
           - focus-metavariable: $P
     metadata:
       cwe:

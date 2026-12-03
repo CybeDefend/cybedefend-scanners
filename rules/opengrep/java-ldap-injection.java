@@ -175,3 +175,38 @@ class FrameworkSources_java_ldap_injection {
         dirCtx.search("ou=people,dc=example,dc=com", "(uid=" + v + ")", new SearchControls());
     }
 }
+
+// Fully qualified JNDI types, filter with arguments, encoders called by full name.
+class FullyQualified_java_ldap_injection {
+    public void fqn(javax.servlet.http.HttpServletRequest request, javax.naming.directory.DirContext ctx)
+            throws Exception {
+        String uid = request.getParameter("uid");
+        javax.naming.directory.SearchControls sc = new javax.naming.directory.SearchControls();
+        String filter = "(&(objectclass=person)(uid=" + uid + "))";
+        // ruleid: java-ldap-injection
+        ctx.search("ou=users,ou=system", filter, sc);
+        Object[] args = new Object[] {"x"};
+        String withArgs = "(&(objectclass=person))(|(uid=" + uid + ")(street={0}))";
+        // ruleid: java-ldap-injection
+        ctx.search("ou=users,ou=system", withArgs, args, sc);
+    }
+
+    public void fqnSafe(javax.servlet.http.HttpServletRequest request, javax.naming.directory.DirContext ctx)
+            throws Exception {
+        String uid = request.getParameter("uid");
+        javax.naming.directory.SearchControls sc = new javax.naming.directory.SearchControls();
+        // ok: java-ldap-injection
+        ctx.search("ou=users,ou=system", "(uid={0})", new Object[] {uid}, sc);
+        String encoded = org.owasp.esapi.ESAPI.encoder().encodeForLDAP(uid);
+        // ok: java-ldap-injection
+        ctx.search("ou=users,ou=system", "(uid=" + encoded + ")", sc);
+        String springEncoded = org.springframework.ldap.support.LdapEncoder.filterEncode(uid);
+        // ok: java-ldap-injection
+        ctx.search("ou=users,ou=system", "(uid=" + springEncoded + ")", sc);
+    }
+
+    public void unrelatedSearch(javax.servlet.http.HttpServletRequest request, SearchIndex index) {
+        // ok: java-ldap-injection
+        index.search("people", "(uid=" + request.getParameter("uid") + ")");
+    }
+}

@@ -257,6 +257,81 @@ rules:
               - pattern: preg_match($RE, $X, ...)
               - pattern: Uuid::isValid($X)
           - focus-metavariable: $X
+      # The same validators as a later operand when the first operand tests the
+      # same value (isset($x) && ctype_digit($x), !is_string($x) || !in_array($x, ...)).
+      # By side effect, so an "exit unless valid" guard covers the code after it.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $G($X) && $CHK($X, ...)
+              - pattern: "!$G($X) || !$CHK($X, ...)"
+              - pattern: isset($X) && $CHK($X, ...)
+              - pattern: "!isset($X) || !$CHK($X, ...)"
+              - pattern: "!empty($X) && $CHK($X, ...)"
+              - pattern: empty($X) || !$CHK($X, ...)
+              - pattern: $X && $CHK($X, ...)
+              - pattern: "!$X || !$CHK($X, ...)"
+              - pattern: $X != $V && $CHK($X, ...)
+              - pattern: $X !== $V && $CHK($X, ...)
+              - pattern: $X == $V || !$CHK($X, ...)
+              - pattern: $X === $V || !$CHK($X, ...)
+          - metavariable-regex:
+              metavariable: $CHK
+              regex: ^(is_numeric|ctype_digit|ctype_alnum|ctype_alpha|ctype_xdigit|in_array|array_key_exists)$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $G($X) && preg_match($RE, $X, ...)
+              - pattern: "!$G($X) || !preg_match($RE, $X, ...)"
+              - pattern: "!$G($X) || preg_match($RE, $X, ...) !== 1"
+              - pattern: isset($X) && preg_match($RE, $X, ...)
+              - pattern: "!isset($X) || !preg_match($RE, $X, ...)"
+              - pattern: "!empty($X) && preg_match($RE, $X, ...)"
+              - pattern: empty($X) || !preg_match($RE, $X, ...)
+              - pattern: $X && preg_match($RE, $X, ...)
+              - pattern: "!$X || !preg_match($RE, $X, ...)"
+              - pattern: $X != $V && preg_match($RE, $X, ...)
+              - pattern: $X !== $V && preg_match($RE, $X, ...)
+              - pattern: $X == $V || !preg_match($RE, $X, ...)
+              - pattern: $X === $V || !preg_match($RE, $X, ...)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?s)^(?!["'])|.*(\$|\\[zZ])[^\w\s'"]\w*["']$
+          - focus-metavariable: $X
+      # A validator the by-side-effect entry above cannot cover: a later operand
+      # of the condition, or a request value read again after being checked in
+      # place (a source matches afresh at each read). Only the guarded branch
+      # is covered: an "exit unless valid" guard followed by the use would need
+      # a statement-sequence pattern, too slow on large files.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $LEFT && $CHK($X, ...) ...>) { ... } else { ... }
+              - pattern-inside: |
+                  if ($CHK($X, ...)) { ... } else { ... }
+              - pattern-inside: |
+                  if (!$CHK($X, ...)) { ... } else { ... }
+              - pattern-inside: |
+                  $CHK($X, ...) ? $THEN : $ELSE
+          - metavariable-regex:
+              metavariable: $CHK
+              regex: ^(is_numeric|ctype_digit|ctype_alnum|ctype_alpha|ctype_xdigit|in_array|array_key_exists)$
+          - pattern: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $LEFT && preg_match($RE, $X, ...) ...>) { ... } else { ... }
+              - pattern-inside: |
+                  if (preg_match($RE, $X, ...)) { ... } else { ... }
+              - pattern-inside: |
+                  if (!preg_match($RE, $X, ...)) { ... } else { ... }
+          # A pattern written in place counts only when it is anchored at the end:
+          # a scheme or prefix test is not a validation of the whole value.
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?s)^(?!["'])|.*(\$|\\[zZ])[^\w\s'"]\w*["']$
+          - pattern: $X
       - pattern-either:
           - pattern: $DB->quote(...)
           - pattern: $DB->quoteIdentifier(...)

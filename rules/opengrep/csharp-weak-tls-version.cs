@@ -61,3 +61,26 @@ public class Clients
         ServicePointManager.SecurityProtocol &= ~SecurityProtocolType.Tls;
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5WeakTlsVersionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  public void Adv5Tl1(HttpClientHandler h) {
+    // ruleid: csharp-weak-tls-version
+    h.SslProtocols = SslProtocols.Tls | SslProtocols.Tls11 | SslProtocols.Tls12; }
+  public void Adv5Tl2(HttpClientHandler h) {
+    // ok: csharp-weak-tls-version
+    h.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13; }
+  public bool Adv5Tl3(SslStream s) {
+    // ok: csharp-weak-tls-version
+    return s.SslProtocol == SslProtocols.Tls; }
+  public void Adv5Tl4() {
+    // ruleid: csharp-weak-tls-version
+    System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Ssl3; }
+}

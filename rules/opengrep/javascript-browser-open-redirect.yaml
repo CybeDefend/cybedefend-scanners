@@ -23,7 +23,17 @@ rules:
               - pattern: $WIN.location.$PROP
           - metavariable-regex:
               metavariable: $PROP
-              regex: ^(hash|search|href)$
+              regex: ^(hash|search)$
+      # The whole current address is the page's own origin: assigning it back
+      # (reload, strip the query, climb to a parent path) cannot leave the
+      # site. Only a piece cut out of it is attacker-chosen.
+      - patterns:
+          - pattern-either:
+              - pattern: location.href.$CUT(...)
+              - pattern: $WIN.location.href.$CUT(...)
+          - metavariable-regex:
+              metavariable: $CUT
+              regex: ^(split|match|matchAll|slice|substring|substr)$
       - patterns:
           - pattern-either:
               - pattern: new URLSearchParams(<... location.$PROP ...>)
@@ -116,7 +126,7 @@ rules:
               - pattern: $VAL.match($RE)
           - metavariable-regex:
               metavariable: $RE
-              regex: (?i)^(/|.*(pattern|regex|regexp|re|rx)$)
+              regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
           - focus-metavariable: $VAL
       - by-side-effect: true
         patterns:

@@ -93,3 +93,17 @@ public class TokenCipher {
         return new SecretKeySpec(key, "AES");
     }
 }
+
+// Fully qualified names.
+class FullyQualified_java_hardcoded_crypto_key {
+    void keys(byte[] loaded) {
+        // ruleid: java-hardcoded-crypto-key
+        java.security.Key a = new javax.crypto.spec.SecretKeySpec("0123456789abcdef".getBytes(), "AES");
+        // ruleid: java-hardcoded-crypto-key
+        java.security.Key b = new javax.crypto.spec.SecretKeySpec(java.util.Base64.getDecoder().decode("c2VjcmV0LWtleS12YWx1ZQ=="), "AES");
+        // ok: java-hardcoded-crypto-key
+        java.security.Key c = new javax.crypto.spec.SecretKeySpec(loaded, "AES");
+        // ok: java-hardcoded-crypto-key
+        java.security.Key d = new javax.crypto.spec.SecretKeySpec("label".getBytes(), "HmacSHA256");
+    }
+}

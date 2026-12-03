@@ -180,3 +180,34 @@ def tool_name_only(prompt):
     if name in ALLOWED_ACTIONS:
         # ok: python-llm-output-code-injection
         subprocess.run(name, shell=True)
+
+
+def math_chain(question):
+    resp = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": question}])
+    expression = resp.choices[0].message.content.strip()
+    # ruleid: python-llm-output-code-injection
+    first = numexpr.evaluate(expression)
+    # ruleid: python-llm-output-code-injection
+    second = sympy.sympify(expression)
+    # ruleid: python-llm-output-code-injection
+    third = python_repl.run(expression)
+    # ruleid: python-llm-output-code-injection
+    fourth = df.query(expression)
+    # The model only picks one of the fixed operations.
+    if expression in ("mean", "sum"):
+        # ok: python-llm-output-code-injection
+        fifth = df.eval(expression + "(price)")
+    # ok: python-llm-output-code-injection
+    sixth = numexpr.evaluate("price * 2")
+    # A search index queried with the model's words is not code execution.
+    # ok: python-llm-output-code-injection
+    seventh = search_index.query(expression)
+    return first, second, third, fourth, sixth, seventh
+
+
+def sliced_fence(question):
+    resp = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": question}])
+    text = resp.choices[0].message.content
+    code = text[text.find("```python") + 9:text.rfind("```")]
+    # ruleid: python-llm-output-code-injection
+    exec(code)

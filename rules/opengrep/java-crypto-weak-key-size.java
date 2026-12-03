@@ -35,3 +35,18 @@ public class Keys {
         other.initialize(configuredBits);
     }
 }
+
+// Fully qualified names.
+class FullyQualified_java_crypto_weak_key_size {
+    void sizes() throws Exception {
+        java.security.KeyPairGenerator weak = java.security.KeyPairGenerator.getInstance("RSA");
+        // ruleid: java-crypto-weak-key-size
+        weak.initialize(1024);
+        java.security.KeyPairGenerator strong = java.security.KeyPairGenerator.getInstance("RSA");
+        // ok: java-crypto-weak-key-size
+        strong.initialize(3072);
+        java.security.KeyPairGenerator ec = java.security.KeyPairGenerator.getInstance("EC");
+        // ok: java-crypto-weak-key-size
+        ec.initialize(256);
+    }
+}

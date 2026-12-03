@@ -69,3 +69,52 @@ object Unzip {
     Seq(entry.getName)
   }
 }
+
+// --- Adversarial cases ---
+
+object Round5Unzip {
+  def resolverByName(zis: ZipInputStream, dest: java.nio.file.Path): Unit = {
+    var entry = zis.getNextEntry
+    while (entry != null) {
+      val target = PathSafety.resolveEntry(dest, entry.getName)
+      // ok: scala-zip-slip
+      Files.copy(zis, target)
+      entry = zis.getNextEntry
+    }
+  }
+
+  def plainResolve(zis: ZipInputStream, dest: java.nio.file.Path): Unit = {
+    var entry = zis.getNextEntry
+    while (entry != null) {
+      val target = dest.resolve(entry.getName)
+      // ruleid: scala-zip-slip
+      Files.copy(zis, target)
+      entry = zis.getNextEntry
+    }
+  }
+
+  def iterator(zip: ZipFile, dest: File): Unit =
+    zip.entries().asScala.foreach { entry =>
+      val out = new File(dest, entry.getName)
+      // ruleid: scala-zip-slip
+      val fos = new FileOutputStream(out)
+      fos.close()
+    }
+
+  def prefixWithSeparator(zip: ZipFile, dest: File): Unit =
+    zip.entries().asScala.foreach { entry =>
+      val out = new File(dest, entry.getName)
+      if (!out.getCanonicalPath.startsWith(dest.getCanonicalPath + File.separator)) throw new SecurityException("zip slip")
+      // ok: scala-zip-slip
+      val fos = new FileOutputStream(out)
+      fos.close()
+    }
+
+  def nameOnly(zip: ZipFile, dest: File): Unit =
+    zip.entries().asScala.foreach { entry =>
+      val out = new File(dest, new File(entry.getName).getName)
+      // ok: scala-zip-slip
+      val fos = new FileOutputStream(out)
+      fos.close()
+    }
+}

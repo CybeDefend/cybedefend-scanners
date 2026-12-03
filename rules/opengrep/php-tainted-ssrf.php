@@ -101,3 +101,53 @@ class FetchController
         return [$ch, $headers];
     }
 }
+
+// ---- Adversarial cases ----
+function adv5_s1() {
+  // ruleid: php-tainted-ssrf
+  $c = curl_init($_GET['url']); curl_exec($c); }
+function adv5_s2() {
+  // ruleid: php-tainted-ssrf
+  $c = curl_init(); curl_setopt($c, CURLOPT_URL, $_POST['u']); curl_exec($c); }
+function adv5_s4() {
+  // ok: php-tainted-ssrf
+  echo file_get_contents('https://api.example.com/v1/items/' . $_GET['id']); }
+function adv5_s5($client) {
+  // ruleid: php-tainted-ssrf
+  $client->request('GET', $_GET['url']); }
+function adv5_s6() {
+  // ok: php-tainted-ssrf
+  $host = parse_url($_GET['url'], PHP_URL_HOST); if (!in_array($host, ['a.example.com'], true)) { die(); } echo file_get_contents($_GET['url']); }
+function adv5_s9() {
+  // ruleid: php-tainted-ssrf
+  $h = get_headers($_GET['u']); }
+function adv5_ssrf1() {
+  $url = $_POST['url'];
+  UrlSafetyChecker::assertSafe($url);
+  // ok: php-tainted-ssrf
+  file_get_contents($url); }
+function adv5_ssrf2() {
+  $url = $_POST['url'];
+  $this->validateUrl($url);
+  // ok: php-tainted-ssrf
+  $c = curl_init($url); }
+function adv5_ssrf3() {
+  $url = $_POST['url'];
+  $this->logUrl($url);
+  // ruleid: php-tainted-ssrf
+  $c = curl_init($url); }
+function adv5_scheme_test_only() {
+  $p = $_GET['u'];
+  // A scheme test is not a validation of the host.
+  // ruleid: php-tainted-ssrf
+  if ($p && preg_match('%^(https?|ftp)://%', $p)) { $c = curl_init($p); } }
+function adv5_host_pattern_anchored() {
+  $p = $_GET['u'];
+  // ok: php-tainted-ssrf
+  if ($p && preg_match('/^[a-z0-9.]+$/i', $p)) { $c = curl_init('http://' . $p); } }
+function adv5_scheme_test_in_place() {
+  // ruleid: php-tainted-ssrf
+  if (preg_match('%^https?://%', $_GET['u'])) { $c = curl_init($_GET['u']); } }
+function adv5_host_pattern_in_place() {
+  // ok: php-tainted-ssrf
+  if (preg_match('/^[a-z0-9.]+\z/', $_GET['u'])) { $c = curl_init('http://' . $_GET['u']); } }

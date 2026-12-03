@@ -47,3 +47,21 @@ function load(name) {
 
 // ok: javascript-require-injection
 const fs = require("fs");
+
+// ---- Adversarial cases (evasions and their safe twins)
+
+app.post("/v15", (req, res) => {
+  // ruleid: javascript-require-injection
+  const plugin = require("./plugins/" + req.query.name);
+  res.json(plugin.run());
+});
+app.post("/v16", async (req, res) => {
+  // ruleid: javascript-require-injection
+  const mod = await import(`./locales/${req.query.lang}.js`);
+  res.json(mod.default);
+});
+app.post("/w9", (req, res) => {
+  const name = LOCALES.includes(req.query.lang) ? req.query.lang : "en";
+  // ok: javascript-require-injection
+  res.json(require(`./locales/${name}.json`));
+});

@@ -39,3 +39,27 @@ func integrity(file: Data, passwordHint: String) -> String {
     let label = SHA256.hash(data: Data("password-reset".utf8))
     return "\(sum)\(label)"
 }
+
+
+// --- PBKDF2 round count ---
+func deriveFew(phrase: String, salt: Data, out: UnsafeMutablePointer<UInt8>) {
+    let rounds = 500
+    // ruleid: swift-weak-password-hash
+    CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), phrase, phrase.utf8.count, [UInt8](salt), salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1), UInt32(rounds), out, 32)
+    // ruleid: swift-weak-password-hash
+    CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), phrase, phrase.utf8.count, [UInt8](salt), salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), 1000, out, 32)
+}
+
+func deriveEnough(phrase: String, salt: Data, out: UnsafeMutablePointer<UInt8>, configured: UInt32) {
+    // ok: swift-weak-password-hash
+    CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), phrase, phrase.utf8.count, [UInt8](salt), salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), 600000, out, 32)
+    // ok: swift-weak-password-hash
+    CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), phrase, phrase.utf8.count, [UInt8](salt), salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), configured, out, 32)
+}
+
+func digestOfOtherThings(fileData: Data, password: String) {
+    // ok: swift-weak-password-hash
+    _ = SHA256.hash(data: fileData)
+    // ruleid: swift-weak-password-hash
+    _ = SHA256.hash(data: Data(password.utf8))
+}

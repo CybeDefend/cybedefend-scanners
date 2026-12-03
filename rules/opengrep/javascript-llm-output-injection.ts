@@ -217,3 +217,25 @@ lowLevel.setRequestHandler(CallToolRequestSchema, async (request) => {
   // ok: javascript-llm-output-injection
   return { content: [{ type: "text", text: JSON.stringify(await db.query("SELECT * FROM t WHERE id = $1", [args.id])) }] };
 });
+
+// ---- Adversarial cases (evasions and their safe twins)
+import { tool, generateText, streamText } from "ai";
+import { exec, execFile } from "node:child_process";
+const server = new McpServer({ name: "files", version: "1.0.0" });
+
+app.post("/agent", async (req, res) => {
+  const completion = await client.chat.completions.create({ model: "gpt-4o", messages });
+  const code = completion.choices[0].message.content;
+  // ruleid: javascript-llm-output-injection
+  const out = eval(code);
+  // ruleid: javascript-llm-output-injection
+  exec(completion.choices[0].message.content);
+  res.json(out);
+});
+app.post("/agent2", async (req, res) => {
+  const { text } = await generateText({ model, prompt: req.body.q });
+  // ruleid: javascript-llm-output-injection
+  await db.query(text);
+  // ok: javascript-llm-output-injection
+  res.json({ text });
+});

@@ -60,6 +60,8 @@ rules:
                       - metavariable-regex:
                           metavariable: $F
                           regex: ^(Query|DefaultQuery|GetQuery|QueryArray|GetQueryArray|QueryMap|Param|PostForm|DefaultPostForm|GetPostForm|PostFormArray|PostFormMap|GetHeader|Cookie|FormFile|GetRawData)$
+                  - pattern: $C.Params.ByName(...)
+                  - pattern: $C.Params.Get(...)
                   - patterns:
                       - pattern: "$C.Request.$F"
                       - metavariable-regex:
@@ -175,6 +177,32 @@ rules:
           - patterns:
               - pattern-either:
                   - pattern-inside: |
+                      func $HFN(..., $C *fasthttp.RequestCtx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *fasthttp.RequestCtx, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(QueryArgs|PostArgs|FormValue|FormFile|MultipartForm|PostBody|UserValue|RequestURI|Path|URI|Host|Referer|UserAgent)$
+                  - pattern: $C.Request.Header.$F(...)
+                  - pattern: $C.Request.Body()
+                  - pattern: $C.Request.URI()
+          - patterns:
+              - pattern: |
+                  func ($RCV $RCVT) $RPC($RPCCTX context.Context, $REQ *$PB.$REQT) (*$PB2.$RESPT, error) { ... }
+              - metavariable-regex:
+                  metavariable: $REQT
+                  regex: ^\w*(Request|Req)$
+              # a container-storage driver is called by the node agent, not by an end user
+              - metavariable-regex:
+                  metavariable: $PB
+                  regex: ^(?!csi$)
+              - focus-metavariable: $REQ
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
                       func $HFN(..., $EV events.$ET, ...) { ... }
                   - pattern-inside: |
                       func $HFN(..., $EV *events.$ET, ...) { ... }
@@ -258,11 +286,17 @@ rules:
         from: $FROM
         to: $BUF
     pattern-sanitizers:
+      # A format string whose verbs are all numeric or boolean cannot carry text.
+      - patterns:
+          - pattern: fmt.Sprintf("$NUMFMT", ...)
+          - metavariable-regex:
+              metavariable: $NUMFMT
+              regex: ^([^%]|%%|%[-+# 0]*[0-9]*(\.[0-9]+)?[dfFgGeEtboxXU])*$
       - patterns:
           - pattern: $CLEANFN(...)
           - metavariable-regex:
               metavariable: $CLEANFN
-              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool)|uuid\.(Parse|MustParse)|len|(?i:([\w.]*\.)?\w*(app|srv|server|svc|service|store|storage|repo|repository|manager|provider|backend))\.\w+|(?i:([\w.]*\.)?\w*(json|marshal|encode|escape|sanitiz|quote)\w*))$
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool|Itoa|FormatInt|FormatUint|FormatFloat|FormatBool)|uuid\.(Parse|MustParse)|len|(?i:([\w.]*\.)?\w*(app|srv|server|svc|service|store|storage|repo|repository|manager|provider|backend|cache|uploads?|sessions?|dao|tracker|catalog))\.\w+|(?i:([\w.]*\.)?\w*(json|marshal|encode|escape|sanitiz|quote)\w*))$
     pattern-sinks:
       - patterns:
           - pattern-either:

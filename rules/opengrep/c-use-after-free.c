@@ -108,3 +108,59 @@ void parse_fields(struct sshbuf *b, const char *expect) {
     if (strcmp(cp, expect) != 0)
         fail();
 }
+
+/* --- released under a condition, used under the same condition --- */
+/* Not reported: releases in two separate branches. Matching them needs statement-sequence
+   patterns that start at every "if"; on files of 20 000+ lines they ran past the per-file
+   time limit, so the shape was left out. */
+int same_condition_use(struct frame *f, int done) {
+    // todoruleid: c-use-after-free
+    if (done) {
+        free(f->pixels);
+    }
+    account(f);
+    if (done) {
+        return f->pixels[0];
+    }
+    return 0;
+}
+
+int same_condition_reassigned(struct frame *f, int done) {
+    // ok: c-use-after-free
+    if (done) {
+        free(f->pixels);
+        f->pixels = NULL;
+    }
+    if (done) {
+        return f->pixels ? f->pixels[0] : 0;
+    }
+    return 0;
+}
+
+int same_condition_returns(int *vals, int done) {
+    // ok: c-use-after-free
+    if (done) {
+        free(vals);
+        return 0;
+    }
+    if (done) {
+        return vals[0];
+    }
+    return 1;
+}
+
+int allocation_check_before_release(int ready) {
+    int *vals = NULL;
+    /* not reported yet: the nested exit() before the release is taken for a branch that leaves */
+    // todoruleid: c-use-after-free
+    if (ready) {
+        vals = malloc(100 * sizeof(int));
+        if (vals == NULL) { exit(1); }
+        vals[0] = 5;
+        free(vals);
+    }
+    if (ready) {
+        return vals[0];
+    }
+    return 0;
+}

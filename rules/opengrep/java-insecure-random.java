@@ -63,4 +63,57 @@ public class Tokens {
         return password;
     }
 
+    // --- Value followed to where it is used ---
+
+    public void rememberMeCookie(javax.servlet.http.HttpServletResponse response) {
+        float rand = new java.util.Random().nextFloat();
+        String key = Float.toString(rand).substring(2);
+        // ruleid: java-insecure-random
+        javax.servlet.http.Cookie rememberMe = new javax.servlet.http.Cookie("rememberMe", key);
+        response.addCookie(rememberMe);
+    }
+
+    public void cookieFromMathRandom(javax.servlet.http.HttpServletResponse response) {
+        double value = java.lang.Math.random();
+        // ruleid: java-insecure-random
+        response.addCookie(new Cookie("sid", Double.toString(value).substring(2)));
+    }
+
+    public void cookieFromBytes(javax.servlet.http.HttpServletResponse response) {
+        byte[] bytes = new byte[16];
+        new java.util.Random().nextBytes(bytes);
+        String encoded = java.util.Base64.getEncoder().encodeToString(bytes);
+        // ruleid: java-insecure-random
+        response.addCookie(new Cookie("auth", encoded));
+    }
+
+    public void twoHops() {
+        int r = new java.util.Random().nextInt();
+        String text = Integer.toString(r);
+        // ruleid: java-insecure-random
+        String csrfToken = text;
+    }
+
+    public void secureCookie(javax.servlet.http.HttpServletResponse response) {
+        byte[] bytes = new byte[16];
+        SECURE.nextBytes(bytes);
+        // ok: java-insecure-random
+        response.addCookie(new Cookie("auth", java.util.Base64.getEncoder().encodeToString(bytes)));
+    }
+
+    public void secureFullyQualified(javax.servlet.http.HttpServletResponse response) throws Exception {
+        java.security.SecureRandom sr = java.security.SecureRandom.getInstance("SHA1PRNG");
+        // ok: java-insecure-random
+        String resetToken = Long.toString(sr.nextLong());
+        // ok: java-insecure-random
+        response.addCookie(new javax.servlet.http.Cookie("rememberMe", Integer.toString(sr.nextInt())));
+    }
+
+    public void unrelatedVariableAfterRandom() {
+        int delay = RANDOM.nextInt(50);
+        // ok: java-insecure-random
+        String token = SECURE.nextLong() + "";
+        // ok: java-insecure-random
+        String label = "delay-" + delay;
+    }
 }

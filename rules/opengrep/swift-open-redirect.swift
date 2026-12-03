@@ -71,3 +71,22 @@ func afterLogout(req: Request, configured: String) -> Response {
     // ok: swift-open-redirect
     return req.redirect(to: configured)
 }
+
+
+// --- adversarial cases ---
+func afterLogin(req: Request) throws -> Response {
+    let next = try req.query.get(String.self, at: "next")
+    // ruleid: swift-open-redirect
+    return req.redirect(to: next)
+}
+
+func afterLoginFixed(req: Request) -> Response {
+    // ok: swift-open-redirect
+    return req.redirect(to: "/dashboard")
+}
+
+func afterLoginById(req: Request) throws -> Response {
+    let id = try req.parameters.require("id", as: Int.self)
+    // ok: swift-open-redirect
+    return req.redirect(to: "/orders/\(id)")
+}

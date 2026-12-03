@@ -65,3 +65,11 @@ function spreadsheet()
     // ok: php-csv-formula-injection
     $sheet->setCellValue('A5', 'Label');
 }
+
+// ---- Adversarial cases ----
+function adv5_csv1($h) {
+  // ruleid: php-csv-formula-injection
+  fputcsv($h, [$_POST['name'], $_POST['comment']]); }
+function adv5_csv2($h) {
+  // ok: php-csv-formula-injection
+  fputcsv($h, [(int) $_POST['qty']]); }

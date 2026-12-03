@@ -29,3 +29,15 @@ func issueHS256(claims jwt.MapClaims) (string, error) {
 	// ok: go-jwt-none-algorithm
 	return tok.SignedString([]byte(os.Getenv("JWT_KEY")))
 }
+
+// ---- Adversarial cases ----
+
+func r5KeyfuncAcceptsNone(raw string) (*jwt.Token, error) {
+	// ruleid: go-jwt-none-algorithm
+	return jwt.Parse(raw, func(t *jwt.Token) (interface{}, error) { return jwt.UnsafeAllowNoneSignatureType, nil })
+}
+
+func r5HS256(claims jwt.Claims, key []byte) (string, error) {
+	// ok: go-jwt-none-algorithm
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(key)
+}

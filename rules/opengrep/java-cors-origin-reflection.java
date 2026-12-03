@@ -164,3 +164,20 @@ class FrameworkSources_java_cors_origin_reflection {
         resp.setHeader("Access-Control-Allow-Origin", v);
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_cors_origin_reflection {
+    static final java.util.Set<String> ORIGINS = java.util.Set.of("https://app.example.com");
+
+    void cors(javax.servlet.http.HttpServletRequest req, javax.servlet.http.HttpServletResponse resp) {
+        String origin = req.getHeader("Origin");
+        // ruleid: java-cors-origin-reflection
+        resp.addHeader("Access-Control-Allow-Origin", req.getHeader("Origin"));
+        if (ORIGINS.contains(origin)) {
+            // ok: java-cors-origin-reflection
+            resp.setHeader("Access-Control-Allow-Origin", origin);
+        }
+        // ok: java-cors-origin-reflection
+        resp.setHeader("Access-Control-Allow-Origin", "https://app.example.com");
+    }
+}

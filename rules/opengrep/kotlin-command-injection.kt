@@ -206,3 +206,184 @@ fun notAHandler(request: OutgoingCall) {
 }
 
 class OutgoingCall(val label: String)
+
+// --- Adversarial cases ---
+
+@RestController
+class Round5Commands {
+
+    @GetMapping("/r5/mutable")
+    fun mutableList(@RequestParam name: String) {
+        // ruleid: kotlin-command-injection
+        ProcessBuilder(mutableListOf("bash", "-c", "convert $name out.png")).start()
+    }
+
+    @GetMapping("/r5/added")
+    fun scriptAddedToList(@RequestParam archive: String) {
+        val command = mutableListOf<String>()
+        command.add("/bin/sh")
+        command.add("-c")
+        // ruleid: kotlin-command-injection
+        command.add("tar xf $archive")
+        ProcessBuilder(command).start()
+    }
+
+    @GetMapping("/r5/os")
+    fun flagChosenPerSystem(@RequestParam host: String, windows: Boolean) {
+        val command = ArrayList<String>()
+        if (windows) {
+            command.add("cmd.exe")
+            command.add("/c")
+        } else {
+            command.add("sh")
+            command.add("-c")
+        }
+        // ruleid: kotlin-command-injection
+        command.add("ping " + host)
+        ProcessBuilder(command).start()
+    }
+
+    @GetMapping("/r5/builder-command")
+    fun commandMethod(@RequestParam dir: String) {
+        val pb = ProcessBuilder()
+        // ruleid: kotlin-command-injection
+        pb.command("sh", "-c", "ls $dir")
+        pb.start()
+    }
+
+    @GetMapping("/r5/split")
+    fun wholeCommandSplit(@RequestParam cmd: String) {
+        // ruleid: kotlin-command-injection
+        ProcessBuilder(cmd.split(" ")).start()
+    }
+
+    @GetMapping("/r5/split-exec")
+    fun wholeCommandSplitExec(@RequestParam cmd: String) {
+        // ruleid: kotlin-command-injection
+        Runtime.getRuntime().exec(cmd.split(" ").toTypedArray())
+    }
+
+    @GetMapping("/r5/star")
+    fun starProjection(@RequestParam cmd: String) {
+        // ruleid: kotlin-command-injection
+        ProcessBuilder(*cmd.split(" ").toTypedArray()).start()
+    }
+
+    @GetMapping("/r5/env")
+    fun environmentArray(@RequestParam path: String) {
+        // ruleid: kotlin-command-injection
+        Runtime.getRuntime().exec("report", arrayOf("PATH=$path"))
+    }
+
+    @GetMapping("/r5/var")
+    fun runtimeInVariable(@RequestParam host: String) {
+        val runtime = Runtime.getRuntime()
+        val line = String.format("nslookup %s", host)
+        // ruleid: kotlin-command-injection
+        runtime.exec(line)
+    }
+
+    @GetMapping("/r5/elvis")
+    fun elvis(@RequestParam(required = false) host: String?) {
+        val target = host ?: "localhost"
+        // ruleid: kotlin-command-injection
+        Runtime.getRuntime().exec("ping -c 1 $target")
+    }
+
+    @GetMapping("/r5/fq")
+    fun fullyQualified(@RequestParam tool: String) {
+        // ruleid: kotlin-command-injection
+        java.lang.ProcessBuilder(tool, "--version").start()
+    }
+
+    // --- negatives ---
+
+    @GetMapping("/r5/args-list")
+    fun argumentInList(@RequestParam host: String) {
+        val command = mutableListOf("ping", "-c", "1")
+        // ok: kotlin-command-injection
+        command.add(host)
+        ProcessBuilder(command).start()
+    }
+
+    @GetMapping("/r5/allow")
+    fun allowlist(@RequestParam action: String) {
+        val tool = when (action) {
+            "status" -> "/usr/bin/status"
+            "restart" -> "/usr/bin/restart"
+            else -> throw IllegalArgumentException("unknown action")
+        }
+        // ok: kotlin-command-injection
+        ProcessBuilder(tool, "--now").start()
+    }
+
+    @GetMapping("/r5/enum")
+    fun enumValue(@RequestParam mode: Mode) {
+        // The parameter type is an enum, which the rule cannot tell from a data class.
+        // todook: kotlin-command-injection
+        Runtime.getRuntime().exec("backup --mode ${mode.name}")
+    }
+
+    @GetMapping("/r5/const-map")
+    fun constantMap(@RequestParam key: String) {
+        val tool = TOOLS[key] ?: return
+        // ok: kotlin-command-injection
+        ProcessBuilder(tool, "--version").start()
+    }
+
+    @GetMapping("/r5/regex")
+    fun validatedHost(@RequestParam host: String) {
+        if (!HOSTNAME.matches(host)) throw IllegalArgumentException("bad host")
+        // ok: kotlin-command-injection
+        Runtime.getRuntime().exec("ping -c 1 $host")
+    }
+
+    @GetMapping("/r5/config")
+    fun fromConfiguration(@Value("\${tools.convert}") convert: String) {
+        // ok: kotlin-command-injection
+        ProcessBuilder(convert, "--version").start()
+    }
+
+    @GetMapping("/r5/lookalike")
+    fun unrelatedExec(@RequestParam q: String, tx: Transaction) {
+        // ok: kotlin-command-injection
+        tx.exec(q)
+    }
+
+    @GetMapping("/r5/other-list")
+    fun unrelatedListAdd(@RequestParam tag: String) {
+        val flags = mutableListOf("-c")
+        // ok: kotlin-command-injection
+        val tags = mutableListOf<String>().apply { add(tag) }
+        println(flags + tags)
+    }
+
+    companion object {
+        val TOOLS = mapOf("convert" to "/usr/bin/convert")
+        val HOSTNAME = Regex("[a-z0-9.-]+")
+    }
+}
+
+// Android: a deep link or an extra of the starting intent reaches a command.
+class Round5DeepLinkActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val uri = intent.data
+        val binary = uri!!.getQueryParameter("binary")
+        val argument = uri.getQueryParameter("param")
+        // ruleid: kotlin-command-injection
+        Runtime.getRuntime().exec(filesDir.parent + "/files/" + binary + " " + argument)
+
+        val tool = intent.getStringExtra("tool")
+        // ruleid: kotlin-command-injection
+        ProcessBuilder("sh", "-c", "run $tool").start()
+
+        val retries = intent.getIntExtra("retries", 1)
+        // ok: kotlin-command-injection
+        Runtime.getRuntime().exec("sync --retries $retries")
+
+        val verbose = intent.getBooleanExtra("verbose", false)
+        // ok: kotlin-command-injection
+        Runtime.getRuntime().exec(if (verbose) "sync -v" else "sync")
+    }
+}

@@ -1,4 +1,5 @@
 # Annotated test file for python-exec. Deliberately vulnerable: do not run.
+import re
 import code
 
 from fastapi import FastAPI
@@ -81,3 +82,27 @@ def load_plugin(path):
         # Code read from a file of the deployment, not from a request.
         # ok: python-exec
         exec(fh.read())
+
+
+@app.route("/compiled")
+def compiled():
+    source = request.form.get("source", "")
+    code_object = compile(source, "<form>", "exec")
+    namespace = {}
+    # ruleid: python-exec
+    exec(code_object, namespace)
+    # ok: python-exec
+    fixed = compile("result = 1 + 1", "<fixed>", "exec")
+    # re.compile is a regular expression, not Python code.
+    # ok: python-exec
+    pattern = re.compile(source)
+    return str(namespace.get("result")) + str(fixed) + pattern.pattern
+
+
+@app.route("/exec-sliced")
+def exec_sliced():
+    raw = request.form.get("source", "")
+    body = raw[len("py:"):]
+    # ruleid: python-exec
+    exec(body)
+    return "done"

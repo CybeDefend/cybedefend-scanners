@@ -42,3 +42,37 @@ object Tokens {
     // ok: scala-insecure-random
     Random.shuffle(List("red", "green")).head
 }
+
+// --- Adversarial cases ---
+object Round5Tokens {
+  // ruleid: scala-insecure-random
+  def newResetToken(): String = Random.alphanumeric.take(32).mkString
+
+  def session(): String = {
+    val rnd = new scala.util.Random()
+    // todoruleid: scala-insecure-random
+    val sessionToken = rnd.alphanumeric.take(24).mkString
+    sessionToken
+  }
+
+  def secure(): String = {
+    val bytes = new Array[Byte](32)
+    // ok: scala-insecure-random
+    new SecureRandom().nextBytes(bytes)
+    // ok: scala-insecure-random
+    val apiKey = Base64.getUrlEncoder.encodeToString(bytes)
+    apiKey
+  }
+
+  def secureWrapped(): String = {
+    // ok: scala-insecure-random
+    val csrfToken = new scala.util.Random(new SecureRandom()).alphanumeric.take(32).mkString
+    csrfToken
+  }
+
+  // ok: scala-insecure-random
+  def jitterMillis(): Long = Random.nextInt(500).toLong
+
+  // ok: scala-insecure-random
+  val sampleIndex = Random.nextInt(10)
+}

@@ -1,4 +1,9 @@
 # Annotated test file for python-open-redirect. Deliberately vulnerable: do not run.
+from urllib.parse import urlparse
+from starlette.requests import Request
+import urllib.parse
+import jwt
+
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect as dj_redirect
 from django.urls import reverse
@@ -270,3 +275,135 @@ def pyramid_checked(request):
     # ok: python-open-redirect
     return HTTPSeeOther(redirect_to)
 
+
+
+@app.route("/parsed-allowlist")
+def parsed_allowlist():
+    target = request.args.get("next", "")
+    parts = urlparse(target)
+    if parts.netloc not in ["shop.example.com"] or parts.scheme != "https":
+        return "Invalid URL.", 400
+    # ok: python-open-redirect
+    return redirect(target)
+
+
+@app.route("/parsed-same-host")
+def parsed_same_host():
+    target = request.args.get("next", "")
+    if urlparse(target).netloc != "":
+        target = "/"
+    # ok: python-open-redirect
+    return redirect(target)
+
+
+@app.route("/parsed-only-scheme")
+def parsed_only_scheme():
+    target = request.args.get("next", "")
+    parts = urlparse(target)
+    # The scheme alone says nothing about the destination host.
+    if parts.scheme != "https":
+        return "Invalid URL.", 400
+    # ruleid: python-open-redirect
+    return redirect(target)
+
+
+@app.route("/oauth/done")
+def oauth_done():
+    connection = request.args.get("connection_id")
+    # ok: python-open-redirect
+    first = redirect(f"{app_config.CONSOLE_WEB_URL}/oauth-callback?connection_id={connection}")
+    # ok: python-open-redirect
+    second = redirect(f"{oauth_manager.redirect_url}?done=1&account={connection}")
+    # ok: python-open-redirect
+    third = redirect(SITE_URL + "/oauth-callback?connection_id=" + connection)
+    # ok: python-open-redirect
+    return redirect(app_config.CONSOLE_WEB_URL + "/oauth-callback?connection_id=" + connection)
+
+
+@app.route("/oauth/back")
+def oauth_back():
+    target = request.args.get("return_to")
+    # The request value is the base itself.
+    # ruleid: python-open-redirect
+    first = redirect(f"{target}?done=1")
+    # ruleid: python-open-redirect
+    return redirect(f"{request.args['return_to']}/done")
+
+
+def switch_user(request):
+    target = request.GET.get("redirect")
+    if target is None or not url_has_allowed_host_and_scheme(
+        url=target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return HttpResponseRedirect("/")
+    # ok: python-open-redirect
+    return HttpResponseRedirect(target)
+
+
+def weak_prefix_check(request):
+    target = request.GET.get("next", "/")
+    # "//host" also starts with a slash.
+    if not target.startswith("/"):
+        target = "/"
+    # todoruleid: python-open-redirect
+    return HttpResponseRedirect(target)
+
+
+@app.route("/after-login")
+def after_login():
+    target = get_next_url(request)
+    for key in request.args:
+        if key != "next":
+            # Only query parameters are added to the checked URL.
+            target += f"&{key}={request.args[key]}"
+    # ok: python-open-redirect
+    return redirect(target)
+
+
+@app.route("/fallback")
+def fallback():
+    target = request.args.get("next")
+    # ruleid: python-open-redirect
+    return redirect(target or "/")
+
+
+def saved_query(request):
+    query = request.GET.get("q", "")
+    # ok: python-open-redirect
+    first = HttpResponseRedirect("%s?saved_query=%s" % (reverse("ticket_list"), query))
+    # ok: python-open-redirect
+    second = HttpResponseRedirect("{}?saved_query={}".format(reverse("ticket_list"), query))
+    # ruleid: python-open-redirect
+    return HttpResponseRedirect("%s?saved_query=%s" % (query, reverse("ticket_list")))
+
+
+@api.get("/oauth/landing")
+def oauth_landing(request: Request):
+    target = request.query_params.get("_target_url", "/")
+    parsed = urllib.parse.urlparse(target)
+    path_only = parsed.path or "/"
+    if parsed.query:
+        path_only += "?" + parsed.query
+    # ok: python-open-redirect
+    return RedirectResponse(path_only)
+
+
+@app.route("/oauth/authorized")
+def oauth_authorized():
+    # A signed OAuth state still carries the "next" value the visitor chose
+    # when the login started: the signature does not make it a safe target.
+    state = jwt.decode(request.args["state"], app.config["SECRET_KEY"], algorithms=["HS256"])
+    # ruleid: python-open-redirect
+    return redirect(state["next"][0])
+
+
+@app.route("/logs/<task_id>")
+def external_log(task_id):
+    link = log_handler.get_external_log_url(task_id, request.args.get("try_number"))
+    # ok: python-open-redirect
+    first = redirect(link)
+    # ok: python-open-redirect
+    second = redirect(app_settings.STATIC_URL + "files/" + request.args.get("name"))
+    # A getter that hands back the request parameter.
+    # ruleid: python-open-redirect
+    return redirect(helper.get_callback_url(request.args.get("callback")))

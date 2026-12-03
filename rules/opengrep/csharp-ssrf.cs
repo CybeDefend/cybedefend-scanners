@@ -143,3 +143,40 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5SsrfController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  [HttpGet] public async Task<IActionResult> Adv5Ssrf1(string url) {
+    // ruleid: csharp-ssrf
+    return Ok(await _client.GetStringAsync(url)); }
+  [HttpGet] public async Task<IActionResult> Adv5Ssrf2(string url) {
+    // ruleid: csharp-ssrf
+    return Ok(await http.GetStringAsync(url)); }
+  [HttpGet] public async Task<IActionResult> Adv5Ssrf3(string url) {
+    // ruleid: csharp-ssrf
+    var c = _factory.CreateClient(); return Ok(await c.GetAsync(new Uri(url))); }
+  [HttpGet] public async Task<IActionResult> Adv5Ssrf4(string id) {
+    // ok: csharp-ssrf
+    return Ok(await _client.GetStringAsync("https://api.example.com/items/" + id)); }
+  [HttpGet] public async Task<IActionResult> Adv5Ssrf5(string url) {
+    // ruleid: csharp-ssrf
+    var req = new HttpRequestMessage(HttpMethod.Get, url); return Ok(await _client.SendAsync(req)); }
+  [HttpGet] public async Task<IActionResult> Adv5Ssrf6(string host) {
+    // ruleid: csharp-ssrf
+    return Ok(await _client.GetStringAsync($"https://{host}/status")); }
+  [HttpGet] public async Task<IActionResult> Adv5Ssrf7(string url) {
+    var u = new Uri(url); if (u.Host != "api.example.com") return BadRequest();
+    // ok: csharp-ssrf
+    return Ok(await _client.GetStringAsync(u)); }
+  [HttpGet] public async Task<IActionResult> Adv5Ssrf8(string url) {
+    // ruleid: csharp-ssrf
+    var c = new HttpClient(); c.BaseAddress = new Uri(url); return Ok(await c.GetStringAsync("/x")); }
+  [HttpGet] public IActionResult Adv5Ssrf9(string url) {
+    // ruleid: csharp-ssrf
+    using var wc = new System.Net.WebClient(); return Ok(wc.DownloadString(url)); }
+}

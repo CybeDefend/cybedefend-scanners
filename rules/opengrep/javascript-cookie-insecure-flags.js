@@ -42,3 +42,14 @@ app.get("/csrf", (req, res) => {
   res.cookie("XSRF-TOKEN", req.csrfToken(), { secure: true });
   res.end();
 });
+
+// ---- Adversarial cases (evasions and their safe twins)
+
+// ruleid: javascript-cookie-insecure-flags
+res.cookie("session", sid, { httpOnly: false, secure: true });
+// ruleid: javascript-cookie-insecure-flags
+app.use(session({ secret: SECRET, cookie: { secure: false } }));
+// ok: javascript-cookie-insecure-flags
+res.cookie("theme", "dark", { httpOnly: false });
+// ok: javascript-cookie-insecure-flags
+res.cookie("session", sid, { httpOnly: true, secure: true, sameSite: "lax" });

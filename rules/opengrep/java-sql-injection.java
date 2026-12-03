@@ -254,3 +254,88 @@ class FrameworkSources_java_sql_injection {
         jdbcTemplate.queryForList("SELECT * FROM t WHERE n = '" + v + "'");
     }
 }
+
+// Fully qualified JDBC types, Spring JDBC reached without a typed receiver,
+// conditions collected in a list, request names and enumerations.
+class Round5_java_sql_injection {
+    static org.springframework.jdbc.core.JdbcTemplate JDBCtemplate;
+
+    public void fqnStatement(javax.servlet.http.HttpServletRequest request, java.sql.Connection connection)
+            throws Exception {
+        String param = request.getParameter("p");
+        String sql = "SELECT * from USERS where USERNAME='foo' and PASSWORD='" + param + "'";
+        java.sql.Statement statement = connection.createStatement();
+        // ruleid: java-sql-injection
+        statement.execute(sql, java.sql.Statement.RETURN_GENERATED_KEYS);
+        // ruleid: java-sql-injection
+        statement.addBatch(sql);
+        // ruleid: java-sql-injection
+        java.sql.PreparedStatement ps = connection.prepareStatement(sql, java.sql.ResultSet.TYPE_FORWARD_ONLY, java.sql.ResultSet.CONCUR_READ_ONLY);
+        // ruleid: java-sql-injection
+        java.sql.CallableStatement cs = connection.prepareCall("{call " + param + "}");
+    }
+
+    public void staticTemplateField(javax.servlet.http.HttpServletRequest request) {
+        String sql = "SELECT userid from USERS where PASSWORD='" + request.getParameter("p") + "'";
+        // ruleid: java-sql-injection
+        Long a = Holder.JDBCtemplate.queryForObject(sql, Long.class);
+        // ruleid: java-sql-injection
+        java.util.List<java.util.Map<String, Object>> b = Holder.JDBCtemplate.queryForList(sql);
+        // ruleid: java-sql-injection
+        Holder.JDBCtemplate.batchUpdate(sql);
+        // ruleid: java-sql-injection
+        Holder.JDBCtemplate.execute(sql);
+        // ruleid: java-sql-injection
+        Holder.JDBCtemplate.query(sql, new ColumnMapRowMapper());
+    }
+
+    public void daoSupport(javax.servlet.http.HttpServletRequest request) {
+        String sql = "UPDATE users SET role = '" + request.getParameter("role") + "'";
+        // ruleid: java-sql-injection
+        getJdbcTemplate().update(sql);
+        // ruleid: java-sql-injection
+        this.namedParameterJdbcTemplate.query(sql, new java.util.HashMap<String, Object>(), new ColumnMapRowMapper());
+    }
+
+    public void conditionsList(javax.servlet.http.HttpServletRequest request, java.sql.Connection connection)
+            throws Exception {
+        java.util.List<String> conditions = new java.util.ArrayList<>();
+        conditions.add("active = 1");
+        conditions.add("name = '" + request.getParameter("name") + "'");
+        String sql = "SELECT * FROM users WHERE " + String.join(" AND ", conditions);
+        // ruleid: java-sql-injection
+        connection.createStatement().executeQuery(sql);
+    }
+
+    public void parameterNames(javax.servlet.http.HttpServletRequest request, java.sql.Connection connection)
+            throws Exception {
+        java.util.Enumeration<String> names = request.getParameterNames();
+        while (names.hasMoreElements()) {
+            String column = names.nextElement();
+            // ruleid: java-sql-injection
+            connection.createStatement().executeQuery("SELECT " + column + " FROM users");
+        }
+    }
+
+    public void boundParametersOnly(javax.servlet.http.HttpServletRequest request) {
+        String name = request.getParameter("name");
+        // ok: java-sql-injection
+        Holder.JDBCtemplate.queryForObject("SELECT id FROM users WHERE name = ?", Long.class, name);
+        // ok: java-sql-injection
+        getJdbcTemplate().update("UPDATE users SET name = ? WHERE id = 1", name);
+        java.util.List<Object> args = new java.util.ArrayList<>();
+        args.add(name);
+        // ok: java-sql-injection
+        Holder.JDBCtemplate.queryForList("SELECT id FROM users WHERE name = ?", args.toArray());
+    }
+
+    public void lookAlikeReceivers(javax.servlet.http.HttpServletRequest request, SearchClient search, Runner runner) {
+        String q = request.getParameter("q");
+        // ok: java-sql-injection
+        search.query(q, 10);
+        // ok: java-sql-injection
+        runner.execute(q);
+        // ok: java-sql-injection
+        search.update(q, "x");
+    }
+}

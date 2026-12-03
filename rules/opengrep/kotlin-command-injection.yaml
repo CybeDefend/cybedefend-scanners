@@ -36,7 +36,7 @@ rules:
                   fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT = $BODY
           - metavariable-regex:
               metavariable: $ANN
-              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
           - metavariable-regex:
               metavariable: $TYPE
               regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Pageable|Sort|Locale)\??$)
@@ -60,6 +60,13 @@ rules:
               - pattern: $REQ.reader
               - pattern: $REQ.pathInfo
               - pattern: $REQ.cookies
+              - pattern: $REQ.parameterMap
+              - pattern: $REQ.getParameterMap()
+              - pattern: $REQ.parameterNames
+              - pattern: $REQ.headerNames
+              - pattern: $REQ.getHeaders(...)
+              - pattern: $REQ.getPart(...)
+              - pattern: $REQ.parts
       - pattern-either:
           - pattern: call.parameters[...]
           - pattern: call.parameters.get(...)
@@ -87,6 +94,7 @@ rules:
           - pattern: call.receiveStream()
           - pattern: call.receiveChannel()
           - pattern: call.receiveNullable<$T>()
+          - pattern: $PART.originalFileName
           - pattern: $CTX.queryParam($KEY)
           - pattern: $CTX.queryParamOrNull($KEY)
           - pattern: $CTX.pathParam($KEY)
@@ -169,6 +177,30 @@ rules:
               metavariable: $HTTP
               regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
           - focus-metavariable: $SRC
+      # Android: data of the intent that started the component (extras, deep
+      # link URI and its query parameters).
+      - patterns:
+          - pattern-either:
+              - pattern: $INTENT.$GETX(...)
+              - pattern: $INTENT?.$GETX(...)
+              - pattern: $INTENT.$PROPX
+              - pattern: $INTENT?.$PROPX
+          - metavariable-regex:
+              metavariable: $INTENT
+              regex: ^(intent|getIntent\(\)|activity\??\.intent|requireActivity\(\)\.intent)$
+          - metavariable-regex:
+              metavariable: $GETX
+              regex: ^(getStringExtra|getCharSequenceExtra|getStringArrayExtra|getStringArrayListExtra|getBundleExtra)$
+      - patterns:
+          - pattern-either:
+              - pattern: $INTENT.$PROPX
+              - pattern: $INTENT?.$PROPX
+          - metavariable-regex:
+              metavariable: $INTENT
+              regex: ^(intent|getIntent\(\)|activity\??\.intent|requireActivity\(\)\.intent)$
+          - metavariable-regex:
+              metavariable: $PROPX
+              regex: ^(data|dataString|extras)$
     pattern-sanitizers:
       - pattern: $X.toInt()
       - pattern: $X.toLong()
@@ -187,7 +219,40 @@ rules:
           - metavariable-regex:
               metavariable: $LOOKUP
               regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
+          # The regular-expression test cleans its operand by side effect
+          # (below); a value sanitizer on the same call would switch that off.
+          - pattern-not: $OBJ.matches(...)
+          - pattern-not-regex: (?i)\b[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted)\w*\.contains\b
         exact: true
+      # Membership in an allowlist: the code after the test only sees a listed value.
+      - patterns:
+          - pattern-either:
+              - pattern: $LISTEDVALUE in $ALLOWSET
+              - pattern: $LISTEDVALUE !in $ALLOWSET
+              - pattern: $ALLOWSET.contains($LISTEDVALUE)
+          - metavariable-regex:
+              metavariable: $ALLOWSET
+              regex: (?i)^[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted)\w*$
+          - focus-metavariable: $LISTEDVALUE
+        by-side-effect: true
+      # The value was tested against a regular expression: the code after the
+      # test only sees an accepted value.
+      - patterns:
+          - pattern-either:
+              - pattern: $RE.matches($CHECKEDVALUE)
+              - pattern: $RE.matchEntire($CHECKEDVALUE)
+              - pattern: $CHECKEDVALUE.matches($RE)
+          - focus-metavariable: $CHECKEDVALUE
+        by-side-effect: true
+      # A lookup in a constant map returns a value the code chose, whatever the key.
+      - patterns:
+          - pattern-either:
+              - pattern: $CONSTMAP.get(...)
+              - pattern: $CONSTMAP[...]
+              - pattern: $CONSTMAP.getValue(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -208,6 +273,9 @@ rules:
           - pattern-either:
               - pattern: arrayOf($SH, $FLAG, $SCRIPT, ...)
               - pattern: listOf($SH, $FLAG, $SCRIPT, ...)
+              - pattern: mutableListOf($SH, $FLAG, $SCRIPT, ...)
+              - pattern: arrayListOf($SH, $FLAG, $SCRIPT, ...)
+              - pattern: java.lang.ProcessBuilder($SH, $FLAG, $SCRIPT, ...)
               - pattern: ProcessBuilder($SH, $FLAG, $SCRIPT, ...)
               - pattern: $PB.command($SH, $FLAG, $SCRIPT, ...)
           - metavariable-regex:
@@ -217,8 +285,51 @@ rules:
               metavariable: $FLAG
               regex: ^"(-c|/c|/C|-Command)"$
           - focus-metavariable: $SCRIPT
+      # A command list built with add(): the element added after the shell flag
+      # is the script.
       - patterns:
-          - pattern: ProcessBuilder($PROG, $ARG, ...)
+          - pattern-either:
+              - pattern-inside: |
+                  $L.add($FLAGLIT)
+                  ...
+              - pattern-inside: |
+                  if (...) {
+                    ...
+                    $L.add($FLAGLIT)
+                    ...
+                  }
+                  ...
+              - pattern-inside: |
+                  if (...) {
+                    ...
+                  } else {
+                    ...
+                    $L.add($FLAGLIT)
+                    ...
+                  }
+                  ...
+          - metavariable-regex:
+              metavariable: $FLAGLIT
+              regex: ^"(-c|/c|/C|-Command)"$
+          - pattern: $L.add($SCRIPT)
+          - focus-metavariable: $SCRIPT
+      # A whole command line of the request, split on spaces: the caller picks
+      # the program and every argument.
+      - patterns:
+          - pattern-either:
+              - pattern: ProcessBuilder($LINE.split(...))
+              - pattern: ProcessBuilder(*$LINE.split(...).toTypedArray())
+              - pattern: ProcessBuilder($LINE.split(...).toMutableList())
+          - focus-metavariable: $LINE
+      # The environment array of Runtime.exec: a request value there sets any
+      # variable of the child process (PATH, LD_PRELOAD, BASH_ENV).
+      - patterns:
+          - pattern: Runtime.getRuntime().exec($CMD, $ENV, ...)
+          - focus-metavariable: $ENV
+      - patterns:
+          - pattern-either:
+              - pattern: ProcessBuilder($PROG, $ARG, ...)
+              - pattern: java.lang.ProcessBuilder($PROG, $ARG, ...)
           - focus-metavariable: $PROG
     metadata:
       cwe:

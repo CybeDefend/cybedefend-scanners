@@ -28,3 +28,26 @@ void parse(FILE *fp, const char *line) {
     // ok: c-scanf-unbounded-string
     sscanf(line, "100%%s");
 }
+
+/* --- adversarial cases --- */
+void field_widths(FILE *in, const char *text) {
+    char word[32];
+    char rest[64];
+    int n;
+    // ok: c-scanf-unbounded-string
+    fscanf(in, "%31s", word);
+    // ok: c-scanf-unbounded-string
+    sscanf(text, "%d %63[^\n]", &n, rest);
+    // ruleid: c-scanf-unbounded-string
+    sscanf(text, "%d %s", &n, word);
+    // ruleid: c-scanf-unbounded-string
+    fscanf(in, "%[^,],%d", word, &n);
+    /* %*s reads and discards: nothing is stored */
+    // ok: c-scanf-unbounded-string
+    sscanf(text, "%*s %d", &n);
+    // ok: c-scanf-unbounded-string
+    sscanf(text, "100%% %d", &n);
+    /* m allocates the buffer (POSIX) */
+    // ok: c-scanf-unbounded-string
+    sscanf(text, "%ms", &g_word);
+}

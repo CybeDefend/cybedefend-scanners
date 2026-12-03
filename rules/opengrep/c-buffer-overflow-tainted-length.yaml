@@ -85,6 +85,21 @@ rules:
                   - metavariable-regex:
                       metavariable: $READ
                       regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+              # A read into an offset of a plain local buffer. Limited to a
+              # simple name: tainting a struct member here would make every
+              # size later computed from that struct look attacker-chosen.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $READ($SOCK, $BUF + $OFF, ...)
+                      - pattern: $READ($SOCK, ($CT)($BUF + $OFF), ...)
+                      - pattern: $READ($SOCK, ($CT)$BUF, ...)
+                      - pattern: $READ($SOCK, &$BUF[$OFF], ...)
+                  - metavariable-regex:
+                      metavariable: $READ
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+                  - metavariable-regex:
+                      metavariable: $BUF
+                      regex: ^\w+$
               - pattern: mg_get_var($DATA, $LEN, $NAME, $BUF, ...)
               - pattern: mg_get_cookie($CK, $NAME, $BUF, ...)
               - pattern: mg_http_get_var($QS, $NAME, $BUF, ...)

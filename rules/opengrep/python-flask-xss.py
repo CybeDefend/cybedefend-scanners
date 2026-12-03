@@ -126,3 +126,90 @@ def debug_headers():
     r = make_response(body)
     r.mimetype = "text/plain"
     return r
+
+
+@app.route("/built-page", methods=["POST"])
+def built_page():
+    name = request.form.get("name")
+    page = "<h1>Result</h1>"
+    page += f"<p>Hello {name}</p>"
+    # ruleid: python-flask-xss
+    return page
+
+
+@app.route("/built-page-escaped", methods=["POST"])
+def built_page_escaped():
+    name = request.form.get("name")
+    page = "<h1>Result</h1>"
+    page += f"<p>Hello {escape(name)}</p>"
+    # ok: python-flask-xss
+    return page
+
+
+@app.route("/built-constant")
+def built_constant():
+    token = request.args.get("t")
+    page = "<h1>Result</h1>"
+    page += "<p>done</p>"
+    # ok: python-flask-xss
+    return page
+
+
+@app.route("/payload")
+def payload_dict():
+    # A dict is sent as JSON, not as a page.
+    payload = request.get_json()
+    # ok: python-flask-xss
+    return payload
+
+
+@app.route("/tuple-header")
+def tuple_header():
+    tag = request.args.get("tag", "")
+    # The request value only goes into a response header.
+    # ok: python-flask-xss
+    resp = make_response(("stored", {"X-Tag": tag}))
+    return resp
+
+
+@app.route("/tuple-body")
+def tuple_body():
+    tag = request.args.get("tag", "")
+    # ruleid: python-flask-xss
+    return make_response(("<b>" + tag + "</b>", 200))
+
+
+@app.errorhandler(404)
+def page_not_found(error):
+    # ruleid: python-flask-xss
+    return "<h1>No page at %s</h1>" % request.url, 404
+
+
+@app.route("/self-link")
+def self_link():
+    # ok: python-flask-xss
+    return "<a href=\"%s\">here</a>" % escape(request.full_path)
+
+
+@app.route("/oauth/close")
+def oauth_close():
+    tab = request.args.get("tab_id", "")
+    # ok: python-flask-xss
+    return make_response(render_template("oauth_close.html", tab_id=tab), 200)
+
+
+@app.route("/note-in-header", methods=["POST"])
+def note_in_header():
+    note = request.form.get("note", "")
+    page = "<p>"
+    page += "The note is in a response header.</p>"
+    page = make_response((page, {"X-Note": note}))
+    # ok: python-flask-xss
+    return page
+
+
+@app.route("/fixed/route")
+def fixed_route():
+    # On a route without variable parts the path is a constant.
+    # ok: python-flask-xss
+    return "<p>You are at %s</p>" % request.path

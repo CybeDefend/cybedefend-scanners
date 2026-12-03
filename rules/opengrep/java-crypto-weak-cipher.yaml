@@ -15,11 +15,15 @@ rules:
     pattern-either:
       - patterns:
           - pattern-either:
-              - pattern: Cipher.getInstance("$ALG", ...)
-              - pattern: KeyGenerator.getInstance("$ALG", ...)
-              - pattern: SecretKeyFactory.getInstance("$ALG", ...)
+              - patterns:
+                  - pattern: $JCA.getInstance("$ALG", ...)
+                  - metavariable-regex:
+                      metavariable: $JCA
+                      regex: ^(javax\.crypto\.)?(Cipher|KeyGenerator|SecretKeyFactory)$
               - pattern: new SecretKeySpec($KEY, "$ALG")
               - pattern: new SecretKeySpec($KEY, $OFF, $LEN, "$ALG")
+              - pattern: new javax.crypto.spec.SecretKeySpec($KEY, "$ALG")
+              - pattern: new javax.crypto.spec.SecretKeySpec($KEY, $OFF, $LEN, "$ALG")
           - metavariable-regex:
               metavariable: $ALG
               regex: ^(?i)(DES|DESede|TripleDES|3DES|RC2|RC4|ARCFOUR|ARC4|Blowfish|IDEA|PBEWith\w*(DES|RC2|RC4)\w*)(/.*)?$

@@ -66,8 +66,42 @@ rules:
           - pattern: ast.literal_eval(...)
       - by-side-effect: true
         patterns:
-          - pattern: $X in $ALLOWED
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
           - focus-metavariable: $X
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -94,6 +128,24 @@ rules:
           - metavariable-regex:
               metavariable: $FLAG
               regex: ^["'](-c|-e|/c|/C|-Command)["']$
+          - focus-metavariable: $CODE
+      # Expression evaluators built on eval, an in-process Python REPL, and
+      # pandas expressions (which reach Python objects through "@").
+      - patterns:
+          - pattern-either:
+              - pattern: sympy.sympify($CODE, ...)
+              - pattern: sympy.parse_expr($CODE, ...)
+              - pattern: numexpr.evaluate($CODE, ...)
+              - pattern: pandas.eval($CODE, ...)
+          - focus-metavariable: $CODE
+      - patterns:
+          - pattern-either:
+              - pattern: $REPL.run($CODE, ...)
+              - pattern: $REPL.eval($CODE, ...)
+              - pattern: $REPL.query($CODE, ...)
+          - metavariable-regex:
+              metavariable: $REPL
+              regex: (?i)^(\w+\.)*(\w*repl\w*(\(\))?|df|\w+_df|\w*data_?frame)$
           - focus-metavariable: $CODE
     metadata:
       cwe:

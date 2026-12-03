@@ -27,3 +27,19 @@ void more(EVP_CIPHER_CTX *ctx, const unsigned char *key) {
     // ok: c-cipher-ecb-mode
     EVP_EncryptInit_ex(ctx, EVP_des_ecb(), NULL, key, NULL);
 }
+
+
+/* --- adversarial cases --- */
+int choose_mode(EVP_CIPHER_CTX *ctx, const unsigned char *k, const unsigned char *iv, int legacy) {
+    // ruleid: c-cipher-ecb-mode
+    const EVP_CIPHER *c = legacy ? EVP_aes_128_ecb() : EVP_aes_128_gcm();
+    // ok: c-cipher-ecb-mode
+    const EVP_CIPHER *g = EVP_aes_256_gcm();
+    // ok: c-cipher-ecb-mode
+    const EVP_CIPHER *x = EVP_aes_256_xts();
+    // ruleid: c-cipher-ecb-mode
+    const EVP_CIPHER *f = EVP_CIPHER_fetch(NULL, "AES-256-ECB", NULL);
+    // ok: c-cipher-ecb-mode
+    const EVP_CIPHER *h = EVP_CIPHER_fetch(NULL, "AES-256-CBC", NULL);
+    return EVP_EncryptInit_ex(ctx, c, NULL, k, iv) + (g != x) + (f != h);
+}

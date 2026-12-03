@@ -26,3 +26,11 @@ function safe()
     // ok: php-tainted-mail-header-injection
     mail('support@example.com', 'Contact', $_POST['message']);
 }
+
+// ---- Adversarial cases ----
+function adv5_m1() {
+  // ruleid: php-tainted-mail-header-injection
+  mail('a@b.c', 'Hi', 'body', 'From: ' . $_POST['email']); }
+function adv5_m2() {
+  // ok: php-tainted-mail-header-injection
+  $e = filter_var($_POST['email'], FILTER_VALIDATE_EMAIL); if (!$e) { die(); } mail('a@b.c', 'Hi', 'body', 'From: ' . $e); }

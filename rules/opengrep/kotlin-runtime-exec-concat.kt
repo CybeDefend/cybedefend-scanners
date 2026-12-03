@@ -56,3 +56,35 @@ class Shell {
         ProcessBuilder("sh", "-c", "rm -- \"\$1\"", "sh", path).start()
     }
 }
+
+class Round5PingScreen {
+    fun run(ip: EditText) {
+        val line = "ping " + ip.text.toString()
+        // ruleid: kotlin-runtime-exec-concat
+        val p = Runtime.getRuntime().exec(line)
+        p.waitFor()
+    }
+
+    fun template(host: String) {
+        val line = "ping -c 1 $host"
+        // ruleid: kotlin-runtime-exec-concat
+        Runtime.getRuntime().exec(line)
+    }
+
+    fun constantLine() {
+        val line = "uptime"
+        // ok: kotlin-runtime-exec-concat
+        Runtime.getRuntime().exec(line)
+    }
+
+    fun arrayForm(host: String) {
+        val args = arrayOf("ping", "-c", "1", host)
+        // ok: kotlin-runtime-exec-concat
+        Runtime.getRuntime().exec(args)
+    }
+
+    fun parameter(line: String) {
+        // ok: kotlin-runtime-exec-concat
+        Runtime.getRuntime().exec(line)
+    }
+}

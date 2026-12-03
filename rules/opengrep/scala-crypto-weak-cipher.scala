@@ -37,3 +37,24 @@ object WeakCiphers {
     val desc = "DES is not used here"
   }
 }
+
+// --- Adversarial cases ---
+object Round5Ciphers {
+  private val Legacy = "DES/CBC/PKCS5Padding"
+  final val LegacyConst = "RC4"
+
+  // ruleid: scala-crypto-weak-cipher
+  def constantName = Cipher.getInstance(LegacyConst)
+
+  // ruleid: scala-crypto-weak-cipher
+  def withProvider = Cipher.getInstance("DESede/CBC/PKCS5Padding", "BC")
+
+  // ok: scala-crypto-weak-cipher
+  def modern = Cipher.getInstance("AES/GCM/NoPadding")
+
+  // ok: scala-crypto-weak-cipher
+  def chacha = Cipher.getInstance("ChaCha20-Poly1305")
+
+  // ok: scala-crypto-weak-cipher
+  def message = "DES is not accepted by this service"
+}

@@ -34,3 +34,14 @@ class Viewer2 {
         webView.getSettings().setAllowUniversalAccessFromFileURLs(true);
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_android_webview_file_access {
+
+    void settings(android.webkit.WebView webView) {
+        // ruleid: java-android-webview-file-access
+        webView.getSettings().setAllowUniversalAccessFromFileURLs(true);
+        // ok: java-android-webview-file-access
+        webView.getSettings().setAllowUniversalAccessFromFileURLs(false);
+    }
+}

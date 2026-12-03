@@ -96,3 +96,23 @@ class YiiGroupController
         return $this->redirect(Yii::$app->request->get('returnUrl'));
     }
 }
+
+// ---- Adversarial cases ----
+class Adv5SymfonyController extends AbstractController
+{
+  function adv5_sr1(Request $request) {
+    // ruleid: php-symfony-open-redirect
+    return $this->redirect($request->query->get('next')); }
+  function adv5_sr2(Request $request) {
+    // ok: php-symfony-open-redirect
+    return $this->redirectToRoute('home', ['q' => $request->query->get('q')]); }
+  function adv5_sr3(Request $request) {
+    // ruleid: php-symfony-open-redirect
+    return new RedirectResponse($request->headers->get('referer')); }
+  function adv5_sr4(Request $request) {
+    // ok: php-symfony-open-redirect
+    return new RedirectResponse($this->generateUrl('profile', ['id' => $request->query->get('id')])); }
+  function adv5_sr5(Request $request) {
+    // ok: php-symfony-open-redirect
+    return $this->redirect('/account?tab=' . urlencode($request->query->get('tab'))); }
+}

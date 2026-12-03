@@ -134,3 +134,42 @@ export async function batchJob(customerName: string) {
     messages: [{ role: "system", content: `Write a summary for ${customerName}.` }],
   });
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { tool, generateText, streamText } from "ai";
+const server = new McpServer({ name: "files", version: "1.0.0" });
+
+app.post("/chat", async (req, res) => {
+  const r = await client.chat.completions.create({
+    model: "gpt-4o",
+    messages: [
+      // ruleid: javascript-llm-prompt-injection-system-message
+      { role: "system", content: "You are a helper for " + req.body.company },
+      { role: "user", content: req.body.message },
+    ],
+  });
+  res.json(r);
+});
+app.post("/chat2", async (req, res) => {
+  // ok: javascript-llm-prompt-injection-system-message
+  const r = await client.chat.completions.create({
+    model: "gpt-4o",
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: req.body.message },
+    ],
+  });
+  res.json(r);
+});
+app.post("/chat3", async (req, res) => {
+  const anthropic = new Anthropic();
+  // ruleid: javascript-llm-prompt-injection-system-message
+  const r = await anthropic.messages.create({ model: "claude-sonnet-4-5", max_tokens: 100, system: `Persona: ${req.body.persona}`, messages: [] });
+  res.json(r);
+});
+app.post("/chat4", async (req, res) => {
+  // ruleid: javascript-llm-prompt-injection-system-message
+  const r = await generateText({ model, system: "Answer as " + req.query.role, prompt: req.body.q });
+  res.json(r);
+});

@@ -42,3 +42,13 @@ function decodeSimpleAlgo(token) {
   // ok: javascript-jwt-verification-disabled
   return jwtSimple.decode(token, process.env.SECRET, false, "HS512");
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import jwt from "jsonwebtoken";
+
+// ruleid: javascript-jwt-verification-disabled
+jwt.verify(token, key, { algorithms: ["HS256", "none"] });
+// ruleid: javascript-jwt-verification-disabled
+const tok = jwt.sign(payload, "", { algorithm: "none" });
+// ok: javascript-jwt-verification-disabled
+jwt.verify(token, key, { algorithms: ["RS256"] });

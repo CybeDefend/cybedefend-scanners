@@ -24,3 +24,11 @@ export class StorageStack extends cdk.Stack {
     uploads.grantRead(new cdk.aws_iam.AccountRootPrincipal());
   }
 }
+
+// ---- More shapes
+
+// ---- aws
+// ruleid: javascript-aws-cdk-s3-public-access
+new s3.Bucket(this, "Site", { publicReadAccess: true });
+// ok: javascript-aws-cdk-s3-public-access
+new s3.Bucket(this, "Private", { blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL });

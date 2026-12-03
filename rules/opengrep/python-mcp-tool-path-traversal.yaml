@@ -38,12 +38,14 @@ rules:
                   @$DEC
                   def $F(...):
                     ...
-          # MCP servers (mcp, FastMCP: tool, call_tool), agent frameworks whose
+          # MCP servers (mcp, FastMCP: tool, call_tool, and the resource and
+          # prompt handlers, whose URI parts and arguments the client sends
+          # too), agent frameworks whose
           # tool arguments the model fills in (LangChain and CrewAI tool,
           # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
           - metavariable-regex:
               metavariable: $DEC
-              regex: ^(tool|call_tool|tool_plain|function_tool)$
+              regex: ^(tool|call_tool|tool_plain|function_tool|resource|read_resource|prompt|get_prompt)$
           - pattern-either:
               - patterns:
                   - pattern-either:
@@ -151,7 +153,7 @@ rules:
           - pattern: $HELPER(..., $P, ...)
           - metavariable-regex:
               metavariable: $HELPER
-              regex: (?i)^(\w+\.)*_*(validate|verify|check|ensure|assert|is_allowed|is_safe|is_within|is_inside|is_subpath)\w*$
+              regex: (?i)^(\w+\.)*_*((validate|verify|check|ensure|assert|is_allowed|is_safe|is_within|is_inside|is_subpath)\w*|\w*path_(within|inside|under|allowed|is_safe)\w*)$
           - focus-metavariable: $P
       # The result of the application's own helper functions (a plain
       # lower-case name or a self method): the analysis does not follow them,
@@ -163,6 +165,38 @@ rules:
           - metavariable-regex:
               metavariable: $HELPER
               regex: ^(?!(str|repr|bytes|format|list|tuple|dict|set|sorted|reversed|join|abspath|realpath|normpath|expanduser|expandvars|dirname|relpath|joinpath|fspath|unquote|unquote_plus|quote|urljoin|urlunparse|urlunsplit|urlencode|dedent|getattr|open|aopen|remove|unlink|rmdir|rename|rmtree|copy|copyfile|copy2|copytree|move|listdir|scandir|urlopen|urlretrieve|request|fetch|get|post)$)(?!.*(valid|verif|check|ensure|assert|allow|safe|secure|sanitiz|confine|restrict|within))([a-z_]\w*|self(\.\w+)+)$
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
     pattern-sinks:
       - patterns:
           - pattern-either:

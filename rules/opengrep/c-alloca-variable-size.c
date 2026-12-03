@@ -28,3 +28,18 @@ void constant_math(void) {
     // ok: c-alloca-variable-size
     char *d = alloca(sizeof(struct item) * 8);
 }
+
+/* --- adversarial cases --- */
+void header_length(const struct pkt *p) {
+    // ruleid: c-alloca-variable-size
+    char *copy = alloca(p->len + 1);
+    // ruleid: c-alloca-variable-size
+    char *name = alloca(strlen(p->name) + 1);
+    // ok: c-alloca-variable-size
+    char *fixed = alloca(64);
+    // ok: c-alloca-variable-size
+    struct pkt *one = alloca(sizeof(struct pkt));
+    // ok: c-alloca-variable-size
+    char *page = alloca(PAGE_SIZE * 2);
+    use(copy, name, fixed, one, page);
+}

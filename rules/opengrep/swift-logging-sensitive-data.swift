@@ -52,3 +52,22 @@ final class LoginService {
         print("next page \(nextPageToken)")
     }
 }
+
+
+// --- the log text itself labels the value ---
+func logCardForm(numberField: UITextField, codeField: UITextField, vendorKey: String, total: Int) {
+    // ruleid: swift-logging-sensitive-data
+    NSLog("pinNo: %@", codeField.text ?? "")
+    // ruleid: swift-logging-sensitive-data
+    NSLog("card number: %@", numberField.text ?? "")
+    // ruleid: swift-logging-sensitive-data
+    print("encryption key is \(vendorKey)")
+    // ok: swift-logging-sensitive-data
+    print("spinner: \(total)")
+    // ok: swift-logging-sensitive-data
+    NSLog("shipping: %@", numberField.text ?? "")
+    // ok: swift-logging-sensitive-data
+    print("password field is empty")
+    // ok: swift-logging-sensitive-data
+    print("token refresh scheduled in \(total) s")
+}

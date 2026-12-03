@@ -59,3 +59,14 @@ class TokenService
         return JWT::decode($jwt, new Key(file_get_contents('/run/secrets/jwt.pub'), 'RS256'));
     }
 }
+
+// ---- Adversarial cases ----
+function adv5_jw1($p) {
+  // ruleid: php-jwt-hardcoded-secret
+  return \Firebase\JWT\JWT::encode($p, 'my-jwt-secret', 'HS256'); }
+function adv5_jw2($p) {
+  // ok: php-jwt-hardcoded-secret
+  return JWT::encode($p, $_ENV['JWT_SECRET'], 'HS256'); }
+function adv5_jw3($t) {
+  // ruleid: php-jwt-hardcoded-secret
+  return JWT::decode($t, new Key('s3cr3t-key-value', 'HS256')); }

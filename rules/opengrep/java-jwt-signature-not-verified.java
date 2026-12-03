@@ -45,4 +45,37 @@ public class Tokens {
         // ok: java-jwt-signature-not-verified
         return JWT.require(Algorithm.HMAC256(secret)).build().verify(token);
     }
+
+    // --- Generic parse() of jjwt before 0.12 ---
+
+    public Object genericParseWithKey(String token, String secret) {
+        // ruleid: java-jwt-signature-not-verified
+        Jwt jwt = Jwts.parser().setSigningKey(secret).parse(token);
+        return jwt.getBody();
+    }
+
+    public Object genericParseBuilder(String token, java.security.Key key) {
+        // ruleid: java-jwt-signature-not-verified
+        return Jwts.parserBuilder().setSigningKey(key).build().parse(token).getBody();
+    }
+
+    public Object genericParseTwoOptions(String token, java.security.Key key) {
+        // ruleid: java-jwt-signature-not-verified
+        return Jwts.parser().setAllowedClockSkewSeconds(30).setSigningKey(key).parse(token).getBody();
+    }
+
+    public Object signedOnly(String token, java.security.Key key) {
+        // ok: java-jwt-signature-not-verified
+        return Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token).getBody();
+    }
+
+    public Object currentApiRejectsUnsigned(String token, javax.crypto.SecretKey key) {
+        // ok: java-jwt-signature-not-verified
+        return Jwts.parser().verifyWith(key).build().parse(token).getPayload();
+    }
+
+    public Object otherParser(String text) {
+        // ok: java-jwt-signature-not-verified
+        return Json.parser().setLenient(true).parse(text);
+    }
 }

@@ -127,3 +127,25 @@ class Credentials:
 def test_signature(client):
     # ok: python-timing-unsafe-secret-comparison
     assert client.signature == "abc"
+
+
+def placeholder_checks(config, model, tokens, kept):
+    # Comparing a setting with the well-known placeholder is a configuration
+    # check, not the verification of a secret an attacker submits.
+    # ok: python-timing-unsafe-secret-comparison
+    if config["SECRET_KEY"] != CHANGE_ME_SECRET_KEY:
+        return True
+    # A model signature (input and output schema) is not a cryptographic one.
+    # ok: python-timing-unsafe-secret-comparison
+    if model.signature != inferred_signature:
+        return False
+    # ok: python-timing-unsafe-secret-comparison
+    if signature(tokens) != signature(kept):
+        return False
+    return None
+
+
+def admin_gate(auth_token, settings):
+    # ruleid: python-timing-unsafe-secret-comparison
+    if auth_token != settings.ADMIN_API_KEY:
+        raise PermissionError()

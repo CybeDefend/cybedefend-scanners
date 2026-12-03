@@ -183,3 +183,130 @@ object Http4sService {
       IO(conn.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + body + "'"))
     }
 }
+
+// --- Adversarial cases ---
+
+class Round5SqlController @Inject() (cc: ControllerComponents, conn: Connection, db: Database, jdbcTemplate: JdbcTemplate)
+    extends AbstractController(cc) {
+
+  def conditions(name: String, city: Option[String]) = Action { request =>
+    val parts = scala.collection.mutable.ListBuffer[String]()
+    parts += s"name = '$name'"
+    city.foreach(c => parts += s"city = '$c'")
+    val sql = "SELECT * FROM users WHERE " + parts.mkString(" AND ")
+    // ruleid: scala-sql-injection
+    conn.createStatement().executeQuery(sql)
+    Ok("done")
+  }
+
+  def builder(order: String) = Action { request =>
+    val sb = new StringBuilder("SELECT * FROM users ORDER BY ")
+    sb.append(order)
+    // ruleid: scala-sql-injection
+    conn.createStatement().executeQuery(sb.toString)
+    Ok("done")
+  }
+
+  def multiline(name: String) = Action { request =>
+    val sql =
+      s"""SELECT id
+         |FROM users
+         |WHERE name = '$name'""".stripMargin
+    // ruleid: scala-sql-injection
+    conn.prepareStatement(sql).executeQuery()
+    Ok("done")
+  }
+
+  def formatted(name: String) = Action { request =>
+    val sql = "SELECT id FROM users WHERE name = '%s'".format(name)
+    // ruleid: scala-sql-injection
+    conn.createStatement().executeQuery(sql)
+    Ok("done")
+  }
+
+  def springTemplate(name: String) = Action { request =>
+    // ruleid: scala-sql-injection
+    jdbcTemplate.queryForList(s"SELECT * FROM users WHERE name = '$name'")
+    Ok("done")
+  }
+
+  def springTemplateUpdate(name: String) = Action { request =>
+    // ruleid: scala-sql-injection
+    jdbcTemplate.update(s"DELETE FROM users WHERE name = '$name'")
+    Ok("done")
+  }
+
+  def optionDefault = Action { request =>
+    val sort = request.getQueryString("sort").getOrElse("id")
+    // ruleid: scala-sql-injection
+    db.run(sql"SELECT name FROM users ORDER BY #$sort".as[String])
+    Ok("done")
+  }
+
+  // --- negatives ---
+
+  def bound(name: String) = Action { request =>
+    // ok: scala-sql-injection
+    db.run(sql"SELECT name FROM users WHERE name = $name".as[String])
+    Ok("done")
+  }
+
+  def preparedBound(name: String) = Action { request =>
+    // ok: scala-sql-injection
+    val ps = conn.prepareStatement("SELECT id FROM users WHERE name = ?")
+    ps.setString(1, name)
+    Ok("done")
+  }
+
+  def matchAllowlist(order: String) = Action { request =>
+    val column = order match {
+      case "name"    => "name"
+      case "created" => "created_at"
+      case _         => "id"
+    }
+    // ok: scala-sql-injection
+    conn.createStatement().executeQuery("SELECT * FROM users ORDER BY " + column)
+    Ok("done")
+  }
+
+  def mapAllowlist(order: String) = Action { request =>
+    val column = SortColumns.getOrElse(order, "id")
+    // ok: scala-sql-injection
+    conn.createStatement().executeQuery(s"SELECT * FROM users ORDER BY $column")
+    Ok("done")
+  }
+
+  def setAllowlist(order: String) = Action { request =>
+    if (!allowedColumns.contains(order)) throw new IllegalArgumentException("bad column")
+    // ok: scala-sql-injection
+    conn.createStatement().executeQuery(s"SELECT * FROM users ORDER BY $order")
+    Ok("done")
+  }
+
+  def regexChecked(table: String) = Action { request =>
+    require(table.matches("[a-z_]+"), "bad table")
+    // ok: scala-sql-injection
+    conn.createStatement().executeQuery(s"SELECT count(*) FROM $table")
+    Ok("done")
+  }
+
+  def numeric(id: String) = Action { request =>
+    val n = id.toLong
+    // ok: scala-sql-injection
+    conn.createStatement().executeQuery(s"SELECT * FROM users WHERE id = $n")
+    Ok("done")
+  }
+
+  def placeholders(ids: Seq[String]) = Action { request =>
+    val marks = ids.map(_ => "?").mkString(",")
+    // ok: scala-sql-injection
+    val ps = conn.prepareStatement(s"SELECT * FROM users WHERE id IN ($marks)")
+    Ok("done")
+  }
+
+  def lookalike(q: String) = Action { request =>
+    // ok: scala-sql-injection
+    searchIndex.execute(s"title:$q")
+    Ok("done")
+  }
+}

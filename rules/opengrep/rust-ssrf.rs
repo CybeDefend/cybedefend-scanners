@@ -175,3 +175,42 @@ async fn refresh(client: &Client, url: &str) {
     // ok: rust-ssrf
     client.get(url).send().await.unwrap();
 }
+
+// ---- Adversarial cases ----
+
+async fn r5_builder(Query(q): Query<Fetch>) -> String {
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build().unwrap();
+    // ruleid: rust-ssrf
+    let resp = client.get(&q.url).send().await;
+    String::new()
+}
+
+async fn r5_host_format(Query(q): Query<Fetch>) -> String {
+    // The request chooses the host.
+    // ruleid: rust-ssrf
+    reqwest::get(format!("http://{}/health", q.host)).await;
+    String::new()
+}
+
+async fn r5_fixed_host(Query(q): Query<Fetch>) -> String {
+    // Only a path segment comes from the request.
+    // ok: rust-ssrf
+    reqwest::get(format!("https://api.example.com/users/{}", q.id)).await;
+    String::new()
+}
+
+async fn r5_allowlist(Query(q): Query<Fetch>) -> String {
+    let parsed = url::Url::parse(&q.url).unwrap();
+    if !ALLOWED_HOSTS.contains(&parsed.host_str().unwrap_or("")) {
+        return String::new();
+    }
+    // ok: rust-ssrf
+    reqwest::get(parsed).await;
+    String::new()
+}
+
+async fn r5_state_client(State(app): State<AppState>, Json(body): Json<Fetch>) -> String {
+    // ruleid: rust-ssrf
+    app.http_client.post(&body.url).json(&body).send().await;
+    String::new()
+}

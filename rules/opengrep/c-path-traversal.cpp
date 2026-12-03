@@ -32,3 +32,36 @@ void crow_routes(crow::SimpleApp &app) {
         return crow::response(200);
     });
 }
+
+void stream_opened_later(int sock) {
+    char name[256] = "/srv/files/";
+    size_t used = strlen(name);
+    recv(sock, name + used, sizeof(name) - used - 1, 0);
+    std::ifstream in;
+    // ruleid: c-path-traversal
+    in.open(name);
+    in.close();
+}
+
+void stream_opened_later_using(int sock) {
+    char name[256];
+    int got = recv(sock, name, sizeof(name) - 1, 0);
+    if (got <= 0) return;
+    name[got] = '\0';
+    ofstream out;
+    // ruleid: c-path-traversal
+    out.open((char *)name);
+    // ruleid: c-path-traversal
+    ifstream again(name);
+}
+
+void unrelated_open(int sock, Device &port) {
+    char name[64];
+    recv(sock, name, sizeof(name) - 1, 0);
+    /* open() of an object that is not a file stream */
+    // ok: c-path-traversal
+    port.open(name);
+    std::ifstream fixed;
+    // ok: c-path-traversal
+    fixed.open("/etc/service.conf");
+}

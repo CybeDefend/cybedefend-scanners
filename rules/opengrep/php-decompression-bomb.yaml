@@ -66,7 +66,7 @@ rules:
             ...
           }
       - pattern-not-inside: |
-          if (<... $STAT['size'] ...>) { ... }
+          if (<... $STAT['size'] ...>) { ... } else { ... }
           ...
     paths:
       exclude:

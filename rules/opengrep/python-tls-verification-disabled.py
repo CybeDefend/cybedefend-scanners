@@ -64,3 +64,11 @@ context.verify_mode = ssl.CERT_REQUIRED
 def from_settings(settings):
     # ok: python-tls-verification-disabled
     return requests.get("https://api.example.com", verify=settings.VERIFY_TLS, timeout=5)
+
+
+def more_tls(url):
+    # ok: python-tls-verification-disabled
+    first = requests.get(url, verify="/etc/ssl/private-ca.pem")
+    # ok: python-tls-verification-disabled
+    second = requests.get(url, verify=True)
+    return first, second

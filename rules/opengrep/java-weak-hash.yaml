@@ -19,6 +19,7 @@ rules:
               - pattern: MessageDigest.getInstance("$ALG", ...)
               - pattern: java.security.MessageDigest.getInstance("$ALG", ...)
               - pattern: DigestUtils.getDigest("$ALG")
+              - pattern: org.apache.commons.codec.digest.DigestUtils.getDigest("$ALG")
           - metavariable-regex:
               metavariable: $ALG
               regex: ^(?i)(md2|md4|md5|sha|sha-?1|sha-?0)$

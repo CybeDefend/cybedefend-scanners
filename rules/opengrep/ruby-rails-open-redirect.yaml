@@ -114,6 +114,24 @@ rules:
           - metavariable-regex:
               metavariable: $ATTR
               regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
+    # Calls that hand the same text back (params[:next].presence || root_path,
+    # params.fetch(:next), value.to_s.strip) keep the request value.
+    pattern-propagators:
+      - patterns:
+          - pattern: $CALL
+          # cheap text test first: without it every expression is tried as a call
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: (?s)^.*\.(presence|to_s|to_str|strip|lstrip|rstrip|chomp|squish|dup|clone|itself|freeze|fetch|dig|require|html_safe|force_encoding|scrub|unicode_normalize|downcase)(\(.*\))?\s*$
+          - metavariable-pattern:
+              metavariable: $CALL
+              patterns:
+                - pattern: $FROM.$SAME(...)
+                - metavariable-regex:
+                    metavariable: $SAME
+                    regex: ^(presence|to_s|to_str|strip|lstrip|rstrip|chomp|squish|dup|clone|itself|freeze|fetch|dig|require|html_safe|force_encoding|scrub|unicode_normalize|downcase)$
+        from: $FROM
+        to: $CALL
     pattern-sanitizers:
       # Conversions, allowlist lookups, booleans and sizes carry no request text.
       - patterns:
@@ -141,6 +159,26 @@ rules:
           - metavariable-regex:
               metavariable: $PRED
               regex: ^(?!(exist|exists|file|directory|readable|writable|executable|symlink|present|blank|nil|empty|start_with|end_with|match|any|all)\?$)\w+\?$
+          # a host check is handled further down (it clears the parsed URL itself)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!.*\.host(name)?$)
+          - focus-metavariable: $X
+      # A variable matched against a regular expression anchored at both ends, with
+      # no wildcard, is a validated value afterwards (raise unless id =~ /\A[\w-]+\z/).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.match?($RE)
+              - pattern: $X.match($RE)
+              - pattern: $X =~ $RE
+              - pattern: $X !~ $RE
+              - pattern: $RE.match?($X)
+              - pattern: $RE.match($X)
+              - pattern: $RE === $X
+          - metavariable-regex:
+              metavariable: $RE
+              regex: ^(/|%r\{)\\A(?!.*(\.[*+]|\[\^)).*\\z(/|\})[a-z]*$
           - focus-metavariable: $X
       # A value looked up in a constant table is the table's value, not the request's.
       - patterns:
@@ -164,7 +202,7 @@ rules:
               end
           - metavariable-regex:
               metavariable: $HELPER
-              regex: ^(?!(declared|get|post|put|patch|delete|head|options|route|route_param|resource|resources|namespace|group|segment|scope|respond_to|helpers|before|after|around|loop|lambda|proc|catch|tap|then|with_options|configure|transaction|params|cookies|request|session|response|format|sprintf|system|exec|spawn|open|eval|instance_eval|class_eval|module_eval|send|public_send|__send__|const_get|render|render_to_string|redirect_to|redirect|link_to|raw|send_file|erb|haml|slim|where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by|find_by_sql|count_by_sql|update_all|delete_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum|calculate|quote|binding|to)$)([a-z_]\w*[?!]?|Integer|Float)$
+              regex: ^(?!(send_data|puts|print|halt|json|body|declared|get|post|put|patch|delete|head|options|route|route_param|resource|resources|namespace|group|segment|scope|respond_to|helpers|before|after|around|loop|lambda|proc|catch|tap|then|with_options|configure|transaction|params|cookies|request|session|response|format|sprintf|system|exec|spawn|open|eval|instance_eval|class_eval|module_eval|send|public_send|__send__|const_get|render|render_to_string|redirect_to|redirect|link_to|raw|send_file|erb|haml|slim|where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by|find_by_sql|count_by_sql|update_all|delete_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum|calculate|quote|binding|to)$)([a-z_]\w*[?!]?|Integer|Float)$
       # A request value that the same method checks against an allowlist
       # (raise unless ALLOWED.include?(params[:sort])) or passes to a validator
       # (TopTopic.validate_period(period)) is treated as checked.
@@ -263,6 +301,52 @@ rules:
       - pattern: '"?#{$QUERY}"'
       - pattern: 'url_for(..., only_path: true, ...)'
       - pattern: '$P.merge(..., only_path: true, ...)'
+      # The host of the parsed URL is compared with an allowlist or a fixed host:
+      # the parsed object is checked afterwards, and so is the original string
+      # inside an `if` on that host.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $L.include?($U.host)
+              - pattern: $L.include?($U.hostname)
+              - pattern: $L.member?($U.host)
+              - pattern: $U.host == $H
+              - pattern: $U.hostname == $H
+              - pattern: $H == $U.host
+              - pattern: $U.host.in?(...)
+              - pattern: $U.host.end_with?(...)
+          - focus-metavariable: $U
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $U = URI.parse($X)
+                  ...
+              - pattern-inside: |
+                  $U = URI($X)
+                  ...
+              - pattern-inside: |
+                  $U = Addressable::URI.parse($X)
+                  ...
+          - pattern-inside: |
+              if <... $U.host ...>
+                ...
+              end
+          - pattern: $X
+      # A value appended after a literal path, query or fragment
+      # (dashboard_url + "?tab=" + tab) cannot change the host: the part before it is still checked.
+      - patterns:
+          - pattern-inside: $L + $X
+          - metavariable-regex:
+              metavariable: $L
+              regex: (?s)^(.*\+\s*)?["'](/[^/"']|\?|&|#)[^"']*["']$
+          - pattern: $X
+      # The usual local-path check: starts with one "/" and not with "//".
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.start_with?("/") && !$X.start_with?("//")
+              - pattern: $X.start_with?("/") && !$X.start_with?("//", ...)
+          - focus-metavariable: $X
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -272,7 +356,7 @@ rules:
           - metavariable-regex:
               metavariable: $URL
               # A hash of route options or a string starting with a local path stays on this host.
-              regex: ^(?!\{|:|"/[\w#]|"https?://[\w.-]+[/?:"]|"#\{(?![^}]*(params|request|cookies))[^}]*\}[/?]|"#\{request\.(protocol|scheme)\}(://)?(#\{(?![^}]*(params|request|cookies))[^}]*\}|[\w.-]+)(#|/|\?|:|"))
+              regex: ^(?!\{|:|"/[\w#]|"https?://[\w.-]+[/?:"]|"#\{(?![^}]*(params|request|cookies))[^}]*\}(://[\w.-]+)?[/?#]|"#\{request\.(protocol|scheme)\}(://)?(#\{(?![^}]*(params|request|cookies))[^}]*\}|[\w.-]+)(#|/|\?|:|"))
           - focus-metavariable: $URL
     # Request sources only exist in application code: test suites are not scanned
     # (their large top-level blocks are slow to analyse and hold no request handling).

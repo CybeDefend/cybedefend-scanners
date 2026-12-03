@@ -173,3 +173,91 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5PathTraversalController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  [HttpGet] public IActionResult Adv5Path1(string file) {
+    // ruleid: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllText(Path.Combine("/data", file))); }
+  [HttpGet] public IActionResult Adv5Path2(string file) {
+    // ok: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllText(Path.Combine("/data", Path.GetFileName(file)))); }
+  [HttpGet] public IActionResult Adv5Path3(string file) {
+    var full = Path.GetFullPath(Path.Combine("/data", file));
+    if (!full.StartsWith("/data/")) return BadRequest();
+    // ok: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllText(full)); }
+  [HttpGet] public IActionResult Adv5Path4(string file) {
+    // ruleid: csharp-path-traversal
+    using var r = new StreamReader("/data/" + file); return Ok(r.ReadToEnd()); }
+  [HttpGet] public IActionResult Adv5Path5(string file) {
+    // ruleid: csharp-path-traversal
+    return PhysicalFile(Path.Combine("/data", file), "application/octet-stream"); }
+  [HttpPost] public async Task<IActionResult> Adv5Path6(IFormFile upload) {
+    var dest = Path.Combine("/uploads", upload.FileName);
+    // ruleid: csharp-path-traversal
+    using var fs = new FileStream(dest, FileMode.Create); await upload.CopyToAsync(fs); return Ok(); }
+  [HttpPost] public async Task<IActionResult> Adv5Path7(IFormFile upload) {
+    var dest = Path.Combine("/uploads", Path.GetRandomFileName());
+    // ok: csharp-path-traversal
+    using var fs = new FileStream(dest, FileMode.Create); await upload.CopyToAsync(fs); return Ok(); }
+  [HttpGet] public IActionResult Adv5Path8(string file) {
+    var root = Path.GetFullPath("/data"); var full = Path.GetFullPath(Path.Combine(root, file));
+    if (Path.GetRelativePath(root, full).StartsWith("..")) return Forbid();
+    // ok: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllBytes(full)); }
+  [HttpGet] public IActionResult Adv5Path9(string file) {
+    // ruleid: csharp-path-traversal
+    System.IO.File.Delete("/data/" + file); return Ok(); }
+  [HttpGet] public IActionResult Adv5Path10(Guid id) {
+    // ok: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllText(Path.Combine("/data", id + ".json"))); }
+  [HttpGet] public IActionResult Adv5Path11(string file) {
+    // ruleid: csharp-path-traversal
+    var fi = new FileInfo(Path.Combine("/data", file)); return Ok(fi.OpenRead()); }
+  [HttpGet] public IActionResult Adv5Path12(string file) {
+    if (file.Contains("..")) return BadRequest();
+    // ok: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllText(Path.Combine("/data", file))); }
+  public IActionResult Adv5F1(string name) {
+    var root = Path.GetFullPath("/data"); var full = Path.GetFullPath(Path.Combine(root, name));
+    if (name == null || !full.StartsWith(root + Path.DirectorySeparatorChar)) return NotFound();
+    // ok: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllText(full)); }
+  public IActionResult Adv5F2(string name) {
+    var root = Path.GetFullPath("/data"); var full = Path.GetFullPath(Path.Combine(root, name));
+    // ok: csharp-path-traversal
+    if (System.IO.File.Exists(full) && full.StartsWith(root)) { return Ok(System.IO.File.ReadAllText(full)); }
+    return NotFound(); }
+  public IActionResult Adv5F3(string name) {
+    var root = Path.GetFullPath("/data"); var full = Path.GetFullPath(Path.Combine(root, name));
+    if (Path.GetRelativePath(root, full).StartsWith("..")) return Forbid();
+    // ok: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllBytes(full)); }
+  public IActionResult Adv5F4(string name) {
+    var root = Path.GetFullPath("/data"); var full = Path.GetFullPath(Path.Combine(root, name));
+    // ruleid: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllBytes(full)); }
+  public IActionResult Adv5F5(string name) {
+    // ok: csharp-path-traversal
+    using var r = new StreamReader(Request.Body); return Ok(r.ReadToEnd()); }
+  public IActionResult Adv5F6(IFormFile f) {
+    // ok: csharp-path-traversal
+    using var r = new StreamReader(f.OpenReadStream()); return Ok(r.ReadToEnd()); }
+  public IActionResult Adv5F7(string name) {
+    // ruleid: csharp-path-traversal
+    using var w = new StreamWriter(Path.Combine("/logs", name + ".log")); w.Write("x"); return Ok(); }
+  public IActionResult Adv5F8(string name) {
+    if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return BadRequest();
+    // ok: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllText(Path.Combine("/data", name))); }
+  public IActionResult Adv5F9(string name) {
+    if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-z0-9]+$")) return BadRequest();
+    // ok: csharp-path-traversal
+    return Ok(System.IO.File.ReadAllText(Path.Combine("/data", name))); }
+}

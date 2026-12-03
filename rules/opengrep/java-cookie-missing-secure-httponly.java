@@ -63,3 +63,36 @@ public class Cookies {
         response.addCookie(factory.sessionCookie());
     }
 }
+
+// Fully qualified servlet types.
+class FullyQualified_java_cookie_missing_secure_httponly {
+    public void insecureFlag(javax.servlet.http.HttpServletResponse response, String value) {
+        javax.servlet.http.Cookie cookie = new javax.servlet.http.Cookie("SomeCookie", value);
+        // ruleid: java-cookie-missing-secure-httponly
+        cookie.setSecure(false);
+        cookie.setHttpOnly(true);
+        cookie.setPath("/app");
+        response.addCookie(cookie);
+    }
+
+    public void noFlags(jakarta.servlet.http.HttpServletResponse response, String value) {
+        jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie("session", value);
+        // ruleid: java-cookie-missing-secure-httponly
+        response.addCookie(cookie);
+    }
+
+    public void secureFlags(javax.servlet.http.HttpServletResponse response, String value) {
+        javax.servlet.http.Cookie cookie = new javax.servlet.http.Cookie("SomeCookie", value);
+        cookie.setSecure(true);
+        cookie.setHttpOnly(true);
+        // ok: java-cookie-missing-secure-httponly
+        response.addCookie(cookie);
+    }
+
+    public void otherCookieClass(HttpClientContext context, String value) {
+        BasicClientCookie cookie = new BasicClientCookie("upstream", value);
+        // ok: java-cookie-missing-secure-httponly
+        cookie.setSecure(false);
+        context.getCookieStore().addCookie(cookie);
+    }
+}

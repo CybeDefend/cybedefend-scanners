@@ -48,6 +48,12 @@ rules:
                   tool(async ($ARGS, ...) => $BODY, {...})
               - pattern: |
                   new DynamicStructuredTool({..., func: async ($ARGS, ...) => $BODY, ...})
+              - pattern: |
+                  new DynamicStructuredTool({..., func: async function ($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  new DynamicTool({..., func: async function ($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  tool(async function ($ARGS, ...) { ... }, {...})
           - focus-metavariable: $ARGS
     pattern-sanitizers:
       - pattern: parseInt(...)
@@ -64,6 +70,10 @@ rules:
               - pattern: $LIST.has($VAL)
               - pattern: $LIST.indexOf($VAL)
               - pattern: $RE.test($VAL)
+          # a check on u.hostname clears the URL object (entry below), not the field
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
           - focus-metavariable: $VAL
       - pattern: encodeURIComponent(...)
       - by-side-effect: true
@@ -71,11 +81,19 @@ rules:
           - pattern-either:
               - pattern: $CHECK($VAL, ...)
               - pattern: $CHECK($VAL.$FIELD, ...)
-              - pattern: $LIST.includes($VAL.$FIELD)
-              - pattern: $LIST.has($VAL.$FIELD)
           - metavariable-regex:
               metavariable: $CHECK
               regex: (?i)^(this\.)?(\w+\.)*_*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|trusted|permitted|url|uri|host)\w*$
+          - focus-metavariable: $VAL
+      # a host allowlist checked on a field of the parsed URL
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL.$FIELD)
+              - pattern: $LIST.has($VAL.$FIELD)
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(host|hostname|origin|protocol)$
           - focus-metavariable: $VAL
       - patterns:
           - pattern-either:

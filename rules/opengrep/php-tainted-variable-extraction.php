@@ -38,3 +38,29 @@ function safe(array $row)
     $name = $_GET['name'] ?? '';
     return $params + [$name];
 }
+
+// ---- Adversarial cases ----
+function adv5_e1() {
+  // ruleid: php-tainted-variable-extraction
+  extract($_POST); }
+function adv5_e3() {
+  // ruleid: php-tainted-variable-extraction
+  parse_str($_SERVER['QUERY_STRING']); }
+function adv5_e4() {
+  // ruleid: php-tainted-variable-extraction
+  foreach ($_GET as $k => $v) { $$k = $v; } }
+function adv5_ve1() {
+  // ruleid: php-tainted-variable-extraction
+  foreach ($_GET as $k => $v) { $$k = $v; } }
+function adv5_ve2() {
+  // ok: php-tainted-variable-extraction
+  foreach ($_POST as $key => $value) { if (in_array($key, ['a', 'b'])) { $$key = $value; } } }
+function adv5_ve3($cfg) {
+  // ok: php-tainted-variable-extraction
+  foreach ($cfg as $k => $v) { $$k = $v; } }
+function adv5_ve4() {
+  // ruleid: php-tainted-variable-extraction
+  foreach ($_REQUEST as $k => $v) { ${$k} = trim($v); } }
+function adv5_ve5() {
+  // ok: php-tainted-variable-extraction
+  foreach ($_POST as $key => $value) { if (isset($defaults[$key])) { $$key = $value; } } }

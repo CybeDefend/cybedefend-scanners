@@ -50,3 +50,14 @@ public class Kdf {
         return new PBEKeySpec(pw);
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_crypto_pbkdf2_low_iteration_count {
+
+    void specs(char[] password, byte[] salt) {
+        // ruleid: java-crypto-pbkdf2-low-iteration-count
+        javax.crypto.spec.PBEKeySpec weak = new javax.crypto.spec.PBEKeySpec(password, salt, 1000, 256);
+        // ok: java-crypto-pbkdf2-low-iteration-count
+        javax.crypto.spec.PBEKeySpec strong = new javax.crypto.spec.PBEKeySpec(password, salt, 600000, 256);
+    }
+}

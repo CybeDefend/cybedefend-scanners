@@ -33,6 +33,34 @@ rules:
           - metavariable-regex:
               metavariable: $KEY
               regex: ^(['"][^'"]{4,}['"]|(self|static)::[A-Z][A-Z0-9_]*(KEY|SECRET|PASS\w*)[A-Z0-9_]*)$
+      # The key is a string literal held in a local variable.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $KEY = '...';
+                  ...
+              - pattern-inside: |
+                  $KEY = "...";
+                  ...
+          - pattern-not-inside: |
+              $KEY = '';
+              ...
+          - pattern-not-inside: |
+              $KEY = "";
+              ...
+          - pattern-not-inside: |
+              $KEY = $LITERAL;
+              ...
+              $KEY = $OTHER;
+              ...
+          - pattern-either:
+              - pattern: openssl_encrypt($DATA, $METHOD, $KEY, ...)
+              - pattern: openssl_decrypt($DATA, $METHOD, $KEY, ...)
+              - pattern: sodium_crypto_secretbox($MSG, $NONCE, $KEY)
+              - pattern: sodium_crypto_secretbox_open($MSG, $NONCE, $KEY)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^\$\w+$
     paths:
       exclude:
         - "**/tests/**"

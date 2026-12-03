@@ -138,3 +138,71 @@ async function action(request) {
   // ok: javascript-mongodb-operator-injection
   return User.findOne({ email });
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+
+app.post("/m1", async (req, res) => {
+  // ruleid: javascript-mongodb-operator-injection
+  const user = await User.findOne({ email: req.body.email, password: req.body.password });
+  res.json(user);
+});
+app.post("/m2", async (req, res) => {
+  const { username } = req.body;
+  // ruleid: javascript-mongodb-operator-injection
+  const user = await db.collection("users").findOne({ username });
+  res.json(user);
+});
+app.get("/m3", async (req, res) => {
+  // ruleid: javascript-mongodb-operator-injection
+  const items = await Item.find(req.query);
+  res.json(items);
+});
+app.post("/m4", async (req, res) => {
+  // ruleid: javascript-mongodb-operator-injection
+  await User.updateOne({ resetToken: req.body.token }, { password: hash });
+});
+app.post("/n1", async (req, res) => {
+  // ok: javascript-mongodb-operator-injection
+  const user = await User.findOne({ email: String(req.body.email) });
+  res.json(user);
+});
+app.post("/n2", async (req, res) => {
+  if (typeof req.body.email !== "string") return res.sendStatus(400);
+  // ok: javascript-mongodb-operator-injection
+  const user = await User.findOne({ email: req.body.email });
+  res.json(user);
+});
+app.get("/n3/:id", async (req, res) => {
+  // ok: javascript-mongodb-operator-injection
+  const user = await User.findOne({ _id: req.params.id });
+  res.json(user);
+});
+app.post("/n4", async (req, res) => {
+  // ok: javascript-mongodb-operator-injection
+  const user = await User.findOne({ email: { $eq: req.body.email } });
+  res.json(user);
+});
+app.post("/n5", async (req, res) => {
+  const { email } = loginSchema.parse(req.body);
+  // ok: javascript-mongodb-operator-injection
+  const user = await User.findOne({ email });
+  res.json(user);
+});
+app.post("/n6", async (req, res) => {
+  // ok: javascript-mongodb-operator-injection
+  const user = await prisma.user.findFirst({ where: { email: req.body.email } });
+  res.json(user);
+});
+
+// a handle whose name says it is a collection, legacy update()
+app.patch("/r5/reviews", async (req, res) => {
+  // ruleid: javascript-mongodb-operator-injection
+  const result = await db.reviewsCollection.update({ _id: req.body.id }, { $set: { message: "edited" } }, { multi: true });
+  res.json(result);
+});
+app.post("/r5/reviews/like", async (req, res) => {
+  const id = req.body.id;
+  // ruleid: javascript-mongodb-operator-injection
+  const review = await db.reviewsCollection.findOne({ _id: id });
+  res.json(review);
+});

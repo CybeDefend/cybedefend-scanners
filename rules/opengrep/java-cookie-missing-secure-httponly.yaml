@@ -13,35 +13,46 @@ rules:
       example through ResponseCookie) before addCookie, or configure the session
       cookie in server.servlet.session.cookie.*.
     pattern-either:
-      - pattern: (Cookie $C).setSecure(false)
-      - pattern: (Cookie $C).setHttpOnly(false)
+      - patterns:
+          - pattern-either:
+              - pattern: ($CTYPE $C).setSecure(false)
+              - pattern: ($CTYPE $C).setHttpOnly(false)
+          - metavariable-regex:
+              metavariable: $CTYPE
+              regex: ^((javax|jakarta)\.servlet\.http\.)?Cookie$
       - patterns:
           - pattern-inside: |
-              $C = new Cookie(...);
+              $C = new $CCLASS(...);
               ...
           - pattern: $RESP.addCookie($C)
+          - metavariable-regex:
+              metavariable: $CCLASS
+              regex: ^((javax|jakarta)\.servlet\.http\.)?Cookie$
           - pattern-not-inside: |
-              $C = new Cookie(...);
+              $C = new $CCLASS(...);
               ...
               $C.setMaxAge(0);
               ...
           - pattern-not-inside: |
-              $C = new Cookie(...);
+              $C = new $CCLASS(...);
               ...
               $C.setSecure(...);
               ...
       - patterns:
           - pattern-inside: |
-              $C = new Cookie(...);
+              $C = new $CCLASS(...);
               ...
           - pattern: $RESP.addCookie($C)
+          - metavariable-regex:
+              metavariable: $CCLASS
+              regex: ^((javax|jakarta)\.servlet\.http\.)?Cookie$
           - pattern-not-inside: |
-              $C = new Cookie(...);
+              $C = new $CCLASS(...);
               ...
               $C.setMaxAge(0);
               ...
           - pattern-not-inside: |
-              $C = new Cookie(...);
+              $C = new $CCLASS(...);
               ...
               $C.setHttpOnly(...);
               ...

@@ -20,3 +20,34 @@ class Viewer {
         webView.settings.allowFileAccessFromFileURLs = false
     }
 }
+
+class Round5WebViews {
+    fun applyBlock(webView: WebView) {
+        webView.settings.apply {
+            javaScriptEnabled = true
+            // ruleid: kotlin-android-webview-file-access
+            allowUniversalAccessFromFileURLs = true
+        }
+    }
+
+    fun withBlock(webView: WebView) {
+        with(webView.settings) {
+            // ruleid: kotlin-android-webview-file-access
+            allowFileAccessFromFileURLs = true
+        }
+    }
+
+    fun switchedOff(webView: WebView) {
+        webView.settings.apply {
+            // ok: kotlin-android-webview-file-access
+            allowUniversalAccessFromFileURLs = false
+            // ok: kotlin-android-webview-file-access
+            allowFileAccessFromFileURLs = false
+        }
+    }
+
+    fun fromFlag(webView: WebView, trustedContent: Boolean) {
+        // ok: kotlin-android-webview-file-access
+        webView.settings.allowFileAccess = trustedContent
+    }
+}

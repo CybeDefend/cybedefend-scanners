@@ -132,3 +132,25 @@ function sameRow(a, b) {
   // ok: javascript-timing-unsafe-secret-comparison
   return !!a.secret === !!b.secret;
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import crypto, { createCipheriv, randomBytes, createHash, timingSafeEqual } from "crypto";
+
+// ruleid: javascript-timing-unsafe-secret-comparison
+if (req.headers["x-api-key"] === API_KEY) next();
+// ruleid: javascript-timing-unsafe-secret-comparison
+if (signature !== expectedSignature) return res.sendStatus(401);
+// ruleid: javascript-timing-unsafe-secret-comparison
+if (hmac.digest("hex") == req.headers["x-hub-signature"]) ok();
+// ok: javascript-timing-unsafe-secret-comparison
+if (timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) ok();
+// ok: javascript-timing-unsafe-secret-comparison
+if (user.role === "admin") ok();
+// ok: javascript-timing-unsafe-secret-comparison
+if (typeof token !== "string") return;
+// ok: javascript-timing-unsafe-secret-comparison
+if (password === confirmPassword) ok();
+// ok: javascript-timing-unsafe-secret-comparison
+if (tokenType === "Bearer") ok();
+// ok: javascript-timing-unsafe-secret-comparison
+if (!apiKey || apiKey.length === 0) return;

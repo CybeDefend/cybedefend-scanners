@@ -255,3 +255,113 @@ function slim_route($request, $response, array $args)
     // todoruleid: php-tainted-sql-injection
     $this->pdo->query('SELECT * FROM items WHERE slug = ' . $args['slug']);
 }
+
+// ---- Adversarial cases ----
+function adv5_sql1($pdo) {
+  // ruleid: php-tainted-sql-injection
+  $id = $_GET['id']; $pdo->query("SELECT * FROM u WHERE id = $id"); }
+function adv5_sql2($pdo) {
+  // ok: php-tainted-sql-injection
+  $st = $pdo->prepare("SELECT * FROM u WHERE id = ?"); $st->execute([$_GET['id']]); }
+function adv5_sql3($mysqli) {
+  // ruleid: php-tainted-sql-injection
+  $name = $_POST['name']; $mysqli->query(sprintf("SELECT * FROM u WHERE n = '%s'", $name)); }
+function adv5_sql4($mysqli) {
+  // ok: php-tainted-sql-injection
+  $name = $mysqli->real_escape_string($_POST['name']); $mysqli->query("SELECT * FROM u WHERE n = '$name'"); }
+function adv5_sql5($pdo) {
+  // ok: php-tainted-sql-injection
+  $id = (int) $_GET['id']; $pdo->query("SELECT * FROM u WHERE id = $id"); }
+function adv5_sql6($pdo) {
+  // ok: php-tainted-sql-injection
+  $sort = in_array($_GET['sort'], ['name', 'date'], true) ? $_GET['sort'] : 'id'; $pdo->query("SELECT * FROM u ORDER BY $sort"); }
+function adv5_sql7($pdo) {
+  // ok: php-tainted-sql-injection
+  $map = ['n' => 'name', 'd' => 'created']; $col = $map[$_GET['sort']] ?? 'id'; $pdo->query("SELECT * FROM u ORDER BY $col"); }
+function adv5_sql8($pdo) {
+  // ruleid: php-tainted-sql-injection
+  $ids = implode(',', $_POST['ids']); $pdo->exec("DELETE FROM u WHERE id IN ($ids)"); }
+function adv5_sql9($pdo) {
+  // ok: php-tainted-sql-injection
+  $ids = implode(',', array_map('intval', $_POST['ids'])); $pdo->exec("DELETE FROM u WHERE id IN ($ids)"); }
+function adv5_sql10($pdo) {
+  // ruleid: php-tainted-sql-injection
+  $w = []; foreach ($_GET['f'] as $k => $v) { $w[] = "$k = '$v'"; } $pdo->query("SELECT * FROM u WHERE " . implode(' AND ', $w)); }
+function adv5_sql11($pdo) {
+  // ruleid: php-tainted-sql-injection
+  $q = "SELECT * FROM u WHERE 1=1"; if (isset($_GET['n'])) { $q .= " AND n = '" . $_GET['n'] . "'"; } $pdo->query($q); }
+function adv5_sql12($pdo) {
+  // ruleid: php-tainted-sql-injection
+  $st = $pdo->prepare("SELECT * FROM u WHERE n = '" . $_GET['n'] . "'"); $st->execute(); }
+function adv5_sql13($pdo) {
+  // ok: php-tainted-sql-injection
+  $o = strtoupper($_GET['dir']) === 'DESC' ? 'DESC' : 'ASC'; $pdo->query("SELECT * FROM u ORDER BY id $o"); }
+function adv5_sql14($pdo) {
+  // ok: php-tainted-sql-injection
+  switch ($_GET['sort']) { case 'name': $c = 'name'; break; default: $c = 'id'; } $pdo->query("SELECT * FROM u ORDER BY $c"); }
+function adv5_sql15($pdo) {
+  // ok: php-tainted-sql-injection
+  $id = $_GET['id']; if (!ctype_digit($id)) { http_response_code(400); exit; } $pdo->query("SELECT * FROM u WHERE id = $id"); }
+function adv5_sql16($pdo) {
+  // ok: php-tainted-sql-injection
+  $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT); $pdo->query("SELECT * FROM u WHERE id = $id"); }
+function adv5_sql17($pdo) {
+  // ruleid: php-tainted-sql-injection
+  $id = filter_input(INPUT_GET, 'id'); $pdo->query("SELECT * FROM u WHERE id = $id"); }
+function adv5_sql18($wpdb) {
+  // ruleid: php-tainted-sql-injection
+  $wpdb->get_results("SELECT * FROM {$wpdb->posts} WHERE post_title = '" . $_GET['t'] . "'"); }
+function adv5_sql19($wpdb) {
+  // ok: php-tainted-sql-injection
+  $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->posts} WHERE post_title = %s", $_GET['t'])); }
+function adv5_sql20($conn) {
+  // ruleid: php-tainted-sql-injection
+  $r = mysqli_query($conn, "SELECT * FROM u WHERE n = '" . $_COOKIE['n'] . "'"); }
+function adv5_sql21($pdo) {
+  // ok: php-tainted-sql-injection
+  $id = intval($_GET['id']); $q = "SELECT * FROM u WHERE id = " . $id; $pdo->query($q); }
+function adv5_sql22($pdo) {
+  // ok: php-tainted-sql-injection
+  $id = $_GET['id'] ?? ''; if (!preg_match('/^[0-9a-f-]{36}$/', $id)) { die(); } $pdo->query("SELECT * FROM u WHERE id = '$id'"); }
+function adv5_sql23($pdo) {
+  // ok: php-tainted-sql-injection
+  $n = $pdo->quote($_GET['n']); $pdo->query("SELECT * FROM u WHERE n = $n"); }
+function adv5_sql24($pdo) {
+  // ruleid: php-tainted-sql-injection
+  extract($_GET); $n = $_GET['n']; $pdo->query("SELECT * FROM u WHERE n = '{$n}'"); }
+function adv5_sql25($pdo) {
+  // ruleid: php-tainted-sql-injection
+  $n = $_GET['n'] ?: 'x'; $pdo->query('SELECT * FROM u WHERE n = "' . $n . '"'); }
+function adv5_sql26($db) {
+  // ruleid: php-tainted-sql-injection
+  $data = json_decode(file_get_contents('php://input'), true); $db->query("SELECT * FROM u WHERE n = '" . $data['n'] . "'"); }
+function adv5_sql27($pdo) {
+  // ruleid: php-tainted-sql-injection
+  $n = trim(strtolower($_GET['n'])); $pdo->query("SELECT * FROM u WHERE n = '$n'"); }
+function adv5_sql28($pdo) {
+  // ok: php-tainted-sql-injection
+  $limit = min(100, max(1, (int) ($_GET['limit'] ?? 10))); $pdo->query("SELECT * FROM u LIMIT $limit"); }
+function adv5_sql29($pdo) {
+  // ok: php-tainted-sql-injection
+  $n = addslashes($_GET['n']); $pdo->query("SELECT * FROM u WHERE n = '$n'"); }
+function adv5_xpath_receiver_is_not_sql($xp) {
+  // ok: php-tainted-sql-injection
+  $xp->query("//user[name='" . $_GET['n'] . "']"); }
+function adv5_validated_else_branch($pdo) {
+  $id = $_GET['id'];
+  if (ctype_digit($id)) {
+    // ok: php-tainted-sql-injection
+    $pdo->query("SELECT * FROM u WHERE id = $id");
+  } else {
+    http_response_code(400);
+  }
+}
+function adv5_rejected_then_used_in_else($conn) {
+  if (!preg_match('/^\d+$/', $_GET['user_id'])) {
+    echo 'Invalid user ID format.';
+  } else {
+    $id = $_GET['user_id'];
+    // ok: php-tainted-sql-injection
+    $result = mysqli_query($conn, "SELECT user_id FROM users WHERE user_id = '$id'");
+  }
+}

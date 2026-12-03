@@ -154,3 +154,122 @@ class FilesApp < Sinatra::Base
     send_file File.join(settings.public_folder, params[:name])
   end
 end
+
+# Adversarial cases (evasions and their safe twins).
+class Round5PathProbeController < ApplicationController
+  ROOT = Rails.root.join("storage", "docs").to_s
+
+  def a
+    # ruleid: ruby-path-traversal
+    send_file Rails.root.join("storage", "docs", params[:name])
+  end
+
+  def b
+    # ruleid: ruby-path-traversal
+    send_file "#{Rails.root}/storage/#{params[:name]}"
+    # ruleid: ruby-path-traversal
+    render plain: File.read(File.join(ROOT, params[:name]))
+  end
+
+  def pathname_chain
+    # ruleid: ruby-path-traversal
+    body = Rails.root.join("storage", params[:name]).read
+    # ruleid: ruby-path-traversal
+    lines = Pathname.new(ROOT).join(params[:name]).readlines
+    render plain: body + lines.join
+  end
+
+  def send_data_read
+    # ruleid: ruby-path-traversal
+    send_data File.binread("/srv/exports/" + params[:file]), filename: "export.csv"
+  end
+
+  def delete_it
+    # ruleid: ruby-path-traversal
+    FileUtils.rm_f(File.join("tmp/cache", params[:key]))
+    # ruleid: ruby-path-traversal
+    File.delete("tmp/cache/#{cookies[:cache_key]}")
+  end
+
+  def weak_strip
+    name = params[:name].gsub("../", "")
+    # ruleid: ruby-path-traversal
+    send_file File.join(ROOT, name)
+  end
+
+  def basename_ok
+    # ok: ruby-path-traversal
+    send_file File.join(ROOT, File.basename(params[:name]))
+    # ok: ruby-path-traversal
+    send_file Rails.root.join("storage", Pathname.new(params[:name]).basename)
+  end
+
+  def contain_ok
+    path = File.expand_path(params[:name], ROOT)
+    return head(:forbidden) unless path.start_with?(ROOT + "/")
+    # ok: ruby-path-traversal
+    send_file path
+  end
+
+  def contain_ok2
+    path = File.realpath(File.join(ROOT, params[:name]))
+    raise ActionController::RoutingError, "nope" unless path.start_with?(ROOT)
+    # ok: ruby-path-traversal
+    send_file path
+  end
+
+  def contain_ok3
+    path = Pathname.new(ROOT).join(params[:name]).cleanpath
+    if path.to_s.start_with?(ROOT)
+      # ok: ruby-path-traversal
+      send_file path
+    else
+      head :forbidden
+    end
+  end
+
+  def id_ok
+    # ok: ruby-path-traversal
+    send_file Rails.root.join("storage", "#{params[:id].to_i}.pdf")
+    doc = Document.find(params[:id])
+    # ok: ruby-path-traversal
+    send_file doc.file_path
+  end
+
+  def tempfile_ok
+    # ok: ruby-path-traversal
+    data = File.read(params[:doc].path)
+    # ok: ruby-path-traversal
+    data2 = File.read(params[:doc].tempfile.path)
+    # ok: ruby-path-traversal
+    data3 = params[:doc].read
+    render plain: data + data2 + data3
+  end
+
+  def allow_ok
+    name = %w[terms privacy].include?(params[:page]) ? params[:page] : "terms"
+    # ok: ruby-path-traversal
+    render plain: File.read(Rails.root.join("legal", "#{name}.md"))
+  end
+
+  def regex_ok
+    # Known limit: the check is on params[:name] itself, not on a variable.
+    return head(:bad_request) unless params[:name].match?(/\A[\w-]+\.pdf\z/)
+    # todook: ruby-path-traversal
+    send_file File.join(ROOT, params[:name])
+  end
+
+  def regex_var_ok
+    name = params[:name]
+    return head(:bad_request) unless name.match?(/\A[\w-]+\.pdf\z/)
+    # ok: ruby-path-traversal
+    send_file File.join(ROOT, name)
+  end
+
+  def regex_wildcard
+    name = params[:name]
+    return head(:bad_request) unless name.match?(/\A.+\.pdf\z/)
+    # ruleid: ruby-path-traversal
+    send_file File.join(ROOT, name)
+  end
+end

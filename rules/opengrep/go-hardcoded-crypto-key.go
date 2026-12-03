@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Annotated test file for go-hardcoded-crypto-key. Deliberately vulnerable: do not run.
 package crypto
 
@@ -70,4 +72,35 @@ func param(secret []byte, msg []byte) []byte {
 	m := hmac.New(sha256.New, secret)
 	m.Write(msg)
 	return m.Sum(nil)
+}
+
+// ---- Adversarial cases ----
+
+func r5LiteralAES(plaintext []byte) cipher.Block {
+	// ruleid: go-hardcoded-crypto-key
+	block, _ := aes.NewCipher([]byte("0123456789abcdef0123456789abcdef"))
+	return block
+}
+
+func r5EnvAES() cipher.Block {
+	key, _ := hex.DecodeString(os.Getenv("DATA_KEY"))
+	// ok: go-hardcoded-crypto-key
+	block, _ := aes.NewCipher(key)
+	return block
+}
+
+func r5ParamHMAC(key, msg []byte) []byte {
+	// ok: go-hardcoded-crypto-key
+	mac := hmac.New(sha256.New, key)
+	mac.Write(msg)
+	return mac.Sum(nil)
+}
+
+func r5LiteralHMAC(msg []byte) []byte {
+	// Known limit: HMAC keys are left out because public protocol constants (key-derivation
+	// labels) are passed the same way and cannot be told from a secret.
+	// todoruleid: go-hardcoded-crypto-key
+	mac := hmac.New(sha256.New, []byte("webhook-signing-secret"))
+	mac.Write(msg)
+	return mac.Sum(nil)
 }

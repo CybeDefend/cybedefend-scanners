@@ -246,3 +246,167 @@ fastifyApp.get("/out", async (request, reply) => {
   // ruleid: javascript-open-redirect
   return reply.redirect(request.query.url);
 });
+
+// ---- Adversarial cases (evasions and their safe twins)
+import { redirect } from "next/navigation";
+import { NextResponse } from "next/server";
+
+app.get("/d1", (req, res) => {
+  // ruleid: javascript-open-redirect
+  res.redirect(req.query.next);
+});
+app.get("/d2", (req, res) => {
+  const next = req.query.next || "/";
+  // ruleid: javascript-open-redirect
+  res.redirect(302, next);
+});
+app.get("/d3", (req, res) => {
+  // ruleid: javascript-open-redirect
+  res.redirect(`${req.query.returnTo}`);
+});
+app.get("/d4", (req, res) => {
+  // ruleid: javascript-open-redirect
+  res.redirect("https://" + req.query.host + "/welcome");
+});
+app.get("/d5", (req, res) => {
+  // ruleid: javascript-open-redirect
+  res.writeHead(302, { Location: req.query.url }).end();
+});
+app.get("/d6", (req, res) => {
+  // ruleid: javascript-open-redirect
+  res.status(302).location(req.query.url).end();
+});
+app.get("/d7", (req, res) => {
+  const { returnTo } = req.session;
+  // ok: javascript-open-redirect
+  res.redirect(returnTo || "/");
+});
+app.get("/d8", (req, res) => {
+  // a startsWith("/") check alone lets "//evil.example" through, kept as known limit
+  const next = req.query.next;
+  // a decode call nested in the sink argument on a local variable is not followed (function results are assumed safe in this rule)
+  // todoruleid: javascript-open-redirect
+  res.redirect(decodeURIComponent(next));
+});
+router.get("/d9", async (ctx) => {
+  // ruleid: javascript-open-redirect
+  ctx.redirect(ctx.query.next);
+});
+fastify.get("/d10", (request, reply) => {
+  // ruleid: javascript-open-redirect
+  reply.redirect(request.query.next);
+});
+hono.get("/d11", (c) => {
+  // ruleid: javascript-open-redirect
+  return c.redirect(c.req.query("next"));
+});
+export async function GET(request) {
+  const next = request.nextUrl.searchParams.get("next");
+  // ruleid: javascript-open-redirect
+  return NextResponse.redirect(next);
+}
+export async function POST(request) {
+  const next = new URL(request.url).searchParams.get("next");
+  // ruleid: javascript-open-redirect
+  return NextResponse.redirect(new URL(next));
+}
+export default async function LoginPage({ searchParams }) {
+  // ruleid: javascript-open-redirect
+  redirect(searchParams.callbackUrl);
+}
+export async function loader({ request }) {
+  const url = new URL(request.url);
+  // ruleid: javascript-open-redirect
+  return redirect(url.searchParams.get("redirectTo"));
+}
+// ---- safe twins
+app.get("/e1", (req, res) => {
+  // ok: javascript-open-redirect
+  res.redirect("/users/" + req.params.id);
+});
+app.get("/e2", (req, res) => {
+  // ok: javascript-open-redirect
+  res.redirect(`/search?q=${encodeURIComponent(req.query.q)}`);
+});
+app.get("/e3", (req, res) => {
+  const next = req.query.next;
+  if (!ALLOWED_REDIRECTS.includes(next)) return res.redirect("/");
+  // ok: javascript-open-redirect
+  res.redirect(next);
+});
+app.get("/e4", (req, res) => {
+  const target = new URL(req.query.next, BASE_URL);
+  if (target.origin !== new URL(BASE_URL).origin) return res.redirect("/");
+  // ok: javascript-open-redirect
+  res.redirect(target.toString());
+});
+app.get("/e5", (req, res) => {
+  // ok: javascript-open-redirect
+  res.redirect(req.originalUrl.replace(/\/+$/, "") || "/");
+});
+app.get("/e6", (req, res) => {
+  // ok: javascript-open-redirect
+  res.redirect(`${config.appUrl}/reset?token=${req.query.token}`);
+});
+export async function PUT(request) {
+  // ok: javascript-open-redirect
+  return NextResponse.redirect(new URL("/login", request.url));
+}
+app.get("/e8", (req, res) => {
+  const dest = ROUTES[req.query.page] ?? "/";
+  // ok: javascript-open-redirect
+  res.redirect(dest);
+});
+app.get("/e9", (req, res) => {
+  // ok: javascript-open-redirect
+  res.redirect("back");
+});
+app.get("/e10", (req, res) => {
+  const next = req.query.next;
+  if (typeof next === "string" && next.startsWith("/") && !next.startsWith("//")) {
+    // ok: javascript-open-redirect
+    return res.redirect(next);
+  }
+  res.redirect("/");
+});
+app.post("/acs", (req, res) => {
+  const relayState = req.body?.RelayState;
+  if (relayState && isLoginRedirectAllowed(relayState, providerName) === false) {
+    throw new InvalidPayloadError({ reason: "bad redirect" });
+  }
+  if (relayState) {
+    // ok: javascript-open-redirect
+    return res.redirect(relayState);
+  }
+  res.redirect("/");
+});
+app.post("/acs2", (req, res) => {
+  const relayState = req.body?.RelayState;
+  if (relayState) {
+    // ruleid: javascript-open-redirect
+    return res.redirect(relayState);
+  }
+  res.redirect("/");
+});
+app.get("/cb", (req, res) => {
+  const next = req.query.next;
+  if (!next || !ALLOWED.includes(next)) return res.redirect("/");
+  // ok: javascript-open-redirect
+  res.redirect(next);
+});
+
+// values read straight out of a submitted form or the query string
+export async function finishLogin(prev: unknown, formData: FormData) {
+  // ruleid: javascript-open-redirect
+  redirect(formData.get("next") as string);
+}
+export async function callback(request: Request) {
+  // ruleid: javascript-open-redirect
+  return Response.redirect(new URL(request.url).searchParams.get("returnTo"));
+}
+export async function callbackLocal(request: Request) {
+  const next = new URL(request.url).searchParams.get("returnTo") ?? "/";
+  if (!next.startsWith("/") || next.startsWith("//")) return Response.redirect(new URL("/", request.url));
+  // ok: javascript-open-redirect
+  return Response.redirect(new URL(next, request.url));
+}

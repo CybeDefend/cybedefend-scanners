@@ -5,6 +5,7 @@ package sample
 
 import (
 	"math/rand"
+	mrand "math/rand"
 	"time"
 )
 
@@ -51,4 +52,30 @@ func shuffleTokens(tokens []string) {
 	// The function name mentions tokens, but the shuffle only orders a list.
 	// todook: go-math-rand-secret
 	rand.Shuffle(len(tokens), func(i, j int) { tokens[i], tokens[j] = tokens[j], tokens[i] })
+}
+
+// ---- Adversarial cases ----
+
+func r5ResetToken() string {
+	b := make([]byte, 16)
+	for i := range b {
+		// ruleid: go-math-rand-secret
+		b[i] = letters[mrand.Intn(len(letters))]
+	}
+	token := string(b)
+	return token
+}
+
+func r5Jitter() time.Duration {
+	// Back-off jitter is not a secret.
+	// ok: go-math-rand-secret
+	return time.Duration(mrand.Intn(1000)) * time.Millisecond
+}
+
+func r5CryptoToken() string {
+	b := make([]byte, 16)
+	// ok: go-math-rand-secret
+	crand.Read(b)
+	token := hex.EncodeToString(b)
+	return token
 }

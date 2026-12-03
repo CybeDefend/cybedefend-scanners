@@ -112,3 +112,29 @@ class SafeConfig {
         return http.build()
     }
 }
+
+// --- Adversarial cases ---
+@Configuration
+class Round5Actuator {
+    @Bean
+    fun healthOnly(http: HttpSecurity): SecurityFilterChain {
+        http.authorizeHttpRequests {
+            // ok: kotlin-spring-actuator-permit-all
+            it.requestMatchers("/actuator/health").permitAll()
+            // ok: kotlin-spring-actuator-permit-all
+            it.requestMatchers(EndpointRequest.to(HealthEndpoint::class.java)).permitAll()
+            // ok: kotlin-spring-actuator-permit-all
+            it.requestMatchers(EndpointRequest.toAnyEndpoint()).hasRole("OPS")
+        }
+        return http.build()
+    }
+
+    @Bean
+    fun everything(http: HttpSecurity): SecurityFilterChain {
+        http.authorizeHttpRequests {
+            // ruleid: kotlin-spring-actuator-permit-all
+            it.requestMatchers("/actuator/**").permitAll()
+        }
+        return http.build()
+    }
+}

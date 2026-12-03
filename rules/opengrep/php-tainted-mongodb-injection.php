@@ -91,3 +91,17 @@ function not_mongo($repository)
     // ok: php-tainted-mongodb-injection
     return $repository->find($_GET['id']);
 }
+
+// ---- Adversarial cases ----
+function adv5_mg1($collection) {
+  // ruleid: php-tainted-mongodb-injection
+  return $collection->find(['user' => $_POST['user'], 'pass' => $_POST['pass']]); }
+function adv5_mg2($collection) {
+  // ok: php-tainted-mongodb-injection
+  return $collection->find(['user' => (string) $_POST['user']]); }
+function adv5_mg3($collection) {
+  // ruleid: php-tainted-mongodb-injection
+  return $collection->find(['$where' => "this.name == '" . $_GET['n'] . "'"]); }
+function adv5_mg4($collection) {
+  // ok: php-tainted-mongodb-injection
+  return $collection->find(['user' => ['$eq' => $_POST['user']]]); }

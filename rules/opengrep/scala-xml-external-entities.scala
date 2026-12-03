@@ -68,3 +68,61 @@ object Parsers {
     dbf.newDocumentBuilder().parse(in)
   }
 }
+
+// --- Adversarial cases ---
+
+object Round5Xml {
+  def doctypeAllowedExplicitly(in: java.io.InputStream) = {
+    val factory = DocumentBuilderFactory.newInstance()
+    // ruleid: scala-xml-external-entities
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false)
+    factory.newDocumentBuilder().parse(in)
+  }
+
+  def externalEntitiesOn(in: java.io.InputStream) = {
+    val spf = SAXParserFactory.newInstance()
+    // ruleid: scala-xml-external-entities
+    spf.setFeature("http://xml.org/sax/features/external-general-entities", true)
+    spf.newSAXParser().parse(in, handler)
+  }
+
+  def doctypeRefused(in: java.io.InputStream) = {
+    val factory = DocumentBuilderFactory.newInstance()
+    // ok: scala-xml-external-entities
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    // ok: scala-xml-external-entities
+    factory.newDocumentBuilder().parse(in)
+  }
+
+  def externalEntitiesOff(in: java.io.InputStream) = {
+    val spf = SAXParserFactory.newInstance()
+    // ok: scala-xml-external-entities
+    spf.setFeature("http://xml.org/sax/features/external-general-entities", false)
+    spf.newSAXParser().parse(in, handler)
+  }
+}
+
+object Round5Documents {
+  // ok: scala-xml-external-entities
+  def empty = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument()
+
+  // ruleid: scala-xml-external-entities
+  def parse(in: java.io.InputStream) = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in)
+}
+
+object Round5Readers {
+  def plain(input: InputSource, handler: ContentHandler): Unit = {
+    val reader = XMLReaderFactory.createXMLReader()
+    reader.setContentHandler(handler)
+    // ruleid: scala-xml-external-entities
+    reader.parse(input)
+  }
+
+  def hardened(input: InputSource, handler: ContentHandler): Unit = {
+    val reader = XMLReaderFactory.createXMLReader()
+    reader.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    reader.setContentHandler(handler)
+    // ok: scala-xml-external-entities
+    reader.parse(input)
+  }
+}

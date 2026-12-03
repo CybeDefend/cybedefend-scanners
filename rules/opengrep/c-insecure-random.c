@@ -58,3 +58,35 @@ unsigned long generate_session_key_id(void) {
     // ruleid: c-insecure-random
     return random();
 }
+
+
+/* --- adversarial cases --- */
+void fill_token(struct session *s) {
+    for (int i = 0; i < 16; i++) {
+        // ruleid: c-insecure-random
+        s->token[i] = "0123456789abcdef"[rand() % 16];
+    }
+}
+
+void fill_token_csprng(struct session *s) {
+    // ok: c-insecure-random
+    RAND_bytes(s->token, sizeof(s->token));
+    // ok: c-insecure-random
+    arc4random_buf(s->nonce, sizeof(s->nonce));
+}
+
+void unrelated_randomness(struct game *g) {
+    // ok: c-insecure-random
+    g->dice = rand() % 6 + 1;
+    // ok: c-insecure-random
+    int jitter_ms = rand() % 250;
+    // ok: c-insecure-random
+    g->shuffle_seed = random();
+    sleep_ms(jitter_ms);
+}
+
+unsigned make_session_id(void) {
+    // ruleid: c-insecure-random
+    unsigned session_id = (unsigned)rand() ^ (unsigned)time(NULL);
+    return session_id;
+}

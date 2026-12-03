@@ -70,3 +70,13 @@ export function emptyIv() {
   // ok: javascript-hardcoded-crypto-key
   return crypto.createCipheriv("aes-256-gcm", config.key, "");
 }
+
+// ---- Adversarial cases (evasions and their safe twins)
+import crypto, { createCipheriv, randomBytes, createHash, timingSafeEqual } from "crypto";
+
+// ruleid: javascript-hardcoded-crypto-key
+const s5 = crypto.createCipheriv("aes-256-cbc", "0123456789abcdef0123456789abcdef", iv);
+// ruleid: javascript-hardcoded-crypto-key
+const s6 = CryptoJS.AES.encrypt(data, "my-secret-passphrase").toString();
+// ok: javascript-hardcoded-crypto-key
+const s7 = crypto.createCipheriv("aes-256-cbc", Buffer.from(KEY_HEX, "hex"), iv);

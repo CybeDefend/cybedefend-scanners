@@ -190,3 +190,61 @@ class FrameworkSources_java_unsafe_deserialization {
         new ObjectInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(v)));
     }
 }
+
+// Fully qualified names, subclasses, other deserializers, look-ahead filters.
+class Round5_java_unsafe_deserialization {
+    public Object fqn(javax.servlet.http.HttpServletRequest request) throws Exception {
+        // ruleid: java-unsafe-deserialization
+        java.io.ObjectInputStream in = new java.io.ObjectInputStream(request.getInputStream());
+        return in.readObject();
+    }
+
+    public Object cookieValue(HttpServletRequest request) throws Exception {
+        for (javax.servlet.http.Cookie c : request.getCookies()) {
+            byte[] raw = java.util.Base64.getDecoder().decode(c.getValue());
+            // ruleid: java-unsafe-deserialization
+            return new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(raw)).readObject();
+        }
+        return null;
+    }
+
+    public Object xstreamFqn(HttpServletRequest request) {
+        com.thoughtworks.xstream.XStream xs = new com.thoughtworks.xstream.XStream();
+        // ruleid: java-unsafe-deserialization
+        return xs.fromXML(request.getParameter("payload"));
+    }
+
+    public Object snakeYamlFqn(HttpServletRequest request) {
+        // ruleid: java-unsafe-deserialization
+        return new org.yaml.snakeyaml.Yaml().load(request.getParameter("doc"));
+    }
+
+    public Object hessian(HttpServletRequest request) throws Exception {
+        // ruleid: java-unsafe-deserialization
+        HessianInput in = new HessianInput(request.getInputStream());
+        return in.readObject();
+    }
+
+    public Object filtered(HttpServletRequest request) throws Exception {
+        // ok: java-unsafe-deserialization
+        ValidatingObjectInputStream in = new ValidatingObjectInputStream(request.getInputStream());
+        in.accept(OrderDto.class);
+        return in.readObject();
+    }
+
+    public Object safeYaml(HttpServletRequest request) {
+        org.yaml.snakeyaml.Yaml yaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new LoaderOptions()));
+        // ok: java-unsafe-deserialization
+        return yaml.load(request.getParameter("doc"));
+    }
+
+    public Object json(HttpServletRequest request, com.fasterxml.jackson.databind.ObjectMapper mapper) throws Exception {
+        // ok: java-unsafe-deserialization
+        return mapper.readValue(request.getInputStream(), OrderDto.class);
+    }
+
+    public Object localFile() throws Exception {
+        // ok: java-unsafe-deserialization
+        return new java.io.ObjectInputStream(new java.io.FileInputStream("/var/cache/app/state.bin")).readObject();
+    }
+}

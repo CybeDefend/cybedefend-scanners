@@ -28,6 +28,8 @@ rules:
         patterns:
           - pattern-either:
               - pattern: fgets($BUF, $N, stdin)
+              - pattern: fgets($BUF + $OFF, $N, stdin)
+              - pattern: fgets(&$BUF[$OFF], $N, stdin)
               - pattern: gets($BUF)
               - pattern: getline(&$BUF, $N, stdin)
               - pattern: std::cin >> $BUF
@@ -55,6 +57,15 @@ rules:
     pattern-propagators:
       - patterns:
           - pattern: $COPY($DST, ..., $SRC, ...)
+          - metavariable-regex:
+              metavariable: $COPY
+              regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$
+        from: $SRC
+        to: $DST
+      - patterns:
+          - pattern-either:
+              - pattern: $COPY($DST + $OFF, ..., $SRC, ...)
+              - pattern: $COPY(&$DST[$OFF], ..., $SRC, ...)
           - metavariable-regex:
               metavariable: $COPY
               regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$

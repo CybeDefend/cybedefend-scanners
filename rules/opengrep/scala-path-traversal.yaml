@@ -25,10 +25,10 @@ rules:
                       - pattern: $REQ.$ACC(...)
                   - metavariable-regex:
                       metavariable: $REQ
-                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
                   - metavariable-regex:
                       metavariable: $ACC
-                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getHeader|getHeaders|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
               - patterns:
                   - pattern-either:
                       - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'
@@ -69,7 +69,7 @@ rules:
                       - pattern: '$REQ.body.validate[$T].fold($E, $X => $B)'
                   - metavariable-regex:
                       metavariable: $REQ
-                      regex: ^(req|request|httpRequest|httpReq|rq|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
                   - focus-metavariable: $X
               - pattern: $F.bindFromRequest(...)
               - pattern: params($K)
@@ -83,6 +83,30 @@ rules:
                       regex: ^(get|getOrElse|getAs|apply|lift|getOrElseUpdate|head|headOption)$
               - pattern: multiParams($K)
               - pattern: fileParams($K)
+    pattern-propagators:
+      # Option / collection combinators: the lambda parameter carries the value
+      # (request.getQueryString("q").map { q => ... }).
+      - pattern: $HOFRECV.map { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.map($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.fold($FOLDEMPTY, $LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
     pattern-sanitizers:
       - patterns:
           - pattern-either:
@@ -91,7 +115,43 @@ rules:
               - pattern: $O.$HOF(_.$CONV)
           - metavariable-regex:
               metavariable: $CONV
-              regex: ^(toInt|toLong|toShort|toByte|toDouble|toFloat|toBoolean|toIntOption|toLongOption|toDoubleOption|toBooleanOption|toShortOption|length|size|isEmpty|nonEmpty|isDefined|hashCode|contains|startsWith|endsWith|matches|equals|equalsIgnoreCase|exists|forall|count|indexOf)$
+              regex: ^(toInt|toLong|toShort|toByte|toDouble|toFloat|toBoolean|toIntOption|toLongOption|toDoubleOption|toBooleanOption|toShortOption|length|size|isEmpty|nonEmpty|isDefined|hashCode|endsWith|equals|equalsIgnoreCase|exists|forall|count|indexOf)$
+          # "matches" is not listed: that test cleans its operand by side effect
+          # (below), and a value sanitizer on the same call would switch that off.
+          - pattern-not-regex: (?i)\b[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted|column|sort|order|mapping|options|choices)\w*\.contains\b
+      # Early-exit validation: membership in an allowlist, or a regular
+      # expression test. The code after the test only sees an accepted value.
+      - patterns:
+          - pattern: $ALLOWSET.contains($LISTEDVALUE)
+          - metavariable-regex:
+              metavariable: $ALLOWSET
+              regex: (?i)^[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted|column|sort|order|mapping|options|choices)\w*$
+          - focus-metavariable: $LISTEDVALUE
+        by-side-effect: true
+      - patterns:
+          - pattern-either:
+              - pattern: $CHECKEDVALUE.matches($RE)
+              - pattern: $RE.matches($CHECKEDVALUE)
+              - pattern: $RE.pattern.matcher($CHECKEDVALUE)
+              - pattern: $RE.findFirstIn($CHECKEDVALUE)
+          - metavariable-regex:
+              metavariable: $CHECKEDVALUE
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKEDVALUE
+        by-side-effect: true
+      # The name was tested for "..", or the resolved path was compared with
+      # its base directory: the code after the test only sees an accepted path.
+      - patterns:
+          - pattern-either:
+              - pattern: $CHECKEDPATH.contains("..")
+              - pattern: $CHECKEDPATH.startsWith(...)
+              - pattern: $CHECKEDPATH.$CANON.startsWith(...)
+              - pattern: $CHECKEDPATH.$CANON().startsWith(...)
+          - metavariable-regex:
+              metavariable: $CHECKEDPATH
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKEDPATH
+        by-side-effect: true
       - patterns:
           - pattern: $N.$PARSE(...)
           - metavariable-regex:
@@ -121,8 +181,6 @@ rules:
               regex: (?i)^(?!.*(params|querystring|headers|cookies|body|form|data|query|args|fields|request|req|requests|client|http|ws|sttp|backend)$)[\w.]+$
       - patterns:
           - pattern-either:
-              - pattern-inside: if (<... $S.contains($A) ...>) $T
-              - pattern-inside: if (<... $S.contains($A) ...>) $T else $E
               - pattern-inside: if (<... $S.exists(...) ...>) $T
               - pattern-inside: |
                   $V match { case $P if <... $S.contains($A) ...> => $B }
@@ -219,6 +277,17 @@ rules:
                   - metavariable-regex:
                       metavariable: $BASE
                       regex: (?i)^\w*(path|dir|directory|root|base|folder|home|upload|storage)\w*$
+          # The path built here is compared with its base directory further down.
+          - pattern-not-inside: |
+              val $BUILT = $BUILTINIT
+              ...
+              if (<... $BUILT.startsWith(...) ...>) $CHECKTHEN
+              ...
+          - pattern-not-inside: |
+              val $BUILT = $BUILTINIT
+              ...
+              if (<... $BUILT.$CANON.startsWith(...) ...>) $CHECKTHEN
+              ...
           - pattern-not-inside: $Y.getFileName
           - pattern-not-inside: $Y.getFileName()
           - pattern-not-inside: $Y.getName

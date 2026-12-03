@@ -28,3 +28,14 @@ app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"] }
 
 // ok: javascript-helmet-protection-disabled
 fastify.register(require("@fastify/cors"), { credentials: false });
+
+// ---- More shapes
+import helmet from "helmet";
+
+// ---- helmet / templates
+// ruleid: javascript-helmet-protection-disabled
+app2.use(helmet({ contentSecurityPolicy: false }));
+// ruleid: javascript-helmet-protection-disabled
+app2.use(helmet({ frameguard: false, hsts: false }));
+// ok: javascript-helmet-protection-disabled
+app2.use(helmet());

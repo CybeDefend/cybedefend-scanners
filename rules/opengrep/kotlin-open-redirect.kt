@@ -221,3 +221,152 @@ fun notAHandler(request: OutgoingCall, response: jakarta.servlet.http.HttpServle
 }
 
 class OutgoingCall(val label: String)
+
+// --- Adversarial cases ---
+
+@Controller
+class Round5Redirects {
+
+    @GetMapping("/r5/add-header")
+    fun addHeader(@RequestParam next: String, response: HttpServletResponse) {
+        response.status = 302
+        // ruleid: kotlin-open-redirect
+        response.addHeader("Location", next)
+    }
+
+    @GetMapping("/r5/const-header")
+    fun headerConstant(@RequestParam next: String, response: HttpServletResponse) {
+        // ruleid: kotlin-open-redirect
+        response.setHeader(HttpHeaders.LOCATION, next)
+    }
+
+    @GetMapping("/r5/entity")
+    fun entityLocation(@RequestParam next: String): ResponseEntity<Void> =
+        // ruleid: kotlin-open-redirect
+        ResponseEntity.status(HttpStatus.FOUND).location(URI.create(next)).build()
+
+    @GetMapping("/r5/headers")
+    fun httpHeaders(@RequestParam next: String): ResponseEntity<Void> {
+        val headers = HttpHeaders()
+        // ruleid: kotlin-open-redirect
+        headers.location = URI.create(next)
+        return ResponseEntity(headers, HttpStatus.FOUND)
+    }
+
+    @GetMapping("/r5/mav")
+    fun modelAndView(@RequestParam next: String): ModelAndView =
+        // ruleid: kotlin-open-redirect
+        ModelAndView("redirect:$next")
+
+    @GetMapping("/r5/slash-only")
+    fun slashTestIsNotEnough(@RequestParam next: String, response: HttpServletResponse) {
+        if (!next.startsWith("/")) throw IllegalArgumentException("local paths only")
+        // ruleid: kotlin-open-redirect
+        response.sendRedirect(next)
+    }
+
+    @GetMapping("/r5/elvis")
+    fun elvis(@RequestParam(required = false) next: String?, response: HttpServletResponse) {
+        // ruleid: kotlin-open-redirect
+        response.sendRedirect(next ?: "/home")
+    }
+
+    @GetMapping("/r5/webflux")
+    fun webflux(@RequestParam next: String): Mono<ServerResponse> =
+        // ruleid: kotlin-open-redirect
+        ServerResponse.temporaryRedirect(URI.create(next)).build()
+
+    // --- negatives ---
+
+    @GetMapping("/r5/ok-local")
+    fun localPathChecked(@RequestParam next: String, response: HttpServletResponse) {
+        if (!next.startsWith("/") || next.startsWith("//")) throw IllegalArgumentException("local paths only")
+        // ok: kotlin-open-redirect
+        response.sendRedirect(next)
+    }
+
+    @GetMapping("/r5/ok-host")
+    fun hostChecked(@RequestParam next: String, response: HttpServletResponse) {
+        val host = URI(next).host
+        if (host != "www.example.org") throw IllegalArgumentException("foreign host")
+        // ok: kotlin-open-redirect
+        response.sendRedirect(next)
+    }
+
+    @GetMapping("/r5/ok-predicate")
+    fun predicate(@RequestParam next: String, response: HttpServletResponse) {
+        if (!isSafeRedirectTarget(next)) {
+            response.sendRedirect("/home")
+            return
+        }
+        // ok: kotlin-open-redirect
+        response.sendRedirect(next)
+    }
+
+    @GetMapping("/r5/ok-query")
+    fun queryValueOnly(@RequestParam q: String, response: HttpServletResponse) {
+        // ok: kotlin-open-redirect
+        response.sendRedirect("/search?q=" + q)
+    }
+
+    @GetMapping("/r5/ok-query-template")
+    fun queryValueTemplate(@RequestParam q: String): String =
+        // ok: kotlin-open-redirect
+        "redirect:/search?q=$q"
+
+    @GetMapping("/r5/ok-context")
+    fun contextPath(@RequestParam page: String, request: HttpServletRequest, response: HttpServletResponse) {
+        // ok: kotlin-open-redirect
+        response.sendRedirect(request.contextPath + "/pages/" + page)
+    }
+
+    @GetMapping("/r5/ok-allow")
+    fun allowlist(@RequestParam next: String, response: HttpServletResponse) {
+        if (next !in ALLOWED_TARGETS) throw IllegalArgumentException("unknown target")
+        // ok: kotlin-open-redirect
+        response.sendRedirect(next)
+    }
+
+    @GetMapping("/r5/ok-when")
+    fun mapped(@RequestParam section: String): String {
+        val target = when (section) {
+            "billing" -> "/account/billing"
+            else -> "/account"
+        }
+        // ok: kotlin-open-redirect
+        return "redirect:$target"
+    }
+
+    @GetMapping("/r5/ok-id")
+    fun entityId(@RequestParam id: Long): String =
+        // ok: kotlin-open-redirect
+        "redirect:/orders/$id"
+
+    companion object {
+        val ALLOWED_TARGETS = setOf("/home", "/account")
+    }
+}
+
+fun Route.round5TypedRoutes(database: Database) {
+    post("/r5/upload") {
+        val title = call.receiveParameters()["title"]!!
+        val id = database.addVideo(title)
+        // ok: kotlin-open-redirect
+        call.respondRedirect(application.href(VideoPage(id)))
+    }
+}
+
+@Controller
+class Round5Back {
+    @PostMapping("/r5/back")
+    fun backToReferer(request: HttpServletRequest, response: HttpServletResponse) {
+        // ok: kotlin-open-redirect
+        response.sendRedirect(request.getHeader("Referer"))
+    }
+
+    @PostMapping("/r5/forwarded")
+    fun otherHeader(request: HttpServletRequest, response: HttpServletResponse) {
+        // ruleid: kotlin-open-redirect
+        response.sendRedirect(request.getHeader("X-Return-To"))
+    }
+}

@@ -129,3 +129,132 @@ public class XmlParsers {
     }
 
 }
+
+// Fully qualified factories, var declarations, setFeature calls that do not protect.
+class Round5_java_xxe_unsafe_parser {
+    Object fqn(String xml) throws Exception {
+        javax.xml.parsers.DocumentBuilderFactory f = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        // ruleid: java-xxe-unsafe-parser
+        return f.newDocumentBuilder().parse(xml);
+    }
+
+    Object fqnStax(java.io.Reader in) throws Exception {
+        var xif = javax.xml.stream.XMLInputFactory.newInstance();
+        // ruleid: java-xxe-unsafe-parser
+        return xif.createXMLStreamReader(in);
+    }
+
+    Object fqnSax(java.io.InputStream in, org.xml.sax.helpers.DefaultHandler h) throws Exception {
+        // ruleid: java-xxe-unsafe-parser
+        javax.xml.parsers.SAXParser p = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
+        p.parse(in, h);
+        return h;
+    }
+
+    Object unrelatedFeature(java.io.InputStream in) throws Exception {
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+        f.setFeature("http://xml.org/sax/features/namespaces", true);
+        // Any setFeature call is taken as hardening: telling features apart across try blocks is not reliable.
+        // todoruleid: java-xxe-unsafe-parser
+        return f.newDocumentBuilder().parse(in);
+    }
+
+    Object doctypeExplicitlyAllowed(java.io.InputStream in) throws Exception {
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+        f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false);
+        // ruleid: java-xxe-unsafe-parser
+        return f.newDocumentBuilder().parse(in);
+    }
+
+    Object entitiesExplicitlyEnabled(java.io.InputStream in) throws Exception {
+        SAXReader reader = new SAXReader();
+        reader.setFeature("http://xml.org/sax/features/external-general-entities", true);
+        // ruleid: java-xxe-unsafe-parser
+        return reader.read(in);
+    }
+
+    Object fqnSafe(String xml) throws Exception {
+        javax.xml.parsers.DocumentBuilderFactory f = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        // ok: java-xxe-unsafe-parser
+        return f.newDocumentBuilder().parse(xml);
+    }
+
+    Object entitiesDisabled(java.io.InputStream in) throws Exception {
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+        f.setFeature("http://xml.org/sax/features/namespaces", true);
+        f.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        // ok: java-xxe-unsafe-parser
+        return f.newDocumentBuilder().parse(in);
+    }
+
+    Object featureNamedByConstant(java.io.InputStream in) throws Exception {
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+        f.setFeature("http://xml.org/sax/features/validation", false);
+        f.setFeature(XmlFeatures.DISALLOW_DOCTYPE, true);
+        // ok: java-xxe-unsafe-parser
+        return f.newDocumentBuilder().parse(in);
+    }
+
+    Object featureFromLocalConstant(java.io.InputStream in) throws Exception {
+        final String disallow = "http://apache.org/xml/features/disallow-doctype-decl";
+        SAXParserFactory f = SAXParserFactory.newInstance();
+        f.setFeature(disallow, true);
+        // ok: java-xxe-unsafe-parser
+        return f.newSAXParser();
+    }
+
+    Object protectedInOneBranchOnly(java.io.Reader in, boolean strict) throws Exception {
+        var xif = XMLInputFactory.newInstance();
+        if (strict) {
+            xif.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        }
+        // The protection is applied on one path only: the rule does not follow conditions.
+        // todoruleid: java-xxe-unsafe-parser
+        return xif.createXMLStreamReader(in);
+    }
+
+    Object unrelatedFactory(String xml) throws Exception {
+        // ok: java-xxe-unsafe-parser
+        return WidgetBuilderFactory.newInstance().newDocumentBuilder();
+    }
+
+    void xmlReaderDefault(org.xml.sax.InputSource source, org.xml.sax.ContentHandler handler) throws Exception {
+        XMLReader reader = XMLReaderFactory.createXMLReader();
+        reader.setContentHandler(handler);
+        // ruleid: java-xxe-unsafe-parser
+        reader.parse(source);
+    }
+
+    void xmlReaderHardened(org.xml.sax.InputSource source, org.xml.sax.ContentHandler handler) throws Exception {
+        XMLReader reader = XMLReaderFactory.createXMLReader();
+        reader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        reader.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        reader.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        reader.setContentHandler(handler);
+        // ok: java-xxe-unsafe-parser
+        reader.parse(source);
+    }
+
+    Object protectedBeforeBranch(java.io.Reader in, boolean pretty) throws Exception {
+        var xif = XMLInputFactory.newInstance();
+        xif.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        if (pretty) {
+            xif.setProperty(XMLInputFactory.IS_COALESCING, true);
+        }
+        // ok: java-xxe-unsafe-parser
+        return xif.createXMLStreamReader(in);
+    }
+
+    Object hardenedInsideTry(java.io.InputStream in) throws Exception {
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+        try {
+            f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        } catch (ParserConfigurationException e) {
+            throw new IllegalStateException(e);
+        }
+        // ok: java-xxe-unsafe-parser
+        return f.newDocumentBuilder().parse(in);
+    }
+}

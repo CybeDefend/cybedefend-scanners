@@ -17,6 +17,10 @@ rules:
           boolean verify(String $H, SSLSession $S) { return true; }
       - pattern: |
           public boolean verify(String $H, SSLSession $S) { return true; }
+      - pattern: |
+          boolean verify(String $H, javax.net.ssl.SSLSession $S) { return true; }
+      - pattern: |
+          public boolean verify(String $H, javax.net.ssl.SSLSession $S) { return true; }
       - patterns:
           - pattern: $X.$SET(($H, $S) -> true)
           - metavariable-regex:

@@ -64,3 +64,14 @@ public class Signing {
         return Jwts.builder().subject("u").signWith(Keys.hmacShaKeyFor(configuredSecret.getBytes(StandardCharsets.UTF_8))).compact();
     }
 }
+
+// Adversarial cases (fully qualified names, look-alikes, safe twins).
+class Round5_java_jwt_hardcoded_secret {
+
+    void keys() {
+        // ruleid: java-jwt-hardcoded-secret
+        com.auth0.jwt.algorithms.Algorithm a = com.auth0.jwt.algorithms.Algorithm.HMAC256("another-hardcoded-secret");
+        // ok: java-jwt-hardcoded-secret
+        com.auth0.jwt.algorithms.Algorithm b = com.auth0.jwt.algorithms.Algorithm.HMAC256(System.getenv("JWT_SECRET"));
+    }
+}

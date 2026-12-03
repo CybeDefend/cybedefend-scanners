@@ -29,3 +29,13 @@ func good(data: Data, key: SymmetricKey) throws -> Data {
     // ok: swift-cipher-ecb-mode
     return try AES.GCM.seal(data, using: key).combined!
 }
+
+
+// --- adversarial cases ---
+func blockOptions(padded: Bool) -> CCOptions {
+    // ok: swift-cipher-ecb-mode
+    let cbc = CCOptions(kCCOptionPKCS7Padding)
+    // ruleid: swift-cipher-ecb-mode
+    let ecb = CCOptions(kCCOptionPKCS7Padding | kCCOptionECBMode)
+    return padded ? cbc : ecb
+}

@@ -95,8 +95,10 @@ rules:
         patterns:
           - pattern-either:
               - pattern: $LIST.contains(URI.create($U).getHost())
+              - pattern: $LIST.contains(java.net.URI.create($U).getHost())
               - pattern: $LIST.contains(new URI($U).getHost())
               - pattern: $LIST.contains(new URL($U).getHost())
+              - pattern: $LIST.contains(new java.net.URL($U).getHost())
           - focus-metavariable: $U
       - by-side-effect: true
         patterns:
@@ -109,10 +111,15 @@ rules:
       - patterns:
           - pattern-either:
               - pattern: new URL($U).openConnection(...)
+              - pattern: new java.net.URL($U).openConnection(...)
               - pattern: new URL($U).openStream()
+              - pattern: new java.net.URL($U).openStream()
               - pattern: (URL $U).openConnection(...)
+              - pattern: (java.net.URL $U).openConnection(...)
               - pattern: (URL $U).openStream()
+              - pattern: (java.net.URL $U).openStream()
               - pattern: URI.create($U).toURL()
+              - pattern: java.net.URI.create($U).toURL()
               - patterns:
                   - pattern: $R.$HTTP($U, ...)
                   - metavariable-regex:
@@ -129,8 +136,10 @@ rules:
               - pattern: WebClient.create($U)
               - pattern: HttpRequest.newBuilder($U)
               - pattern: HttpRequest.newBuilder(URI.create($U))
+              - pattern: HttpRequest.newBuilder(java.net.URI.create($U))
               - pattern: HttpRequest.newBuilder().uri($U)
               - pattern: HttpRequest.newBuilder().uri(URI.create($U))
+              - pattern: HttpRequest.newBuilder().uri(java.net.URI.create($U))
               - pattern: (HttpRequest.Builder $B).uri($U)
               - pattern: new Request.Builder().url($U)
               - pattern: (Request.Builder $B).url($U)

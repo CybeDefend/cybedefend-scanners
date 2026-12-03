@@ -74,3 +74,20 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5AntiforgeryDisabledController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  private readonly HttpClient _http; private static readonly string[] AllowedTools = { "git", "ls" };
+  private readonly IMongoCollection<BsonDocument> _users; private readonly SignInManager<User> _signIn;
+  public void Adv5Af1(MvcOptions o) {
+    // ruleid: csharp-antiforgery-disabled
+    o.Filters.Add(new IgnoreAntiforgeryTokenAttribute()); }
+  public void Adv5Af2(MvcOptions o) {
+    // ok: csharp-antiforgery-disabled
+    o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()); }
+}

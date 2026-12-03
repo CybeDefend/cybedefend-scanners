@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Annotated test file for go-mcp-tool-path-traversal. Deliberately vulnerable: do not run.
 package tools
 
@@ -102,4 +104,33 @@ func handleFixed(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 func notATool(path string) ([]byte, error) {
 	// ok: go-mcp-tool-path-traversal
 	return os.ReadFile(path)
+}
+
+// ---- Adversarial cases ----
+
+func r5ReadNote(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	name, _ := request.RequireString("name")
+	// ruleid: go-mcp-tool-path-traversal
+	data, err := os.ReadFile(filepath.Join(notesDir, name))
+	if err != nil {
+		return nil, err
+	}
+	return mcp.NewToolResultText(string(data)), nil
+}
+
+func r5ReadNoteLocal(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	name, _ := request.RequireString("name")
+	if !filepath.IsLocal(name) {
+		return mcp.NewToolResultError("invalid name"), nil
+	}
+	// ok: go-mcp-tool-path-traversal
+	data, _ := os.ReadFile(filepath.Join(notesDir, name))
+	return mcp.NewToolResultText(string(data)), nil
+}
+
+func r5ReadNoteBase(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	name := filepath.Base(request.GetString("name", ""))
+	// ok: go-mcp-tool-path-traversal
+	data, _ := os.ReadFile(filepath.Join(notesDir, name))
+	return mcp.NewToolResultText(string(data)), nil
 }

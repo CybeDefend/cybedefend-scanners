@@ -33,6 +33,16 @@ rules:
           - pattern-not: openssl_encrypt($D, $M, $K, $O, "", ...)
       - patterns:
           - pattern-inside: |
+              $IV = str_repeat(...);
+              ...
+          - pattern-not-inside: |
+              $IV = str_repeat(...);
+              ...
+              $IV = $OTHER;
+              ...
+          - pattern: openssl_encrypt($D, $M, $K, $O, $IV, ...)
+      - patterns:
+          - pattern-inside: |
               $IV = '...';
               ...
           - pattern-not-inside: |

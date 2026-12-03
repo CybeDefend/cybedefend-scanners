@@ -64,6 +64,8 @@ rules:
       exclude:
         - "**/test/**"
         - "*_test.exs"
+        - "**/bench/**"
+        - "**/benchmarks/**"
     metadata:
       cwe:
         - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"

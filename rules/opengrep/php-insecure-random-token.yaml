@@ -21,6 +21,9 @@ rules:
           - pattern: $V = <... str_shuffle(...) ...>
           - pattern: $V = <... array_rand(...) ...>
           - pattern: $V = <... microtime(...) ...>
+          - pattern: $V .= <... rand(...) ...>
+          - pattern: $V .= <... mt_rand(...) ...>
+          - pattern: $V .= <... array_rand(...) ...>
       - metavariable-regex:
           metavariable: $V
           regex: '(?i).*(token|secret|passw(or)?d|nonce|salt|csrf|xsrf|api_?key|apikey|otp|session_?id|reset_?(code|key|hash)|activation_?(code|key)|verification_?(code|key)|auth_?(code|key)|signature).*'

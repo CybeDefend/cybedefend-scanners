@@ -39,3 +39,18 @@ void more(EVP_MD_CTX *mctx, EVP_PKEY *pkey, EVP_PKEY_CTX *pctx, X509_REQ *req, R
     // ok: c-weak-hash-signature
     EVP_DigestSignInit(mctx, NULL, NULL, NULL, pkey);
 }
+
+
+/* --- adversarial cases --- */
+int sign_legacy_or_modern(EVP_MD_CTX *ctx, EVP_PKEY *key, X509 *cert) {
+    // ruleid: c-weak-hash-signature
+    int a = EVP_DigestSignInit(ctx, NULL, EVP_sha1(), NULL, key);
+    // ok: c-weak-hash-signature
+    int b = EVP_DigestSignInit(ctx, NULL, EVP_sha256(), NULL, key);
+    // ok: c-weak-hash-signature
+    int c = X509_sign(cert, key, EVP_sha384());
+    /* a plain digest for a cache key is not a signature */
+    // ok: c-weak-hash-signature
+    const EVP_MD *etag = EVP_md5();
+    return a + b + c + (etag != NULL);
+}

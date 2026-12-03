@@ -280,3 +280,130 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5SqlInjectionController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  [HttpGet] public IActionResult Adv5Sql1(string name) {
+    var q = "SELECT * FROM u WHERE n = '" + name + "'";
+    // ruleid: csharp-sql-injection
+    using var cmd = new SqlCommand(q, _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql2(string name) {
+    // ruleid: csharp-sql-injection
+    var cmd = _conn.CreateCommand(); cmd.CommandText = string.Format("SELECT * FROM u WHERE n = '{0}'", name); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql3(string name) {
+    // ruleid: csharp-sql-injection
+    var sql = $"SELECT * FROM u WHERE n = '{name}'"; return Ok(_db.Users.FromSqlRaw(sql).ToList()); }
+  [HttpGet] public IActionResult Adv5Sql4(string name) {
+    // ok: csharp-sql-injection
+    return Ok(_db.Users.FromSqlInterpolated($"SELECT * FROM u WHERE n = {name}").ToList()); }
+  [HttpGet] public IActionResult Adv5Sql5(string name) {
+    // ok: csharp-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM u WHERE n = @n", _conn); cmd.Parameters.AddWithValue("@n", name); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql6(string sort) {
+    if (!Allowed.Contains(sort)) return BadRequest();
+    // ok: csharp-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM u ORDER BY " + sort, _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql7(string sort) {
+    var col = sort switch { "name" => "name", "date" => "created", _ => "id" };
+    // ok: csharp-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM u ORDER BY " + col, _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql8(string name) {
+    // ruleid: csharp-sql-injection
+    return Ok(_conn.Query<User>("SELECT * FROM u WHERE n = '" + name + "'")); }
+  [HttpGet] public IActionResult Adv5Sql9(string name) {
+    // ok: csharp-sql-injection
+    return Ok(_conn.Query<User>("SELECT * FROM u WHERE n = @name", new { name })); }
+  [HttpGet] public IActionResult Adv5Sql10(string name) {
+    var sb = new System.Text.StringBuilder("SELECT * FROM u WHERE n = '"); sb.Append(name); sb.Append("'");
+    // ruleid: csharp-sql-injection
+    var cmd = new SqlCommand(sb.ToString(), _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql11(string name) {
+    // ruleid: csharp-sql-injection
+    _db.Database.ExecuteSqlRaw("DELETE FROM u WHERE n = '" + name + "'"); return Ok(); }
+  [HttpGet] public IActionResult Adv5Sql12(string name) {
+    var w = name != null ? " WHERE n = '" + name + "'" : "";
+    // ruleid: csharp-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM u" + w, _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql13(int id) {
+    // ok: csharp-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM u WHERE id = " + id, _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql14(string id) {
+    if (!int.TryParse(id, out var n)) return BadRequest();
+    // ok: csharp-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM u WHERE id = " + n, _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql15(string id) {
+    if (!Guid.TryParse(id, out var g)) return BadRequest();
+    // ok: csharp-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM u WHERE id = '" + g + "'", _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql16(string name) {
+    // ruleid: csharp-sql-injection
+    var cmd = new SqlCommand(string.Concat("SELECT * FROM u WHERE n = '", name, "'"), _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql17(string name) {
+    var q = "SELECT * FROM u WHERE 1=1"; q += " AND n = '" + name + "'";
+    // ruleid: csharp-sql-injection
+    var cmd = new SqlCommand(q, _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql18() {
+    var name = Request.Query["name"].ToString();
+    // ruleid: csharp-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM u WHERE n = '" + name + "'", _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpPost] public IActionResult Adv5Sql19([FromBody] SearchDto dto) {
+    // ruleid: csharp-sql-injection
+    var cmd = new SqlCommand("SELECT * FROM u WHERE n = '" + dto.Name + "'", _conn); return Ok(cmd.ExecuteScalar()); }
+  [HttpGet] public IActionResult Adv5Sql20(string name) {
+    // ruleid: csharp-sql-injection
+    return Ok(_db.Users.FromSqlRaw("SELECT * FROM u WHERE n = '" + name + "'").ToList()); }
+  public IActionResult Adv5Al1(string sort) {
+    if (!Allowed.Contains(sort)) return BadRequest();
+    // ok: csharp-sql-injection
+    return Ok(new SqlCommand("SELECT * FROM u ORDER BY " + sort, _conn)); }
+  public IActionResult Adv5Al2(string sort) {
+    if (sort == null || !Allowed.Contains(sort)) return BadRequest();
+    // ok: csharp-sql-injection
+    return Ok(new SqlCommand("SELECT * FROM u ORDER BY " + sort, _conn)); }
+  public IActionResult Adv5Al3(string sort) {
+    if (sort != null && Allowed.Contains(sort)) {
+      // ok: csharp-sql-injection
+      return Ok(new SqlCommand("SELECT * FROM u ORDER BY " + sort, _conn)); }
+    return BadRequest(); }
+  public IActionResult Adv5Al4(string sort) {
+    if (Blocked.Contains(sort)) return BadRequest();
+    // ruleid: csharp-sql-injection
+    return Ok(new SqlCommand("SELECT * FROM u ORDER BY " + sort, _conn)); }
+  public IActionResult Adv5Al5(string sort, string other) {
+    if (!Allowed.Contains(other)) return BadRequest();
+    // ruleid: csharp-sql-injection
+    return Ok(new SqlCommand("SELECT * FROM u ORDER BY " + sort, _conn)); }
+  public IActionResult Adv5Al6(string sort) {
+    if (Allowed.Contains(sort, StringComparer.OrdinalIgnoreCase)) {
+      // ok: csharp-sql-injection
+      return Ok(new SqlCommand("SELECT * FROM u ORDER BY " + sort, _conn)); }
+    return BadRequest(); }
+  public IActionResult Adv5Al7(string sort) {
+    if (!string.IsNullOrEmpty(sort) && !Allowed.Contains(sort)) return BadRequest();
+    // ok: csharp-sql-injection
+    return Ok(new SqlCommand("SELECT * FROM u ORDER BY " + sort, _conn)); }
+}
+
+// ---- Adversarial cases: stored data, link builders, static helpers ----
+public class Adv5SqlInjectionBController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  public IActionResult Adv5Ef1(string name) {
+    // ruleid: csharp-sql-injection
+    return Ok(_db.Users.FromSqlRaw("SELECT * FROM u WHERE n = '" + name + "'").ToList()); }
+  public IActionResult Adv5Ef2(string name) {
+    // ruleid: csharp-sql-injection
+    _db.Database.ExecuteSqlRaw("DELETE FROM u WHERE n = '" + name + "'"); return Ok(); }
+  public IActionResult Adv5Ef3(string id) {
+    var user = _db.Users.Find(id);
+    // ok: csharp-sql-injection
+    return Ok(_db.Users.FromSqlRaw("SELECT * FROM u WHERE team = '" + user.Team + "'").ToList()); }
+}

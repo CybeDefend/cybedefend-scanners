@@ -77,3 +77,27 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5RegexRedosController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Redos1(string input) {
+    // ruleid: csharp-regex-redos
+    var ok = Regex.IsMatch(input, "^(a+)+$"); }
+  void Adv5Redos2(string input) {
+    // ok: csharp-regex-redos
+    var ok = Regex.IsMatch(input, "^(a+)+$", RegexOptions.None, TimeSpan.FromSeconds(1)); }
+  void Adv5Redos3(string input) {
+    // ok: csharp-regex-redos
+    var ok = Regex.IsMatch(input, "^[a-z]+$"); }
+  void Adv5Redos4(string input) {
+    // ruleid: csharp-regex-redos
+    var re = new Regex(@"^(\w+\s?)*$"); re.IsMatch(input); }
+  void Adv5Redos5(string input) {
+    // ok: csharp-regex-redos
+    var re = new Regex("^(a+)+$", RegexOptions.NonBacktracking); }
+}

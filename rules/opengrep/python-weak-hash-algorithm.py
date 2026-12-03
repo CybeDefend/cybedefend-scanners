@@ -48,3 +48,13 @@ def strong_by_name(data):
 def strong_pycryptodome(data):
     # ok: python-weak-hash-algorithm
     return SHA256.new(data).hexdigest()
+
+
+def more_digests(data):
+    # ruleid: python-weak-hash-algorithm
+    first = hashlib.new("md5", data)
+    # ok: python-weak-hash-algorithm
+    second = hashlib.md5(data, usedforsecurity=False)
+    # ok: python-weak-hash-algorithm
+    third = hashlib.sha256(data)
+    return first, second, third

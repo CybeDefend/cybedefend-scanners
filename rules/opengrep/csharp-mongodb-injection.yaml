@@ -33,6 +33,8 @@ rules:
                   public $R $M(..., $T $P, ...) { ... }
               - pattern-not-inside: |
                   public $R $M(..., [FromServices] $T $P, ...) { ... }
+              - pattern-not-inside: |
+                  public static $R $M(...) { ... }
               - metavariable-regex:
                   metavariable: $T
                   regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
@@ -164,6 +166,65 @@ rules:
           - pattern: $X.Count
           - pattern: $X.Length
           - pattern: $X.Count()
+          - pattern: $X.ToFileTime()
+          - pattern: $X.ToUnixTimeSeconds()
+          - pattern: $X.ToUnixTimeMilliseconds()
+          - pattern: $X.Ticks
+      # A record looked up by key, or read through an EF context, is stored
+      # data: not the request value that selected it.
+      - patterns:
+          - pattern: $OBJ.$LOOKUPBY(...)
+          - metavariable-regex:
+              metavariable: $LOOKUPBY
+              regex: ^(Get|Find|Fetch|Load|Lookup|Retrieve|Read)\w*By[A-Z]\w*$
+      - patterns:
+          - pattern: $EFCTX.$EFM(...)
+          - metavariable-regex:
+              metavariable: $EFCTX
+              regex: (?i)^(this\.)?_?(db|ctx|dbctx|context|\w*dbcontext)\.(?!(Request|Response|Session|Items|User|Connection|Features|HttpContext|Database)$)\w+$
+          - metavariable-regex:
+              metavariable: $EFM
+              regex: ^(?!FromSql|SqlQuery|ExecuteSql)\w+$
+      # Membership in a fixed set or enum: an allowlist check on the value.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $ALLOWED.Contains($X)
+              - pattern: $ALLOWED.Contains($X, $CMP)
+              - pattern: $ALLOWED.ContainsKey($X)
+              - pattern: Array.IndexOf($ALLOWED, $X)
+              - pattern: Array.Exists($ALLOWED, $PRED)
+          - metavariable-regex:
+              metavariable: $ALLOWED
+              regex: (?i)^(?!.*(block|deny|denied|black|forbid|banned|disallow|invalid|reserved|bad|unsafe|danger))[\w.]+$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: Enum.IsDefined(typeof($E), $X)
+              - pattern: Enum.IsDefined($ET, $X)
+          - focus-metavariable: $X
+      # The same check when it is not the first operand of the condition.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $LEFT && $ALLOWED.Contains($X, ...) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LEFT || !$ALLOWED.Contains($X, ...) ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $LEFT || !$ALLOWED.Contains($X, ...) ...>) $STMT;
+                  ...
+              - pattern-inside: |
+                  if (<... $LEFT && !$ALLOWED.Contains($X, ...) ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $LEFT && !$ALLOWED.Contains($X, ...) ...>) $STMT;
+                  ...
+          - metavariable-regex:
+              metavariable: $ALLOWED
+              regex: (?i)^(?!.*(block|deny|denied|black|forbid|banned|disallow|invalid|reserved|bad|unsafe|danger))[\w.]+$
+          - pattern: $X
       - patterns:
           - pattern: $LOOKUP(...)
           - metavariable-regex:

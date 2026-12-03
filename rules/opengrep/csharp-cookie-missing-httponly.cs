@@ -41,3 +41,21 @@ namespace Samples
         }
     }
 }
+
+// ---- Adversarial cases ----
+public class Adv5CookieMissingHttponlyController : Controller
+{
+  private readonly HttpClient _client; private readonly HttpClient http; private readonly IHttpClientFactory _factory;
+  private readonly SqlConnection _conn; private readonly AppDb _db; private readonly IConfiguration _cfg;
+  private static readonly string[] Allowed = { "name", "date" };
+  private static readonly HashSet<string> Blocked = new() { "x" };
+  void Adv5Cookie1(HttpResponse resp, string v) {
+    // ruleid: csharp-cookie-missing-httponly
+    resp.Cookies.Append("session", v, new CookieOptions { HttpOnly = false, Secure = false }); }
+  void Adv5Cookie2(HttpResponse resp, string v) {
+    // ok: csharp-cookie-missing-httponly
+    resp.Cookies.Append("session", v, new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict }); }
+  void Adv5Cookie4(HttpResponse resp, string v) {
+    // ruleid: csharp-cookie-missing-httponly
+    var o = new CookieOptions(); o.Secure = false; resp.Cookies.Append("sid", v, o); }
+}

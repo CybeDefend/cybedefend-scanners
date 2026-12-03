@@ -56,3 +56,14 @@ class Vault
         return sodium_crypto_secretbox($msg, $nonce, $key);
     }
 }
+
+// ---- Adversarial cases ----
+function adv5_hk1($d) {
+  // ruleid: php-hardcoded-crypto-key
+  return openssl_encrypt($d, 'aes-256-cbc', 'my-secret-encryption-key-123456', 0, $iv); }
+function adv5_hk2($d) {
+  // ok: php-hardcoded-crypto-key
+  return openssl_encrypt($d, 'aes-256-cbc', getenv('APP_KEY'), 0, $iv); }
+function adv5_hk3($d) {
+  // ruleid: php-hardcoded-crypto-key
+  $key = 'hardcodedkey0123456789abcdef0123'; return openssl_decrypt($d, 'aes-256-gcm', $key, 0, $iv, $tag); }

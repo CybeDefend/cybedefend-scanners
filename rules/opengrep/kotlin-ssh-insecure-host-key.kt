@@ -57,3 +57,24 @@ class Deployer {
         client.start()
     }
 }
+
+// --- Adversarial cases ---
+object Round5Ssh {
+    fun strict(session: Session) {
+        // ok: kotlin-ssh-insecure-host-key
+        session.setConfig("StrictHostKeyChecking", "yes")
+    }
+
+    fun knownHosts(ssh: SSHClient) {
+        // ok: kotlin-ssh-insecure-host-key
+        ssh.loadKnownHosts()
+        // ok: kotlin-ssh-insecure-host-key
+        ssh.addHostKeyVerifier("SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG")
+    }
+
+    fun properties() {
+        val config = Properties()
+        // ruleid: kotlin-ssh-insecure-host-key
+        config["StrictHostKeyChecking"] = "no"
+    }
+}
