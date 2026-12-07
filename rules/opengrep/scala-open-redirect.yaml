@@ -1,0 +1,306 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-open-redirect
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      Request data is used as the target of an HTTP redirect: Play
+      Redirect(url), Akka or Pekko HTTP redirect(url, status), a Scalatra
+      redirect, an http4s Location header or HttpServletResponse.sendRedirect.
+      An attacker sends a link to your trusted domain that bounces the victim to
+      a site of their choice, which makes phishing pages and stolen OAuth codes
+      or tokens far more convincing. Redirect only to a path inside your
+      application (starting with a single /), to a URL built with Play's reverse
+      router (routes.Controller.action()), or to a host checked against an
+      allowlist; fall back to a fixed page otherwise.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $REQ.$ACC
+                      - pattern: $REQ.$ACC(...)
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                  - metavariable-regex:
+                      metavariable: $ACC
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT.async { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT($BP) { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT.async($BP) { ... }'
+                  - metavariable-regex:
+                      metavariable: $ACT
+                      regex: ^(Action|\w+Action|Open\w*|Auth\w*|Secure\w*|Secured\w*|Scoped\w*|Authenticated\w*|Authorized\w*|UserAware\w*)$
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|BigDecimal|BigInt|UUID|java\.util\.UUID|Call|play\.api\.mvc\.Call|LocalDate|LocalDateTime|Instant|DateTime|Option\[(Int|Long|Boolean|Double|UUID)\]|Seq\[(Int|Long)\]|List\[(Int|Long)\])$)
+                  - focus-metavariable: $P
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$DIR(...) { $X => ... }'
+                      - pattern: '$DIR(...) { ($X, $Y) => ... }'
+                      - pattern: '$DIR(...) { ($Y, $X) => ... }'
+                      - pattern: '$DIR { $X => ... }'
+                  - metavariable-regex:
+                      metavariable: $DIR
+                      regex: ^(parameter|parameters|parameterMap|parameterMultiMap|parameterSeq|formField|formFields|formFieldMap|formFieldMultiMap|formFieldSeq|headerValueByName|optionalHeaderValueByName|headerValue|optionalHeaderValue|headerValuePF|optionalHeaderValuePF|cookie|optionalCookie|entity|path|pathPrefix|pathSuffix|rawPathPrefix|pathPrefixTest|extractUri|extractRequest|extractRequestEntity|extractUnmatchedPath|extractMatchedPath|extractDataBytes|extractStrictEntity|fileUpload|fileUploadAll|storeUploadedFile|storeUploadedFiles|uploadedFile|toStrictEntity)$
+                  - pattern-not: '$DIR(<... IntNumber ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... LongNumber ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... JavaUUID ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Int] ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Long] ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Boolean] ...>) { $X => ... }'
+                  - focus-metavariable: $X
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$REQ.decode[$T] { $X => ... }'
+                      - pattern: '$REQ.as[$T].flatMap { $X => ... }'
+                      - pattern: '$REQ.as[$T].map { $X => ... }'
+                      - pattern: '$REQ.body.file($N).map { $X => ... }'
+                      - pattern: '$REQ.body.file($N).foreach { $X => ... }'
+                      - pattern: '$F.bindFromRequest(...).fold($E, $X => $B)'
+                      - pattern: '$REQ.body.validate[$T].fold($E, $X => $B)'
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                  - focus-metavariable: $X
+              - pattern: $F.bindFromRequest(...)
+              - pattern: params($K)
+              - patterns:
+                  - pattern-either:
+                      - pattern: params.$GET(...)
+                      - pattern: multiParams.$GET(...)
+                      - pattern: fileParams.$GET(...)
+                  - metavariable-regex:
+                      metavariable: $GET
+                      regex: ^(get|getOrElse|getAs|apply|lift|getOrElseUpdate|head|headOption)$
+              - pattern: multiParams($K)
+              - pattern: fileParams($K)
+    pattern-propagators:
+      # Option / collection combinators: the lambda parameter carries the value
+      # (request.getQueryString("q").map { q => ... }).
+      - pattern: $HOFRECV.map { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.map($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.fold($FOLDEMPTY, $LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+    pattern-sanitizers:
+      # Sending the user back to the page they came from: the Referer is set
+      # by the browser, not by the link an attacker hands out.
+      - pattern: $REFREQ.headers.get("Referer")
+      - pattern: $REFREQ.headers.get("referer")
+      - pattern: $REFREQ.headers.get(HeaderNames.REFERER)
+      - pattern: $REFREQ.headers.get(REFERER)
+      - pattern: $REFREQ.headers("Referer")
+      - pattern: $REFREQ.getHeader("Referer")
+      - pattern: $REFREQ.getHeader("referer")
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$CONV
+              - pattern: $X.$CONV(...)
+              - pattern: $O.$HOF(_.$CONV)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(toInt|toLong|toShort|toByte|toDouble|toFloat|toBoolean|toIntOption|toLongOption|toDoubleOption|toBooleanOption|toShortOption|length|size|isEmpty|nonEmpty|isDefined|hashCode|contains|startsWith|endsWith|equals|equalsIgnoreCase|exists|forall|count|indexOf)$
+          # "matches" is not listed: that test cleans its operand by side effect
+          # (below), and a value sanitizer on the same call would switch that off.
+          - pattern-not-regex: (?i)\b[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted|column|sort|order|mapping|options|choices)\w*\.contains\b
+      # Early-exit validation: membership in an allowlist, or a regular
+      # expression test. The code after the test only sees an accepted value.
+      - patterns:
+          - pattern: $ALLOWSET.contains($LISTEDVALUE)
+          - metavariable-regex:
+              metavariable: $ALLOWSET
+              regex: (?i)^[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted|column|sort|order|mapping|options|choices)\w*$
+          - focus-metavariable: $LISTEDVALUE
+        by-side-effect: true
+      - patterns:
+          - pattern-either:
+              - pattern: $CHECKEDVALUE.matches($RE)
+              - pattern: $RE.matches($CHECKEDVALUE)
+              - pattern: $RE.pattern.matcher($CHECKEDVALUE)
+              - pattern: $RE.findFirstIn($CHECKEDVALUE)
+          - metavariable-regex:
+              metavariable: $CHECKEDVALUE
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKEDVALUE
+        by-side-effect: true
+      - patterns:
+          - pattern: $N.$PARSE(...)
+          - metavariable-regex:
+              metavariable: $N
+              regex: ^(Integer|Long|java\.lang\.Long|java\.lang\.Integer|Short|Double|java\.lang\.Double|UUID|java\.util\.UUID|BigInt|BigDecimal|Instant|LocalDate)$
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(parseInt|parseLong|parseShort|parseDouble|valueOf|fromString|parse|apply)$
+      - patterns:
+          - pattern-either:
+              - pattern: $M.get($K)
+              - pattern: $M.getOrElse($K, ...)
+              - pattern: $M.apply($K)
+              - pattern: $M($K)
+          - metavariable-regex:
+              metavariable: $M
+              regex: (?i)^\w*(allow|permit|valid|whitelist|safe|known|column|sort|order|mapping|supported|lookup)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $M.get($K)
+              - pattern: $M.getOrElse($K, $D)
+          - metavariable-regex:
+              metavariable: $K
+              regex: ^[a-z_][\w.]*$
+          - metavariable-regex:
+              metavariable: $M
+              regex: (?i)^(?!.*(params|querystring|headers|cookies|body|form|data|query|args|fields|request|req|requests|client|http|ws|sttp|backend)$)[\w.]+$
+      - patterns:
+          - pattern-either:
+              - pattern-inside: if (<... $S.exists(...) ...>) $T
+              - pattern-inside: |
+                  $V match { case $P if <... $S.contains($A) ...> => $B }
+          - metavariable-regex:
+              metavariable: $S
+              regex: (?i)^\w*(allow|white|permit|valid|whitelist|safe|known|trusted|supported|accepted|column|sort|order|mapping|options|choices)\w*$
+          - pattern: $Y
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(\w+\.)*(check|validat|sanitiz|safe|clean|verify|ensure)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $F($A)
+              - pattern: $F($A, $B)
+              - pattern: $F($A, $B, $C)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(?!getFrom)(get|build|make|create|resolve|compute|find|lookup|load|fetch|read)[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^[\w.]+$
+      - patterns:
+          - pattern: $O.$F(...)
+          - metavariable-regex:
+              metavariable: $O
+              regex: ^[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^[a-z]\w*(Path|Url|Uri|Link|Dir|Directory)$
+
+      - pattern-regex: \bs"\$\{(?:[A-Z]\w*|config\w*|conf|settings|appConfig)\.[\w.()]+\}/[^"]*"
+      - pattern-regex: \bs"/(?![/\\])[^"]*"
+      - patterns:
+          - pattern: '"$LIT" + $X'
+          - metavariable-regex:
+              metavariable: $LIT
+              regex: ^(/[^/\\]|https?://[\w.-]+(:\d+)?/)
+      - pattern-regex: \bs"https?://[\w.-]+(:\d+)?/[^"]*"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: if (<... $X.startsWith("/") ...>) $T
+              - pattern-inside: if (<... $X.startsWith("/") ...>) $T else $E
+              - pattern-inside: if (<... $C($X) ...>) $T
+              - pattern-inside: if (<... $C($X) ...>) $T else $E
+              - pattern-inside: if (<... $O.$C($X) ...>) $T
+              - pattern-inside: if (<... $O.$C($X) ...>) $T else $E
+          # The operand of an allowlist test is cleaned by side effect (above).
+          - pattern-not-inside: $ANYSET.contains(...)
+          - pattern: $X
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(\w+\.)*(isSafe\w*|isLocal\w*|isRelative\w*|isValid\w*|isAllowed\w*|safe\w*Url|sanitize\w*|validate\w*)$
+      # The URL of the request itself, with the host the client already used.
+      - pattern: $ANYREQ.getRequestURL
+      - pattern: $ANYREQ.getRequestURL()
+      # The raw query string can only be appended to a target, it is not one.
+      - pattern: $ANYREQ.rawQueryString
+      # The application's own base URL followed by a constant path: the
+      # request value cannot change the host.
+      - patterns:
+          - pattern-either:
+              - pattern: $OWNBASE + "$LIT" + $X
+              - pattern: $OWNBASE + "$LIT" + $X + $X2
+              - pattern: $OWNBASE + "$LIT" + $X + $X2 + $X3
+          - metavariable-regex:
+              metavariable: $OWNBASE
+              regex: (?i)^[\w.]*(base|root|context|site|app|server|public|external|canonical)\w*(url|uri|path)$
+          - metavariable-regex:
+              metavariable: $LIT
+              regex: ^/
+      # Option.fold whose two branches are local paths.
+      - patterns:
+          - pattern: $OPT.fold($LOCALDEFAULT)($LP => $LOCALBODY)
+          - metavariable-regex:
+              metavariable: $LOCALDEFAULT
+              regex: ^s?"/(?![/\\])
+          - metavariable-regex:
+              metavariable: $LOCALBODY
+              regex: ^s?"/(?![/\\])
+      # Play reverse routes build a local URL of the application.
+      - pattern: routes.$CTRL.$ACTION(...)
+      - pattern: $PKG.routes.$CTRL.$ACTION(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Redirect($U, ...)
+              - pattern: Results.Redirect($U, ...)
+              - pattern: SeeOther($U)
+              - pattern: Found($U)
+              - pattern: MovedPermanently($U)
+              - pattern: TemporaryRedirect($U)
+              - pattern: PermanentRedirect($U)
+              - pattern: $RESULT.withHeaders(..., "Location" -> $U, ...)
+              - pattern: $RESULT.withHeaders(..., LOCATION -> $U, ...)
+              - pattern: $RESULT.withHeaders(..., HeaderNames.LOCATION -> $U, ...)
+              - pattern: redirect($U, ...)
+              - pattern: Location(Uri.unsafeFromString($U))
+              - pattern: Location(Uri.fromString($U).$G(...))
+              - pattern: Location(Uri.unsafeParse($U))
+              - pattern: Location($U)
+              - pattern: $RESP.sendRedirect($U)
+              - pattern: $RESP.setHeader("Location", $U)
+          # The host of the target is compared or looked up before the call.
+          - pattern-not-inside: |
+              val $HOSTVAR = $HOSTURL.getHost
+              ...
+          - pattern-not-inside: |
+              val $HOSTVAR = $HOSTURL.getHost()
+              ...
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost ...>) $HOSTTHEN
+              ...
+          - focus-metavariable: $U
+    metadata:
+      cwe:
+        - "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/601.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
+        - https://www.playframework.com/documentation/latest/ScalaResults
+      technology: [scala, play, akka-http, http4s, scalatra]

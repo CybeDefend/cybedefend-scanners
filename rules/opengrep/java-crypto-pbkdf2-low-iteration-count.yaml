@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-crypto-pbkdf2-low-iteration-count
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A password-based key (PBEKeySpec or PBEParameterSpec) is derived with
+      fewer than 100,000 iterations. The iteration count is the only thing that
+      slows down an attacker who has the hash or the encrypted data and tests
+      candidate passwords offline on GPUs: a low count makes guessing common
+      passwords fast. Use at least 600,000 iterations for PBKDF2WithHmacSHA256
+      (210,000 for HmacSHA512), read the count from configuration so it can
+      grow, or use Argon2id / bcrypt / scrypt for stored passwords.
+    patterns:
+      - pattern-either:
+          - pattern: new PBEKeySpec($PW, $SALT, $N, ...)
+          - pattern: new javax.crypto.spec.PBEKeySpec($PW, $SALT, $N, ...)
+          - pattern: new PBEParameterSpec($SALT, $N, ...)
+      - metavariable-comparison:
+          metavariable: $N
+          comparison: $N < 100000
+    metadata:
+      cwe:
+        - "CWE-916: Use of Password Hash With Insufficient Computational Effort"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/916.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/javax/crypto/spec/PBEKeySpec.html
+      technology: [java]

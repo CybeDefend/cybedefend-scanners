@@ -1,0 +1,400 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-csv-formula-injection
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into a CSV or spreadsheet
+      export (csv-stringify, json2csv, Papa.unparse, fast-csv, csv-writer,
+      SheetJS sheet_to_csv, an ExcelJS or SheetJS formula cell). When a cell
+      starts with =, +, -, @, a tab or a carriage return, Excel and
+      LibreOffice run it as a formula, so a value such as =HYPERLINK(...) or a
+      DDE payload sent by an attacker runs on the computer of the employee who
+      opens the export. Neutralise text cells before writing them: prefix a
+      single quote when the value starts with one of those characters, or use
+      the library option (csv-stringify escape_formulas: true, Papa.unparse
+      escapeFormulae: true, json2csv's formula escaping).
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+              - pattern: $REQ.parseBody(...)
+              - pattern: $REQ.queries(...)
+              - pattern: $REQ.state
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+              - pattern: $CTX.header
+              - pattern: $CTX.url
+              - pattern: $CTX.originalUrl
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - pattern: event.headers
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $H(..., {..., $P, ...}, ...) { ... }
+              - pattern: |
+                  function $H(..., {..., $P, ...}: $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|searchParams|url)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F(..., $FD: FormData, ...) { ... }
+              - pattern: |
+                  ($FD: FormData) => $BODY
+          - focus-metavariable: $FD
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F($PARENT, $ARGS, $CTX, ...) { ... }
+              - patterns:
+                  - pattern: |
+                      function $F($PARENT, $ARGS) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(_+\w*|parent)$
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(_+\w*|parent|root|obj|source)$
+          - metavariable-regex:
+              metavariable: $ARGS
+              regex: ^(args|_args)$
+          - focus-metavariable: $ARGS
+      # GraphQL resolvers that destructure their arguments: (_, { id }, ctx).
+      - patterns:
+          # (root, { name }) is also the shape of ordinary helpers: without an
+          # underscore parent, a context or info parameter must follow.
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}, ...) { ... }
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}: $TY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(_|__|_parent|_root|_source|_obj)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}, $GQLCTX, ...) { ... }
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}: $TY, $GQLCTX, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(parent|root|obj|source)$
+                  - metavariable-regex:
+                      metavariable: $GQLCTX
+                      regex: ^(ctx|context|_ctx|_context|contextValue)$
+              - patterns:
+                  - pattern: |
+                      function $F($PARENT, {..., $A, ...}, {...}, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(parent|root|obj|source)$
+          - focus-metavariable: $A
+      # Next.js Server Actions: every exported function of a "use server"
+      # file is a public endpoint, its arguments come from the client.
+      - patterns:
+          - pattern-inside: |
+              "use server";
+              ...
+          - pattern-either:
+              - pattern: |
+                  export async function $F(..., $ARG, ...) { ... }
+              - pattern: |
+                  export const $F = async function (..., $ARG, ...) { ... }
+          - focus-metavariable: $ARG
+      # tRPC procedures: the client-supplied input.
+      - patterns:
+          - pattern-either:
+              - pattern: $PROC.query(function ({..., $IN, ...}) { ... })
+              - pattern: $PROC.mutation(function ({..., $IN, ...}) { ... })
+              - pattern: $PROC.subscription(function ({..., $IN, ...}) { ... })
+          - metavariable-regex:
+              metavariable: $IN
+              regex: ^(input|rawInput)$
+          - focus-metavariable: $IN
+      # next/headers: request headers and cookies in the App Router.
+      - patterns:
+          - pattern-either:
+              - pattern: headers()
+              - pattern: cookies()
+          - pattern-inside: |
+              import { ..., $NH, ... } from "next/headers"
+              ...
+      # SvelteKit request event.
+      - pattern: event.params
+      - pattern: event.url.searchParams
+      - pattern: event.url.pathname
+      - pattern: event.url.search
+      - pattern: event.request.json()
+      - pattern: event.request.formData()
+      - pattern: event.request.text()
+      # A handler that destructures the request object in its signature:
+      # ({ params, query }: Request, res, next) => ...
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F({..., $P, ...}: Request, ...) { ... }
+              - pattern: |
+                  function $F({..., $P, ...}: $NS.Request, ...) { ... }
+              - patterns:
+                  - pattern: |
+                      function $F({..., $P, ...}, $RES, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $RES
+                      regex: ^(res|response|reply)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|query|body|headers|cookies|files|file)$
+          - focus-metavariable: $P
+      # const { query, body } = req
+      - patterns:
+          - pattern: const {..., $P, ...} = $REQ
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(query|body|params|headers|cookies|files|file)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?|Args|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
+          - focus-metavariable: $1
+    pattern-sanitizers:
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: await $STORE.$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$READ(...)
+              - pattern: await $STORE.$CHAIN(...).$CHAIN2(...).$READ(...)
+          - metavariable-regex:
+              metavariable: $READ
+              regex: ^((get|find|fetch|load|read|lookup|select|list|search|query)[A-Z]\w*|get|findOne|findUnique|findFirst|findMany|findAll|findByPk|findById|findOneBy|findBy|find|first|one|oneOrNone|many|manyOrNone|any|all|toArray|exec|lean|getOne|getMany|getRawOne|getRawMany|query|select|where)$
+          - metavariable-regex:
+              metavariable: $STORE
+              regex: ^(?!(req|request|ctx|context|c\.req|event|JSON)$)(?!(req|request|ctx|c\.req)\.)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: +$X
+      # an array mapped to numbers, or to a constant (placeholder lists)
+      - pattern: $ARR.map(Number)
+      - pattern: $ARR.map(parseInt)
+      - pattern: $ARR.map(parseFloat)
+      - pattern: $ARR.map(($EL, ...) => parseInt($EL, ...))
+      - pattern: $ARR.map(($EL, ...) => Number($EL))
+      - pattern: $ARR.map(($EL, ...) => +$EL)
+      - pattern: $ARR.map((...) => "...")
+      # a value looked up in a module constant map
+      - patterns:
+          - pattern: $CONSTMAP.get(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^[A-Z][A-Z0-9_]*$
+      - pattern: z.coerce.number().$PARSE(...)
+      - pattern: z.coerce.number().$ZA(...).$PARSE(...)
+      - pattern: z.coerce.number().$ZA(...).$ZB(...).$PARSE(...)
+      - pattern: z.number().$PARSE(...)
+      - pattern: z.number().$ZA(...).$PARSE(...)
+      - pattern: z.number().$ZA(...).$ZB(...).$PARSE(...)
+      # A request field validated in place (allowlist, anchored regex or a
+      # validator) and then read again from the request object.
+      - patterns:
+          - pattern: $REQ.$P.$F
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|ctx\.request|c\.req|event)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $LIST.includes($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $LIST.includes($REQ.$P.$F) ...> ? $THEN : $ELSE
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $LIST.has($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $LIST.has($REQ.$P.$F) ...> ? $THEN : $ELSE
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $RE.test($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $RE.test($REQ.$P.$F) ...> ? $THEN : $ELSE
+                  - metavariable-regex:
+                      metavariable: $RE
+                      regex: (?i)^(/\^.*\$/[a-z]*|.*(pattern|regex|regexp|re|rx))$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $CHECK($REQ.$P.$F, ...) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $CHECK($REQ.$P.$F, ...) ...> ? $THEN : $ELSE
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
+      # A hex or base64 digest of the value carries no injection.
+      - pattern: $HASH.digest(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - pattern: |
+          "'" + $X
+      - pattern: "`'${$X}`"
+      - patterns:
+          - pattern: $X.replace($RE, ...)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: '^/\^?\[?[^/]*[=][^/]*/'
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern: $VAL.startsWith($C)
+          - metavariable-regex:
+              metavariable: $C
+              regex: '[\s\S]*='
+          - focus-metavariable: $VAL
+      - by-side-effect: true
+        patterns:
+          - pattern: $RE.test($VAL)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: '^/\^?\[?[^/]*[=]'
+          - focus-metavariable: $VAL
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              # csv-stringify (csv.stringify / stringify imported from csv-stringify)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CSV.stringify($ROWS, ...)
+                      - pattern: $CSV.stringify($ROWS, $OPTS, ...)
+                  - metavariable-regex:
+                      metavariable: $CSV
+                      regex: (?i)^\w*csv\w*$
+              - patterns:
+                  - pattern-inside: |
+                      import { ..., stringify, ... } from "$MOD";
+                      ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^csv-stringify(/sync|/browser/esm(/sync)?)?$
+                  - pattern: stringify($ROWS, ...)
+              # json2csv / @json2csv/plainjs
+              - patterns:
+                  - pattern-either:
+                      - pattern: new $PARSER(...).parse($ROWS)
+                      - patterns:
+                          - pattern-inside: |
+                              $P = new $PARSER(...);
+                              ...
+                          - pattern: $P.parse($ROWS)
+                  - metavariable-regex:
+                      metavariable: $PARSER
+                      regex: ^(Parser|AsyncParser|Json2csvParser|json2csv\.Parser)$
+              - patterns:
+                  - pattern: $J2C.parse($ROWS, ...)
+                  - metavariable-regex:
+                      metavariable: $J2C
+                      regex: (?i)^\w*json2csv\w*$
+              # Papa Parse
+              - patterns:
+                  - pattern: $PAPA.unparse($ROWS, ...)
+                  - metavariable-regex:
+                      metavariable: $PAPA
+                      regex: (?i)^\w*papa\w*$
+              # fast-csv
+              - pattern: $CSV.writeToString($ROWS, ...)
+              - pattern: $CSV.writeToBuffer($ROWS, ...)
+              - pattern: $CSV.writeToPath($PATH, $ROWS, ...)
+              - pattern: $CSV.writeToStream($STREAM, $ROWS, ...)
+              # csv-writer
+              - pattern: $W.writeRecords($ROWS)
+              - pattern: $W.stringifyRecords($ROWS)
+              # SheetJS export to CSV
+              - pattern: $XLSX.utils.sheet_to_csv($ROWS, ...)
+              # ExcelJS / SheetJS formula cells
+              - pattern: '$CELL.value = {..., formula: $ROWS, ...}'
+          # The library's own formula escaping is on.
+          - pattern-not: '$CSV.stringify($ROWS, {..., escape_formulas: true, ...})'
+          - pattern-not: 'stringify($ROWS, {..., escape_formulas: true, ...})'
+          - pattern-not: '$PAPA.unparse($ROWS, {..., escapeFormulae: true, ...})'
+          - pattern-not: '$PAPA.unparse($ROWS, {..., escapeFormulae: $RE, ...})'
+          - focus-metavariable: $ROWS
+    metadata:
+      cwe:
+        - "CWE-1236: Improper Neutralization of Formula Elements in a CSV File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1236.html
+        - https://owasp.org/www-community/attacks/CSV_Injection
+        - https://csv.js.org/stringify/options/escape_formulas/
+      technology: [node.js, csv-stringify, json2csv, papaparse, fast-csv, csv-writer, exceljs, sheetjs]

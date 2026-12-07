@@ -1,0 +1,534 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-argument-injection
+    languages: [go]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request is passed as a positional argument to an
+      external program (git, ssh, scp, rsync, tar, curl, wget, find, zip,
+      ffmpeg and similar command-line tools) with no end-of-options marker before it. No
+      shell is involved, but the program itself reads an argument that starts
+      with a dash as an option, and tar reads an archive name that holds a
+      colon as a remote host. With these programs one option is enough to run
+      a command or write a file: an upload-pack or ProxyCommand setting, an
+      output file, a script to execute. Put a literal "--" argument before the
+      value when the program supports it, pass the value attached to its own
+      option ("--branch=" + name), give paths a "./" or absolute prefix, and
+      reject a value that starts with "-" or that does not match the expected
+      format (a URL with an http or https scheme, a host name, a revision).
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|FormFile|UserAgent|Referer|MultipartReader)$
+          - pattern-either:
+              - pattern: mux.Vars(...)
+              - pattern: chi.URLParam(...)
+              - pattern: chi.URLParamFromCtx(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          func $HFN(..., $P httprouter.Params, ...) { ... }
+                      - pattern-inside: |
+                          func(..., $P httprouter.Params, ...) { ... }
+                  - pattern: $P.ByName(...)
+          - patterns:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *gin.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *gin.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|DefaultQuery|GetQuery|QueryArray|GetQueryArray|QueryMap|Param|PostForm|DefaultPostForm|GetPostForm|PostFormArray|PostFormMap|GetHeader|Cookie|FormFile|GetRawData)$
+                  - pattern: $C.Params.ByName(...)
+                  - pattern: $C.Params.Get(...)
+                  - patterns:
+                      - pattern: "$C.Request.$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v4"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v5"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C echo.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C echo.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(QueryParam|QueryParams|QueryString|Param|ParamValues|FormValue|FormParams|FormFile|Cookie|Cookies)$
+                  - patterns:
+                      - pattern: "$C.Request().$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern: "$C.Request().$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|Cookie|Referer|UserAgent)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v2"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/gofiber/fiber/v3"
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func $HFN(..., $C fiber.Ctx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C fiber.Ctx, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|Params|FormValue|Get|GetReqHeaders|Cookies|Body|BodyRaw|Queries|AllParams|OriginalURL|FormFile)$
+          - patterns:
+              - pattern-inside: |
+                  import "github.com/kataras/iris/v12"
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C iris.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C iris.Context, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URLParam|URLParamDefault|URLParamTrim|URLParamEscape|URLParams|URLParamSlice|FormValue|FormValueDefault|FormValues|PostValue|PostValueDefault|PostValueTrim|PostValues|GetHeader|GetCookie|GetBody|FullRequestURI|FormFile)$
+                  - patterns:
+                      - pattern: "$C.Params().$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Get|GetString|GetDefault|GetTrim|GetEscape)$
+                  - patterns:
+                      - pattern: "$C.Request().$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/beego/beego/v2/server/web"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/astaxie/beego"
+                      ...
+              - pattern-inside: |
+                  func ($C *$CTRL) $ACTION() { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(GetString|GetStrings|GetFile)$
+                  - patterns:
+                      - pattern: "$C.Ctx.Input.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Param|Query|Header|Cookie|URI|URL|Referer|Refer|UserAgent)$
+                  - pattern: $C.Ctx.Input.RequestBody
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *fasthttp.RequestCtx, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *fasthttp.RequestCtx, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(QueryArgs|PostArgs|FormValue|FormFile|MultipartForm|PostBody|UserValue|RequestURI|Path|URI|Host|Referer|UserAgent)$
+                  - pattern: $C.Request.Header.$F(...)
+                  - pattern: $C.Request.Body()
+                  - pattern: $C.Request.URI()
+          - patterns:
+              - pattern: |
+                  func ($RCV $RCVT) $RPC($RPCCTX context.Context, $REQ *$PB.$REQT) (*$PB2.$RESPT, error) { ... }
+              - metavariable-regex:
+                  metavariable: $REQT
+                  regex: ^\w*(Request|Req)$
+              # a container-storage driver is called by the node agent, not by an end user
+              - metavariable-regex:
+                  metavariable: $PB
+                  regex: ^(?!csi$)
+              - focus-metavariable: $REQ
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $EV events.$ET, ...) { ... }
+                  - pattern-inside: |
+                      func $HFN(..., $EV *events.$ET, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $EV events.$ET, ...) { ... }
+              - metavariable-regex:
+                  metavariable: $ET
+                  regex: ^(APIGatewayProxyRequest|APIGatewayV2HTTPRequest|APIGatewayWebsocketProxyRequest|ALBTargetGroupRequest|LambdaFunctionURLRequest)$
+              - pattern: $EV.$F
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(Body|QueryStringParameters|MultiValueQueryStringParameters|PathParameters|Headers|MultiValueHeaders|Path|RawPath|RawQueryString|Cookies)$
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/gin-gonic/gin"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v4"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo/v5"
+                  ...
+              - pattern-inside: |
+                  import "github.com/labstack/echo"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v2"
+                  ...
+              - pattern-inside: |
+                  import "github.com/gofiber/fiber/v3"
+                  ...
+              - pattern-inside: |
+                  import "github.com/kataras/iris/v12"
+                  ...
+          - pattern-either:
+              - pattern-inside: |
+                  func $HFN(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *gin.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C fiber.Ctx, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $C iris.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C iris.Context, ...) { ... }
+          - pattern-either:
+              - patterns:
+                  - pattern: $C.$BIND(&$X)
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^((Must|Should)?Bind(JSON|XML|Query|YAML|TOML|Uri|Header|With|BodyWith|BodyWithJSON)?|BodyParser|QueryParser|ParamsParser|ReqHeaderParser|CookieParser|Read(JSON|XML|YAML|Form|Query|Body|Params|Headers|Protobuf|MsgPack))$
+              - patterns:
+                  - pattern: $C.Bind().$BIND(&$X)
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^(Body|Query|JSON|XML|Form|URI|Header|Cookie|All)$
+          - focus-metavariable: $X
+    pattern-propagators:
+      - pattern: $DEC.Decode(&$TO)
+        from: $DEC
+        to: $TO
+      - pattern: $PKG.Unmarshal($FROM, &$TO)
+        from: $FROM
+        to: $TO
+      - pattern: $BUF.WriteString($FROM)
+        from: $FROM
+        to: $BUF
+      - pattern: fmt.Fprintf($BUF, ..., $FROM, ...)
+        from: $FROM
+        to: $BUF
+    pattern-sanitizers:
+      # A format string whose verbs are all numeric or boolean cannot carry text.
+      - patterns:
+          - pattern: fmt.Sprintf("$NUMFMT", ...)
+          - metavariable-regex:
+              metavariable: $NUMFMT
+              regex: ^([^%]|%%|%[-+# 0]*[0-9]*(\.[0-9]+)?[dfFgGeEtboxXU])*$
+      # Membership in a fixed list, set or map: the value is one of the known ones afterwards.
+      - by-side-effect: true
+        patterns:
+          - pattern: $ALLOWFN($ALLOWLIST, $X)
+          - metavariable-regex:
+              metavariable: $ALLOWFN
+              regex: ^(?!(strings|bytes|filepath|path)\.)((slices|lo|funk|sets?|util\w*|utils|stringutil|strutil|collections?)\.)?(?i:contains\w*|index\w*|includes?)$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $ALLOWFN($X, $ALLOWLIST)
+          - metavariable-regex:
+              metavariable: $ALLOWFN
+              regex: ^(?!(strings|bytes|filepath|path)\.)([\w.]*\.)?(?i:(str(ing)?_?)?in_?(slice|array|list|strings?)|is_?in|one_?of|is_?one_?of|slice_?contains\w*)$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $ALLOWSET.$ALLOWM($X)
+          - metavariable-regex:
+              metavariable: $ALLOWM
+              regex: ^(Contains|Has|Exists|Includes|IsMember)$
+          - metavariable-regex:
+              metavariable: $ALLOWSET
+              regex: (?i)^[\w.]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted|enabled|sortable|column|field)\w*$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: _, $ALLOWOK := $ALLOWMAP[$X]
+              - pattern: _, $ALLOWOK = $ALLOWMAP[$X]
+              - patterns:
+                  - pattern-inside: |
+                      if _, $ALLOWOK := $ALLOWMAP[$X]; $ALLOWCOND { ... }
+                  - pattern: $ALLOWMAP[$X]
+              - patterns:
+                  - pattern: $ALLOWNAMED[$X]
+                  - metavariable-regex:
+                      metavariable: $ALLOWNAMED
+                      regex: (?i)^[\w.]*(allow|valid|whitelist|permit|sortable|safe|known|column|field|support|accept|trusted|enabled)\w*$
+          - focus-metavariable: $X
+      # A value matched against a regular expression before use has been validated.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VALRE.MatchString($X)
+              - pattern: regexp.MatchString($VALPAT, $X)
+          - focus-metavariable: $X
+      # A validation helper called on the value (isValidName(x), validateColumn(x)).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VALFN($X)
+              - pattern: $VALFN($VALCTX, $X)
+          - metavariable-regex:
+              metavariable: $VALFN
+              regex: (?i)^([\w.]*\.)?(is_?valid\w*|is_?allowed\w*|is_?safe\w*|validate\w*|verify\w*|ensure\w*|check_?valid\w*)$
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[A-Za-z_][\w.]*$
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $CLEANFN(...)
+          - metavariable-regex:
+              metavariable: $CLEANFN
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool|Itoa|FormatInt|FormatUint|FormatFloat|FormatBool)|uuid\.(Parse|MustParse)|len|(?i:([\w.]*\.)?\w*(app|srv|server|svc|service|store|storage|repo|repository|manager|provider|backend|cache|uploads?|sessions?|dao|tracker|catalog))\.\w+)$
+      # Everything after a literal end-of-options marker is a plain operand.
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command(..., "$EOO", ..., $X, ...)
+              - pattern: exec.CommandContext(..., "$EOO", ..., $X, ...)
+              - pattern: append($SL, ..., "$EOO", ..., $X, ...)
+              - pattern: '[]string{..., "$EOO", ..., $X, ...}'
+          - metavariable-regex:
+              metavariable: $EOO
+              regex: ^(--|--end-of-options)$
+          - focus-metavariable: $X
+      # The argument right after an option that takes a value is read as that value, whatever
+      # it starts with. Options known to take no value, and "--name=value" forms, are not counted.
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command($P0, ..., "$VOPT", $X, ...)
+              - pattern: exec.CommandContext($C0, $P0, ..., "$VOPT", $X, ...)
+              - pattern: append($SL, ..., "$VOPT", $X, ...)
+              - pattern: '[]string{..., "$VOPT", $X, ...}'
+          - metavariable-regex:
+              metavariable: $VOPT
+              regex: ^(?!(-[cxtruzjJvpkhmwOSW]+f|-[qvsSkLnNaRrtThIy46g#Jz]|-[qvsSfkLnNaRrtThIy46g#Jz]{2,}|--(quiet|silent|verbose|mirror|bare|recursive|recurse-submodules|no-checkout|single-branch|tags|no-tags|force|fail|location|insecure|heads|refs|prune|all|progress|no-progress|show-error|no-verify|shallow-submodules|compressed|archive|delete|ff-only|no-ff|squash|rebase|no-edit|file|extract|create|list|get|update|append|gzip|bzip2|xz|zstd|no-pager|porcelain|cached|stat|name-only|no-color|oneline|dry-run|keep|global|local|system))$)(?!.*=)-.
+          - focus-metavariable: $X
+      # Programs whose options are single-dash words (ffmpeg -ss, find -name, openssl -in):
+      # the argument after any option is taken as its value, a few known switches aside.
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command("$P2", ..., "$WOPT", $X, ...)
+              - pattern: exec.CommandContext($C0, "$P2", ..., "$WOPT", $X, ...)
+          - metavariable-regex:
+              metavariable: $P2
+              regex: ^(.*/)?(ffmpeg|ffprobe|convert|magick|gs|find|openssl|exiftool)$
+          - metavariable-regex:
+              metavariable: $WOPT
+              regex: ^-(?!(y|n|an|vn|sn|dn|nostdin|hide_banner|shortest|L|H|P|delete|print|print0|depth|noout|text|strip)$).
+          - focus-metavariable: $X
+      # A constant in front of the value: it cannot start an option any more. A lone dash
+      # prefix is the opposite case, it lets the sender choose the option.
+      - patterns:
+          - pattern: $LEFT + $LAST
+          - metavariable-regex:
+              metavariable: $LEFT
+              regex: ^["`](?!-{1,2}["`]|["`])
+      - patterns:
+          - pattern: fmt.Sprintf("$PFX", ...)
+          - metavariable-regex:
+              metavariable: $PFX
+              regex: ^(?!-{0,2}(%|$))(?!%)
+      # A path joined under a directory, or a string that starts with a base directory or base
+      # address held in a variable and continues with a slash: the request value is not at the
+      # start. A join whose first element is itself a call is left alone.
+      - patterns:
+          - pattern-either:
+              - pattern: filepath.Join($JFIRST, $JNEXT, ...)
+              - pattern: path.Join($JFIRST, $JNEXT, ...)
+          - pattern-not: filepath.Join($JCALL(...), ...)
+          - pattern-not: path.Join($JCALL(...), ...)
+      - patterns:
+          - pattern: $LEFT + $LAST
+          - metavariable-regex:
+              metavariable: $LEFT
+              regex: (?i)^(?![\w.]*(url|uri|host|addr|address|target|input|param|name|query|arg|link|remote|repo|src|source|dest|dst|file)\s*\+)[A-Za-z_][\w.]*\s*\+\s*"/
+      - patterns:
+          - pattern: $LEAD + "$SLASH"
+          - metavariable-regex:
+              metavariable: $SLASH
+              regex: ^/
+          - metavariable-regex:
+              metavariable: $LEAD
+              regex: (?i)^(?![\w.]*(url|uri|host|addr|address|target|input|param|name|query|arg|link|remote|repo|src|source|dest|dst|file)$)[A-Za-z_][\w.]*$
+      # the same with a variable named as a directory, root, base or prefix in front
+      - patterns:
+          - pattern: $LEFT + $LAST
+          - metavariable-regex:
+              metavariable: $LEFT
+              regex: (?i)^[A-Za-z_][\w.]*(dir|directory|root|base|prefix|folder)(\s*\+.*)?$
+      - patterns:
+          - pattern: fmt.Sprintf("$BASEFMT", ...)
+          - metavariable-regex:
+              metavariable: $BASEFMT
+              regex: ^%[sv]/
+      - pattern-either:
+          - pattern: filepath.Abs(...)
+          - pattern: filepath.Clean("/" + $X)
+          - pattern: path.Clean("/" + $X)
+          - pattern: strings.TrimLeft($X, "-")
+          - pattern: $ENC.EncodeToString(...)
+      # A value checked for a leading dash, for a known prefix, or parsed as an absolute URL,
+      # an IP address or a host and port has been validated.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strings.HasPrefix($X, ...)
+              - pattern: $X[0] == '-'
+              - pattern: $X[0] != '-'
+              - pattern: url.ParseRequestURI($X)
+              - pattern: net.ParseIP($X)
+              - pattern: netip.ParseAddr($X)
+              - pattern: filepath.IsAbs($X)
+              - pattern: path.IsAbs($X)
+          - focus-metavariable: $X
+      # Compared with a fixed, non-empty string: the usual shape of a short allowlist.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X == "$FIXED"
+              - pattern: $X != "$FIXED"
+          - metavariable-regex:
+              metavariable: $FIXED
+              regex: ^.
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?![\w.]*\.Scheme$)[A-Za-z_][\w.]*$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $U.Scheme == $SCHEME
+              - pattern: $U.Scheme != $SCHEME
+              - pattern: $SCHEME == $U.Scheme
+              - pattern: $SCHEME != $U.Scheme
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: exec.Command("$PROG", ..., $ARG, ...)
+                      - pattern: exec.CommandContext($CTX, "$PROG", ..., $ARG, ...)
+                      - pattern: exec.Command("$PROG", ..., $ARG...)
+                      - pattern: exec.CommandContext($CTX, "$PROG", ..., $ARG...)
+                  - metavariable-regex:
+                      metavariable: $PROG
+                      regex: ^(.*/)?(git|hg|svn|ssh|scp|sftp|rsync|tar|gtar|bsdtar|curl|wget|zip|unzip|7z|7za|nmap|tcpdump|sendmail|pg_dump|pg_restore|psql|mysql|mysqldump|sort|man|less|pandoc|wkhtmltopdf|wkhtmltoimage|chromium|chromium-browser|google-chrome|chrome|yt-dlp|youtube-dl|aria2c|gpg)$
+              # for the single-dash-word programs only arguments written in the call are judged:
+              # the position of a value inside a prepared list cannot be told
+              - patterns:
+                  - pattern-either:
+                      - pattern: exec.Command("$PROG", ..., $ARG, ...)
+                      - pattern: exec.CommandContext($CTX, "$PROG", ..., $ARG, ...)
+                  - pattern-not: exec.Command("$PROG", ..., $SPREAD...)
+                  - pattern-not: exec.CommandContext($CTX, "$PROG", ..., $SPREAD...)
+                  - metavariable-regex:
+                      metavariable: $PROG
+                      regex: ^(.*/)?(ffmpeg|ffprobe|convert|magick|gs|find|openssl|exiftool)$
+          # an argument list that received the end-of-options marker in an earlier statement
+          - pattern-not-inside: |
+              $EOSL = append($EOSL, ..., "--", ...)
+              ...
+          - pattern-not-inside: |
+              $EOSL = append($EOSL, ..., "--end-of-options", ...)
+              ...
+          # the same string parsed as a URL whose scheme is then checked
+          - pattern-not-inside: |
+              $PU, $PERR := url.Parse($ARG)
+              ...
+              if <... $PU.Scheme ...> { ... }
+              ...
+          - focus-metavariable: $ARG
+    metadata:
+      cwe:
+        - "CWE-88: Improper Neutralization of Argument Delimiters in a Command ('Argument Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/88.html
+        - https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap12.html
+        - https://git-scm.com/docs/gitcli
+      technology: [net/http, gin, echo, fiber]

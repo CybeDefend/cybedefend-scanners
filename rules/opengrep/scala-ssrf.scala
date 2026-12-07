@@ -1,0 +1,231 @@
+// Annotated test file for scala-ssrf. Deliberately vulnerable: do not run.
+package example.ssrf
+
+import java.net.{URL, URLEncoder}
+import javax.inject.Inject
+import scala.io.Source
+
+import akka.http.scaladsl.Http
+import akka.http.scaladsl.model._
+import akka.http.scaladsl.server.Directives._
+import play.api.libs.ws.WSClient
+import play.api.mvc._
+import sttp.client3._
+
+class ProxyController @Inject() (cc: ControllerComponents, ws: WSClient) extends AbstractController(cc) {
+
+  def fetch = Action.async { request =>
+    val target = request.getQueryString("url").getOrElse("")
+    // ruleid: scala-ssrf
+    ws.url(target).get().map(r => Ok(r.body))
+  }
+
+  def preview(link: String) = Action {
+    // ruleid: scala-ssrf
+    val html = Source.fromURL(link).mkString
+    Ok(html)
+  }
+
+  def avatar = Action { implicit request =>
+    val src = request.body.asFormUrlEncoded.flatMap(_.get("avatar")).flatMap(_.headOption).get
+    // ruleid: scala-ssrf
+    val conn = new URL(src).openConnection()
+    // ruleid: scala-ssrf
+    val in = new URL(src).openStream()
+    Ok("")
+  }
+
+  def webhook(host: String) = Action.async {
+    // ruleid: scala-ssrf
+    ws.url(s"https://$host/hooks/test").post("{}").map(_ => Ok)
+  }
+
+  def sttpFetch(target: String) = Action {
+    val backend = HttpClientSyncBackend()
+    // ruleid: scala-ssrf
+    val resp = basicRequest.get(uri"$target").send(backend)
+    Ok(resp.body.toString)
+  }
+
+  def sttpHost(host: String) = Action {
+    val backend = HttpClientSyncBackend()
+    // ruleid: scala-ssrf
+    val resp = basicRequest.get(uri"https://$host/status").send(backend)
+    Ok(resp.body.toString)
+  }
+
+  // --- negatives ---
+
+  def fixedHost(user: String) = Action.async {
+    // ok: scala-ssrf
+    ws.url(s"https://api.github.com/users/$user").get().map(r => Ok(r.body))
+  }
+
+  def fixedHostConcat(id: String) = Action.async {
+    // ok: scala-ssrf
+    ws.url("https://api.internal.example.com/items/" + id).get().map(r => Ok(r.body))
+  }
+
+  def encoded(q: String) = Action.async {
+    val term = URLEncoder.encode(q, "UTF-8")
+    // ok: scala-ssrf
+    ws.url(term).get().map(r => Ok(r.body))
+  }
+
+  def sttpPath(name: String) = Action {
+    val backend = HttpClientSyncBackend()
+    // ok: scala-ssrf
+    val resp = basicRequest.get(uri"https://api.example.com/users/$name").send(backend)
+    Ok(resp.body.toString)
+  }
+
+  def configured(path: String) = Action.async {
+    // ok: scala-ssrf
+    ws.url(s"${AppConfig.backendUrl}/v1/$path").get().map(r => Ok(r.body))
+  }
+
+  def helper(path: String, file: String) = Action.async {
+    val workerUrl = getWorkerUrl(path, file)
+    // ok: scala-ssrf
+    ws.url(workerUrl).get().map(r => Ok(r.body))
+  }
+
+  private val whiteList = Set("youtube.com", "vimeo.com")
+
+  def guarded(r: String) = Action.async {
+    val host = new java.net.URI(r).getHost
+    host match {
+      case h if whiteList.contains(h) =>
+        // ok: scala-ssrf
+        ws.url(r).get().map(resp => Ok(resp.body))
+      case _ => Future.successful(BadRequest)
+    }
+  }
+
+  def constant = Action.async {
+    // ok: scala-ssrf
+    ws.url("https://status.example.com/health").get().map(r => Ok(r.body))
+  }
+
+  private val allowedHosts = Set("a.example.com", "b.example.com")
+
+  def allowlisted(host: String) = Action.async {
+    if (allowedHosts.contains(host)) {
+      // ok: scala-ssrf
+      ws.url(s"https://$host/info").get().map(r => Ok(r.body))
+    } else Future.successful(BadRequest)
+  }
+
+  // Not an action: the URL comes from configuration.
+  def ping(endpoint: String) = {
+    // ok: scala-ssrf
+    ws.url(endpoint).get()
+  }
+}
+
+object ProxyRoutes {
+  def route(implicit system: akka.actor.ActorSystem) =
+    parameter("target") { target =>
+      // ruleid: scala-ssrf
+      val f = Http().singleRequest(HttpRequest(uri = target))
+      complete("queued")
+    } ~
+      path("mirror" / Segment) { host =>
+        // ruleid: scala-ssrf
+        val f = Http().singleRequest(HttpRequest(HttpMethods.GET, s"http://$host/"))
+        complete("queued")
+      } ~
+      entity(as[String]) { body =>
+        // ok: scala-ssrf
+        val f = Http().singleRequest(HttpRequest(uri = "https://backend.example.com/ingest", entity = body))
+        complete("queued")
+      }
+}
+
+object ScalajClient {
+  def call(request: play.api.mvc.Request[_]) = {
+    val u = request.getQueryString("u").get
+    // ruleid: scala-ssrf
+    scalaj.http.Http(u).asString
+    // ruleid: scala-ssrf
+    requests.get(u)
+    // ruleid: scala-ssrf
+    val svc = url(u).GET
+    // ok: scala-ssrf
+    val fixed = url("https://api.example.com/v1").GET
+    // ok: scala-ssrf
+    val local = url
+  }
+}
+
+// --- Adversarial cases ---
+
+class ExtraFetchController @Inject() (cc: ControllerComponents, ws: WSClient)(implicit ec: ExecutionContext)
+    extends AbstractController(cc) {
+
+  def javaUrl(target: String) = Action { request =>
+    // ruleid: scala-ssrf
+    val in = new URL(target).openStream()
+    Ok(in.readAllBytes())
+  }
+
+  def javaUri(target: String) = Action { request =>
+    // ruleid: scala-ssrf
+    val conn = new java.net.URI(target).toURL.openConnection()
+    Ok(conn.getContentType)
+  }
+
+  def hostPart(host: String) = Action.async { request =>
+    // ruleid: scala-ssrf
+    ws.url(s"https://$host/api/status").get().map(r => Ok(r.body))
+  }
+
+  def optionDefault = Action.async { request =>
+    val target = request.getQueryString("u").getOrElse("https://example.org/")
+    // ruleid: scala-ssrf
+    ws.url(target).get().map(r => Ok(r.body))
+  }
+
+  def sttpClient(target: String) = Action { request =>
+    // ruleid: scala-ssrf
+    val response = basicRequest.get(uri"$target").send(backend)
+    Ok(response.code.toString)
+  }
+
+  // --- negatives ---
+
+  def pathOnly(id: String) = Action.async { request =>
+    // ok: scala-ssrf
+    ws.url(s"https://api.example.org/items/$id").get().map(r => Ok(r.body))
+  }
+
+  def queryParameter(q: String) = Action.async { request =>
+    // ok: scala-ssrf
+    ws.url("https://api.example.org/search").addQueryStringParameters("q" -> q).get().map(r => Ok(r.body))
+  }
+
+  def hostAllowlist(target: String) = Action.async { request =>
+    val host = new java.net.URI(target).getHost
+    if (!allowedHosts.contains(host)) throw new IllegalArgumentException("host not allowed")
+    // ok: scala-ssrf
+    ws.url(target).get().map(r => Ok(r.body))
+  }
+
+  def validated(target: String) = Action.async { request =>
+    urlValidator.validate(target)
+    // The helper is recognised when its result is used (val checked = validate(target)), not as a statement.
+    // todook: scala-ssrf
+    ws.url(target).get().map(r => Ok(r.body))
+  }
+
+  def mapped(service: String) = Action.async { request =>
+    val base = serviceUrls.getOrElse(service, throw new IllegalArgumentException("unknown"))
+    // ok: scala-ssrf
+    ws.url(base).get().map(r => Ok(r.body))
+  }
+
+  def configured = Action.async { request =>
+    // ok: scala-ssrf
+    ws.url(config.get[String]("upstream.url")).get().map(r => Ok(r.body))
+  }
+}

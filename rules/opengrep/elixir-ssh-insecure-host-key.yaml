@@ -1,0 +1,41 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-ssh-insecure-host-key
+    languages: [elixir]
+    severity: WARNING
+    message: >-
+      An SSH client is told to accept the server's host key without checking
+      it (silently_accept_hosts: true for Erlang :ssh.connect, SSHKit or
+      SSHEx, or a silently_accept_hosts function that always answers true).
+      Unless the server's key is already in the user's known_hosts file, the
+      client never checks that it talks to the intended server, so a network
+      attacker can impersonate it, capture the login and read or change
+      everything sent over the session. Leave silently_accept_hosts off,
+      provide the expected key through a known_hosts file in user_dir (or a
+      key_cb module that checks a pinned fingerprint).
+    pattern-either:
+      - pattern: "[..., silently_accept_hosts: true, ...]"
+      - pattern: "[..., {:silently_accept_hosts, true}, ...]"
+      - pattern: "%{..., silently_accept_hosts: true, ...}"
+      - pattern: "[..., silently_accept_hosts: fn $A, $B -> true end, ...]"
+      - pattern: "[..., silently_accept_hosts: fn $A -> true end, ...]"
+      - pattern: "$M.$F(..., silently_accept_hosts: true, ...)"
+      - pattern: "$M.$F(..., silently_accept_hosts: fn $A, $B -> true end, ...)"
+      - pattern: "$M.$F(..., silently_accept_hosts: fn $A -> true end, ...)"
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/config/test.exs"
+        - "**/config/dev.exs"
+    metadata:
+      cwe:
+        - "CWE-322: Key Exchange without Entity Authentication"
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/322.html
+        - https://www.erlang.org/doc/apps/ssh/ssh.html
+      technology: [elixir, erlang-ssh, sshkit]

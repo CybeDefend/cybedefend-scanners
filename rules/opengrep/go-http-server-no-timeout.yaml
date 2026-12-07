@@ -1,0 +1,50 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-http-server-no-timeout
+    languages: [go]
+    severity: INFO
+    message: >-
+      This HTTP server has no read timeout: http.ListenAndServe and http.Serve
+      use a server without timeouts, and this http.Server sets neither
+      ReadHeaderTimeout nor ReadTimeout. A client that sends its request headers
+      one byte at a time keeps a connection and a goroutine busy forever, so a
+      few hundred slow connections exhaust the server (Slowloris). Create an
+      http.Server with ReadHeaderTimeout (and ReadTimeout, WriteTimeout,
+      IdleTimeout where the handlers allow) and call its ListenAndServe method.
+    pattern-either:
+      - pattern: http.ListenAndServe(...)
+      - pattern: http.ListenAndServeTLS(...)
+      - pattern: http.Serve(...)
+      - pattern: http.ServeTLS(...)
+      - patterns:
+          - pattern: http.Server{...}
+          - pattern-not: http.Server{..., ReadHeaderTimeout:$T, ...}
+          - pattern-not: http.Server{..., ReadTimeout:$T, ...}
+          - pattern-not-inside: |
+              $S := &http.Server{...}
+              ...
+              $S.ReadHeaderTimeout = $T
+          - pattern-not-inside: |
+              $S := &http.Server{...}
+              ...
+              $S.ReadTimeout = $T
+          - pattern-not-inside: |
+              $S := http.Server{...}
+              ...
+              $S.ReadHeaderTimeout = $T
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: HIGH
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/400.html
+        - https://pkg.go.dev/net/http#Server
+        - https://blog.cloudflare.com/the-complete-guide-to-golang-net-http-timeouts/
+      technology: [net/http]

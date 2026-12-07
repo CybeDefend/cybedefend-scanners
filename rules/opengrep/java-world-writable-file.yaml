@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-world-writable-file
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A file or directory is given write permission for every user on the
+      machine (POSIX "others" write: a permission string such as rwxrwxrwx,
+      PosixFilePermission.OTHERS_WRITE, or setWritable(true, false)). Any local
+      account or compromised service can then replace its content, for example a
+      script, a configuration file or an upload that the application later
+      executes or trusts. Grant only what the owner needs (rw------- for data,
+      rwxr-x--- for directories) and set permissions at creation with
+      Files.createFile(path, PosixFilePermissions.asFileAttribute(...)).
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: PosixFilePermissions.fromString("$PERM")
+              - pattern: java.nio.file.attribute.PosixFilePermissions.fromString("$PERM")
+          - metavariable-regex:
+              metavariable: $PERM
+              regex: ^[r-][w-][xsS-][r-][w-][xsS-][r-]w[xtT-]$
+      - pattern: $SET.add(PosixFilePermission.OTHERS_WRITE)
+      - pattern: $SET.add(java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE)
+      - pattern: EnumSet.of(..., PosixFilePermission.OTHERS_WRITE, ...)
+      - pattern: EnumSet.of(..., java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE, ...)
+      - pattern: Set.of(..., PosixFilePermission.OTHERS_WRITE, ...)
+      - pattern: Set.of(..., java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE, ...)
+      - pattern: $SET.add(OTHERS_WRITE)
+      - pattern: EnumSet.of(..., OTHERS_WRITE, ...)
+      - pattern: (File $F).setWritable(true, false)
+      - pattern: (java.io.File $F).setWritable(true, false)
+    metadata:
+      cwe:
+        - "CWE-732: Incorrect Permission Assignment for Critical Resource"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/732.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/attribute/PosixFilePermissions.html
+      technology: [java]

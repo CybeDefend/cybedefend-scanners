@@ -1,0 +1,164 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-mcp-tool-ssrf
+    languages: [java]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool call (the CallToolRequest of an MCP Java SDK
+      tool specification, or a parameter of a Spring AI or LangChain4j @Tool
+      method) decides the address of an outgoing HTTP request (URL
+      openConnection, java.net.http HttpRequest, RestTemplate, RestClient or
+      WebClient, OkHttp, Jsoup). Tool arguments are written by the language
+      model, so a prompt injection in a page or document the model reads can
+      make the server call internal services, the cloud metadata endpoint
+      (169.254.169.254) or a localhost admin port, and return the answer to
+      the model. Build the URL from a fixed base and let the argument fill
+      only an encoded path segment or query value (UriComponentsBuilder), or
+      parse it with URI.create and allow only the hosts and schemes the tool
+      needs, refusing private, loopback and link-local addresses.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # MCP Java SDK: the CallToolRequest (or the arguments map) given
+              # to a tool specification's call handler.
+              - pattern: $B.callHandler(($EX, $P) -> { ... })
+              - pattern: $B.callHandler(($EX, $P) -> $BODY)
+              - pattern: $B.toolCall($TOOL, ($EX, $P) -> { ... })
+              - pattern: $B.toolCall($TOOL, ($EX, $P) -> $BODY)
+              - patterns:
+                  - pattern-either:
+                      - pattern: new $SPEC($TOOL, ($EX, $P) -> { ... })
+                      - pattern: new $SPEC($TOOL, ($EX, $P) -> $BODY)
+                      - pattern: new $PKG.$SPEC($TOOL, ($EX, $P) -> { ... })
+                      - pattern: new $PKG.$SPEC($TOOL, ($EX, $P) -> $BODY)
+                  - metavariable-regex:
+                      metavariable: $SPEC
+                      regex: (Sync|Async)ToolSpecification$
+              - pattern: |
+                  $RET $M(..., CallToolRequest $P, ...) { ... }
+              - pattern: |
+                  $RET $M(..., McpSchema.CallToolRequest $P, ...) { ... }
+              # Spring AI @Tool / @McpTool and LangChain4j @Tool methods: the
+              # model fills every parameter.
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          @$ANN(...)
+                          $RET $M(..., $T $P, ...) { ... }
+                      - pattern: |
+                          @$ANN
+                          $RET $M(..., $T $P, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $ANN
+                      regex: ^(Tool|McpTool)$
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(int|long|short|byte|double|float|boolean|char|Integer|Long|Short|Byte|Double|Float|Boolean|BigDecimal|BigInteger|UUID|Instant|LocalDate|LocalDateTime|Duration|ToolContext|McpSyncServerExchange|McpAsyncServerExchange|McpTransportContext|McpSyncRequestContext|McpAsyncRequestContext|McpMeta|McpProgressToken)$)
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $PARSE(...)
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(Integer\.parseInt|Integer\.valueOf|Long\.parseLong|Long\.valueOf|Double\.parseDouble|Boolean\.parseBoolean|UUID\.fromString)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.contains($X)
+              - pattern: $LIST.containsKey($X)
+              - pattern: $X.matches($RE)
+              - pattern: $PAT.matcher($X).matches()
+          # A plain variable; a check on a call result (a URL's host) is
+          # handled by the rules that know what it checks.
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[\w.]+$
+          - focus-metavariable: $X
+      - pattern: URLEncoder.encode(...)
+      - patterns:
+          - pattern: '"$PREFIX" + $VAL'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(https?://[^/"]+/|/)
+      - patterns:
+          - pattern: $BASE + $VAL
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: ^([A-Z][A-Z0-9_]*|(this\.)?\w*(base|Base|BASE)\w*)\s*\+\s*"[/?]
+      - patterns:
+          - pattern: String.format("$FMT", ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^(https?://[^/%]+/|/)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.contains(URI.create($U).getHost())
+              - pattern: $LIST.contains(java.net.URI.create($U).getHost())
+              - pattern: $LIST.contains(new URI($U).getHost())
+              - pattern: $LIST.contains(new URL($U).getHost())
+              - pattern: $LIST.contains(new java.net.URL($U).getHost())
+          - focus-metavariable: $U
+      - by-side-effect: true
+        patterns:
+          - pattern: $LIST.contains($U.getHost())
+          - metavariable-regex:
+              metavariable: $U
+              regex: ^\w+$
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new URL($U).openConnection(...)
+              - pattern: new java.net.URL($U).openConnection(...)
+              - pattern: new URL($U).openStream()
+              - pattern: new java.net.URL($U).openStream()
+              - pattern: (URL $U).openConnection(...)
+              - pattern: (java.net.URL $U).openConnection(...)
+              - pattern: (URL $U).openStream()
+              - pattern: (java.net.URL $U).openStream()
+              - pattern: URI.create($U).toURL()
+              - pattern: java.net.URI.create($U).toURL()
+              - patterns:
+                  - pattern: $R.$HTTP($U, ...)
+                  - metavariable-regex:
+                      metavariable: $R
+                      regex: (?i)^(this\.)?\w*rest\w*$
+                  - metavariable-regex:
+                      metavariable: $HTTP
+                      regex: ^(getForObject|getForEntity|postForObject|postForEntity|postForLocation|put|delete|exchange|execute|patchForObject)$
+              - patterns:
+                  - pattern: $W.$VERB().uri($U, ...)
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|head|options)$
+              - pattern: WebClient.create($U)
+              - pattern: HttpRequest.newBuilder($U)
+              - pattern: HttpRequest.newBuilder(URI.create($U))
+              - pattern: HttpRequest.newBuilder(java.net.URI.create($U))
+              - pattern: HttpRequest.newBuilder().uri($U)
+              - pattern: HttpRequest.newBuilder().uri(URI.create($U))
+              - pattern: HttpRequest.newBuilder().uri(java.net.URI.create($U))
+              - pattern: (HttpRequest.Builder $B).uri($U)
+              - pattern: new Request.Builder().url($U)
+              - pattern: (Request.Builder $B).url($U)
+              - pattern: Jsoup.connect($U)
+              - patterns:
+                  - pattern: new $APACHE($U)
+                  - metavariable-regex:
+                      metavariable: $APACHE
+                      regex: ^(HttpGet|HttpPost|HttpPut|HttpPatch|HttpDelete|HttpHead)$
+          - focus-metavariable: $U
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [mcp, spring-ai, langchain4j]

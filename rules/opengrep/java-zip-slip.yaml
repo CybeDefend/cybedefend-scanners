@@ -1,0 +1,107 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-zip-slip
+    languages: [java]
+    severity: ERROR
+    message: >-
+      The name of an entry read from a ZIP, JAR or TAR archive decides where a
+      file or directory is written during extraction, and nothing checks before
+      the write that the resolved path stays inside the target directory. An
+      archive with an entry named "../../etc/cron.d/x" or an absolute path
+      writes a file anywhere the process can write, which usually ends in code
+      execution. Resolve the entry against the target directory, call
+      normalize(), and refuse the entry unless
+      resolved.startsWith(targetDir.normalize()) (or a canonical-path check)
+      before opening the output stream, copying or creating directories.
+    mode: taint
+    pattern-sources:
+      - pattern: (ZipEntry $E).getName()
+      - pattern: (java.util.zip.ZipEntry $E).getName()
+      - pattern: (java.util.jar.JarEntry $E).getName()
+      - pattern: (JarEntry $E).getName()
+      - pattern: (ArchiveEntry $E).getName()
+      - pattern: (ZipArchiveEntry $E).getName()
+      - pattern: (TarArchiveEntry $E).getName()
+    pattern-sanitizers:
+      # A resolver whose class or method name says it confines the path
+      # (PathSafety.resolveEntry(dir, name), resolveSafely(dir, name)): its
+      # result is trusted.
+      - patterns:
+          - pattern: $SAFECLASS.$RESOLVER(...)
+          - metavariable-regex:
+              metavariable: $SAFECLASS
+              regex: (?i)^(\w+\.)*\w*(safe|secur|sanit|zipslip|traversal)\w*$
+          - metavariable-regex:
+              metavariable: $RESOLVER
+              regex: ^(?!(?i:check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict|require))\w+$
+      - patterns:
+          - pattern-either:
+              - pattern: $ANYRECEIVER.$RESOLVER(...)
+              - pattern: $RESOLVER(...)
+          - metavariable-regex:
+              metavariable: $RESOLVER
+              regex: ^(?!(?i:check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict|require))\w*(Safe|Secure|Sanitiz|Confin|Within)\w*$
+      - pattern: FilenameUtils.getName(...)
+      - pattern: (Path $PATH).getFileName()
+      - pattern: Paths.get(...).getFileName()
+      - pattern: Path.of(...).getFileName()
+      - pattern: new File(...).getName()
+      - patterns:
+          - pattern-either:
+              - pattern: $CHK.$VALIDATE(..., $CHECKED, ...)
+              - pattern: $VALIDATE(..., $CHECKED, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict|require)\w*$
+          - focus-metavariable: $CHECKED
+        by-side-effect: true
+      - patterns:
+          - pattern-either:
+              - pattern: $CHECKED.startsWith(...)
+              - pattern: $CHECKED.normalize().startsWith(...)
+              - pattern: $CHECKED.toAbsolutePath().normalize().startsWith(...)
+              - pattern: $CHECKED.toRealPath(...).startsWith(...)
+              - pattern: $CHECKED.getCanonicalPath()
+              - pattern: $CHECKED.getCanonicalFile()
+              - pattern: $CHECKED.toPath().normalize().startsWith(...)
+              - pattern: $CHECKED.contains("..")
+          - metavariable-regex:
+              metavariable: $CHECKED
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKED
+        by-side-effect: true
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new FileOutputStream($P, ...)
+              - pattern: new java.io.FileOutputStream($P, ...)
+              - pattern: java.nio.file.Files.copy($IN, $P, ...)
+              - pattern: new FileWriter($P, ...)
+              - pattern: new RandomAccessFile($P, $MODE)
+              - pattern: Files.copy($IN, $P, ...)
+              - pattern: Files.newOutputStream($P, ...)
+              - pattern: Files.newBufferedWriter($P, ...)
+              - pattern: Files.write($P, ...)
+              - pattern: Files.writeString($P, ...)
+              - pattern: Files.createDirectories($P, ...)
+              - pattern: Files.createDirectory($P, ...)
+              - pattern: Files.createFile($P, ...)
+              - pattern: Files.move($SRC, $P, ...)
+              - pattern: FileUtils.copyInputStreamToFile($IN, $P)
+              - pattern: FileUtils.copyToFile($IN, $P)
+              - pattern: (File $P).mkdirs()
+              - pattern: (File $P).mkdir()
+              - pattern: (File $P).createNewFile()
+          - focus-metavariable: $P
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://security.snyk.io/research/zip-slip-vulnerability
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/zip/ZipEntry.html
+      technology: [java]

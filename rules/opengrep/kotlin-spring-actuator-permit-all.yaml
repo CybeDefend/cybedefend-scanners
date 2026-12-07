@@ -1,0 +1,60 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-spring-actuator-permit-all
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      The Spring Security configuration lets anonymous users reach every Spring
+      Boot Actuator endpoint (EndpointRequest.toAnyEndpoint() or /actuator/**
+      with permitAll, in the Kotlin DSL or the lambda API). Any endpoint exposed
+      over HTTP is then public: env and configprops reveal configuration and
+      credentials, heapdump returns a memory dump with session tokens and
+      secrets, loggers and shutdown change the running service. Permit only
+      health and info anonymously, for example
+      authorize(EndpointRequest.to(HealthEndpoint::class.java,
+      InfoEndpoint::class.java), permitAll), and require an authenticated
+      operator role for the rest with
+      authorize(EndpointRequest.toAnyEndpoint(), hasRole("ACTUATOR")).
+    pattern-either:
+      - pattern: $AUTH.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll()
+      - pattern: $AUTH.requestMatchers(EndpointRequest.toAnyEndpoint().$EXCLUDING(...)).permitAll()
+      - pattern: $AUTH.requestMatchers(EndpointRequest.toAnyEndpoint(), ...).permitAll()
+      - pattern: $AUTH.matchers(EndpointRequest.toAnyEndpoint()).permitAll()
+      - pattern: authorize(EndpointRequest.toAnyEndpoint(), permitAll)
+      - pattern: authorize(EndpointRequest.toAnyEndpoint().$EXCLUDING(...), permitAll)
+      - pattern: authorize(..., access = permitAll, matches = EndpointRequest.toAnyEndpoint())
+      - pattern: authorize(matches = EndpointRequest.toAnyEndpoint(), access = permitAll)
+      - patterns:
+          - pattern-inside: |
+              securityMatcher(EndpointRequest.toAnyEndpoint())
+              ...
+          - pattern: authorize(anyRequest, permitAll)
+      - patterns:
+          - pattern-inside: |
+              securityMatcher(EndpointRequest.toAnyEndpoint())
+              ...
+          - pattern: authorize(anyExchange, permitAll)
+      - pattern: $HTTP.securityMatcher(EndpointRequest.toAnyEndpoint()).authorizeHttpRequests { it.anyRequest().permitAll() }
+      - patterns:
+          - pattern-either:
+              - pattern: $AUTH.antMatchers("$PATH").permitAll()
+              - pattern: $AUTH.mvcMatchers("$PATH").permitAll()
+              - pattern: $AUTH.requestMatchers("$PATH").permitAll()
+              - pattern: $AUTH.pathMatchers("$PATH").permitAll()
+              - pattern: authorize("$PATH", permitAll)
+              - pattern: authorize(pattern = "$PATH", access = permitAll)
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^/(manage(ment)?/)?actuator/?\*\*$
+    metadata:
+      cwe:
+        - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/200.html
+        - https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security
+        - https://docs.spring.io/spring-security/reference/servlet/configuration/kotlin.html
+      technology: [kotlin, spring-boot, spring-security]

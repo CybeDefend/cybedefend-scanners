@@ -1,0 +1,52 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-developer-exception-page
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      The developer exception page is enabled outside an IsDevelopment() check.
+      In production it shows every visitor who triggers an error the full stack
+      trace, source file paths and lines, request headers and cookies, and
+      sometimes connection strings, which helps an attacker map the application
+      and find secrets. Wrap UseDeveloperExceptionPage in if
+      (env.IsDevelopment()) and use UseExceptionHandler("/Error") (or
+      ProblemDetails) in other environments.
+    patterns:
+      - pattern: $APP.UseDeveloperExceptionPage(...)
+      - pattern-not-inside: |
+          if (<... $ENV.IsDevelopment() ...>) { ... }
+      - pattern-not-inside: |
+          if (<... $ENV.IsDevelopment() ...>) $STMT;
+      - pattern-not-inside: |
+          if (<... $ENV.IsDevelopment() ...>) { ... } else { ... }
+      - pattern-not-inside: |
+          if (<... $ENV.IsEnvironment(...) ...>) { ... }
+      - pattern-not-inside: |
+          if (<... $ENV.IsDevelopment() ...>) { ... } else $STMT;
+      - pattern-not-inside: |
+          $COND ? $A : $B
+      - pattern-not:
+          patterns:
+            - pattern-inside: |
+                if ($FLAG) { ... }
+            - metavariable-regex:
+                metavariable: $FLAG
+                regex: (?i)^!?[\w.]*(detail|debug|dev|fullerror|errorstack|showerror|stacktrace)\w*$
+            - pattern: $APP.UseDeveloperExceptionPage(...)
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-209: Generation of Error Message Containing Sensitive Information"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/209.html
+        - https://learn.microsoft.com/aspnet/core/fundamentals/error-handling#developer-exception-page
+      technology: [asp.net-core]

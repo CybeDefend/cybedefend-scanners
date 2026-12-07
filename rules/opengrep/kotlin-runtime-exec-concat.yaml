@@ -1,0 +1,48 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-runtime-exec-concat
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      Runtime.exec receives a command string built with a string template,
+      concatenation or format, or a shell started with "-c" receives a script
+      built that way. Runtime.exec splits the string on spaces, so the inserted
+      value can add arguments, and inside "sh -c" any ;, | or $(...) in the
+      value runs another command. If that value can come from a user, a file or
+      another system, this is command injection. Pass the program and each
+      argument separately, ProcessBuilder("tar", "czf", archive, dir) or an
+      arrayOf(...) for Runtime.exec, and do not go through a shell.
+    patterns:
+      - pattern-either:
+          - pattern: Runtime.getRuntime().exec($CMD, ...)
+          # The command line is built in a local value first.
+          - patterns:
+              - pattern-inside: |
+                  val $CMDVAR = $CMD
+                  ...
+              - pattern: Runtime.getRuntime().exec($CMDVAR, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern: ProcessBuilder($SH, $FLAG, $CMD, ...)
+                  - pattern: arrayOf($SH, $FLAG, $CMD, ...)
+                  - pattern: listOf($SH, $FLAG, $CMD, ...)
+              - metavariable-regex:
+                  metavariable: $SH
+                  regex: ^"(/usr)?(/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)"$
+              - metavariable-regex:
+                  metavariable: $FLAG
+                  regex: ^"(-c|/c|/C|-Command)"$
+      - metavariable-regex:
+          metavariable: $CMD
+          regex: (?s)^("[^"]*(?<!\\)\$[a-zA-Z_{][^"]*"|.*"\s*\+\s*[a-z_(].*|.*[a-z_)]\s*\+\s*".*|String\.format\(.*|"[^"]*"\.format\(.*)$
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+      technology: [kotlin]

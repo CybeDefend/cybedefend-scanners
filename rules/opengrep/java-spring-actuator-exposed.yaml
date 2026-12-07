@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-spring-actuator-exposed
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      The Spring Boot configuration exposes every Actuator endpoint over HTTP
+      (management.endpoints.web.exposure.include=*), or one of the sensitive
+      ones: heapdump, env, configprops, threaddump, logfile, shutdown, jolokia,
+      gateway or httptrace/httpexchanges. Unless the management port is
+      unreachable from users and protected by Spring Security, an attacker
+      downloads a heap dump full of passwords and session tokens, reads secrets
+      from env, or stops the application. Expose only health and info on the
+      public port, move the rest to a separate internal management.server.port,
+      and require an administrator role for /actuator/**.
+    paths:
+      include:
+        - "*.properties"
+    pattern-either:
+      - pattern-regex: (?m)^[ \t]*management\.endpoints\.web\.exposure\.include[ \t]*[=:][ \t]*["']?\*["']?[ \t]*$
+      - pattern-regex: (?m)^[ \t]*management\.endpoints\.web\.exposure\.include[ \t]*[=:][^\n#]*\b(heapdump|env|configprops|threaddump|logfile|shutdown|jolokia|gateway|httptrace|httpexchanges)\b[^\n]*$
+      - pattern-regex: (?m)^[ \t]*management\.security\.enabled[ \t]*[=:][ \t]*false[ \t]*$
+    metadata:
+      cwe:
+        - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/200.html
+        - https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.exposing
+        - https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security
+      technology: [spring-boot]

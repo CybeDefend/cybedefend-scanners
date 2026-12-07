@@ -1,0 +1,213 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-csv-formula-injection
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into a CSV or spreadsheet
+      export (CSV.generate / CSV.open rows written with <<, CSV.generate_line,
+      Array#to_csv, caxlsx add_row, which stores a string that starts with =
+      as a formula). When a cell starts with =, +, -, @, a tab or a carriage
+      return, Excel and LibreOffice run it as a formula, so a value such as
+      =HYPERLINK(...) or a DDE payload sent by an attacker runs on the
+      computer of the employee who opens the export. Prefix a single quote on
+      text cells that start with one of those characters (a small
+      escape_csv_cell helper), and pass escape_formulas: true to caxlsx
+      add_row.
+    mode: taint
+    pattern-sources:
+      # `params` is the request only in a controller, a view helper, a controller
+      # concern or a Sinatra/Grape route: elsewhere it is often a local Hash.
+      - patterns:
+          - pattern: params
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      class $CLASS < $PARENT
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $CLASS
+                      regex: ^.*(Controller|API|Api|App|Application)$
+              - patterns:
+                  - pattern-inside: |
+                      module $MOD
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^.*(Helper|Controller|Concern)$
+              - patterns:
+                  - pattern-inside: |
+                      class $CLASS < $PARENT
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $VERB $ROUTE do
+                            ...
+                          end
+                      - pattern-inside: |
+                          $VERB($ROUTE, ...) do
+                            ...
+                          end
+                      - pattern-inside: |
+                          $VERB do
+                            ...
+                          end
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|head|options|route)$
+              # Hanami 1 actions (a class that includes Hanami::Action or the app's
+              # Web::Action) receive the request parameters as the argument of call.
+              - patterns:
+                  - pattern-inside: |
+                      class $CLASS
+                        ...
+                        include $ACTION
+                        ...
+                        def call(params)
+                          ...
+                        end
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $ACTION
+                      regex: ^(::)?(\w+::)*Action$
+      - pattern: cookies[...]
+      - patterns:
+          - pattern: request.$ATTR
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(params|parameters|query_parameters|request_parameters|path_parameters|GET|POST|headers|cookies|env|body|raw_post|query_string|referer|referrer|user_agent|url|original_url|fullpath|original_fullpath)$
+      # Grape endpoints read the request headers through `headers` (in a Rails
+      # controller `headers` is the response, so only Grape classes count).
+      - patterns:
+          - pattern: headers[...]
+          - pattern-inside: |
+              class $CLASS < $PARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(::)?(Grape::API|Grape::API::Instance|API::Base)$
+      # Rack: the env hash of the current request and Rack::Request (Sinatra, Roda, Hanami).
+      - patterns:
+          - pattern: env[$KEY]
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^["'](QUERY_STRING|REQUEST_URI|PATH_INFO|HTTP_[A-Z0-9_]+|rack\.input|rack\.request\.(query_hash|form_hash|cookie_hash))["']$
+      - pattern: Rack::Request.new(...)
+      - pattern: request[...]
+      # Roda: the request yielded to the routing tree.
+      - patterns:
+          - pattern: $R.$ATTR
+          - pattern-inside: |
+              route do |$R|
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
+    pattern-sanitizers:
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      # A helper whose name says it neutralises formulas (escape_csv_cell,
+      # sanitizeForCsv, neutralizeFormula...) is trusted to prefix the value.
+      - patterns:
+          - pattern: $O.$F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?=[\w.]*(csv|formula|cell|excel|spreadsheet|xls|sheet|dde))(\w+\.)*\w*(escape|sanitiz|sanitis|neutrali[sz]|defang|protect|guard|safe|clean|prefix|quote)\w*$
+      - patterns:
+          - pattern: $X.$CONV(...)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(to_i|to_f|to_r|to_d|presence_in|present\?|blank\?|nil\?|empty\?|any\?|size|length|count|start_with\?)$
+      - pattern: |
+          "'" + $X
+      - pattern: |
+          "'#{$X}"
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $L.include?($X)
+              - pattern: $X.in?(...)
+              - pattern: $X.start_with?(...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $X.$SUB($RE, ...)
+          - metavariable-regex:
+              metavariable: $SUB
+              regex: ^(sub|gsub|sub!|gsub!)$
+          - metavariable-regex:
+              metavariable: $RE
+              regex: '^/\\A|^/\^'
+      # Records loaded from the database are not request text.
+      - patterns:
+          - pattern: $M.$Q(...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^([A-Z]\w*(::[A-Z]\w*)*|current_\w+|@?\w+\.(where|joins|includes|order))$
+          - metavariable-regex:
+              metavariable: $Q
+              regex: ^(find|find_by|find_by!|where|all|first|last|pluck|select|includes|joins|order|limit|find_each|find_in_batches|search|paginate|page)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $CSV << $ROW
+                  - metavariable-regex:
+                      metavariable: $CSV
+                      regex: (?i)^@?\w*(csv|row_writer|out)\w*$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          CSV.generate(...) do |$CSV|
+                            ...
+                          end
+                      - pattern-inside: |
+                          CSV.open(...) do |$CSV|
+                            ...
+                          end
+                      - pattern-inside: |
+                          CSV.generate(...) { |$CSV| ... }
+                  - pattern: $CSV << $ROW
+              - pattern: CSV.generate_line($ROW, ...)
+              - pattern: CSV.generate_lines($ROW, ...)
+              - pattern: $ROW.to_csv(...)
+              - patterns:
+                  - pattern: $SHEET.add_row($ROW, ...)
+                  - pattern-not: '$SHEET.add_row($ROW, ..., escape_formulas: true, ...)'
+                  - metavariable-regex:
+                      metavariable: $SHEET
+                      regex: (?i)^@?(ws\d*|\w*_ws\d*|\w*sheet\w*)$
+          - focus-metavariable: $ROW
+    # Request sources only exist in application code: test suites are not scanned
+    # (their large top-level blocks are slow to analyse and hold no request handling).
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
+    metadata:
+      cwe:
+        - "CWE-1236: Improper Neutralization of Formula Elements in a CSV File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1236.html
+        - https://owasp.org/www-community/attacks/CSV_Injection
+        - https://ruby-doc.org/3.3/exts/csv/CSV.html
+      technology: [rails, csv, caxlsx]

@@ -1,0 +1,49 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-hardcoded-http-basic-auth
+    languages: [ruby]
+    severity: ERROR
+    message: >-
+      HTTP Basic authentication checks a password written as a string literal
+      in the controller. Everyone who can read the source, a fork or a leaked
+      copy knows the password, and it cannot be rotated without a deploy. Read
+      the credentials from Rails.application.credentials or the environment,
+      compare them with ActiveSupport::SecurityUtils.secure_compare, and change
+      the password that was committed.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: 'http_basic_authenticate_with(..., password: "$PW", ...)'
+              - pattern: "http_basic_authenticate_with(..., password: '$PW', ...)"
+          - metavariable-regex:
+              metavariable: $PW
+              regex: ^.+$
+      - patterns:
+          - pattern-inside: |
+              authenticate_or_request_with_http_basic(...) do |$U, $P|
+                ...
+              end
+          - pattern-either:
+              - pattern: $P == "$PW"
+              - pattern: '"$PW" == $P'
+              - pattern: ActiveSupport::SecurityUtils.secure_compare($P, "$PW")
+              - pattern: ActiveSupport::SecurityUtils.secure_compare("$PW", $P)
+          - metavariable-regex:
+              metavariable: $PW
+              regex: ^.+$
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+    metadata:
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/798.html
+        - https://api.rubyonrails.org/classes/ActionController/HttpAuthentication/Basic.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+      technology: [rails]

@@ -4,20 +4,159 @@ rules:
     languages: [javascript, typescript]
     severity: WARNING
     message: >-
-      A value that is not a constant string is assigned to innerHTML, so the
-      browser parses it as HTML. Markup or script in that value then runs in
-      the page (cross-site scripting). Set textContent for text, or build the
-      elements with the DOM API; sanitise first when HTML is really needed.
-    patterns:
-      - pattern-either:
-          - pattern: $EL.innerHTML = $VALUE
-          - pattern: $EL.innerHTML += $VALUE
-      - pattern-not: $EL.innerHTML = "..."
-      - pattern-not: $EL.innerHTML += "..."
+      A value an attacker controls in the page (location.hash, the query
+      string, document.referrer, window.name or a cross-window message
+      accepted without an origin check) is written as HTML: innerHTML,
+      outerHTML, insertAdjacentHTML, document.write, createContextualFragment,
+      an iframe srcdoc, or jQuery html()/append()/$(html). The browser parses
+      it, so markup such as <img src=x onerror=...> runs script on this
+      site's origin (DOM-based cross-site scripting) and can read the page or
+      act with the user's session. Set textContent (or jQuery .text()) for
+      text, build elements with createElement, and pass HTML that must stay
+      HTML through DOMPurify.sanitize() first.
+    mode: taint
+    options:
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: location.$PROP
+              - pattern: $WIN.location.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(hash|search|href)$
+      - patterns:
+          - pattern-either:
+              - pattern: new URLSearchParams(<... location.$PROP ...>)
+              - pattern: new URLSearchParams(<... $WIN.location.$PROP ...>)
+              - pattern: new URL(<... location.$PROP ...>, ...)
+              - pattern: new URL(<... $WIN.location.$PROP ...>, ...)
+              - pattern: decodeURIComponent(<... location.$PROP ...>)
+              - pattern: decodeURIComponent(<... $WIN.location.$PROP ...>)
+              - pattern: decodeURI(<... location.$PROP ...>)
+              - pattern: decodeURI(<... $WIN.location.$PROP ...>)
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(hash|search|href)$
+      - pattern: new URL(document.URL, ...)
+      - pattern: new URLSearchParams(document.URL)
+      - patterns:
+          - pattern-inside: |
+              [$SP, ...] = useSearchParams(...);
+              ...
+          - pattern: $SP.get(...)
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      $SP = new URLSearchParams($ARG);
+                      ...
+                  - pattern-either:
+                      - pattern: $SP.get(...)
+                      - pattern: $SP.getAll(...)
+              - patterns:
+                  - pattern-inside: |
+                      $SP = new URL($ARG, ...);
+                      ...
+                  - pattern-either:
+                      - pattern: $SP.searchParams.get(...)
+                      - pattern: $SP.hash
+                      - pattern: $SP.search
+          - metavariable-regex:
+              metavariable: $ARG
+              regex: ^(.*location\.(search|hash|href).*|document\.URL)$
+      - pattern: document.URL
+      - pattern: document.documentURI
+      - pattern: document.baseURI
+      - pattern: document.referrer
+      - pattern: window.name
+      - patterns:
+          - pattern-either:
+              - pattern-inside: window.addEventListener("message", $HANDLER, ...)
+              - pattern-inside: window.onmessage = $HANDLER
+          - metavariable-regex:
+              metavariable: $HANDLER
+              regex: (?s)^(?!.*\.(origin|source)\b)
+          - pattern-either:
+              - pattern-inside: |
+                  function ($MSG) { ... }
+              - pattern-inside: |
+                  ($MSG) => { ... }
+          - pattern: $MSG.data
+      - pattern: useSearchParams()
+      - pattern: useParams()
+      - pattern: useRouter().query
+      - pattern: router.query
+      - pattern: this.props.router.query
+      - pattern: this.props.match.params
+      - pattern: this.props.location.search
+      - pattern: this.props.location.hash
+      - pattern: this.$route.query
+      - pattern: this.$route.params
+      - pattern: this.$route.hash
+      - pattern: useRoute().query
+      - pattern: useRoute().params
+      - patterns:
+          - pattern: $ROUTE.snapshot.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(queryParams|params|queryParamMap|paramMap|fragment)$
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - patterns:
+          - pattern: $ESC(...)
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^(\w+\.)*(escape|escapeHtml|escapeHTML|htmlEscape|encode|encodeHTML|encodeURIComponent|encodeURI|sanitize|sanitizeHtml|sanitizeHTML|purify|filterXSS|xss|stripTags|striptags|text)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.innerHTML = $HTML
+              - pattern: $EL.innerHTML += $HTML
+              - pattern: $EL.outerHTML = $HTML
+              - pattern: $EL.outerHTML += $HTML
+              - pattern: $EL.srcdoc = $HTML
+              - pattern: $EL.insertAdjacentHTML($POS, $HTML)
+              - pattern: document.write(..., $HTML, ...)
+              - pattern: document.writeln(..., $HTML, ...)
+              - pattern: $RANGE.createContextualFragment($HTML)
+              - pattern: $EL.setHTMLUnsafe($HTML)
+              - pattern: $DOC.parseHTMLUnsafe($HTML)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $JQ(...).$METHOD($HTML)
+                      - pattern: $JQ(...).$CHAIN(...).$METHOD($HTML)
+                  - metavariable-regex:
+                      metavariable: $JQ
+                      regex: ^(\$|jQuery)$
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(html|append|prepend|after|before|replaceWith|wrap|wrapAll|wrapInner)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: $($HTML)
+                      - pattern: jQuery($HTML)
+                  - metavariable-regex:
+                      metavariable: $HTML
+                      regex: ^(?!(`[^<$`]|["'][^<"']|`\$\{((window|document)\.)?location\.(hash|search)\}`$|((window|document)\.)?location\.(hash|search)$))
+              - pattern: $.parseHTML($HTML, ...)
+          - focus-metavariable: $HTML
     metadata:
       cwe:
         - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       security-severity: "6.1"
       license: Apache-2.0
+      technology: [browser, jquery]
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html
+        - https://developer.mozilla.org/en-US/docs/Web/API/Element/innerHTML#security_considerations

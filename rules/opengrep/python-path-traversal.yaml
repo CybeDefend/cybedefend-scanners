@@ -1,0 +1,403 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-path-traversal
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request (a parameter or an uploaded file's name) is
+      used as a file path to open, send, save, copy or delete a file. With ../
+      sequences or an absolute path the sender reaches files outside the
+      intended folder: reading secrets and source code, or overwriting files the
+      application later runs. Reduce the name with os.path.basename or
+      werkzeug.utils.secure_filename, serve files with
+      flask.send_from_directory, or resolve the path and check that it stays
+      under the base folder (os.path.realpath(p).startswith(base + os.sep)).
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$ATTR
+                  - pattern: request.$ATTR
+                  - pattern: self.request.$ATTR
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$METHOD(...)
+                  - pattern: request.$METHOD(...)
+                  - pattern: self.request.$METHOD(...)
+              - metavariable-regex:
+                  metavariable: $METHOD
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - focus-metavariable: $PARAM
+          - pattern: 'self.get_argument(...)'
+          - pattern: 'self.get_arguments(...)'
+          - pattern: 'self.get_query_argument(...)'
+          - pattern: 'self.get_query_arguments(...)'
+          - pattern: 'self.get_body_argument(...)'
+          - pattern: 'self.get_body_arguments(...)'
+          - pattern: 'self.get_cookie(...)'
+          # URL keyword arguments of a Django class-based view.
+          - pattern: 'self.kwargs'
+          # A message read from a WebSocket client (Starlette, FastAPI, aiohttp,
+          # websockets, Django Channels).
+          - pattern: $WS.receive_text(...)
+          - pattern: $WS.receive_json(...)
+          - pattern: $WS.receive_bytes(...)
+          # What the visitor types into a Streamlit application.
+          - pattern: streamlit.text_input(...)
+          - pattern: streamlit.text_area(...)
+          - pattern: streamlit.chat_input(...)
+          - pattern: streamlit.query_params
+          - pattern: 'req.params'
+          - pattern: 'req.media'
+          - pattern: 'req.bounded_stream'
+          - pattern: 'req.matchdict'
+          - pattern: 'req.json_body'
+          - pattern: 'req.get_param(...)'
+          - pattern: 'req.get_param_as_list(...)'
+          - pattern: 'req.get_param_as_json(...)'
+          - pattern: 'req.get_media(...)'
+          - pattern: 'req.get_header(...)'
+          - pattern: 'event["queryStringParameters"]'
+          - pattern: 'event.get("queryStringParameters", ...)'
+          - pattern: 'event["multiValueQueryStringParameters"]'
+          - pattern: 'event.get("multiValueQueryStringParameters", ...)'
+          - pattern: 'event["pathParameters"]'
+          - pattern: 'event.get("pathParameters", ...)'
+          - pattern: 'event["body"]'
+          - pattern: 'event.get("body", ...)'
+          - pattern: 'event["headers"]'
+          - pattern: 'event.get("headers", ...)'
+          - patterns:
+              - pattern-inside: |
+                  class $HANDLER(..., $BASE, ...):
+                    ...
+                    def $VERB(self, ..., $PARAM, ...):
+                      ...
+              - metavariable-regex:
+                  metavariable: $BASE
+                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+              - metavariable-regex:
+                  metavariable: $VERB
+                  regex: ^(get|post|put|patch|delete)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|request|args|kwargs)$)
+              - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+          - pattern: decimal.Decimal(...)
+          - pattern: datetime.datetime.fromisoformat(...)
+          - pattern: datetime.date.fromisoformat(...)
+          - pattern: django.shortcuts.get_object_or_404(...)
+          - pattern: $OBJ.get_absolute_url(...)
+          - pattern: $VIEW.get_return_url(...)
+          - pattern: $VIEW.get_success_url(...)
+      - exact: true
+        patterns:
+          - pattern: $QS.$QUERY(...)
+          - metavariable-regex:
+              metavariable: $QS
+              regex: ^(.*\.objects|.*\.objects\..*|.*_set|.*_set\..*)$
+          - metavariable-regex:
+              metavariable: $QUERY
+              regex: ^(get|first|last|filter|exclude|all|count|exists|aggregate|latest|earliest|in_bulk|get_or_create|values|values_list|only|defer|select_related|prefetch_related|order_by|select_for_update|using)$
+      - exact: true
+        pattern-either:
+          - pattern: open(...).read(...)
+      # What a file holds is not the request value, except that reading a
+      # pathlib path built in a variable is itself the sink below (an exact
+      # sanitizer on the same call would hide it).
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $FILE.read_text(...)
+              - pattern: $FILE.read_bytes(...)
+          - pattern-not-inside: |
+              $FILE = <... pathlib.$PATHCLASS(...) ...>
+              ...
+          - pattern-not-inside: |
+              $FILE = $DIR / $NAME
+              ...
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+          - focus-metavariable: $X
+      # Application helpers whose name says they confine or check a path
+      # (safe_path, secure_path, resolve_within_path, *_file_manager_path).
+      - exact: true
+        patterns:
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: ^(\w+\.)*\w*(safe|secure|confined|checked|validated|allowed|within|file_manager|sandbox)\w*_path$
+      - exact: true
+        pattern-either:
+          - pattern: os.path.basename(...)
+          - pattern: werkzeug.utils.secure_filename(...)
+          - pattern: django.utils.text.get_valid_filename(...)
+          - pattern: werkzeug.security.safe_join(...)
+          - pattern: werkzeug.utils.safe_join(...)
+          - pattern: flask.safe_join(...)
+          - pattern: django.utils._os.safe_join(...)
+          - pattern: pathlib.Path(...).name
+          - pattern: hashlib.$HASH(...).hexdigest()
+          - pattern: uuid.uuid4()
+      # A function whose name says it validates or cleans a path or file name,
+      # used for its result or called for its effect (it raises or aborts).
+      # By side effect only: an exact sanitizer on the same call would hide
+      # its argument from this one.
+      - by-side-effect: true
+        patterns:
+          - pattern: $VALIDATOR($P, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATOR
+              regex: (?i)^(\w+\.)*\w*(valid|safe|secure|sanitiz|clean|check|verify)\w*(path|file|filename|name|dir)\w*$
+          - focus-metavariable: $P
+      # The value is tested for a parent-directory segment before use.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '"$DOTS" in $P'
+              - pattern: '"$DOTS" not in $P'
+          - metavariable-regex:
+              metavariable: $DOTS
+              regex: ^\.\.[/\\]*$
+          - focus-metavariable: $P
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $P.startswith(...)
+              - pattern: $P.is_relative_to(...)
+              - pattern: $P.relative_to(...)
+              - pattern: os.path.commonpath([..., $P, ...])
+              - pattern: os.path.commonprefix([..., $P, ...])
+          - focus-metavariable: $P
+      - exact: true
+        patterns:
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: ^(?!self\.(get_argument|get_arguments|get_query_argument|get_query_arguments|get_body_argument|get_body_arguments|get_cookie)$)(?!(join|abspath|realpath|normpath|expanduser|joinpath|Path|PurePath|PosixPath|str|fspath|unquote|unquote_plus|loads|list|tuple|sorted|format|bytes|open|open|open|open|remove|unlink|rmdir|rename|replace|rmtree|copy|copyfile|copy2|move|send_file|FileResponse|FileResponse|save)$)(?!.*(valid|allow|safe|whitelist|allowlist|permit|trusted|check|verify|escape|sanitiz|quote|redirect|response|send_file|open|copy|move|remove|unlink|rmtree|urlopen|request))([a-z_]\w*|self(\.\w+)+)$
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($PATH, ...)
+              - pattern: io.open($PATH, ...)
+              - pattern: codecs.open($PATH, ...)
+              - pattern: os.open($PATH, ...)
+              - pattern: os.remove($PATH, ...)
+              - pattern: os.unlink($PATH, ...)
+              - pattern: os.rmdir($PATH, ...)
+              - pattern: os.rename($PATH, ...)
+              - pattern: os.rename($SRC, $PATH, ...)
+              - pattern: os.replace($PATH, ...)
+              - pattern: os.replace($SRC, $PATH, ...)
+              - pattern: shutil.rmtree($PATH, ...)
+              - pattern: shutil.copy($PATH, ...)
+              - pattern: shutil.copy($SRC, $PATH, ...)
+              - pattern: shutil.copyfile($PATH, ...)
+              - pattern: shutil.copyfile($SRC, $PATH, ...)
+              - pattern: shutil.copy2($PATH, ...)
+              - pattern: shutil.copy2($SRC, $PATH, ...)
+              - pattern: shutil.move($PATH, ...)
+              - pattern: shutil.move($SRC, $PATH, ...)
+              - pattern: flask.send_file($PATH, ...)
+              - pattern: starlette.responses.FileResponse($PATH, ...)
+              - pattern: aiohttp.web.FileResponse($PATH, ...)
+              - pattern: aiohttp.web.FileResponse(path=$PATH, ...)
+              - pattern: pyramid.response.FileResponse($PATH, ...)
+              - pattern: sanic.response.file($PATH, ...)
+              - pattern: sanic.response.file_stream($PATH, ...)
+              - pattern: fastapi.responses.FileResponse($PATH, ...)
+          # A file object in memory is not a path.
+          - pattern-not: flask.send_file(io.BytesIO(...), ...)
+          - pattern-not: flask.send_file(io.StringIO(...), ...)
+          - focus-metavariable: $PATH
+      - patterns:
+          - pattern-either:
+              - pattern: pathlib.Path($PATH, ...).$FILEOP(...)
+              - pattern: pathlib.Path($BASE, $PATH, ...).$FILEOP(...)
+              - pattern: ($PATH / $X).$FILEOP(...)
+              - pattern: ($X / $PATH).$FILEOP(...)
+          - metavariable-regex:
+              metavariable: $FILEOP
+              regex: ^(open|read_text|read_bytes|write_text|write_bytes|unlink|rmdir|touch|rename|replace|symlink_to|hardlink_to|chmod)$
+          - focus-metavariable: $PATH
+      # A pathlib path kept in a variable, then read, written or deleted.
+      - patterns:
+          - pattern: $PATHVAR.$FILEOP(...)
+          - pattern-either:
+              - pattern-inside: |
+                  $PATHVAR = <... pathlib.$PATHCLASS(...) ...>
+                  ...
+              - pattern-inside: |
+                  $PATHVAR = $DIR / $NAME
+                  ...
+          - metavariable-regex:
+              metavariable: $FILEOP
+              regex: ^(open|read_text|read_bytes|write_text|write_bytes|unlink|rmdir|touch)$
+          - focus-metavariable: $PATHVAR
+      - patterns:
+          - pattern-inside: |
+              $UPLOAD = flask.request.files[...]
+              ...
+          - pattern: $UPLOAD.save($PATH, ...)
+          - focus-metavariable: $PATH
+      - patterns:
+          - pattern-inside: |
+              $UPLOAD = flask.request.files.get(...)
+              ...
+          - pattern: $UPLOAD.save($PATH, ...)
+          - focus-metavariable: $PATH
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://flask.palletsprojects.com/en/stable/patterns/fileuploads/
+        - https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+      technology: [flask, django, fastapi]

@@ -1,0 +1,64 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-openssl-static-iv
+    languages: [php]
+    severity: WARNING
+    message: >-
+      openssl_encrypt() is called with an initialization vector that is a
+      constant (a string literal, str_repeat of a fixed character, or a value
+      assigned from one). Reusing the same IV with the same key makes equal
+      plaintexts encrypt to equal ciphertexts in CBC mode and completely breaks
+      the confidentiality and integrity of GCM and CTR modes. Generate a fresh
+      IV for every message with random_bytes(openssl_cipher_iv_length(cipher))
+      and store it next to the ciphertext.
+    pattern-either:
+      - patterns:
+          - pattern: openssl_encrypt($D, $M, $K, $O, $IV, ...)
+          - pattern-either:
+              - pattern: openssl_encrypt($D, $M, $K, $O, "...", ...)
+              - pattern: openssl_encrypt($D, $M, $K, $O, '...', ...)
+              - pattern: openssl_encrypt($D, $M, $K, $O, str_repeat(...), ...)
+          - pattern-not: openssl_encrypt($D, $M, $K, $O, "", ...)
+          - pattern-not: openssl_encrypt($D, $M, $K, $O, '', ...)
+      - patterns:
+          - pattern-inside: |
+              $IV = "...";
+              ...
+          - pattern-not-inside: |
+              $IV = "...";
+              ...
+              $IV = $OTHER;
+              ...
+          - pattern: openssl_encrypt($D, $M, $K, $O, $IV, ...)
+          - pattern-not: openssl_encrypt($D, $M, $K, $O, "", ...)
+      - patterns:
+          - pattern-inside: |
+              $IV = str_repeat(...);
+              ...
+          - pattern-not-inside: |
+              $IV = str_repeat(...);
+              ...
+              $IV = $OTHER;
+              ...
+          - pattern: openssl_encrypt($D, $M, $K, $O, $IV, ...)
+      - patterns:
+          - pattern-inside: |
+              $IV = '...';
+              ...
+          - pattern-not-inside: |
+              $IV = '...';
+              ...
+              $IV = $OTHER;
+              ...
+          - pattern: openssl_encrypt($D, $M, $K, $O, $IV, ...)
+    metadata:
+      cwe:
+        - "CWE-1204: Generation of Weak Initialization Vector (IV)"
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1204.html
+        - https://www.php.net/manual/en/function.openssl-encrypt.php

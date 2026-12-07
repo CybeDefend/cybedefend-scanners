@@ -1,0 +1,763 @@
+// Annotated test file for javascript-path-traversal. Deliberately vulnerable: do not run.
+const fs = require("fs");
+const fsp = require("fs/promises");
+const { createReadStream } = require("node:fs");
+const path = require("path");
+const express = require("express");
+const app = express();
+const UPLOADS = path.join(__dirname, "uploads");
+
+app.get("/file", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFile(path.join(UPLOADS, req.query.name), (err, data) => res.send(data));
+});
+
+app.get("/stream/:name", (req, res) => {
+  const file = path.resolve(UPLOADS, req.params.name);
+  // ruleid: javascript-path-traversal
+  createReadStream(file).pipe(res);
+});
+
+app.delete("/file", async (req, res) => {
+  const { name } = req.body;
+  // ruleid: javascript-path-traversal
+  await fsp.unlink(`${UPLOADS}/${name}`);
+  res.sendStatus(204);
+});
+
+app.post("/save", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.writeFileSync(UPLOADS + "/" + req.body.filename, req.body.content);
+  res.end();
+});
+
+app.post("/move", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.renameSync(path.join(UPLOADS, "tmp.bin"), path.join(UPLOADS, req.body.target));
+  res.end();
+});
+
+app.get("/download", (req, res) => {
+  // ruleid: javascript-path-traversal
+  res.sendFile(path.join(__dirname, "public", req.query.file));
+});
+
+app.get("/dl", (req, res) => {
+  // ruleid: javascript-path-traversal
+  res.download(UPLOADS + "/" + req.query.file, "report.pdf");
+});
+
+app.get("/root", (req, res) => {
+  // ok: javascript-path-traversal
+  res.sendFile(req.query.file, { root: UPLOADS });
+});
+
+app.get("/basename", (req, res) => {
+  const name = path.basename(req.query.name);
+  // ok: javascript-path-traversal
+  fs.readFile(path.join(UPLOADS, name), (err, data) => res.send(data));
+});
+
+app.get("/checked", (req, res) => {
+  const target = path.resolve(UPLOADS, req.query.name);
+  if (!target.startsWith(UPLOADS + path.sep)) return res.sendStatus(403);
+  // ok: javascript-path-traversal
+  fs.readFile(target, (err, data) => res.send(data));
+});
+
+app.get("/pattern", (req, res) => {
+  const id = req.query.id;
+  if (!/^[a-f0-9]{24}$/.test(id)) return res.sendStatus(400);
+  // ok: javascript-path-traversal
+  fs.readFile(path.join(UPLOADS, id + ".json"), (err, data) => res.send(data));
+});
+
+app.get("/allowlist", (req, res) => {
+  const lang = req.query.lang;
+  if (!["en", "fr", "de"].includes(lang)) return res.sendStatus(400);
+  // ok: javascript-path-traversal
+  res.sendFile(path.join(__dirname, "i18n", lang + ".json"));
+});
+
+app.post("/write-data", (req, res) => {
+  // ok: javascript-path-traversal
+  fs.writeFileSync(path.join(UPLOADS, "last.json"), JSON.stringify(req.body));
+  res.end();
+});
+
+app.get("/page/:n", (req, res) => {
+  // ok: javascript-path-traversal
+  fs.readFile(path.join(UPLOADS, `page-${Number(req.params.n)}.html`), (e, d) => res.send(d));
+});
+
+function readTemplate(name) {
+  // ok: javascript-path-traversal
+  return fs.readFileSync(path.join(__dirname, "templates", name));
+}
+
+app.get("/cache", (req, res) => {
+  const cache = new Map();
+  // ok: javascript-path-traversal
+  res.json(cache.get(req.query.key));
+});
+
+const themeNamePattern = /^[a-z0-9-]+$/;
+app.get("/theme/:theme", (req, res) => {
+  const theme = req.params.theme;
+  if (!themeNamePattern.test(theme)) return res.sendStatus(400);
+  // ok: javascript-path-traversal
+  fs.readFile(path.join(THEMES, theme, "theme.json"), (e, d) => res.send(d));
+});
+
+
+app.get("/theme2/:theme", (req, res) => {
+  if (!themeNamePattern.test(req.params.theme)) throw new Error("invalid theme");
+  // ok: javascript-path-traversal
+  fs.readFile(path.join(THEMES, req.params.theme, "theme.json"), (e, d) => res.send(d));
+});
+
+app.get("/emoji/:shortcode/:hostname", async (req, res) => {
+  const { shortcode, hostname } = req.params;
+  let metadata = await emoji.getEmoji(shortcode, hostname);
+  let filePath = metadata.localPath;
+  try {
+    await fsp.access(filePath);
+  } catch {
+    metadata = await emoji.cacheEmoji({ name: shortcode, icon: { url: metadata.remoteUrl } });
+    filePath = metadata.localPath;
+  }
+  // ok: javascript-path-traversal
+  createReadStream(filePath).pipe(res);
+});
+
+app.get("/attachment/:id", async (req, res) => {
+  const row = await knex("attachments").where({ id: req.params.id }).first();
+  // ok: javascript-path-traversal
+  res.sendFile(row.storagePath);
+});
+
+app.get("/cached/:key", async (req, res) => {
+  const meta = await redis.get(req.params.key);
+  // ok: javascript-path-traversal
+  fs.readFile(meta, (e, d) => res.send(d));
+  // ruleid: javascript-path-traversal
+  fs.readFile(path.join(UPLOADS, req.params.key), (e, d) => res.send(d));
+});
+
+app.get("/body-file", async (req, res) => {
+  const body = await req.json();
+  // ruleid: javascript-path-traversal
+  fs.readFile(body.file, (e, d) => res.send(d));
+});
+
+// multer: the client-supplied original name chosen as the stored file name
+const multer = require("multer");
+const storage = multer.diskStorage({
+  destination: UPLOADS,
+  filename: (req, file, cb) => {
+    // multer originalname went through the multipart parser's basename(): no directory part
+    // ok: javascript-path-traversal
+    cb(null, file.originalname);
+  },
+});
+const storage2 = multer.diskStorage({
+  destination: UPLOADS,
+  filename(req, file, cb) {
+    // multer originalname went through the multipart parser's basename(): no directory part
+    // ok: javascript-path-traversal
+    cb(null, Date.now() + "-" + file.originalname);
+  },
+});
+const storage3 = multer.diskStorage({
+  destination: UPLOADS,
+  filename: function (req, file, cb) {
+    // ok: javascript-path-traversal
+    cb(null, crypto.randomUUID() + path.extname(path.basename(file.originalname)));
+  },
+});
+const storage4 = multer.diskStorage({
+  destination: UPLOADS,
+  filename: (req, file, cb) => {
+    // ok: javascript-path-traversal
+    cb(null, path.basename(file.originalname));
+  },
+});
+
+app.post("/upload-multer", upload.single("doc"), (req, res) => {
+  // multer originalname went through the multipart parser's basename(): no directory part
+  // ok: javascript-path-traversal
+  fs.renameSync(req.file.path, path.join(UPLOADS, req.file.originalname));
+  res.end();
+});
+
+// express-fileupload
+app.post("/upload-fu", (req, res) => {
+  const doc = req.files.doc;
+  // ruleid: javascript-path-traversal
+  doc.mv(path.join(UPLOADS, doc.name), (err) => res.end());
+});
+
+app.post("/upload-fu-safe", (req, res) => {
+  const doc = req.files.doc;
+  // ok: javascript-path-traversal
+  doc.mv(path.join(UPLOADS, crypto.randomUUID()), (err) => res.end());
+});
+
+// Next.js App Router route handler
+async function GET(request, { params }) {
+  // ruleid: javascript-path-traversal
+  const data = await fsp.readFile(path.join(UPLOADS, params.file));
+  return new Response(data);
+}
+
+// Remix resource route loader written as an arrow function
+const loader = async ({ params }) => {
+  // ruleid: javascript-path-traversal
+  return new Response(fs.createReadStream(path.join(UPLOADS, params["*"])));
+};
+
+// Server Action with an uploaded file
+async function saveAvatar(formData) {
+  "use server";
+  const file = formData.get("avatar");
+  // todoruleid: javascript-path-traversal
+  await fsp.writeFile(path.join(UPLOADS, file.name), Buffer.from(await file.arrayBuffer()));
+}
+
+// NestJS uploaded file
+class FilesController {
+  @Post("upload")
+  @UseInterceptors(FileInterceptor("file"))
+  async upload(@UploadedFile() file) {
+    // multer originalname went through the multipart parser's basename(): no directory part
+    // ok: javascript-path-traversal
+    await fsp.writeFile(path.join(UPLOADS, file.originalname), file.buffer);
+  }
+}
+
+app.get("/await-read", async (req, res) => {
+  // ruleid: javascript-path-traversal
+  const data = await fsp.readFile(path.join(UPLOADS, req.query.file));
+  res.send(data);
+});
+
+// multer's stored path is chosen by the server, not by the client.
+app.post("/avatar-tmp", upload.single("avatar"), async (req, res) => {
+  // ok: javascript-path-traversal
+  const input = await fsp.readFile(req.file.path);
+  // ok: javascript-path-traversal
+  await fsp.unlink(req.file.path);
+  res.send(input.length);
+});
+
+app.post("/fu-tmp", async (req, res) => {
+  const doc = req.files.doc;
+  // ok: javascript-path-traversal
+  const data = await fsp.readFile(doc.tempFilePath);
+  res.send(data.length);
+});
+
+app.post("/body-path", async (req, res) => {
+  // ruleid: javascript-path-traversal
+  const data = await fsp.readFile(req.body.file.path);
+  res.send(data);
+});
+
+function serveFixtures(root) {
+  return http.createServer((req, res) => {
+    const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+    const filePath = path.resolve(root, urlPath.replace(/^\/+/, ""));
+    const inRoot = filePath === root || filePath.startsWith(root + path.sep);
+    if (!inRoot) {
+      res.writeHead(403);
+      return res.end();
+    }
+    // ok: javascript-path-traversal
+    fs.createReadStream(filePath).pipe(res);
+  });
+}
+
+async function sendSavedRequest(item, collectionPath) {
+  const request = item?.request;
+  let filePath = request.body.file;
+  filePath = path.join(collectionPath, filePath);
+  // ok: javascript-path-traversal
+  return fs.readFileSync(filePath);
+}
+
+async function sendDraftRequest(item) {
+  const request = item.draft ? item.draft.request : item.request;
+  // ok: javascript-path-traversal
+  return fs.createReadStream(request.body.filePath);
+}
+
+function koaAlias(ctx) {
+  const request = ctx.request;
+  // ruleid: javascript-path-traversal
+  return fs.readFileSync(request.body.path);
+}
+
+// ---- Adversarial cases (evasions and their safe twins)
+import fs from "fs";
+import path from "path";
+import fsp from "node:fs/promises";
+import { readFile, createReadStream } from "fs";
+import { join, resolve, basename } from "path";
+import sanitize from "sanitize-filename";
+
+app.get("/a", (req, res) => {
+  const { name } = req.query;
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(name));
+});
+app.get("/a2", (req, res) => {
+  const { query: { file } } = req;
+  // nested destructuring of the request object itself is not followed
+  // todoruleid: javascript-path-traversal
+  res.send(fs.readFileSync(file));
+});
+app.get("/a3", function (req, res) {
+  const f = req.query["file"] || "x.txt";
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync("./data/" + f));
+});
+app.get("/a4", (req, res) => {
+  const parts = [BASE, req.params.dir, req.params.file];
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(parts.join("/")));
+});
+app.get("/a5", (req, res) => {
+  let p = "/srv/";
+  p += req.query.f;
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(p));
+});
+app.get("/a6", (req, res) => {
+  const p = req.query.f ? req.query.f : "default.txt";
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(p));
+});
+app.get("/a7", (req, res) => {
+  const read = fs.readFileSync;
+  // the sink reached through a variable that holds the function
+  // todoruleid: javascript-path-traversal
+  res.send(read(req.query.f));
+});
+app.get("/a8", async (req, res) => {
+  const p = decodeURIComponent(req.params[0]);
+  // ruleid: javascript-path-traversal
+  res.send(await fs.promises.readFile(path.join(ROOT, p)));
+});
+app.post("/a9", (req, res) => {
+  const opts = { file: req.body.file };
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(opts.file));
+});
+app.post("/a10", (req, res) => {
+  const name = req.files.doc.name;
+  // ruleid: javascript-path-traversal
+  fs.writeFileSync(path.join(UPLOADS, name), req.files.doc.data);
+});
+app.post("/a11", upload.single("f"), (req, res) => {
+  // ok: javascript-path-traversal
+  fs.renameSync(req.file.path, path.join(UPLOADS, req.file.originalname));
+});
+app.get("/a12", (req, res) => {
+  const p = path.normalize(req.query.f).replace(/^(\.\.[\/\\])+/, "");
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(ROOT, p)));
+});
+// ---------- Koa
+router.get("/k1", async (ctx) => {
+  // ruleid: javascript-path-traversal
+  ctx.body = fs.readFileSync(ctx.request.query.f);
+});
+router.post("/k2", async (ctx) => {
+  const { file } = ctx.request.body;
+  // ruleid: javascript-path-traversal
+  ctx.body = fs.readFileSync(file);
+});
+router.get("/k3/:name", async (ctx, next) => {
+  // ruleid: javascript-path-traversal
+  ctx.body = fs.createReadStream(path.join(DIR, ctx.params.name));
+});
+router.get("/k4", async (ctx) => {
+  // ruleid: javascript-path-traversal
+  ctx.body = fs.readFileSync(ctx.query.f);
+});
+// ---------- Fastify
+fastify.get("/f1", async (request, reply) => {
+  // ruleid: javascript-path-traversal
+  return fs.readFileSync(request.query.f);
+});
+// ---------- Hono
+hono.get("/h1", (c) => {
+  const f = c.req.query("f");
+  // ruleid: javascript-path-traversal
+  return c.text(fs.readFileSync(f, "utf8"));
+});
+hono.get("/h2/:name", (c) => {
+  // ruleid: javascript-path-traversal
+  return c.text(fs.readFileSync(path.join(DIR, c.req.param("name")), "utf8"));
+});
+hono.post("/h3", async (c) => {
+  const body = await c.req.json();
+  // ruleid: javascript-path-traversal
+  return c.text(fs.readFileSync(body.file, "utf8"));
+});
+hono.get("/h5", (c) => {
+  const { f } = c.req.queries();
+  // ruleid: javascript-path-traversal
+  return c.text(fs.readFileSync(f[0], "utf8"));
+});
+// ---------- Next.js pages API
+export default function handler(req, res) {
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(process.cwd(), req.query.file)));
+}
+// ---------- Remix
+export async function loader({ request, params }) {
+  const url = new URL(request.url);
+  // ruleid: javascript-path-traversal
+  return fs.readFileSync(url.searchParams.get("f"));
+}
+// ---------- SvelteKit (+server.ts)
+export const OPTIONS = async ({ url }) => {
+  // ruleid: javascript-path-traversal
+  return new Response(fs.readFileSync(url.searchParams.get("f")));
+};
+export async function load(event) {
+  // ruleid: javascript-path-traversal
+  return { text: fs.readFileSync(path.join(DIR, event.params.slug), "utf8") };
+}
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    // ruleid: javascript-path-traversal
+    fs.unlinkSync(path.join(DIR, data.get("name")));
+  },
+  other: async (event) => {
+    const data = await event.request.formData();
+    // ruleid: javascript-path-traversal
+    fs.unlinkSync(path.join(DIR, data.get("name")));
+  },
+};
+// ---------- GraphQL resolvers
+const resolvers = {
+  Query: {
+    file: (_, { name }) => {
+      // ruleid: javascript-path-traversal
+      return fs.readFileSync(path.join(DIR, name), "utf8");
+    },
+    file2: async (_parent, args, context) => {
+      // ruleid: javascript-path-traversal
+      return fs.readFileSync(path.join(DIR, args.name), "utf8");
+    },
+    file3: async (root, { input }, { user }) => {
+      // ruleid: javascript-path-traversal
+      return fs.readFileSync(path.join(DIR, input.name), "utf8");
+    },
+    file4(parent, args) {
+      // ruleid: javascript-path-traversal
+      return fs.readFileSync(path.join(DIR, args.name), "utf8");
+    },
+  },
+};
+// ---------- tRPC
+export const fileRouter = router({
+  read: publicProcedure.input(z.object({ name: z.string() })).query(({ input }) => {
+    // ruleid: javascript-path-traversal
+    return fs.readFileSync(path.join(DIR, input.name), "utf8");
+  }),
+  del: protectedProcedure.input(z.string()).mutation(async ({ input, ctx }) => {
+    // ruleid: javascript-path-traversal
+    fs.unlinkSync(path.join(DIR, input));
+  }),
+});
+// ---------- AWS Lambda
+export const lambda = async (event) => {
+  const body = JSON.parse(event.body);
+  // ruleid: javascript-path-traversal
+  return fs.readFileSync("/tmp/" + body.name);
+};
+// ---------- raw node http
+http.createServer((req, res) => {
+  const u = new URL(req.url, "http://x");
+  // ruleid: javascript-path-traversal
+  fs.createReadStream(path.join(ROOT, u.pathname)).pipe(res);
+});
+http.createServer((req, res) => {
+  const q = url.parse(req.url, true).query;
+  // ruleid: javascript-path-traversal
+  fs.createReadStream(path.join(ROOT, q.file)).pipe(res);
+});
+// ---------- WebSocket / socket.io messages
+io.on("connection", (socket) => {
+  socket.on("read", (msg) => {
+    // websocket messages are not modelled as a request source
+    // todoruleid: javascript-path-traversal
+    socket.emit("data", fs.readFileSync(path.join(DIR, msg.name), "utf8"));
+  });
+});
+app.get("/b1", (req, res) => {
+  const { query, params } = req;
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(D, query.f)));
+});
+fastify.get("/f2b/:name", async function (request, reply) {
+  const { name } = request.params;
+  // ruleid: javascript-path-traversal
+  return fs.readFileSync(`${ROOT}/${name}`);
+});
+// look-alikes that are not request handlers
+items.reduce((_, { name }) => {
+  // ok: javascript-path-traversal
+  return fs.readFileSync(path.join(D, name));
+}, null);
+function onDomEvent(event) {
+  // ok: javascript-path-traversal
+  return fs.readFileSync(path.join(D, event.target.value));
+}
+app.get("/p1", (req, res) => {
+  const p = resolve(BASE, req.query.f);
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(p));
+});
+app.get("/p2", (req, res) => {
+  const p = join(BASE, req.query.f);
+  // ruleid: javascript-path-traversal
+  createReadStream(p).pipe(res);
+});
+app.get("/p3", async (req, res) => {
+  // ruleid: javascript-path-traversal
+  res.send(await fsp.readFile(`${BASE}/${req.params.name}.json`, "utf8"));
+});
+app.get("/p4", (req, res) => {
+  // ruleid: javascript-path-traversal
+  res.sendFile(path.join(__dirname, "public", req.params.file));
+});
+app.get("/p5", (req, res) => {
+  // ruleid: javascript-path-traversal
+  res.download("./exports/" + req.query.name);
+});
+app.get("/p6", (req, res) => {
+  const p = path.join(BASE, req.query.f);
+  if (!fs.existsSync(p)) return res.sendStatus(404);
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(p));
+});
+app.get("/p7", (req, res) => {
+  // a replace that strips "../" once is bypassed with "....//"
+  const clean = req.query.f.replace("../", "");
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(BASE, clean)));
+});
+app.get("/p8", (req, res) => {
+  const p = path.join(BASE, req.query.f);
+  // the check uses the raw input, not the resolved path
+  if (p.endsWith(".png")) {
+    // ruleid: javascript-path-traversal
+    res.send(fs.readFileSync(p));
+  }
+});
+app.delete("/p9", async (req, res) => {
+  // ruleid: javascript-path-traversal
+  await fsp.rm(path.join(UPLOADS, req.body.dir), { recursive: true });
+});
+app.get("/p11", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.mkdirSync(path.join(BASE, req.body.name), { recursive: true });
+});
+app.get("/p14", async (req, res) => {
+  // ruleid: javascript-path-traversal
+  res.send(await Bun.file(path.join(BASE, req.query.f)).text());
+});
+// ---- safe twins
+app.get("/s1", (req, res) => {
+  // ok: javascript-path-traversal
+  res.sendFile(req.params.file, { root: PUBLIC_DIR });
+});
+app.get("/s2", (req, res) => {
+  const p = path.resolve(BASE, req.query.f);
+  if (!p.startsWith(BASE + path.sep)) return res.sendStatus(403);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(p));
+});
+app.get("/s3", (req, res) => {
+  const p = path.join(BASE, path.basename(req.query.f));
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(p));
+});
+app.get("/s4", (req, res) => {
+  const p = path.resolve(BASE, req.query.f);
+  const rel = path.relative(BASE, p);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return res.sendStatus(403);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(p));
+});
+app.get("/s5", (req, res) => {
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(BASE, sanitize(req.query.f))));
+});
+app.get("/s6", (req, res) => {
+  const id = Number(req.params.id);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(BASE, `${id}.json`)));
+});
+app.get("/s7", (req, res) => {
+  if (!/^[a-zA-Z0-9_-]+$/.test(req.params.name)) return res.sendStatus(400);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(BASE, req.params.name + ".json")));
+});
+app.get("/s8", (req, res) => {
+  const file = FILES[req.params.key];
+  if (!file) return res.sendStatus(404);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(file));
+});
+app.get("/s9", async (req, res) => {
+  const doc = await Document.findById(req.params.id);
+  // ok: javascript-path-traversal
+  res.sendFile(doc.storagePath);
+});
+app.post("/s10", upload.single("f"), (req, res) => {
+  // ok: javascript-path-traversal
+  fs.renameSync(req.file.path, path.join(UPLOADS, crypto.randomUUID() + ".bin"));
+});
+app.get("/s11", (req, res) => {
+  const p = path.normalize(path.join(BASE, req.query.f));
+  if (p.indexOf(BASE) !== 0) return res.sendStatus(403);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(p));
+});
+app.get("/s12", (req, res) => {
+  const real = fs.realpathSync(path.join(BASE, req.query.f));
+  if (!real.startsWith(BASE)) return res.sendStatus(403);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(real));
+});
+app.get("/s13", (req, res) => {
+  if (req.query.f.includes("..") || req.query.f.includes("/")) return res.sendStatus(400);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(BASE, req.query.f)));
+});
+app.get("/s14", (req, res) => {
+  const name = req.query.lang === "fr" ? "fr.json" : "en.json";
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(BASE, name)));
+});
+app.get("/s15", (req, res) => {
+  if (!isUUID(req.params.id)) return res.sendStatus(400);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(BASE, req.params.id)));
+});
+app.get("/s16", (req, res) => {
+  // ok: javascript-path-traversal
+  fs.writeFileSync(path.join(LOGS, "requests.log"), JSON.stringify(req.query));
+});
+app.get("/s17", (req, res) => {
+  const hash = crypto.createHash("sha256").update(req.query.url).digest("hex");
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(CACHE, hash)));
+});
+export const r = router({
+  a: protectedProcedure.input(z.string()).mutation(async ({ input, ctx }) => {
+    // ruleid: javascript-path-traversal
+    fs.unlinkSync(path.join(DIR, input));
+  }),
+  b: protectedProcedure.input(z.string()).mutation(({ input, ctx }) => {
+    // ruleid: javascript-path-traversal
+    fs.unlinkSync(path.join(DIR, input));
+  }),
+  c: protectedProcedure.input(z.string()).mutation(async ({ input }) => {
+    // ruleid: javascript-path-traversal
+    return fs.readFileSync(path.join(DIR, input));
+  }),
+  d: protectedProcedure.input(z.object({ n: z.string() })).mutation(async ({ input, ctx }) => {
+    // ruleid: javascript-path-traversal
+    fs.unlinkSync(path.join(DIR, input.n));
+  }),
+  e: protectedProcedure.mutation(async ({ input, ctx }) => {
+    // ruleid: javascript-path-traversal
+    fs.unlinkSync(path.join(DIR, input));
+  }),
+});
+
+// an Express handler that destructures the request in its signature
+function serveStored({ params, query }, res, next) {
+  const file = params.file;
+  // ruleid: javascript-path-traversal
+  res.sendFile(path.resolve("ftp/", file));
+}
+function serveStoredSafe({ params }, res, next) {
+  // ok: javascript-path-traversal
+  res.sendFile(path.basename(params.file), { root: FTP_DIR });
+}
+// the same parameter shape on a function that is not a handler
+function describeItem({ params, label }, index) {
+  // ok: javascript-path-traversal
+  return fs.readFileSync(path.join(TEMPLATES, "item.html"), "utf8") + label + index;
+}
+// the containment check written inside a longer condition
+app.get("/r5/guarded", (req, res) => {
+  const target = path.resolve(BASE, String(req.query.name));
+  if (!req.query.name || !target.startsWith(BASE + path.sep)) return res.sendStatus(404);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(target));
+});
+// a flag computed first, then tested
+app.get("/r5/flag", (req, res) => {
+  const target = path.resolve(BASE, String(req.query.name));
+  const inside = target === BASE || target.startsWith(BASE + path.sep);
+  if (!inside) return res.sendStatus(404);
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(target));
+});
+// a suffix test says nothing about the directory
+app.get("/r5/suffix", (req, res) => {
+  if (!/\.png$/.test(req.query.name)) return res.sendStatus(400);
+  const target = path.join(BASE, req.query.name);
+  // todoruleid: javascript-path-traversal
+  res.send(fs.readFileSync(target));
+});
+
+// the resolver parameter shape on ordinary functions and on a service worker
+async function signManifest(root, { out, manifest }, io) {
+  // ok: javascript-path-traversal
+  await fs.promises.writeFile(path.join(root, out), manifest);
+}
+self.addEventListener("fetch", (event) => {
+  // ok: javascript-path-traversal
+  event.respondWith(caches.match(event.request).then((hit) => hit || fs.readFileSync(path.join(CACHE_DIR, "offline.html"))));
+});
+
+// Next.js Server Actions: every exported function below is a public endpoint.
+"use server";
+export async function removeUpload(name) {
+  // ruleid: javascript-path-traversal
+  fs.unlinkSync(path.join(UPLOADS, name));
+}
+export const readUpload = async (name) => {
+  const target = path.join(UPLOADS, name);
+  // ruleid: javascript-path-traversal
+  return fs.readFileSync(target);
+};
+async function notExported(name) {
+  // ok: javascript-path-traversal
+  fs.unlinkSync(path.join(UPLOADS, name));
+}
+
+// multer file object destructured from the request: its path is server-side.
+async function destructuredUploadOk(req, res) {
+  const { file } = req;
+  // ok: javascript-path-traversal
+  const stream = fs.createReadStream(file.path);
+  res.send(await consume(stream));
+}
+
+async function destructuredUploadBodyBad(req, res) {
+  const { body } = req;
+  // ruleid: javascript-path-traversal
+  const stream = fs.createReadStream(body.path);
+  res.send(await consume(stream));
+}

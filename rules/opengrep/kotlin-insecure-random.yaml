@@ -1,0 +1,75 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-insecure-random
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      A security value (a token, password, salt, nonce, session id or one-time
+      code, judging by the name it is stored in or the function that builds it)
+      is generated with kotlin.random.Random (Random.nextInt, Random(seed),
+      collection.random(), range.random()), java.util.Random, Math.random or
+      ThreadLocalRandom. These generators are predictable: from a few outputs an
+      attacker can recover the internal state and compute the next
+      password-reset token or session id. Use java.security.SecureRandom (one
+      shared instance), for example to fill a 32-byte array that you then encode
+      with Base64.getUrlEncoder().withoutPadding(), or pass it to Kotlin's
+      helpers as chars.random(secureRandom.asKotlinRandom()).
+    patterns:
+      - pattern-either:
+          - pattern-inside: val $V = $X
+          - pattern-inside: var $V = $X
+          - pattern-inside: $V = $X
+          - pattern-inside: $V += $X
+          - pattern-inside: |
+              fun $V(...) { ... }
+          - pattern-inside: fun $V(...) = $X
+      - metavariable-regex:
+          metavariable: $V
+          regex: '(?i).*(token|password|passwd|secret|nonce|salt|otp|csrf|apikey|api_key|sessionid|session_id|resetcode|verificationcode|activationcode|authcode|pincode)s?$'
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: Random.$NEXT(...)
+                  - pattern: Random.Default.$NEXT(...)
+                  - pattern: kotlin.random.Random.$NEXT(...)
+                  - pattern: Random(...).$NEXT(...)
+                  - pattern: java.util.Random(...).$NEXT(...)
+                  - pattern: ThreadLocalRandom.current().$NEXT(...)
+                  - pattern: "($R : Random).$NEXT(...)"
+                  - pattern: "($R : java.util.Random).$NEXT(...)"
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              val $R = Random(...)
+                              ...
+                          - pattern-inside: |
+                              class $C(...) {
+                                ...
+                                val $R = Random(...)
+                                ...
+                              }
+                          - pattern-inside: |
+                              object $O {
+                                ...
+                                val $R = Random(...)
+                                ...
+                              }
+                      - pattern: $R.$NEXT(...)
+              - metavariable-regex:
+                  metavariable: $NEXT
+                  regex: ^next(Int|Long|Bytes|Double|Float|Boolean|UInt|ULong|UBytes|Gaussian)$
+          - pattern: Math.random()
+          - pattern: $COLL.random()
+    metadata:
+      cwe:
+        - "CWE-330: Use of Insufficiently Random Values"
+        - "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.random/-random/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#session-id-entropy
+      technology: [kotlin, crypto]

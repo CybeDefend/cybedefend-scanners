@@ -1,0 +1,52 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-detailed-exceptions
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      The production environment sets config.consider_all_requests_local to
+      true (or a controller overrides show_detailed_exceptions? to return
+      true), so every visitor who triggers an error gets the full debug page:
+      the stack trace, source excerpts, request parameters and session
+      contents. An attacker provokes errors to learn file paths, library
+      versions, queries and secrets that help further attacks. Keep
+      config.consider_all_requests_local = false in
+      config/environments/production.rb and let the public 500 page answer.
+    pattern-either:
+      # config/environments/production.rb: the configure block that turns eager loading on.
+      - patterns:
+          - pattern-inside: |
+              Rails.application.configure do
+                ...
+              end
+          - pattern-either:
+              - pattern-inside: |
+                  config.eager_load = true
+                  ...
+              - pattern-inside: |
+                  config.consider_all_requests_local = true
+                  ...
+                  config.eager_load = true
+          - pattern: config.consider_all_requests_local = true
+      - pattern: |
+          def show_detailed_exceptions?(...)
+            true
+          end
+    # The test and development environments show the debug page on purpose,
+    # even when a CI setup turns eager loading on there.
+    paths:
+      exclude:
+        - "**/environments/test.rb"
+        - "**/environments/development.rb"
+    metadata:
+      cwe:
+        - "CWE-209: Generation of Error Message Containing Sensitive Information"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/209.html
+        - https://guides.rubyonrails.org/configuring.html#config-consider-all-requests-local
+        - https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html
+      technology: [ruby, rails]

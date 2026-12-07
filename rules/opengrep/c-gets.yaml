@@ -1,0 +1,30 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-gets
+    languages: [c, cpp]
+    severity: ERROR
+    message: >-
+      gets() reads a whole line from standard input into the buffer without
+      knowing its size, so any line longer than the buffer overwrites the
+      memory after it (stack or heap), which an attacker who controls the
+      input uses to crash the program or take over its execution. The
+      function cannot be used safely and was removed from C11 and C++14.
+      Read lines with fgets(buf, sizeof buf, stdin) and strip the trailing
+      newline, or with getline() / std::getline() when the length is
+      unbounded.
+    pattern-either:
+      - pattern: gets($BUF)
+      - pattern: std::gets($BUF)
+      - pattern: _getws($BUF)
+      - pattern: std::_getws($BUF)
+    metadata:
+      cwe:
+        - "CWE-242: Use of Inherently Dangerous Function"
+        - "CWE-120: Buffer Copy without Checking Size of Input ('Classic Buffer Overflow')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/242.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/MSC24-C.+Do+not+use+deprecated+or+obsolescent+functions

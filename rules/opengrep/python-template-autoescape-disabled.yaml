@@ -1,0 +1,51 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-template-autoescape-disabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      HTML templates are rendered with escaping off: autoescape=False on a
+      Jinja2 Environment or Template, a Django Engine or TEMPLATES OPTIONS with
+      autoescape False, or an .html template loaded from a jinja2.Environment
+      without autoescape (Jinja2's default is off) or a Mako TemplateLookup
+      without default_filters=["h"]. Every variable that holds user data is then
+      written into the HTML as it is, which lets an attacker inject script.
+      Enable escaping, for example
+      jinja2.Environment(autoescape=select_autoescape()), and mark only reviewed
+      markup as safe.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $ENV = jinja2.Environment(...)
+                  ...
+              - pattern-inside: |
+                  $ENV = mako.lookup.TemplateLookup(...)
+                  ...
+          - pattern-not-inside: |
+              $ENV = jinja2.Environment(..., autoescape=$X, ...)
+              ...
+          - pattern-not-inside: |
+              $ENV = mako.lookup.TemplateLookup(..., default_filters=$F, ...)
+              ...
+          - pattern: $ENV.get_template("$NAME", ...)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^.*\.(html?|xhtml|jinja2?\.html|j2\.html)$
+      - pattern: jinja2.Environment(..., autoescape=False, ...)
+      - pattern: jinja2.Template(..., autoescape=False, ...)
+      - pattern: django.template.Engine(..., autoescape=False, ...)
+      - pattern-regex: (?<![\w])["']autoescape["']\s*:\s*False\b
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+        - "CWE-116: Improper Encoding or Escaping of Output"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://jinja.palletsprojects.com/en/stable/api/#autoescaping
+        - https://docs.makotemplates.org/en/latest/filtering.html
+      technology: [jinja2, mako, django]

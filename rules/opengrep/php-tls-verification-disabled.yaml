@@ -1,0 +1,57 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-tls-verification-disabled
+    languages: [php]
+    severity: WARNING
+    message: >-
+      TLS certificate or host name verification is turned off for an outgoing
+      connection (CURLOPT_SSL_VERIFYPEER false, CURLOPT_SSL_VERIFYHOST 0, Guzzle
+      'verify' => false, Symfony HttpClient or stream context verify_peer /
+      verify_peer_name / verify_host false, Laravel Http::withoutVerifying()).
+      Anyone on the network path, such as a compromised Wi-Fi or a proxy, can
+      then present their own certificate, read the traffic including credentials
+      and change the responses. Keep verification on and, for a private
+      certificate authority, give its bundle instead: CURLOPT_CAINFO, 'verify'
+      => '/path/ca.pem' or 'cafile'.
+    pattern-either:
+      - pattern: curl_setopt($CH, CURLOPT_SSL_VERIFYPEER, false)
+      - pattern: curl_setopt($CH, CURLOPT_SSL_VERIFYPEER, 0)
+      - pattern: curl_setopt($CH, CURLOPT_SSL_VERIFYHOST, false)
+      - pattern: curl_setopt($CH, CURLOPT_SSL_VERIFYHOST, 0)
+      - pattern: curl_setopt($CH, CURLOPT_PROXY_SSL_VERIFYPEER, false)
+      - pattern: curl_setopt($CH, CURLOPT_PROXY_SSL_VERIFYPEER, 0)
+      - patterns:
+          - pattern-either:
+              - pattern: '[..., $KEY => $OFF, ...]'
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(CURLOPT_SSL_VERIFYPEER|CURLOPT_SSL_VERIFYHOST|CURLOPT_PROXY_SSL_VERIFYPEER|\\CURLOPT_SSL_VERIFYPEER|\\CURLOPT_SSL_VERIFYHOST|["'](verify|verify_peer|verify_peer_name|verify_host)["'])$
+          - metavariable-regex:
+              metavariable: $OFF
+              regex: ^(false|FALSE|False|0)$
+          - focus-metavariable: $OFF
+      - patterns:
+          - pattern-either:
+              - pattern: '[..., $KEY => $ON, ...]'
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^["']allow_self_signed["']$
+          - metavariable-regex:
+              metavariable: $ON
+              regex: ^(true|TRUE|True|1)$
+          - focus-metavariable: $ON
+      - pattern: Http::withoutVerifying(...)
+      - pattern: Http::$M(...)->withoutVerifying(...)
+      - pattern: $C->setDefaultOption('verify', false)
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://www.php.net/manual/en/function.curl-setopt.php
+        - https://docs.guzzlephp.org/en/stable/request-options.html#verify
+      technology: [php, curl, guzzle, symfony, laravel]

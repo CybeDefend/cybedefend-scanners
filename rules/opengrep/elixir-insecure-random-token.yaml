@@ -1,0 +1,64 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-insecure-random-token
+    languages: [elixir]
+    severity: WARNING
+    message: >-
+      A token, password, nonce, salt, key or one-time code is generated with
+      the :rand module, Enum.random, Enum.shuffle or the deprecated :random
+      module. These use a non-cryptographic generator whose state can be
+      recovered from a few outputs (and :random is seeded predictably), so an
+      attacker can guess the next reset link, session id or OTP. Use
+      :crypto.strong_rand_bytes/1, for example
+      :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false), and
+      pick characters from that output when a code needs a fixed alphabet.
+    patterns:
+      - pattern-either:
+          - pattern: :rand.uniform(...)
+          - pattern: :rand.uniform_real(...)
+          - pattern: :rand.bytes(...)
+          - pattern: :random.uniform(...)
+          - pattern: Enum.random(...)
+          - pattern: Enum.take_random(...)
+          - pattern: Enum.shuffle(...)
+      # A random length, index or delay is not the secret itself.
+      - pattern-not-regex: (?i)\b\w*(length|len|size|count|index|idx|delay|offset|timeout|jitter)\s*=[^=~>\n][^\n]*
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  $V = $E
+              - metavariable-regex:
+                  metavariable: $V
+                  # `key`, `pin` and `iv` alone are too common (a cache or partition key):
+                  # they count only as a whole word, and `key` only with a secret-like prefix.
+                  regex: (?i)^(\w*(token|password|passwd|passcode|nonce|salt|secret|otp|api_key|apikey|session_id|reset_code|verification_code|invite_code)|(\w*_)?(pin|iv)|\w*(secret|signing|encryption|encrypt|crypto|private|auth|access|session|cipher|aes|hmac|master)_key)s?$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      def $FN(...) do
+                        ...
+                      end
+                  - pattern-inside: |
+                      defp $FN(...) do
+                        ...
+                      end
+                  - pattern-inside: |
+                      def $FN(...), do: $BODY
+                  - pattern-inside: |
+                      defp $FN(...), do: $BODY
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^(generate|gen|make|create|new|random|build)_\w*(token|password|passcode|nonce|salt|secret|otp|api_key|session_id|code|pin|key|iv)s?$
+    metadata:
+      cwe:
+        - "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
+        - "CWE-330: Use of Insufficiently Random Values"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://www.erlang.org/doc/apps/crypto/crypto.html#strong_rand_bytes/1
+        - https://www.erlang.org/doc/apps/stdlib/rand.html
+      technology: [crypto]

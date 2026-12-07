@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-django-insecure-settings
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This Django settings module hard-codes DEBUG = True or accepts every
+      Host header (ALLOWED_HOSTS containing "*"). With DEBUG on, any error
+      page shows the stack, the local variables, the settings and the SQL
+      queries to whoever triggers it; with a wildcard ALLOWED_HOSTS, a request
+      with a forged Host header makes the site build password-reset and other
+      absolute links that point to the attacker's domain and poisons caches.
+      Read DEBUG from the environment with a False default
+      (DEBUG = os.environ.get("DJANGO_DEBUG") == "1") and list the real host
+      names in ALLOWED_HOSTS.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              INSTALLED_APPS = $APPS
+              ...
+          - pattern-inside: |
+              $SETTING = $VALUE
+              ...
+              INSTALLED_APPS = $APPS
+      - pattern-either:
+          - pattern: DEBUG = True
+          - pattern: ALLOWED_HOSTS = [..., "*", ...]
+          - pattern: ALLOWED_HOSTS = (..., "*", ...)
+          - pattern: ALLOWED_HOSTS = ["*"]
+          - pattern: ALLOWED_HOSTS.append("*")
+    metadata:
+      cwe:
+        - "CWE-489: Active Debug Code"
+        - "CWE-20: Improper Input Validation"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://docs.djangoproject.com/en/stable/ref/settings/#debug
+        - https://docs.djangoproject.com/en/stable/ref/settings/#allowed-hosts
+        - https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
+      technology: [django]

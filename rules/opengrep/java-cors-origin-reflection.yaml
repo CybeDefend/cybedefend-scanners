@@ -1,0 +1,135 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-cors-origin-reflection
+    languages: [java]
+    severity: WARNING
+    message: >-
+      The request's Origin (or another request value) is copied into the Access-
+      Control-Allow-Origin response header without being checked. Every web site
+      then becomes a trusted origin: a page on the attacker's site can call this
+      API from a victim's browser and, when credentials are allowed, read the
+      victim's data in the response. Compare the Origin against an explicit
+      allowlist and only echo it when it matches, or use Spring's
+      CorsConfiguration with setAllowedOrigins listing the exact origins.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+              - pattern: (javax.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest2 $REQ).$GETTER(...)
+              - pattern: (UriInfo $REQ).$GETTER(...)
+              - pattern: (HttpHeaders $REQ).$GETTER(...)
+              - pattern: (ContainerRequestContext $REQ).$GETTER(...)
+              - pattern: $REQ.getUriInfo().$GETTER(...)
+              - pattern: (HttpRequest<?> $REQ).$GETTER(...)
+              - pattern: (HttpRequest<$T> $REQ).$GETTER(...)
+              - pattern: (HttpRequest $REQ).$GETTER(...)
+              - pattern: (HttpServerRequest $REQ).$GETTER(...)
+              - pattern: (RoutingContext $REQ).$GETTER(...)
+              - pattern: (RoutingContext $REQ).request().$GETTER(...)
+              - pattern: (Context $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+      - patterns:
+          - pattern-either:
+              - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
+              - pattern: (APIGatewayV2HTTPEvent $EVENT).$EVGET()
+          - metavariable-regex:
+              metavariable: $EVGET
+              regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      - pattern: (Cookie $COOKIE).getValue()
+      - pattern: (Part $PART).getSubmittedFileName()
+      - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+      # Liferay: ParamUtil.getString(request, "name")
+      - patterns:
+          - pattern: ParamUtil.$PARAMGET($PARAMREQ, ...)
+          - metavariable-regex:
+              metavariable: $PARAMGET
+              regex: ^(get|getString|getStringValues|getParameterValues)$
+      - pattern: (FileItem $UPLOAD).getName()
+      - pattern: (FormDataContentDisposition $UPLOAD).getFileName()
+      - pattern: (CompletedFileUpload $UPLOAD).getFilename()
+      - pattern: (FileUpload $UPLOAD).fileName()
+      - pattern: (FileUpload $UPLOAD).getClientFileName()
+      - pattern-either:
+          - pattern: $CTX.queryParam($KEY)
+          - pattern: $CTX.pathParam($KEY)
+          - pattern: $CTX.formParam($KEY)
+          - pattern: $CTX.request().getParam($KEY)
+          - pattern: $CTX.request().getFormAttribute($KEY)
+          - pattern: $CTX.body().asString(...)
+          - pattern: $CTX.body().asJsonObject()
+          - pattern: $CTX.body().asJsonArray()
+          - pattern: $CTX.body().asPojo(...)
+          - pattern: $CTX.getBodyAsString(...)
+          - pattern: $CTX.getBodyAsJson()
+          - pattern: $CTX.bodyAsClass(...)
+          - pattern: (Request $SPARKREQ).queryParams(...)
+          - pattern: (Request $SPARKREQ).params(...)
+          - pattern: (Request $SPARKREQ).queryMap(...)
+          - pattern: (Request $SPARKREQ).queryParamsValues(...)
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$HTTP
+                  $RET $METHOD(..., String $SRC, ...) { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  $RET $METHOD(..., String $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $HTTP
+              regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
+          - focus-metavariable: $SRC
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RESP.setHeader("Access-Control-Allow-Origin", $O)
+              - pattern: $RESP.addHeader("Access-Control-Allow-Origin", $O)
+              - pattern: $RESP.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, $O)
+              - pattern: $RESP.addHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, $O)
+              - pattern: (HttpHeaders $H).setAccessControlAllowOrigin($O)
+              - pattern: (HttpHeaders $H).add(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, $O)
+              - pattern: (HttpHeaders $H).set(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, $O)
+          - pattern-not-inside: |
+              if (<... $CHECK.$TEST(..., $O, ...) ...>) $THEN;
+          - pattern-not-inside: |
+              if (<... $CHECK.$TEST(..., $O, ...) ...>) $THEN; else $ELSE;
+          - pattern-not-inside: |
+              if (<... $O.$TEST(...) ...>) $THEN;
+          - pattern-not-inside: |
+              if (<... $O.$TEST(...) ...>) $THEN; else $ELSE;
+          - focus-metavariable: $O
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domains"
+        - "CWE-346: Origin Validation Error"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+        - https://docs.spring.io/spring-framework/reference/web/webmvc-cors.html
+      technology: [java, spring, servlet]

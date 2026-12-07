@@ -1,24 +1,172 @@
 # Annotated test file for python-pickle-loads. Deliberately vulnerable: do not run.
+import io
+import joblib
+import cloudpickle
+import base64
 import json
+import marshal
 import pickle
+import pickle as pkl
+
+import dill
+import jsonpickle
+import numpy
+import pandas
+import torch
+from fastapi import FastAPI, UploadFile
+from flask import Flask, request
+
+app = Flask(__name__)
+api = FastAPI()
 
 
-def restore(request):
+@app.route("/restore", methods=["POST"])
+def restore():
     # ruleid: python-pickle-loads
-    return pickle.loads(request.data)
+    return str(pickle.loads(request.data))
 
 
-def restore_file(path):
+@app.route("/cookie")
+def from_cookie():
+    raw = base64.b64decode(request.cookies["state"])
+    # ruleid: python-pickle-loads
+    state = pkl.loads(raw)
+    return str(state)
+
+
+@app.route("/upload", methods=["POST"])
+def upload():
+    # ruleid: python-pickle-loads
+    obj = pickle.load(request.files["blob"])
+    return str(obj)
+
+
+def django_view(request):
+    # ruleid: python-pickle-loads
+    return dill.loads(request.body)
+
+
+@app.route("/jp", methods=["POST"])
+def jp():
+    # ruleid: python-pickle-loads
+    return str(jsonpickle.decode(request.get_data(as_text=True)))
+
+
+@app.route("/marshal", methods=["POST"])
+def code_object():
+    # ruleid: python-pickle-loads
+    return str(marshal.loads(request.get_data()))
+
+
+@api.post("/model")
+async def load_model(file: UploadFile):
+    # ruleid: python-pickle-loads
+    model = torch.load(file.file)
+    return {"ok": model is not None}
+
+
+@app.route("/frame", methods=["POST"])
+def frame():
+    # ruleid: python-pickle-loads
+    df = pandas.read_pickle(request.files["df"])
+    return str(df.shape)
+
+
+@app.route("/array", methods=["POST"])
+def array():
+    # ruleid: python-pickle-loads
+    arr = numpy.load(request.files["a"], allow_pickle=True)
+    return str(arr.shape)
+
+
+@app.route("/save")
+def save():
+    # ok: python-pickle-loads
+    return pickle.dumps(request.args.to_dict())
+
+
+@app.route("/json", methods=["POST"])
+def restore_json():
+    # ok: python-pickle-loads
+    return json.loads(request.data)
+
+
+@app.route("/weights", methods=["POST"])
+def weights_only():
+    # ok: python-pickle-loads
+    state = torch.load(request.files["w"], weights_only=True)
+    return str(len(state))
+
+
+@app.route("/array-safe", methods=["POST"])
+def array_safe():
+    # ok: python-pickle-loads
+    arr = numpy.load(request.files["a"])
+    return str(arr.shape)
+
+
+def read_cache(path):
     with open(path, "rb") as f:
-        # ruleid: python-pickle-loads
+        # A file written by this application, not request data.
+        # ok: python-pickle-loads
         return pickle.load(f)
 
 
-def save(obj):
-    # ok: python-pickle-loads
-    return pickle.dumps(obj)
+@app.route("/zipped", methods=["POST"])
+def zipped():
+    blob = zlib.decompress(request.get_data())
+    # ruleid: python-pickle-loads
+    return pickle.loads(blob)
 
 
-def restore_json(request):
+@app.route("/stream", methods=["POST"])
+def stream():
+    buf = io.BytesIO(request.files["state"].read())
+    # ruleid: python-pickle-loads
+    return pickle.load(buf)
+
+
+@app.route("/quoted")
+def quoted():
+    raw = urllib.parse.unquote_to_bytes(request.args.get("s"))
+    # ruleid: python-pickle-loads
+    return pickle.loads(raw)
+
+
+@app.route("/cancel/<int:trans_id>")
+def cancel(trans_id):
+    # The id only selects a server-side session entry.
+    grid_data = _load_transaction(trans_id)
+    session_obj = grid_data[str(trans_id)]
     # ok: python-pickle-loads
-    return json.loads(request.data)
+    return pickle.loads(session_obj["command_obj"])
+
+
+@app.route("/cached/<key>")
+def cached(key):
+    blob = cache.get(f"state:{key}")
+    # ok: python-pickle-loads
+    return pickle.loads(blob)
+
+
+@app.route("/more-loaders", methods=["POST"])
+def more_loaders():
+    blob = request.get_data()
+    # ruleid: python-pickle-loads
+    first = cloudpickle.loads(blob)
+    # ruleid: python-pickle-loads
+    second = joblib.load(io.BytesIO(blob))
+    # ok: python-pickle-loads
+    third = json.loads(blob)
+    # A model file shipped with the application.
+    # ok: python-pickle-loads
+    fourth = joblib.load("models/classifier.joblib")
+    return str([first, second, third, fourth])
+
+
+@app.route("/sliced-cookie")
+def sliced_cookie():
+    raw = request.cookies.get("state", "")
+    payload = raw[len("v1:"):]
+    # ruleid: python-pickle-loads
+    return str(pickle.loads(base64.b64decode(payload)))

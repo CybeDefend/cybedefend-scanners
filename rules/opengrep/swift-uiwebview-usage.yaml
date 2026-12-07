@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-uiwebview-usage
+    languages: [swift]
+    severity: INFO
+    message: >-
+      The code creates or declares a UIWebView. UIWebView is deprecated and no
+      longer accepted by the App Store; it cannot disable JavaScript, has no
+      per-page process isolation and no API to tell which frame sent a
+      message, so content shown in it runs script with the app's privileges
+      and file access. Replace it with WKWebView, which runs pages out of
+      process, and enable only the features the page needs.
+    pattern-either:
+      - pattern: UIWebView(...)
+      - pattern: "let $V: UIWebView"
+      - pattern: "var $V: UIWebView"
+      - pattern: "var $V: UIWebView!"
+      - pattern: "var $V: UIWebView?"
+      - pattern: "let $V: UIWebView = $E"
+      - pattern: "var $V: UIWebView = $E"
+    metadata:
+      cwe:
+        - "CWE-477: Use of Obsolete Function"
+        - "CWE-749: Exposed Dangerous Method or Function"
+      category: security
+      confidence: HIGH
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/477.html
+        - https://developer.apple.com/documentation/uikit/uiwebview
+        - https://mas.owasp.org/MASVS/controls/MASVS-PLATFORM-2/
+      technology: [uikit, ios]

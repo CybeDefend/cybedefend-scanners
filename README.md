@@ -38,7 +38,7 @@ Each image runs one open-source tool on your code (or on a container image), nor
 
 | Adapter | Tool | Import type | What it scans, and its image |
 |---|---|---|---|
-| `opengrep` | [Opengrep](https://github.com/opengrep/opengrep) | `sast` | Source code, with the [12 bundled rules](rules/opengrep/README.md)<br>No registry rule set<br>`ghcr.io/cybedefend/cybedefend-scanners/opengrep` |
+| `opengrep` | [Opengrep](https://github.com/opengrep/opengrep) | `sast` | Source code, with the [602 bundled rules](rules/opengrep/README.md)<br>No registry rule set<br>`ghcr.io/cybedefend/cybedefend-scanners/opengrep` |
 | `gitleaks` | [Gitleaks](https://github.com/gitleaks/gitleaks) | `secret` | The files, not the git history<br>Matches are redacted before upload<br>`ghcr.io/cybedefend/cybedefend-scanners/gitleaks` |
 | `trivy-config` | [Trivy](https://github.com/aquasecurity/trivy) | `iac` | Terraform, Kubernetes, Dockerfile, CloudFormation, Helm<br>Embedded checks, no download<br>`ghcr.io/cybedefend/cybedefend-scanners/trivy-config` |
 | `zizmor` | [zizmor](https://github.com/zizmorcore/zizmor) | `cicd` | GitHub Actions workflows<br>Offline unless `GH_TOKEN` is set<br>`ghcr.io/cybedefend/cybedefend-scanners/zizmor` |
@@ -159,7 +159,7 @@ curl -H "Authorization: Bearer $CYBEDEFEND_TOKEN" \
 
 ## Opengrep rules
 
-The `opengrep` image bundles 12 rules of our own, for Python, JavaScript and TypeScript, Java and Go, at `/opt/cybedefend-scanners/rules/opengrep`. They are listed, with their CWE and severity, in [`rules/opengrep/README.md`](rules/opengrep/README.md), and each one is Apache-2.0 (`metadata.license`).
+The `opengrep` image bundles 602 rules of our own, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby, C and C++, Swift and Elixir, at `/opt/cybedefend-scanners/rules/opengrep`. Injection-type rules (SQL, command, code, path, SSRF, redirect, XSS…) follow a value from a request of the framework to the dangerous call, so a constant, a bound parameter or a validated value is not reported. They are listed, with their CWE, severity and mode, in [`rules/opengrep/README.md`](rules/opengrep/README.md), and each one is Apache-2.0 (`metadata.license`).
 
 To run another rule set, mount it and name it in `OPENGREP_CONFIG` (files or directories, comma-separated):
 
@@ -170,9 +170,9 @@ docker run --rm -v "$PWD:/src:ro" -v "$PWD/my-rules:/rules:ro" -e OPENGREP_CONFI
 
 Only local paths are read: a registry name (`auto`, `p/…`, `r/…`, a URL) is ignored, and the image fetches no rule over the network. A third-party rule set comes with its own licence, which may restrict how its rules can be used or redistributed: check it before you mount it, as for any rule your scans depend on. No third-party rule set is bundled in the image.
 
-### Languages the bundled rules do not cover
+### Other languages and other rule sets
 
-The bundled rules cover Python, JavaScript and TypeScript, Java and Go only. For PHP, Ruby, C#, Kotlin and the other languages Opengrep parses, the community rule set [`opengrep/opengrep-rules`](https://github.com/opengrep/opengrep-rules) has one directory per language. Its licence is the LGPL-2.1 with the Commons Clause, which restricts selling a product or service built on it: that is why the image does not bundle it. Read it before you use it; you run these rules under it.
+The bundled rules cover the thirteen languages listed above. For another language Opengrep parses, or to run a second rule set beside ours on a covered language (PHP in the example below), the community rule set [`opengrep/opengrep-rules`](https://github.com/opengrep/opengrep-rules) has one directory per language. Its licence is the LGPL-2.1 with the Commons Clause, which restricts selling a product or service built on it: that is why the image does not bundle it. Read it before you use it; you run these rules under it.
 
 Clone it next to your repository, then mount it and name one directory per language:
 

@@ -1,0 +1,236 @@
+# Annotated test file for python-ssrf. Deliberately vulnerable: do not run.
+import urllib.request
+from urllib.parse import urlparse
+
+import httpx
+import requests
+from django.conf import settings
+from fastapi import FastAPI
+from flask import Flask, request
+
+app = Flask(__name__)
+api = FastAPI()
+API_BASE = "https://api.example.com"
+ALLOWED_HOSTS = {"images.example.com"}
+
+
+@app.route("/fetch")
+def fetch():
+    url = request.args["url"]
+    # ruleid: python-ssrf
+    return requests.get(url, timeout=5).text
+
+
+@app.route("/proxy")
+def proxy():
+    # ruleid: python-ssrf
+    return requests.post(request.json["target"], json={"a": 1}, timeout=5).text
+
+
+@app.route("/host")
+def host():
+    # ruleid: python-ssrf
+    return requests.get(f"https://{request.args['host']}/status", timeout=5).text
+
+
+@app.route("/open")
+def open_url():
+    # ruleid: python-ssrf
+    return urllib.request.urlopen(request.args.get("u")).read()
+
+
+@app.route("/session")
+def with_session():
+    s = requests.Session()
+    # ruleid: python-ssrf
+    return s.get(request.args["callback"], timeout=5).text
+
+
+def django_view(request):
+    with httpx.Client() as client:
+        # ruleid: python-ssrf
+        return client.get(request.POST["webhook"]).text
+
+
+@api.get("/preview")
+async def preview(link: str):
+    async with httpx.AsyncClient() as client:
+        # ruleid: python-ssrf
+        r = await client.get(link)
+    return {"len": len(r.text)}
+
+
+@app.route("/generic")
+def generic():
+    # ruleid: python-ssrf
+    return requests.request("GET", "http://" + request.args["host"] + "/", timeout=5).text
+
+
+@app.route("/user")
+def user():
+    uid = request.args["id"]
+    # Fixed scheme and host: the value only reaches the path.
+    # ok: python-ssrf
+    return requests.get(f"https://api.example.com/users/{uid}", timeout=5).text
+
+
+@app.route("/search")
+def search():
+    # ok: python-ssrf
+    return requests.get("https://api.example.com/search?q=" + request.args["q"], timeout=5).text
+
+
+@app.route("/base")
+def base():
+    # ok: python-ssrf
+    return requests.get(f"{API_BASE}/items/{request.args['id']}", timeout=5).text
+
+
+@app.route("/settings")
+def from_settings():
+    # ok: python-ssrf
+    return requests.get(settings.PAYMENT_URL + "/charge/" + request.args["id"], timeout=5).text
+
+
+@app.route("/params")
+def params():
+    # ok: python-ssrf
+    return requests.get("https://api.example.com/search", params={"q": request.args["q"]}, timeout=5).text
+
+
+@app.route("/validated")
+def validated():
+    url = request.args["url"]
+    if not is_allowed_url(url):
+        return "forbidden", 403
+    # ok: python-ssrf
+    return requests.get(url, timeout=5).text
+
+
+@app.route("/dict-get")
+def dict_get():
+    cache = {}
+    # A dict lookup is not an HTTP request.
+    # ok: python-ssrf
+    return str(cache.get(request.args["url"]))
+
+
+def is_allowed_url(url):
+    return urlparse(url).hostname in ALLOWED_HOSTS
+
+
+def ping(url):
+    # ok: python-ssrf
+    return requests.get(url, timeout=5).status_code
+
+
+@app.route("/session-request")
+def session_request():
+    with requests.Session() as session:
+        # ruleid: python-ssrf
+        return session.request("GET", request.args["target"], timeout=5).text
+
+
+# --- Tornado, aiohttp, Pyramid, Falcon, Sanic, Bottle and AWS Lambda ---
+class FetchHandler(RequestHandler):
+    def get(self):
+        # ruleid: python-ssrf
+        return requests.get(self.get_argument("url"), timeout=5).text
+
+
+async def aio_fetch(request):
+    # ruleid: python-ssrf
+    return requests.get(request.query["url"], timeout=5).text
+
+
+class WebhookResource:
+    def on_post(self, req, resp):
+        # ruleid: python-ssrf
+        requests.post(req.media["callback"], json={}, timeout=5)
+
+    def on_get(self, req, resp):
+        # ok: python-ssrf
+        requests.get("https://api.example.com/status", params={"q": req.get_param("q")}, timeout=5)
+
+
+def lambda_fetch(event, context):
+    # ruleid: python-ssrf
+    return urllib.request.urlopen(event["queryStringParameters"]["url"]).read()
+
+
+def follow_api():
+    req = requests.get("https://api.example.com/next", timeout=5)
+    # A response named req is not an incoming request.
+    # ok: python-ssrf
+    return requests.get(req.json()["next"], timeout=5).text
+
+
+@app.route("/chained-client")
+def chained_client():
+    target = request.args.get("url")
+    # ruleid: python-ssrf
+    first = httpx.Client().get(target)
+    # ruleid: python-ssrf
+    second = requests.Session().post(url=target, json={})
+    # ok: python-ssrf
+    third = httpx.Client().get("https://status.example.com/ping", params={"q": target})
+    return first.text + second.text + third.text
+
+
+@app.route("/host-allowlist")
+def host_allowlist():
+    target = request.args.get("url")
+    host = urlparse(target).hostname
+    if host not in ALLOWED_HOSTS:
+        return "host not allowed", 400
+    # ok: python-ssrf
+    return requests.get(target).text
+
+
+@app.route("/host-allowlist-2")
+def host_allowlist_2():
+    target = request.args.get("url")
+    parts = urlparse(target)
+    if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS:
+        return "host not allowed", 400
+    # ok: python-ssrf
+    return requests.get(target).text
+
+
+@app.route("/scheme-only")
+def scheme_only():
+    target = request.args.get("url")
+    parts = urlparse(target)
+    # The scheme says nothing about the host.
+    if parts.scheme not in ("http", "https"):
+        return "bad scheme", 400
+    # ruleid: python-ssrf
+    return requests.get(target).text
+
+
+@app.route("/prefix-check")
+def prefix_check():
+    target = request.json["url"]
+    if not target.startswith("https://api.example.com/"):
+        return "no", 400
+    # ok: python-ssrf
+    first = requests.get(target).text
+    other = request.json["other"]
+    # Without the slash after the host, "https://api.example.com.attacker.net" passes.
+    if not other.startswith("https://api.example.com"):
+        return "no", 400
+    # ruleid: python-ssrf
+    return first + requests.get(other).text
+
+
+@app.route("/gateway-proxy", methods=["POST"])
+def gateway_proxy():
+    path = request.json.get("gateway_path")
+    # The validator takes the HTTP method first and the value second.
+    _validate_gateway_path(request.method, path)
+    target_uri = DEPLOYMENTS_TARGET.get()
+    # ok: python-ssrf
+    checked = requests.request(request.method, f"{target_uri}/{path}", json={}).text
+    other = request.json.get("other_path")
+    # ruleid: python-ssrf
+    return checked + requests.request(request.method, f"{target_uri}/{other}", json={}).text

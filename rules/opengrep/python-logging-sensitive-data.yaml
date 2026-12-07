@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-logging-sensitive-data
+    languages: [python]
+    severity: INFO
+    message: >-
+      A value named like a password, secret, token, private key or card number
+      is written to the log. Logs are copied to aggregators, backups and support
+      tickets and are read by many more people than the database, so the secret
+      leaks to all of them. Log an identifier or a masked form instead (the last
+      four characters, or a hash of a token), and keep secrets out of exception
+      messages that get logged.
+    patterns:
+      - pattern: $LOG.$LEVEL(..., $ARG, ...)
+      - metavariable-regex:
+          metavariable: $LEVEL
+          regex: ^(debug|info|warning|warn|error|exception|critical|fatal|log)$
+      - metavariable-regex:
+          metavariable: $LOG
+          regex: (?i)^(.*[._])?(log|logger|logging|_log|_logger|LOG|LOGGER|log_\w+|\w+_log|\w+_logger)$
+      - metavariable-regex:
+          metavariable: $ARG
+          regex: '(?i)^(?:[fF][rR]?["''].*\{[\w.\[\]"'' ]*\b(?:password|passwd|secret|api_key|apikey|access_token|refresh_token|client_secret|private_key|secret_key|auth_token|session_key|credit_card|card_number|cvv)\b[\w.\[\]"'' ]*(?:![rsa])?(?::[^}]*)?\}.*|(?!["''])(?!(?:mask|redact|hash|len|bool|str\(len)\w*\()[\w.\[\]"'' ]*\b(?:password|passwd|secret|api_key|apikey|access_token|refresh_token|client_secret|private_key|secret_key|auth_token|session_key|credit_card|card_number|cvv)\b[\w.\[\]"'' ]*)$'
+    metadata:
+      cwe:
+        - "CWE-532: Insertion of Sensitive Information into Log File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/532.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+      technology: [logging]

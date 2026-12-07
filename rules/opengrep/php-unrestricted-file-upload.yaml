@@ -1,0 +1,162 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-unrestricted-file-upload
+    languages: [php]
+    severity: WARNING
+    message: >-
+      An uploaded file is stored under the name, or with the extension, that the
+      client sent, and nothing in this code checks that extension against a list
+      of allowed ones. The Content-Type of the upload is sent by the client too
+      and proves nothing. When the destination is served by the web server, an
+      attacker uploads a .php or .phtml file (or .htaccess, .svg, .html) and runs
+      code on the server or scripts in other users' browsers. Generate the stored
+      name yourself (bin2hex(random_bytes(16))) and append an extension taken
+      from an allowlist after checking the real content (finfo, getimagesize),
+      store uploads outside the web root, and in Laravel or Symfony validate the
+      file (mimes or File constraints) and use store() or hashName().
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $_FILES[$FIELD]['name']
+          - pattern: $_FILES[$FIELD]["name"]
+          - pattern: $UPLOAD->getClientOriginalName()
+          - pattern: $UPLOAD->getClientOriginalExtension()
+          - pattern: $UPLOAD->getClientFilename()
+      # $file = $_FILES['doc']; ... $file['name']
+      - patterns:
+          - pattern-inside: |
+              $FILE = $_FILES[$FIELD];
+              ...
+          - pattern-either:
+              - pattern: $FILE['name']
+              - pattern: $FILE["name"]
+    pattern-sanitizers:
+      # The code checks the extension or the content before storing: a call to
+      # one of these in a condition or an assignment that precedes the write.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $VALIDATOR(...) ...>) { ... } else { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $VALIDATOR(...) ...>) { ... } else { ... }
+              - pattern-inside: |
+                  $RESULT = <... $VALIDATOR(...) ...>;
+                  ...
+          - metavariable-regex:
+              metavariable: $VALIDATOR
+              regex: (?i)^\\?(in_array|preg_match|getimagesize|exif_imagetype|finfo_file|mime_content_type|wp_check_filetype|wp_check_filetype_and_ext|validate_file|array_key_exists|str_ends_with|\w*(allowed|valid|check|verify|assert|ensure|safe)\w*(ext|extension|type|mime|file|upload|image)\w*)$
+          - pattern-either:
+              - pattern: move_uploaded_file(...)
+              - pattern: $U->move(...)
+              - pattern: $U->moveTo(...)
+              - pattern: $U->storeAs(...)
+              - pattern: $U->putFileAs(...)
+              - pattern: Storage::putFileAs(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $OBJ->$VMETHOD(...) ...>) { ... } else { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $OBJ->$VMETHOD(...) ...>) { ... } else { ... }
+              - pattern-inside: |
+                  $RESULT = <... $OBJ->$VMETHOD(...) ...>;
+                  ...
+              - pattern-inside: |
+                  $OBJ->$VMETHOD(...);
+                  ...
+          - metavariable-regex:
+              metavariable: $VMETHOD
+              regex: (?i)^(validate|validateWithBag|guessExtension|getMimeType|\w*(allowed|valid|check|verify|assert|ensure|safe)\w*(ext|extension|type|mime|file|upload|image)\w*)$
+          - pattern-either:
+              - pattern: move_uploaded_file(...)
+              - pattern: $U->move(...)
+              - pattern: $U->moveTo(...)
+              - pattern: $U->storeAs(...)
+              - pattern: $U->putFileAs(...)
+              - pattern: Storage::putFileAs(...)
+      # Content sniffing with a finfo object.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $RESULT = <... $FINFO->$FM(...) ...>;
+                  ...
+              - pattern-inside: |
+                  if (<... $FINFO->$FM(...) ...>) { ... } else { ... }
+                  ...
+          - metavariable-regex:
+              metavariable: $FM
+              regex: ^(file|buffer)$
+          - metavariable-regex:
+              metavariable: $FINFO
+              regex: (?i).*(finfo|fileinfo|mime)
+          - pattern-either:
+              - pattern: move_uploaded_file(...)
+              - pattern: $U->move(...)
+              - pattern: $U->moveTo(...)
+              - pattern: $U->storeAs(...)
+      # A validator object built for the request (Laravel Validator::make).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  Validator::make(...);
+                  ...
+              - pattern-inside: |
+                  $RESULT = Validator::make(...);
+                  ...
+          - pattern-either:
+              - pattern: $U->move(...)
+              - pattern: $U->storeAs(...)
+              - pattern: $U->putFileAs(...)
+              - pattern: Storage::putFileAs(...)
+      # A typed form request (Laravel FormRequest subclass) carries its own
+      # validation rules, checked before the controller runs.
+      - patterns:
+          - pattern-inside: |
+              function $FN(..., $REQTYPE $REQ, ...) { ... }
+          - metavariable-regex:
+              metavariable: $REQTYPE
+              regex: ^(?!Request$)\w+Request$
+          - pattern-either:
+              - pattern: $U->move(...)
+              - pattern: $U->storeAs(...)
+              - pattern: $U->putFileAs(...)
+              - pattern: Storage::putFileAs(...)
+      # A fixed extension appended after the client name does not help
+      # ("shell.php" + ".png" is still stored as chosen), but a hash of the
+      # name carries nothing of it.
+      - pattern-either:
+          - pattern: md5(...)
+          - pattern: sha1(...)
+          - pattern: hash(...)
+          - pattern: crc32(...)
+          - pattern: strlen(...)
+          - pattern: sanitize_file_name(...)
+          - pattern: Str::slug(...)
+          - pattern: sanitize_title(...)
+          - pattern: wp_unique_filename(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: move_uploaded_file($TMP, $DEST)
+          - focus-metavariable: $DEST
+      - patterns:
+          - pattern-either:
+              - pattern: $U->move($DIR, $DEST)
+              - pattern: $U->storeAs($DIR, $DEST, ...)
+              - pattern: $DISK->putFileAs($DIR, $U, $DEST, ...)
+              - pattern: Storage::putFileAs($DIR, $U, $DEST, ...)
+              - pattern: $U->moveTo($DEST)
+          - focus-metavariable: $DEST
+    metadata:
+      cwe:
+        - "CWE-434: Unrestricted Upload of File with Dangerous Type"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/434.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+        - https://www.php.net/manual/en/features.file-upload.post-method.php
+      technology: [php, laravel, symfony]

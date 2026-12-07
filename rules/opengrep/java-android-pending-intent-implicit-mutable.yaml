@@ -1,0 +1,89 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-android-pending-intent-implicit-mutable
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A PendingIntent is created from an implicit Intent (only an action, no
+      component or package) without FLAG_IMMUTABLE. The app that receives the
+      PendingIntent (a notification listener, a widget host, any app that
+      registers for that action) can fill in the missing component and extras
+      and send it with this app's identity and permissions, reaching non-
+      exported activities or granting itself access to the app's content URIs.
+      Pass PendingIntent.FLAG_IMMUTABLE (combined with FLAG_UPDATE_CURRENT if
+      needed), and make the base Intent explicit with setPackage, setClass or
+      the Intent(context, Target.class) constructor.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  $INTENT = new Intent($ACTION);
+                  ...
+              - pattern: PendingIntent.$GET($CTX, $CODE, $INTENT, $FLAGS, ...)
+          - patterns:
+              - pattern-inside: |
+                  Intent $INTENT = new Intent($ACTION);
+                  ...
+              - pattern: PendingIntent.$GET($CTX, $CODE, $INTENT, $FLAGS, ...)
+          - pattern: PendingIntent.$GET($CTX, $CODE, new Intent($ACTION), $FLAGS, ...)
+      - metavariable-regex:
+          metavariable: $GET
+          regex: ^(getActivity|getBroadcast|getService|getForegroundService)$
+      - metavariable-regex:
+          metavariable: $ACTION
+          regex: ^(?!this$)(?!.*\.class$)(?!.*(?i)intent$)
+      - metavariable-regex:
+          metavariable: $FLAGS
+          regex: ^(?!.*FLAG_IMMUTABLE)(?!.*(?i)flags?$)(\d+|[\w.]*FLAG_\w+(\s*\|\s*[\w.]*FLAG_\w+)*)$
+      - pattern-not-inside: |
+          $INTENT = new Intent($ACTION);
+          ...
+          $INTENT.setPackage(...);
+          ...
+      - pattern-not-inside: |
+          Intent $INTENT = new Intent($ACTION);
+          ...
+          $INTENT.setPackage(...);
+          ...
+      - pattern-not-inside: |
+          $INTENT = new Intent($ACTION);
+          ...
+          $INTENT.setComponent(...);
+          ...
+      - pattern-not-inside: |
+          Intent $INTENT = new Intent($ACTION);
+          ...
+          $INTENT.setComponent(...);
+          ...
+      - pattern-not-inside: |
+          $INTENT = new Intent($ACTION);
+          ...
+          $INTENT.setClass(...);
+          ...
+      - pattern-not-inside: |
+          Intent $INTENT = new Intent($ACTION);
+          ...
+          $INTENT.setClass(...);
+          ...
+      - pattern-not-inside: |
+          $INTENT = new Intent($ACTION);
+          ...
+          $INTENT.setClassName(...);
+          ...
+      - pattern-not-inside: |
+          Intent $INTENT = new Intent($ACTION);
+          ...
+          $INTENT.setClassName(...);
+          ...
+    metadata:
+      cwe:
+        - "CWE-927: Use of Implicit Intent for Sensitive Communication"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/927.html
+        - https://developer.android.com/privacy-and-security/risks/pending-intent
+        - https://developer.android.com/reference/android/app/PendingIntent#FLAG_IMMUTABLE
+      technology: [android]

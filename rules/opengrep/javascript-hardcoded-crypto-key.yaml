@@ -1,0 +1,53 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-hardcoded-crypto-key
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      An encryption key is written in the source code: the key of Node's
+      crypto.createCipheriv / createDecipheriv or createSecretKey, or the
+      passphrase of CryptoJS.AES / TripleDES / Rabbit encrypt or decrypt, is a
+      string literal or a Buffer built from one. Anyone with the repository, the published package or the browser
+      bundle extracts the key and decrypts every value encrypted with it, and
+      the key cannot be rotated without a release. Read the key at run time
+      from a secret store or an environment variable on the server, generate
+      it with crypto.randomBytes or crypto.subtle.generateKey, and never ship
+      an encryption key to the browser.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.createCipheriv($ALG, $KEY, ...)
+              - pattern: $C.createDecipheriv($ALG, $KEY, ...)
+              - pattern: createCipheriv($ALG, $KEY, ...)
+              - pattern: createDecipheriv($ALG, $KEY, ...)
+              - pattern: $C.createSecretKey($KEY, ...)
+              - pattern: CryptoJS.$CIPHER.encrypt($DATA, $KEY, ...)
+              - pattern: CryptoJS.$CIPHER.decrypt($DATA, $KEY, ...)
+              # CryptoJS ciphers imported by name; other libraries' encrypt(data, "padding name") are not keys.
+              - pattern: AES.encrypt($DATA, $KEY, ...)
+              - pattern: AES.decrypt($DATA, $KEY, ...)
+              - pattern: TripleDES.encrypt($DATA, $KEY, ...)
+              - pattern: TripleDES.decrypt($DATA, $KEY, ...)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^("[^"]{4,}"|'[^']{4,}'|`[^`$]{4,}`)$|^Buffer\.from\(("[^"]{4,}"|'[^']{4,}'|`[^`$]{4,}`)(\s*,\s*["'][a-z0-9]+["'])?\)$|^CryptoJS\.enc\.\w+\.parse\(("[^"]{4,}"|'[^']{4,}')\)$|^new TextEncoder\(\)\.encode\(("[^"]{4,}"|'[^']{4,}')\)$
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/__tests__/**"
+        - "*.test.*"
+        - "*.spec.*"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://nodejs.org/api/crypto.html#cryptocreatecipherivalgorithm-key-iv-options
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#key-management
+      technology: [node.js, crypto-js]

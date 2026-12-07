@@ -1,0 +1,41 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-jwt-unverified-decode
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      JWT.decode is called with verification turned off (third argument false)
+      or accepts the "none" algorithm. The token's signature is then not
+      checked, so anyone can forge a token with any user id, role or expiry
+      and the application trusts its claims. Call
+      JWT.decode(token, key, true, algorithm: "HS256") (or the RS/ES algorithm
+      you issue) with the real key; if you only need the header to find the key,
+      verify the token again with that key before using any claim.
+    patterns:
+      - pattern-either:
+          - pattern: JWT.decode($TOKEN, $KEY, false, ...)
+          - pattern: 'JWT.decode(..., algorithm: "none", ...)'
+          - pattern: "JWT.decode(..., algorithm: 'none', ...)"
+          - pattern: 'JWT.decode(..., algorithms: [..., "none", ...], ...)'
+          - pattern: "JWT.decode(..., algorithms: [..., 'none', ...], ...)"
+          - pattern: 'JWT.decode(..., verify_signature: false, ...)'
+      # Reading only the header (to find which key to verify with) is the documented use.
+      - pattern-not-inside: _, $HEADER = JWT.decode(...)
+      - pattern-not-inside: _payload, $HEADER = JWT.decode(...)
+      - pattern-not-inside: _claims, $HEADER = JWT.decode(...)
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://github.com/jwt/ruby-jwt#readme
+        - https://datatracker.ietf.org/doc/html/rfc8725
+      technology: [ruby, jwt]

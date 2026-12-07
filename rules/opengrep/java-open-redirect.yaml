@@ -1,0 +1,297 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-open-redirect
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Request data decides where the user is redirected
+      (HttpServletResponse.sendRedirect, a Location header, a Spring "redirect:"
+      view, RedirectView or ResponseEntity location). An attacker sends a link
+      to this trusted site that bounces the victim to a look-alike phishing
+      page, or to "//evil.example" which browsers treat as another host.
+      Redirect only to relative paths you build yourself, or check the target
+      against an allowlist of paths or hosts (and refuse values starting with
+      "//" or a scheme) before redirecting.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+              - pattern: (javax.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest2 $REQ).$GETTER(...)
+              - pattern: (UriInfo $REQ).$GETTER(...)
+              - pattern: (HttpHeaders $REQ).$GETTER(...)
+              - pattern: (ContainerRequestContext $REQ).$GETTER(...)
+              - pattern: $REQ.getUriInfo().$GETTER(...)
+              - pattern: (HttpRequest<?> $REQ).$GETTER(...)
+              - pattern: (HttpRequest<$T> $REQ).$GETTER(...)
+              - pattern: (HttpRequest $REQ).$GETTER(...)
+              - pattern: (HttpServerRequest $REQ).$GETTER(...)
+              - pattern: (RoutingContext $REQ).$GETTER(...)
+              - pattern: (RoutingContext $REQ).request().$GETTER(...)
+              - pattern: (Context $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+      - patterns:
+          - pattern-either:
+              - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
+              - pattern: (APIGatewayV2HTTPEvent $EVENT).$EVGET()
+          - metavariable-regex:
+              metavariable: $EVGET
+              regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      - pattern: (Cookie $COOKIE).getValue()
+      - pattern: (Part $PART).getSubmittedFileName()
+      - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+      # Liferay: ParamUtil.getString(request, "name")
+      - patterns:
+          - pattern: ParamUtil.$PARAMGET($PARAMREQ, ...)
+          - metavariable-regex:
+              metavariable: $PARAMGET
+              regex: ^(get|getString|getStringValues|getParameterValues)$
+      - pattern: (FileItem $UPLOAD).getName()
+      - pattern: (FormDataContentDisposition $UPLOAD).getFileName()
+      - pattern: (CompletedFileUpload $UPLOAD).getFilename()
+      - pattern: (FileUpload $UPLOAD).fileName()
+      - pattern: (FileUpload $UPLOAD).getClientFileName()
+      - pattern-either:
+          - pattern: $CTX.queryParam($KEY)
+          - pattern: $CTX.pathParam($KEY)
+          - pattern: $CTX.formParam($KEY)
+          - pattern: $CTX.request().getParam($KEY)
+          - pattern: $CTX.request().getFormAttribute($KEY)
+          - pattern: $CTX.body().asString(...)
+          - pattern: $CTX.body().asJsonObject()
+          - pattern: $CTX.body().asJsonArray()
+          - pattern: $CTX.body().asPojo(...)
+          - pattern: $CTX.getBodyAsString(...)
+          - pattern: $CTX.getBodyAsJson()
+          - pattern: $CTX.bodyAsClass(...)
+          - pattern: (Request $SPARKREQ).queryParams(...)
+          - pattern: (Request $SPARKREQ).params(...)
+          - pattern: (Request $SPARKREQ).queryMap(...)
+          - pattern: (Request $SPARKREQ).queryParamsValues(...)
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$HTTP
+                  $RET $METHOD(..., String $SRC, ...) { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  $RET $METHOD(..., String $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $HTTP
+              regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
+          - focus-metavariable: $SRC
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.insert($I, $X)
+        from: $X
+        to: $SB
+      - pattern: $COLL.add($X)
+        from: $X
+        to: $COLL
+    pattern-sanitizers:
+      - pattern: Integer.valueOf(...)
+      - pattern: Long.valueOf(...)
+      # A lookup in a constant map returns a value the code chose, whatever the key.
+      - patterns:
+          - pattern: $CONSTMAP.get(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|fromString|find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|getPropertyValue|getInitParameter|getMessage|expandString|queryOne|queryList|queryFirst|queryIterator|queryCount|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
+        exact: true
+      - patterns:
+          - pattern: $OBJ.$GETTER($KEY, ...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$)[A-Z]\w*$
+          - pattern-not: $JSONBODY.asJsonObject().$GETTER(...)
+          - pattern-not: ParamUtil.$GETTER(...)
+          - pattern-not: $JSONBODY.getBodyAsJson().$GETTER(...)
+          - pattern-not: (JsonObject $JSONBODY).$GETTER(...)
+        exact: true
+      - patterns:
+          - pattern-either:
+              - pattern: $CHK.$VERIFY(...)
+              - pattern: $VERIFY(...)
+          - metavariable-regex:
+              metavariable: $VERIFY
+              regex: ^(?!(is|has|can|should)[A-Z_])(?i:\w*(verify|validate|sanitize|whitelist|allowlist)\w*|escapeRedirect\w*|\w*safe\w*redirect\w*|\w*redirect\w*safe\w*|\w*local\w*redirect\w*)$
+      # Sending the user back to the page they came from.
+      - pattern: $REFREQ.getHeader("=~/^(?i)referer$/")
+      - pattern: $REFREQ.getHeader(HttpHeaders.REFERER)
+      - patterns:
+          - pattern-either:
+              - pattern: $URIB.queryParam($QNAME, $QVALUE, ...)
+              - pattern: $URIB.replaceQueryParam($QNAME, $QVALUE, ...)
+          - focus-metavariable: $QVALUE
+      # A predicate called on the target (if (!isSafeToRedirectTo(u)) return;):
+      # the value is trusted afterwards.
+      - patterns:
+          - pattern-either:
+              - pattern: $VALIDATOR.$CHECKURL(..., $CHECKED, ...)
+              - pattern: $CHECKURL(..., $CHECKED, ...)
+          - metavariable-regex:
+              metavariable: $CHECKURL
+              regex: ^(is|has|can|should|check|ensure|assert|require)\w*(?i:safe|valid|allowed|trusted|permitted|local|internal|relative|whitelist|allowlist|sameorigin|samehost)\w*$
+          - focus-metavariable: $CHECKED
+        by-side-effect: true
+      # The same predicate combined with other tests in the condition that
+      # guards the redirect (if (u != null && isSafeToRedirectTo(u)) ...).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $VALIDATOR.$CHECKURL(..., $GUARDED, ...) ...>) $GUARDEDTHEN;
+              - pattern-inside: |
+                  if (<... $CHECKURL(..., $GUARDED, ...) ...>) $GUARDEDTHEN;
+          - metavariable-regex:
+              metavariable: $CHECKURL
+              regex: ^(is|has|can|should|check|ensure|assert|require)\w*(?i:safe|valid|allowed|trusted|permitted|local|internal|relative|whitelist|allowlist|sameorigin|samehost)\w*$
+          - pattern-either:
+              - pattern: $GUARDEDRESP.sendRedirect($GUARDED)
+              - pattern: $GUARDEDRESP.sendRedirect2($GUARDED)
+          - focus-metavariable: $GUARDED
+      - pattern: URLEncoder.encode(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $UB.build(...)
+              - pattern: $UB.buildAndExpand(...)
+              - pattern: $UB.toUriString()
+          - metavariable-pattern:
+              metavariable: $UB
+              pattern-either:
+                - pattern: UriBuilder.fromResource(...)
+                - pattern: UriBuilder.fromMethod(...)
+                - pattern: ServletUriComponentsBuilder.fromCurrentContextPath()
+                - pattern: ServletUriComponentsBuilder.fromCurrentRequest()
+                - pattern: ServletUriComponentsBuilder.fromCurrentServletMapping()
+                - pattern: MvcUriComponentsBuilder.$FROM(...)
+                - patterns:
+                    - pattern-either:
+                        - pattern: UriBuilder.fromPath("$REL")
+                        - pattern: UriComponentsBuilder.fromPath("$REL")
+                    - metavariable-regex:
+                        metavariable: $REL
+                        regex: ^/[^/\\]
+      # A value appended after "?", "&" or "#" stays in the query or fragment.
+      - patterns:
+          - pattern: '"$QUERYSEP" + $X'
+          - metavariable-regex:
+              metavariable: $QUERYSEP
+              regex: ^[?&#]
+      - patterns:
+          - pattern-either:
+              - pattern: $QBASE + '?' + $X
+              - pattern: $QBASE + '&' + $X
+              - pattern: $QBASE += '?' + $X
+              - pattern: $QBASE += '&' + $X
+              - pattern: $QBASE += "?" + $X
+              - pattern: $QBASE += "&" + $X
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $QBASE + "$QUERYSEP" + $X
+          - metavariable-regex:
+              metavariable: $QUERYSEP
+              regex: ^[?&#]
+          - focus-metavariable: $X
+      # The context path followed by a constant local path.
+      - patterns:
+          - pattern: $CTXREQ.getContextPath() + "$LOCALPREFIX" + $X
+          - metavariable-regex:
+              metavariable: $LOCALPREFIX
+              regex: ^/[^/\\]
+      - patterns:
+          - pattern: '"$PREFIX" + $X'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^((redirect:|forward:)?(/[^/\\]|[hH][tT][tT][pP][sS]?://[^/]+/)|[a-zA-Z0-9_.-][^:]*$)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RESP.sendRedirect($U)
+              - pattern: $RESP.sendRedirect2($U)
+              - pattern: $RESP.sendRedirect($STATUSCODE, $U)
+              - pattern: $RESP.setHeader("Location", $U)
+              - pattern: $RESP.addHeader("Location", $U)
+              - pattern: $RESP.setHeader(HttpHeaders.LOCATION, $U)
+              - pattern: new RedirectView($U, ...)
+              - pattern: new org.springframework.web.servlet.view.RedirectView($U, ...)
+              - pattern: (HttpHeaders $H).setLocation($U)
+              - pattern: (org.springframework.http.HttpHeaders $H).setLocation($U)
+              - pattern: ResponseEntity.$STATUS(...).location($U)
+              - pattern: ResponseEntity.$STATUS(...).header(HttpHeaders.LOCATION, $U)
+              - pattern: Response.seeOther($U)
+              - pattern: Response.temporaryRedirect($U)
+              - pattern: Response.$STATUS(...).location($U)
+              - pattern: HttpResponse.redirect($U, ...)
+              - pattern: HttpResponse.seeOther($U, ...)
+              - pattern: HttpResponse.temporaryRedirect($U, ...)
+              - pattern: HttpResponse.permanentRedirect($U, ...)
+              - pattern: $CTX.redirect($U)
+              - pattern: $CTX.redirect($U, $CODE)
+              - pattern: $CTX.response().putHeader("Location", $U)
+              - pattern: $CTX.response().putHeader(HttpHeaders.LOCATION, $U)
+          # The host of the URL is compared or looked up before the call.
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost() ...>) $HOSTTHEN;
+              ...
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost() ...>) $HOSTTHEN; else $HOSTELSE;
+              ...
+          - pattern-not-inside: |
+              if (<... $HOSTURL.getHost() ...>) $HOSTTHEN;
+          - pattern-not-inside: |
+              $HOSTVAR = $HOSTURL.getHost();
+              ...
+          # The target is checked to be a local path. A startsWith("/") test
+          # alone does not count: "//host" starts with a slash too.
+          - pattern-not-inside: |
+              if (<... $U.startsWith("//") ...>) $LOCALTHEN;
+          - pattern-not-inside: |
+              if (<... $U.startsWith("//") ...>) $LOCALTHEN;
+              ...
+          - focus-metavariable: $U
+      - patterns:
+          - pattern: '"$PREFIX" + $U'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^redirect:/?$
+          - focus-metavariable: $U
+    metadata:
+      cwe:
+        - "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/601.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
+      technology: [java, spring, servlet]

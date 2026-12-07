@@ -1,0 +1,60 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-cookie-missing-secure
+    languages: [go]
+    severity: WARNING
+    message: >-
+      This cookie (http.Cookie or gorilla sessions.Options) is created without
+      Secure: true. The browser then also sends it over plain HTTP, so anyone on
+      the network path can read it from a single unencrypted request (for
+      example a downgraded link or a mixed-content image) and reuse the session.
+      Set Secure: true on every cookie of a site served over HTTPS, together
+      with HttpOnly and SameSite.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: http.Cookie{...}
+                  - pattern: sessions.Options{...}
+              - pattern-not: http.Cookie{..., Secure:$V, ...}
+              - pattern-not: sessions.Options{..., Secure:$V, ...}
+              - pattern-not: http.Cookie{..., MaxAge:-1, ...}
+              - pattern-not:
+                  patterns:
+                    - pattern: http.Cookie{..., Name:$CNAME, ...}
+                    - metavariable-regex:
+                        metavariable: $CNAME
+                        regex: (?i).*(csrf|xsrf).*
+              - pattern-not: http.Cookie{..., MaxAge:$N, ..., Expires:time.Unix(0, 0), ...}
+              - pattern-not: http.Cookie{..., Expires:time.Unix(0, 0), ...}
+              - pattern-not-inside: |
+                  $C := &http.Cookie{...}
+                  ...
+                  $C.Secure = $V
+              - pattern-not-inside: |
+                  $C := http.Cookie{...}
+                  ...
+                  $C.Secure = $V
+              - pattern-not-inside: |
+                  $C := &sessions.Options{...}
+                  ...
+                  $C.Secure = $V
+          - pattern: http.Cookie{..., Secure:false, ...}
+          - pattern: sessions.Options{..., Secure:false, ...}
+      - pattern-not-inside: $REQ.AddCookie(...)
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://pkg.go.dev/net/http#Cookie
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+      technology: [net/http, gorilla/sessions]

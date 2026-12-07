@@ -1,0 +1,47 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-android-webview-ssl-error-proceed
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      WebViewClient.onReceivedSslError calls handler.proceed() without checking
+      the error. Every TLS certificate problem (self-signed, expired, wrong
+      host, untrusted CA) is then accepted for the pages this WebView loads, so
+      anyone on the network path (public Wi-Fi, a malicious proxy) can
+      impersonate the site, read the session and inject script into it. Call
+      handler.cancel() (the default behaviour of the super method), and if a
+      private CA is needed, trust it through a network security configuration
+      file instead of overriding this callback.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              fun onReceivedSslError(..., $H: SslErrorHandler?, ...) { ... }
+          - pattern-inside: |
+              fun onReceivedSslError(..., $H: SslErrorHandler, ...) { ... }
+      - pattern-either:
+          - pattern: $H?.proceed()
+          - pattern: $H!!.proceed()
+          - pattern: $H.proceed()
+      - pattern-not-inside: if (...) { ... }
+      - pattern-not-inside: if (...) { ... } else { ... }
+      - pattern-not-inside: if (...) $STMT
+      - pattern-not-inside: '$CALL(...) { ... }'
+      - pattern-not-inside: '$OBJ.$CALL(...) { ... }'
+      - pattern-not-inside: '$CALL(..., { ... }, ...)'
+      - pattern-not-inside: '$OBJ.$CALL(..., { ... }, ...)'
+      - pattern-not-inside: '{ $A -> ... }'
+      - pattern-not-inside: '{ $A, $B -> ... }'
+      - pattern-not-inside: '$X && $Y'
+      - pattern-not-inside: '$X ?: $Y' 
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://developer.android.com/reference/android/webkit/WebViewClient#onReceivedSslError(android.webkit.WebView,%20android.webkit.SslErrorHandler,%20android.net.http.SslError)
+        - https://developer.android.com/privacy-and-security/security-config
+      technology: [android]

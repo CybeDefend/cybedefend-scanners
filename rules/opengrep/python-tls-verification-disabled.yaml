@@ -1,0 +1,56 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-tls-verification-disabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      TLS certificate or host name verification is turned off for this
+      connection (verify=False, ssl=False, CERT_NONE, check_hostname=False or
+      ssl._create_unverified_context). Anyone on the network path can then
+      present their own certificate, read the traffic and change it, including
+      credentials and tokens sent to the server. Keep verification on; for a
+      private CA pass its bundle (verify="/path/ca.pem",
+      ssl.create_default_context(cafile=...)).
+    pattern-either:
+      - pattern: requests.$M(..., verify=False, ...)
+      - pattern: httpx.$M(..., verify=False, ...)
+      - pattern: aiohttp.TCPConnector(..., ssl=False, ...)
+      - pattern: aiohttp.TCPConnector(..., verify_ssl=False, ...)
+      - pattern: urllib3.PoolManager(..., cert_reqs="CERT_NONE", ...)
+      - pattern: urllib3.PoolManager(..., cert_reqs=ssl.CERT_NONE, ...)
+      - pattern: urllib3.HTTPSConnectionPool(..., cert_reqs="CERT_NONE", ...)
+      - pattern: ssl._create_unverified_context(...)
+      - pattern: ssl._create_default_https_context = ssl._create_unverified_context
+      - pattern: ssl.wrap_socket(..., cert_reqs=ssl.CERT_NONE, ...)
+      - pattern: $CTX.verify_mode = ssl.CERT_NONE
+      - pattern: $CTX.check_hostname = False
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $S = requests.Session(...)
+                  ...
+              - pattern-inside: |
+                  with requests.Session(...) as $S:
+                    ...
+          - pattern: $S.verify = False
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $S = aiohttp.ClientSession(...)
+                  ...
+              - pattern-inside: |
+                  async with aiohttp.ClientSession(...) as $S:
+                    ...
+          - pattern: $S.$M(..., ssl=False, ...)
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://requests.readthedocs.io/en/latest/user/advanced/#ssl-cert-verification
+        - https://docs.python.org/3/library/ssl.html#security-considerations
+      technology: [requests, httpx, aiohttp, urllib3, ssl]

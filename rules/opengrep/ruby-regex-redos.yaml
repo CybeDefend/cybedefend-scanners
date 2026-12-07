@@ -1,0 +1,64 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-regex-redos
+    languages: [ruby]
+    severity: INFO
+    message: >-
+      This regular expression repeats a group whose content can itself match the
+      same run of characters in more than one way: a nested quantifier such as
+      (a+)+ or (\w+\s?)*, or overlapping alternatives such as (.|\s)*. On Ruby
+      3.1 and earlier, Onigmo backtracks without any time limit: on an input
+      that almost matches, the time doubles with each extra character and a
+      short string keeps a worker busy for minutes (regular expression denial of
+      service). Ruby 3.2 and later memoize the backtracking of most patterns,
+      which makes this match linear, but not when the pattern also uses back-
+      references or lookaround, hence the low severity. Rewrite the pattern so
+      that each character can be consumed in only one way (for example
+      ^\w+(\s\w+)* instead of ^(\w+\s?)*), run on Ruby 3.2 or later, and set
+      Regexp.timeout (or pass timeout: to Regexp.new) to bound the remaining
+      cases.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: /.../
+              - pattern-regex: '(?:(?<!\\)\((?:\?:|\?P?<\w+>)?(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[+*]\??(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*[/}|>"''\n])|(?<!\\)\((?:\?:)?(?:(?P<br>(?:\\{1,2}[^\n]|[^()|\\\s])+)\|(?P=br)|\.\|\\{1,2}[sSwWdD]|\\{1,2}[sSwWdD]\|\.|\\{1,2}w\|\\{1,2}d|\\{1,2}d\|\\{1,2}w)\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*[/}|>"''\n]))'
+          # A repeated group made of a negated class and a dot the class does not
+          # exclude, ([^@\s]+\.)+ : the dot can be consumed by either part.
+          - patterns:
+              - pattern: /.../
+              - pattern-regex: '\((?:\?:)?\[\^[^\].\n]*\][+*]\\\.\)[+*]'
+          - patterns:
+              - pattern-either:
+                  - pattern: Regexp.new($P, ...)
+                  - pattern: Regexp.compile($P, ...)
+              - pattern-not: 'Regexp.new($P, ..., timeout: $T, ...)'
+              - pattern-not: 'Regexp.compile($P, ..., timeout: $T, ...)'
+              - metavariable-regex:
+                  metavariable: $P
+                  regex: '^["''][\s\S]*?(?:(?<!\\)\((?:\?:|\?P?<\w+>)?(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[+*]\??(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$)|(?<!\\)\((?:\?:)?(?:(?P<br>(?:\\{1,2}[^\n]|[^()|\\\s])+)\|(?P=br)|\.\|\\{1,2}[sSwWdD]|\\{1,2}[sSwWdD]\|\.|\\{1,2}w\|\\{1,2}d|\\{1,2}d\|\\{1,2}w)\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$))'
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/__tests__/**"
+        - "**/spec/**"
+        - "**/src/test/**"
+        - "**/Tests/**"
+        - "**/*_test.*"
+        - "**/*.test.*"
+        - "**/*.spec.*"
+        - "**/*Test.*"
+        - "**/*Tests.*"
+        - "**/*Spec.*"
+    metadata:
+      cwe:
+        - "CWE-1333: Inefficient Regular Expression Complexity"
+      category: security
+      confidence: MEDIUM
+      security-severity: "2.2"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1333.html
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+        - https://docs.ruby-lang.org/en/master/Regexp.html
+      technology: [ruby]

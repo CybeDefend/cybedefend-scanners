@@ -1,0 +1,82 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-mass-assignment
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      Request parameters that bypass strong parameters (permit!, or
+      to_unsafe_h) are passed as the attribute hash of a model write: new,
+      create, update, assign_attributes, insert_all, upsert and similar. An
+      attacker adds fields such as admin=true, role or user_id to the form and
+      changes attributes the form never offered (privilege escalation, taking
+      over another user's records). List the allowed attributes explicitly with
+      params.require(:user).permit(:name, :email) and pass that to the model.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: params.permit!
+              - pattern: params[...].permit!
+              - pattern: params.$M(...).permit!
+              - pattern: params[...].$M(...).permit!
+              - pattern: params.$M(...).$N(...).permit!
+              - pattern: params.to_unsafe_h
+              - pattern: params.to_unsafe_hash
+              - pattern: params[...].to_unsafe_h
+              - pattern: params.$M(...).to_unsafe_h
+          # params.slice(:a, :b).permit! only lets the listed keys through.
+          - pattern-not: params.slice(...).permit!
+          - pattern-not: params.slice(...).to_unsafe_h
+    pattern-sanitizers:
+      - pattern: $H.slice(...)
+      - pattern: $H.permit(...)
+      - pattern: $H[$KEY]
+      - pattern: $H.fetch(...)
+      - pattern: $H.dig(...)
+    pattern-sinks:
+      # The whole hash becomes the record's attributes. A keyword argument
+      # (Model.create(settings: hash)) writes one column, which is not reported.
+      - patterns:
+          - pattern: $MODEL.$WRITE($ATTRS, ...)
+          - metavariable-regex:
+              metavariable: $WRITE
+              regex: ^(create|create!|update|update!|update_attributes|update_attributes!|assign_attributes|update_columns|insert|insert!|insert_all|insert_all!|upsert|upsert_all|first_or_create|first_or_create!|first_or_initialize|find_or_create_by|find_or_create_by!|find_or_initialize_by|create_with)$
+          - metavariable-regex:
+              metavariable: $ATTRS
+              regex: ^(?!\{|:)
+          - focus-metavariable: $ATTRS
+      # new / build: only on a model class or an association, not on a service object.
+      - patterns:
+          - pattern: $MODEL.$WRITE($ATTRS, ...)
+          - metavariable-regex:
+              metavariable: $WRITE
+              regex: ^(new|build)$
+          - metavariable-regex:
+              metavariable: $MODEL
+              regex: ^(?!.*(Service|Finder|Filter|Query|Builder|Form|Job|Worker|Presenter|Serializer|Policy|Command|Interactor|Search|Searcher|Struct|OpenStruct|Hash|Array|Set|Result|Response|Request|Client|Event|Paginator|Pagination|Parameters|Fetcher)$)[@\w:.]+$
+          - metavariable-regex:
+              metavariable: $ATTRS
+              regex: ^(?!\{|:)
+          - focus-metavariable: $ATTRS
+      - patterns:
+          - pattern: $RECORD.attributes = $ATTRS
+          - focus-metavariable: $ATTRS
+    # Request sources only exist in application code: test suites are not scanned
+    # (their large top-level blocks are slow to analyse and hold no request handling).
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
+    metadata:
+      cwe:
+        - "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"
+      category: security
+      confidence: HIGH
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/915.html
+        - https://api.rubyonrails.org/classes/ActionController/Parameters.html#method-i-permit-21
+        - https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html
+      technology: [rails]

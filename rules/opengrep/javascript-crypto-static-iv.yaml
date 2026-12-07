@@ -1,0 +1,51 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-crypto-static-iv
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      crypto.createCipheriv is given an initialisation vector that is a
+      constant (a string literal, a Buffer built from a literal, or a
+      zero-filled buffer), so every message encrypted with the same key uses
+      the same IV. With CBC, identical plaintext prefixes give identical
+      ciphertext; with GCM or CTR, reusing a key and IV pair leaks the XOR of
+      the plaintexts and, for GCM, lets an attacker forge authentication tags.
+      Generate a fresh IV for each message with crypto.randomBytes(12) for
+      GCM (16 for CBC), and store or send it next to the ciphertext; it does
+      not need to be secret.
+    pattern-either:
+      - patterns:
+          - pattern: $C.createCipheriv($ALG, $KEY, $IV, ...)
+          - metavariable-regex:
+              metavariable: $IV
+              regex: ^("[^"]*"|'[^']*'|Buffer\.from\(\s*("[^"]*"|'[^']*'|\[[\d,\s]*\])\s*(,\s*["'][a-z0-9]+["'])?\s*\)|Buffer\.alloc\(\s*\d+\s*(,\s*0)?\s*\)|new Uint8Array\(\s*(\d+|\[[\d,\s]*\])\s*\)|new TextEncoder\(\)\.encode\(\s*("[^"]*"|'[^']*')\s*\))$
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  const $V = $IV;
+                  ...
+              - pattern-inside: |
+                  $V = $IV;
+                  ...
+          - pattern: $C.createCipheriv($ALG, $KEY, $V, ...)
+          - metavariable-regex:
+              metavariable: $IV
+              regex: ^("[^"]*"|'[^']*'|Buffer\.from\(\s*("[^"]*"|'[^']*'|\[[\d,\s]*\])\s*(,\s*["'][a-z0-9]+["'])?\s*\)|Buffer\.alloc\(\s*\d+\s*(,\s*0)?\s*\)|new Uint8Array\(\s*(\d+|\[[\d,\s]*\])\s*\)|new TextEncoder\(\)\.encode\(\s*("[^"]*"|'[^']*')\s*\))$
+      - patterns:
+          - pattern: '$SUBTLE.encrypt({..., iv: $IV, ...}, ...)'
+          - metavariable-regex:
+              metavariable: $IV
+              regex: ^("[^"]*"|'[^']*'|Buffer\.from\(\s*("[^"]*"|'[^']*'|\[[\d,\s]*\])\s*(,\s*["'][a-z0-9]+["'])?\s*\)|Buffer\.alloc\(\s*\d+\s*(,\s*0)?\s*\)|new Uint8Array\(\s*(\d+|\[[\d,\s]*\])\s*\)|new TextEncoder\(\)\.encode\(\s*("[^"]*"|'[^']*')\s*\))$
+    metadata:
+      cwe:
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+        - "CWE-323: Reusing a Nonce, Key Pair in Encryption"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      technology: [node.js]
+      references:
+        - https://cwe.mitre.org/data/definitions/329.html
+        - https://nodejs.org/api/crypto.html#cryptocreatecipherivalgorithm-key-iv-options
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html

@@ -1,0 +1,31 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-postmessage-wildcard-origin
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      postMessage is called on another window with the target origin "*".
+      The browser delivers the message to whatever page that window shows
+      at that moment, so if the frame or popup has been navigated to another
+      site, that site receives the data (tokens, user details). Pass the
+      exact origin of the intended receiver as the second argument, for
+      example otherWindow.postMessage(data, "https://app.example.com").
+    patterns:
+      - pattern-either:
+          - pattern: $WIN.postMessage($MSG, "*", ...)
+          - pattern: '$WIN.postMessage($MSG, {..., targetOrigin: "*", ...})'
+      - pattern-not: self.postMessage(...)
+      - metavariable-regex:
+          metavariable: $WIN
+          regex: (?i).*(window|parent|top|opener|frame|contentWindow|popup|win|iframe|source)$
+    metadata:
+      cwe:
+        - "CWE-201: Insertion of Sensitive Information Into Sent Data"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      technology: [browser]
+      references:
+        - https://cwe.mitre.org/data/definitions/201.html
+        - https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage#targetorigin

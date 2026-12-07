@@ -1,0 +1,47 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-cookie-missing-httponly
+    languages: [csharp]
+    severity: INFO
+    message: >-
+      A cookie is written without the HttpOnly flag (CookieOptions without
+      HttpOnly = true, HttpOnly = false, or HttpOnlyPolicy.None), so JavaScript
+      in the page can read it through document.cookie. If it holds a session or
+      an authentication token, one cross-site scripting flaw anywhere on the
+      site is enough to steal it. Set HttpOnly = true on every cookie that
+      scripts do not need to read, or HttpOnlyPolicy.Always in the cookie
+      policy.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: new CookieOptions { ... }
+              - pattern: new CookieOptions() { ... }
+          - pattern-not: new CookieOptions { ..., HttpOnly = $V, ... }
+          - pattern-not: new CookieOptions() { ..., HttpOnly = $V, ... }
+          - pattern-not: new CookieOptions { ..., Expires = $E, ... }
+          - pattern-not: new CookieOptions() { ..., Expires = $E, ... }
+          - pattern-not: new CookieOptions { ..., MaxAge = $M, ... }
+      - pattern: new CookieOptions { ..., HttpOnly = false, ... }
+      - pattern: new CookieOptions() { ..., HttpOnly = false, ... }
+      - pattern: new HttpCookie(...) { ..., HttpOnly = false, ... }
+      - pattern: (CookieOptions $C).HttpOnly = false
+      - pattern: (HttpCookie $C).HttpOnly = false
+      - pattern: HttpOnlyPolicy.None
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://learn.microsoft.com/dotnet/api/microsoft.aspnetcore.http.cookieoptions.httponly
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+      technology: [asp.net-core, asp.net]

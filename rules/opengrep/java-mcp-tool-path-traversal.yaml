@@ -1,0 +1,161 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-mcp-tool-path-traversal
+    languages: [java]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool call (the CallToolRequest of an MCP Java SDK
+      tool specification, or a parameter of a Spring AI or LangChain4j @Tool
+      method) is used as a file path to read, write, list, copy or delete a
+      file, without a check that it stays inside an allowed folder. Tool
+      arguments are written by the language model, so a prompt injection
+      hidden in a document, repository or web page the model reads can make
+      it ask for ../../.ssh/id_rsa, a credentials file or the server's
+      configuration, or overwrite a file that later runs. Resolve the path
+      against the allowed root and normalize it (root.resolve(value).normalize(),
+      or toRealPath() to follow links), and refuse it unless
+      resolved.startsWith(root); or keep only getFileName().
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # MCP Java SDK: the CallToolRequest (or the arguments map) given
+              # to a tool specification's call handler.
+              - pattern: $B.callHandler(($EX, $P) -> { ... })
+              - pattern: $B.callHandler(($EX, $P) -> $BODY)
+              - pattern: $B.toolCall($TOOL, ($EX, $P) -> { ... })
+              - pattern: $B.toolCall($TOOL, ($EX, $P) -> $BODY)
+              - patterns:
+                  - pattern-either:
+                      - pattern: new $SPEC($TOOL, ($EX, $P) -> { ... })
+                      - pattern: new $SPEC($TOOL, ($EX, $P) -> $BODY)
+                      - pattern: new $PKG.$SPEC($TOOL, ($EX, $P) -> { ... })
+                      - pattern: new $PKG.$SPEC($TOOL, ($EX, $P) -> $BODY)
+                  - metavariable-regex:
+                      metavariable: $SPEC
+                      regex: (Sync|Async)ToolSpecification$
+              - pattern: |
+                  $RET $M(..., CallToolRequest $P, ...) { ... }
+              - pattern: |
+                  $RET $M(..., McpSchema.CallToolRequest $P, ...) { ... }
+              # Spring AI @Tool / @McpTool and LangChain4j @Tool methods: the
+              # model fills every parameter.
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          @$ANN(...)
+                          $RET $M(..., $T $P, ...) { ... }
+                      - pattern: |
+                          @$ANN
+                          $RET $M(..., $T $P, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $ANN
+                      regex: ^(Tool|McpTool)$
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(int|long|short|byte|double|float|boolean|char|Integer|Long|Short|Byte|Double|Float|Boolean|BigDecimal|BigInteger|UUID|Instant|LocalDate|LocalDateTime|Duration|ToolContext|McpSyncServerExchange|McpAsyncServerExchange|McpTransportContext|McpSyncRequestContext|McpAsyncRequestContext|McpMeta|McpProgressToken)$)
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $PARSE(...)
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(Integer\.parseInt|Integer\.valueOf|Long\.parseLong|Long\.valueOf|Double\.parseDouble|Boolean\.parseBoolean|UUID\.fromString)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.contains($X)
+              - pattern: $LIST.containsKey($X)
+              - pattern: $X.matches($RE)
+              - pattern: $PAT.matcher($X).matches()
+          # A plain variable; a check on a call result (a URL's host) is
+          # handled by the rules that know what it checks.
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[\w.]+$
+          - focus-metavariable: $X
+      - pattern-either:
+          - pattern: $P.getFileName()
+          - pattern: (File $F).getName()
+          - pattern: (java.io.File $F).getName()
+          - pattern: FilenameUtils.getName(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $P.startsWith(...)
+              - pattern: $P.normalize().startsWith(...)
+              - pattern: $P.toRealPath(...).startsWith(...)
+              - pattern: $P.toAbsolutePath().normalize().startsWith(...)
+              - pattern: $P.getCanonicalPath().startsWith(...)
+              - pattern: $P.contains("..")
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $T $V = $HELPER(...);
+              - pattern-inside: $V = $HELPER(...);
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^(this\.)?(\w+\.)*_?(validate|verify|check|ensure|sanitiz|secure|safe|confine|restrict|resolveWithin|resolveSafe|isAllowed)\w*$
+      - by-side-effect: true
+        patterns:
+          - pattern: $HELPER(..., $X, ...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^(this\.)?(\w+\.)*_?(validate|verify|check|ensure|assert|isAllowed|isSafe|isWithin|isInside|isSubpath)\w*$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: Files.$OP($P, ...)
+                      - pattern: java.nio.file.Files.$OP($P, ...)
+                  - metavariable-regex:
+                      metavariable: $OP
+                      regex: ^(readString|readAllBytes|readAllLines|lines|newInputStream|newBufferedReader|newOutputStream|newBufferedWriter|write|writeString|delete|deleteIfExists|copy|move|list|walk|newDirectoryStream|createFile|createSymbolicLink)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: Files.$OP($SRC, $P, ...)
+                      - pattern: java.nio.file.Files.$OP($SRC, $P, ...)
+                  - metavariable-regex:
+                      metavariable: $OP
+                      regex: ^(copy|move|createSymbolicLink)$
+              - pattern: new FileInputStream($P)
+              - pattern: new java.io.FileInputStream($P)
+              - pattern: new FileOutputStream($P, ...)
+              - pattern: new java.io.FileOutputStream($P, ...)
+              - pattern: new FileReader($P, ...)
+              - pattern: new java.io.FileReader($P, ...)
+              - pattern: new FileWriter($P, ...)
+              - pattern: new java.io.FileWriter($P, ...)
+              - pattern: new RandomAccessFile($P, $MODE)
+              - pattern: new java.io.RandomAccessFile($P, $MODE)
+              - pattern: (File $F).delete()
+              - pattern: (java.io.File $F).delete()
+              - pattern: FileUtils.readFileToString($P, ...)
+              - pattern: FileUtils.writeStringToFile($P, ...)
+              - pattern: FileUtils.deleteDirectory($P)
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: new File($P).$OP(...)
+              - pattern: new File($PARENT, $P).$OP(...)
+              - pattern: new java.io.File($P).$OP(...)
+              - pattern: new java.io.File($PARENT, $P).$OP(...)
+          - metavariable-regex:
+              metavariable: $OP
+              regex: ^(delete|listFiles|list|renameTo|createNewFile|mkdirs|setWritable|setExecutable)$
+          - focus-metavariable: $P
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html#startsWith(java.nio.file.Path)
+      technology: [mcp, spring-ai, langchain4j]

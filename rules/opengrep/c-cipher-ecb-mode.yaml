@@ -1,0 +1,46 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-cipher-ecb-mode
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      A block cipher is used in ECB mode (EVP_aes_128_ecb() and the other
+      EVP ..._ecb() ciphers, or an "...-ECB" cipher name). ECB encrypts
+      equal plaintext blocks to equal ciphertext blocks, so the structure of
+      the data shows through (repeated records, image outlines), and blocks
+      can be cut, reordered or replayed without detection. Use an
+      authenticated mode such as AES-GCM (EVP_aes_256_gcm()) or
+      ChaCha20-Poly1305 with a unique nonce per message; if a raw block
+      operation is truly needed (building another mode), keep it inside a
+      vetted library.
+    pattern-either:
+      - patterns:
+          - pattern: $ALG(...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^EVP_(aes|aria|camellia|sm4|seed)_(128_|192_|256_)?ecb$
+      - patterns:
+          - pattern-either:
+              - pattern: EVP_CIPHER_fetch($LIBCTX, $NAME, ...)
+              - pattern: EVP_get_cipherbyname($NAME)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^"(aes|aria|camellia|sm4|seed)[-_0-9]*-ecb"$
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/testing/**"
+        - "**/unittest/**"
+        - "**/fuzz/**"
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://csrc.nist.gov/pubs/sp/800/38/a/final
+      technology: [openssl]

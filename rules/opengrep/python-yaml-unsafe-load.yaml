@@ -4,23 +4,37 @@ rules:
     languages: [python]
     severity: ERROR
     message: >-
-      This PyYAML call builds arbitrary Python objects from the document (the
-      Loader, UnsafeLoader and FullLoader loaders, or unsafe_load). A document
-      from outside the program can then run code while it is loaded. Use
-      yaml.safe_load, or yaml.load with Loader=yaml.SafeLoader.
+      This YAML call can build arbitrary Python objects from the document:
+      PyYAML with the Loader or UnsafeLoader (or their C variants), unsafe_load,
+      a yaml.load() without a Loader (the unsafe Loader before PyYAML 5.1), or
+      ruamel.yaml with typ="unsafe". A document such as
+      !!python/object/apply:os.system ["id"] then runs code while it is parsed,
+      so anyone who can supply the file or the request body controls the
+      process. Use yaml.safe_load (or yaml.load with Loader=yaml.SafeLoader /
+      CSafeLoader) and ruamel.yaml's default safe loader. FullLoader is reported
+      by a separate, lower rule.
     pattern-either:
       - pattern: yaml.unsafe_load(...)
       - pattern: yaml.unsafe_load_all(...)
+      - pattern: yaml.load($DATA)
+      - pattern: yaml.load_all($DATA)
       - patterns:
           - pattern-either:
-              - pattern: yaml.$FUNC($DATA, Loader=yaml.$LOADER, ...)
-              - pattern: yaml.$FUNC($DATA, yaml.$LOADER, ...)
-          - metavariable-regex:
-              metavariable: $FUNC
-              regex: ^load(_all)?$
-          - metavariable-regex:
+              - pattern: yaml.load($DATA, Loader=$LOADER, ...)
+              - pattern: yaml.load($DATA, $LOADER, ...)
+              - pattern: yaml.load_all($DATA, Loader=$LOADER, ...)
+              - pattern: yaml.load_all($DATA, $LOADER, ...)
+          - metavariable-pattern:
               metavariable: $LOADER
-              regex: ^(Loader|UnsafeLoader|FullLoader)$
+              pattern-either:
+                - pattern: yaml.Loader
+                - pattern: yaml.CLoader
+                - pattern: yaml.UnsafeLoader
+                - pattern: yaml.CUnsafeLoader
+      - pattern: ruamel.yaml.YAML(..., typ="unsafe", ...)
+      - pattern: ruamel.yaml.YAML(..., typ=["unsafe", ...], ...)
+      - pattern: ruamel.yaml.unsafe_load(...)
+      - pattern: ruamel.yaml.load($DATA, Loader=ruamel.yaml.Loader, ...)
     metadata:
       cwe:
         - "CWE-502: Deserialization of Untrusted Data"
@@ -28,3 +42,8 @@ rules:
       confidence: HIGH
       security-severity: "7.5"
       license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://pyyaml.org/wiki/PyYAMLDocumentation
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+      technology: [pyyaml, ruamel.yaml]

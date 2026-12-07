@@ -1,0 +1,38 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-huggingface-trust-remote-code
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This model, tokenizer, pipeline or dataset is loaded with
+      trust_remote_code=True and no pinned commit. The Hugging Face library
+      then downloads the Python files of the hub repository and runs them in
+      this process: whoever controls that repository, or takes it over, runs
+      code on the machine with its credentials, and a later push changes what
+      runs without any change here. Prefer an architecture supported natively
+      by transformers (no trust_remote_code); when remote code is required,
+      pin revision= to a reviewed commit hash and load from a repository you
+      control.
+    patterns:
+      - pattern-either:
+          - pattern: $LOADER.from_pretrained(..., trust_remote_code=True, ...)
+          - pattern: $LOADER.from_config(..., trust_remote_code=True, ...)
+          - pattern: transformers.pipeline(..., trust_remote_code=True, ...)
+          - pattern: datasets.load_dataset(..., trust_remote_code=True, ...)
+          - pattern: sentence_transformers.SentenceTransformer(..., trust_remote_code=True, ...)
+          - pattern: sentence_transformers.CrossEncoder(..., trust_remote_code=True, ...)
+          - pattern: vllm.LLM(..., trust_remote_code=True, ...)
+      - pattern-not-regex: \b(code_)?revision\s*=\s*["'][0-9a-f]{40}["']
+    metadata:
+      cwe:
+        - "CWE-494: Download of Code Without Integrity Check"
+        - "CWE-829: Inclusion of Functionality from Untrusted Control Sphere"
+      category: security
+      confidence: HIGH
+      security-severity: "6.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/494.html
+        - https://huggingface.co/docs/transformers/en/models#custom-models
+        - https://huggingface.co/docs/hub/en/security
+      technology: [transformers, huggingface]

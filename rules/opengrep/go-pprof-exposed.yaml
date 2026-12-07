@@ -1,0 +1,32 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-pprof-exposed
+    languages: [go]
+    severity: WARNING
+    message: >-
+      net/http/pprof is imported for its side effect, which registers
+      /debug/pprof/ handlers on http.DefaultServeMux. If that mux is served on a
+      reachable port, anyone can download heap dumps (which can contain secrets
+      and session data), command lines and goroutine stacks, and start CPU-heavy
+      profiles to slow the service down. Register the pprof handlers explicitly
+      on a separate mux that listens only on localhost or an internal admin port
+      behind authentication, and remove the blank import.
+    patterns:
+      - pattern: |
+          import _ "net/http/pprof"
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-489: Active Debug Code"
+        - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/489.html
+        - https://pkg.go.dev/net/http/pprof
+      technology: [net/http]

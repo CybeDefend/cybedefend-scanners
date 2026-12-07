@@ -1,0 +1,187 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-mcp-tool-code-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool (a function registered with the MCP or
+      FastMCP tool decorator, or an agent tool whose arguments the model fills
+      in) is run as Python code (eval, exec, compile). Tool arguments are
+      written by the language model, so a prompt injection in the
+      conversation or in any document, web page or tool result the model
+      reads decides what code runs inside the server process, with its files,
+      secrets and network access. Do not evaluate tool arguments: parse data
+      with json.loads or ast.literal_eval, compute expressions with a small
+      parser that only knows numbers and operators, map names onto an
+      allowlist of functions you wrote, and run generated code only in a
+      separate sandbox without credentials.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$SRV.$DEC(...)
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$SRV.$DEC
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$DEC(...)
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$DEC
+                  def $F(...):
+                    ...
+          # MCP servers (mcp, FastMCP: tool, call_tool, and the resource and
+          # prompt handlers, whose URI parts and arguments the client sends
+          # too), agent frameworks whose
+          # tool arguments the model fills in (LangChain and CrewAI tool,
+          # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
+          - metavariable-regex:
+              metavariable: $DEC
+              regex: ^(tool|call_tool|tool_plain|function_tool|resource|read_resource|prompt|get_prompt)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE, ...):
+                            ...
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                            ...
+                  # Numbers, booleans, Literal choices (the SDK validates them
+                  # against the schema) and the injected context objects.
+                  - metavariable-regex:
+                      metavariable: $TYPE
+                      regex: ^(?!(?:(?:typing\.)?(?:Optional|Annotated)\[\s*)*(?:int|float|bool|complex|Decimal|datetime|date|time|timedelta|UUID|uuid\.UUID|(?:typing\.)?Literal\[|Context|RunContext|\w*Context\b|ToolContext|Session|ServerSession|Request|Image|Progress))
+              - patterns:
+                  - pattern: |
+                      def $F(..., $PARAM, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                        ...
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|ctx|context|run_context|wrapper)$)
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+              - pattern: re.fullmatch($RE, $X, ...)
+              - pattern: re.match($RE, $X, ...)
+              - pattern: $PATTERN.fullmatch($X, ...)
+              - pattern: $PATTERN.match($X, ...)
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+          # A plain name or item; a call such as urlparse(url).hostname is
+          # handled by the rules that know what it checks.
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[\w.]+(\[[^\]]+\])?$
+          - focus-metavariable: $X
+      - exact: true
+        pattern-either:
+          - pattern: ast.literal_eval(...)
+          - pattern: json.loads(...)
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($CODE, ...)
+              - pattern: exec($CODE, ...)
+              - pattern: compile($CODE, ...)
+              - pattern: builtins.eval($CODE, ...)
+              - pattern: builtins.exec($CODE, ...)
+              - pattern: code.InteractiveInterpreter(...).runsource($CODE, ...)
+              - pattern: code.InteractiveConsole(...).push($CODE, ...)
+          - focus-metavariable: $CODE
+      # Expression evaluators built on eval, an in-process Python REPL, and
+      # pandas expressions (which reach Python objects through "@").
+      - patterns:
+          - pattern-either:
+              - pattern: sympy.sympify($CODE, ...)
+              - pattern: sympy.parse_expr($CODE, ...)
+              - pattern: numexpr.evaluate($CODE, ...)
+              - pattern: pandas.eval($CODE, ...)
+          - focus-metavariable: $CODE
+      - patterns:
+          - pattern-either:
+              - pattern: $REPL.run($CODE, ...)
+              - pattern: $REPL.eval($CODE, ...)
+              - pattern: $REPL.query($CODE, ...)
+          - metavariable-regex:
+              metavariable: $REPL
+              regex: (?i)^(\w+\.)*(\w*repl\w*(\(\))?|df|\w+_df|\w*data_?frame)$
+          - focus-metavariable: $CODE
+    metadata:
+      cwe:
+        - "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"
+        - "CWE-94: Improper Control of Generation of Code ('Code Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.0"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/95.html
+        - https://docs.python.org/3/library/ast.html#ast.literal_eval
+      technology: [mcp, fastmcp, langchain, openai-agents, pydantic-ai]

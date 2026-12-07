@@ -1,0 +1,40 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-force-ssl-disabled
+    languages: [ruby]
+    severity: INFO
+    message: >-
+      The production environment sets config.force_ssl to false. Rails then
+      neither redirects plain HTTP requests to HTTPS nor sends the
+      Strict-Transport-Security header nor marks cookies secure, so a session
+      cookie or a form submitted over plain HTTP can be read or altered by
+      anyone on the network path. Set config.force_ssl = true in
+      config/environments/production.rb; behind a TLS-terminating proxy also
+      set config.assume_ssl = true, or confirm that the proxy enforces HTTPS,
+      HSTS and secure cookies.
+    patterns:
+      - pattern-inside: |
+          Rails.application.configure do
+            ...
+          end
+      - pattern-either:
+          - pattern-inside: |
+              config.eager_load = true
+              ...
+          - pattern-inside: |
+              config.force_ssl = false
+              ...
+              config.eager_load = true
+      - pattern: config.force_ssl = false
+    metadata:
+      cwe:
+        - "CWE-319: Cleartext Transmission of Sensitive Information"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/319.html
+        - https://guides.rubyonrails.org/configuring.html#config-force-ssl
+        - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Strict_Transport_Security_Cheat_Sheet.html
+      technology: [ruby, rails]

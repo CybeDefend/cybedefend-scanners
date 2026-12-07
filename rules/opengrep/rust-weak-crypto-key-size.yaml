@@ -1,0 +1,47 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-weak-crypto-key-size
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      An RSA or DSA key is generated with fewer than 2048 bits (rsa
+      RsaPrivateKey::new, openssl Rsa::generate or Dsa::generate). Keys of 1024
+      bits or less can be factored with resources available to well-funded
+      attackers, after which every signature made with the key can be forged
+      and every message encrypted to it decrypted. Generate RSA keys of at
+      least 2048 bits (3072 for data that must stay confidential for years), or
+      prefer elliptic-curve keys such as Ed25519 (ed25519-dalek) or P-256.
+    patterns:
+      - pattern-either:
+          - pattern: RsaPrivateKey::new($RNG, $BITS)
+          - pattern: RsaPrivateKey::new_with_exp($RNG, $BITS, ...)
+          - pattern: rsa::RsaPrivateKey::new($RNG, $BITS)
+          - pattern: rsa::RsaPrivateKey::new_with_exp($RNG, $BITS, ...)
+          - pattern: Rsa::generate($BITS)
+          - pattern: Rsa::generate_with_e($BITS, ...)
+          - pattern: openssl::rsa::Rsa::generate($BITS)
+          - pattern: openssl::rsa::Rsa::generate_with_e($BITS, ...)
+          - pattern: Dsa::generate($BITS)
+          - pattern: Dsa::generate_with_e($BITS, ...)
+          - pattern: openssl::dsa::Dsa::generate($BITS)
+          - pattern: openssl::dsa::Dsa::generate_with_e($BITS, ...)
+      - metavariable-regex:
+          metavariable: $BITS
+          regex: ^(256|384|512|768|1024|1536)(_?(u32|usize))?$
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://docs.rs/rsa/latest/rsa/struct.RsaPrivateKey.html
+      technology: [rsa, openssl]

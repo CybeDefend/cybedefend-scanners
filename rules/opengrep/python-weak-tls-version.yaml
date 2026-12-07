@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-weak-tls-version
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This code selects SSL 2, SSL 3, TLS 1.0 or TLS 1.1, protocol versions with
+      known attacks (POODLE, BEAST) that current browsers and RFC 8996 have
+      retired. A network attacker can force or exploit the old version to
+      decrypt or tamper with the traffic. Use ssl.create_default_context() (or
+      ssl.PROTOCOL_TLS_CLIENT / PROTOCOL_TLS_SERVER) and set
+      context.minimum_version = ssl.TLSVersion.TLSv1_2.
+    pattern-either:
+      - patterns:
+          - pattern: ssl.$PROTO
+          - metavariable-regex:
+              metavariable: $PROTO
+              regex: ^PROTOCOL_(SSLv2|SSLv3|TLSv1|TLSv1_1)$
+      - patterns:
+          - pattern: OpenSSL.SSL.$METHOD
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(SSLv2|SSLv3|TLSv1|TLSv1_1)_METHOD$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.minimum_version = ssl.TLSVersion.$V
+              - pattern: $CTX.maximum_version = ssl.TLSVersion.$V
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(SSLv3|TLSv1|TLSv1_1|MINIMUM_SUPPORTED)$
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://docs.python.org/3/library/ssl.html#ssl.SSLContext.minimum_version
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+      technology: [ssl, pyopenssl]

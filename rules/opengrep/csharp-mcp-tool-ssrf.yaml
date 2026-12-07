@@ -1,0 +1,134 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-mcp-tool-ssrf
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      A parameter of an MCP tool ([McpServerTool] method or the CallTool
+      handler of the MCP C# SDK, or a Semantic Kernel [KernelFunction])
+      decides the address of an outgoing HTTP request (HttpClient,
+      HttpRequestMessage, WebRequest). Tool arguments are written by the
+      language model, so a prompt injection in a page or document the model
+      reads can make the server call internal services, the cloud metadata
+      endpoint (169.254.169.254) or a localhost admin port, and return the
+      answer to the model. Give the HttpClient a fixed BaseAddress and pass
+      only a relative path with escaped values (Uri.EscapeDataString), or
+      parse the value with new Uri and allow only the hosts and schemes the
+      tool needs, refusing private, loopback and link-local addresses.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # MCP C# SDK [McpServerTool] methods and Semantic Kernel
+              # [KernelFunction] methods: the model fills every parameter.
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          [$ATTR]
+                          $RET $M(..., $T $P, ...) { ... }
+                      - pattern: |
+                          [$ATTR(...)]
+                          $RET $M(..., $T $P, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $ATTR
+                      regex: ^(McpServerTool|KernelFunction)$
+                  # Numbers, booleans and the services the SDK injects.
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(int|uint|long|ulong|short|byte|bool|double|float|decimal|Guid|DateTime|DateTimeOffset|TimeSpan|CancellationToken|HttpClient|McpServer|RequestContext<.*>|Kernel|I[A-Z]\w*(<.*>)?)\??$)
+              # The low-level CallTool handler (request.Params.Arguments).
+              - pattern: $B.WithCallToolHandler(async ($P, $CT) => { ... })
+              - pattern: $B.WithCallToolHandler(($P, $CT) => { ... })
+              - pattern: $B.WithCallToolHandler(async ($P, $CT) => $BODY)
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: int.Parse(...)
+              - pattern: long.Parse(...)
+              - pattern: Guid.Parse(...)
+              - pattern: Convert.ToInt32(...)
+              - pattern: $X.Length
+              - pattern: $X.GetInt32()
+              - pattern: $X.GetBoolean()
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.Contains($X)
+              - pattern: $LIST.ContainsKey($X)
+              - pattern: Regex.IsMatch($X, ...)
+              - pattern: $RE.IsMatch($X)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^\w+$
+          - focus-metavariable: $X
+      # The allowlist check as a later operand of the guard.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $LEFT || !$LIST.Contains($X, ...) ...>) $STMT;
+                  ...
+              - pattern-inside: |
+                  if (<... $LEFT || !$LIST.Contains($X, ...) ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $LEFT && $LIST.Contains($X, ...) ...>) { ... }
+          - pattern: $X
+      - pattern: Uri.EscapeDataString(...)
+      # An interpolated or concatenated URL whose host is fixed in the code,
+      # or a relative path for a client with a BaseAddress.
+      - patterns:
+          - pattern-either:
+              - pattern: $"..."
+              - pattern: '"..." + $REST'
+          - pattern: $E
+          - metavariable-regex:
+              metavariable: $E
+              regex: ^(\$@?"(/|https?://[^/{"]+/)|@?"(/|https?://[^/"]+/)[^"]*"\s*\+)
+      - pattern: WebUtility.UrlEncode(...)
+      - pattern: HttpUtility.UrlEncode(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.Contains(new Uri($U).Host)
+              - pattern: $LIST.Contains($U.Host)
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: "(HttpClient $C).$M($U, ...)"
+                      - pattern: "(HttpClient $C).$M<$T>($U, ...)"
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $C.$M($U, ...)
+                              - pattern: $C.$M<$T>($U, ...)
+                          - metavariable-regex:
+                              metavariable: $C
+                              regex: (?i)^(this\.)?_?\w*http\w*client$
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(GetAsync|GetStringAsync|GetStreamAsync|GetByteArrayAsync|PostAsync|PutAsync|PatchAsync|DeleteAsync|GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync|DeleteFromJsonAsync)$
+              - pattern: new HttpRequestMessage($METHOD, $U)
+              - pattern: new HttpRequestMessage { ..., RequestUri = $U, ... }
+              - pattern: WebRequest.Create($U)
+          - focus-metavariable: $U
+          # A string literal, or a URL whose host is fixed in the code
+          # (a relative path on a client with a BaseAddress, or an absolute
+          # URL with a literal host): the argument only fills the path.
+          - metavariable-regex:
+              metavariable: $U
+              regex: '^(?!@?"([^"\\]|\\.)*"$)(?!\$@?"(/|https?://[^/{"]+/))(?!@?"(/|https?://[^/"]+/)[^"]*"\s*\+)'
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [mcp, semantic-kernel, dotnet]

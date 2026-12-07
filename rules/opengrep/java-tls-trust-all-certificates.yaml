@@ -1,0 +1,45 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-tls-trust-all-certificates
+    languages: [java]
+    severity: ERROR
+    message: >-
+      This code accepts every TLS server certificate: an X509TrustManager whose
+      checkServerTrusted does nothing, a trust strategy that trusts all or self-
+      signed certificates, or Netty's InsecureTrustManagerFactory. Anyone on the
+      network path (public Wi-Fi, a compromised router, a malicious proxy) can
+      present their own certificate, read the traffic, steal credentials and
+      tokens, and change responses. Use the platform's default trust managers;
+      to trust a private CA, load it into a KeyStore and build an SSLContext
+      from a TrustManagerFactory initialised with that KeyStore.
+    pattern-either:
+      - pattern: |
+          $RET checkServerTrusted(...) {}
+      - pattern: |
+          $RET checkServerTrusted(...) throws $EX {}
+      - pattern: |
+          $RET checkServerTrusted(...) { return; }
+      - pattern: |
+          $RET checkServerTrusted(...) throws $EX { return; }
+      - pattern: TrustAllStrategy.INSTANCE
+      - pattern: new TrustAllStrategy()
+      - pattern: new TrustSelfSignedStrategy()
+      - patterns:
+          - pattern: new $STRATEGY()
+          - metavariable-regex:
+              metavariable: $STRATEGY
+              regex: ^org\.apache\.[\w.]+\.(TrustAllStrategy|TrustSelfSignedStrategy)$
+      - pattern: $B.loadTrustMaterial($KS, ($CHAIN, $AUTH) -> true)
+      - pattern: InsecureTrustManagerFactory.INSTANCE
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+        - https://docs.oracle.com/en/java/javase/21/security/java-secure-socket-extension-jsse-reference-guide.html
+      technology: [java, tls]

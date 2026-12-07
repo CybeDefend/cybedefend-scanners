@@ -1,0 +1,208 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-regex-injection
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      Request data is compiled as a regular expression (.r, new Regex,
+      Pattern.compile, String.matches, replaceAll, replaceFirst or split). An
+      attacker sends a pattern with nested quantifiers such as (a+)+b that makes
+      the matcher backtrack for minutes and ties up a server thread per request
+      (ReDoS), or a pattern that matches more than intended. Quote the value
+      with Regex.quote or Pattern.quote when it should match literally, or use
+      plain string methods (contains, startsWith, replace) instead of a regular
+      expression.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $REQ.$ACC
+                      - pattern: $REQ.$ACC(...)
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                  - metavariable-regex:
+                      metavariable: $ACC
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT.async { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT($BP) { ... }'
+                      - pattern: 'def $M(..., $P: $T, ...) = $ACT.async($BP) { ... }'
+                  - metavariable-regex:
+                      metavariable: $ACT
+                      regex: ^(Action|\w+Action|Open\w*|Auth\w*|Secure\w*|Secured\w*|Scoped\w*|Authenticated\w*|Authorized\w*|UserAware\w*)$
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|BigDecimal|BigInt|UUID|java\.util\.UUID|Call|play\.api\.mvc\.Call|LocalDate|LocalDateTime|Instant|DateTime|Option\[(Int|Long|Boolean|Double|UUID)\]|Seq\[(Int|Long)\]|List\[(Int|Long)\])$)
+                  - focus-metavariable: $P
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$DIR(...) { $X => ... }'
+                      - pattern: '$DIR(...) { ($X, $Y) => ... }'
+                      - pattern: '$DIR(...) { ($Y, $X) => ... }'
+                      - pattern: '$DIR { $X => ... }'
+                  - metavariable-regex:
+                      metavariable: $DIR
+                      regex: ^(parameter|parameters|parameterMap|parameterMultiMap|parameterSeq|formField|formFields|formFieldMap|formFieldMultiMap|formFieldSeq|headerValueByName|optionalHeaderValueByName|headerValue|optionalHeaderValue|headerValuePF|optionalHeaderValuePF|cookie|optionalCookie|entity|path|pathPrefix|pathSuffix|rawPathPrefix|pathPrefixTest|extractUri|extractRequest|extractRequestEntity|extractUnmatchedPath|extractMatchedPath|extractDataBytes|extractStrictEntity|fileUpload|fileUploadAll|storeUploadedFile|storeUploadedFiles|uploadedFile|toStrictEntity)$
+                  - pattern-not: '$DIR(<... IntNumber ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... LongNumber ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... JavaUUID ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Int] ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Long] ...>) { $X => ... }'
+                  - pattern-not: '$DIR(<... $S.as[Boolean] ...>) { $X => ... }'
+                  - focus-metavariable: $X
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$REQ.decode[$T] { $X => ... }'
+                      - pattern: '$REQ.as[$T].flatMap { $X => ... }'
+                      - pattern: '$REQ.as[$T].map { $X => ... }'
+                      - pattern: '$REQ.body.file($N).map { $X => ... }'
+                      - pattern: '$REQ.body.file($N).foreach { $X => ... }'
+                      - pattern: '$F.bindFromRequest(...).fold($E, $X => $B)'
+                      - pattern: '$REQ.body.validate[$T].fold($E, $X => $B)'
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
+                  - focus-metavariable: $X
+              - pattern: $F.bindFromRequest(...)
+              - pattern: params($K)
+              - patterns:
+                  - pattern-either:
+                      - pattern: params.$GET(...)
+                      - pattern: multiParams.$GET(...)
+                      - pattern: fileParams.$GET(...)
+                  - metavariable-regex:
+                      metavariable: $GET
+                      regex: ^(get|getOrElse|getAs|apply|lift|getOrElseUpdate|head|headOption)$
+              - pattern: multiParams($K)
+              - pattern: fileParams($K)
+    pattern-propagators:
+      # Option / collection combinators: the lambda parameter carries the value
+      # (request.getQueryString("q").map { q => ... }).
+      - pattern: $HOFRECV.map { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach { $LAMBDAPARAM => ... }
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.map($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.flatMap($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.foreach($LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+      - pattern: $HOFRECV.fold($FOLDEMPTY, $LAMBDAPARAM => $LAMBDABODY)
+        from: $HOFRECV
+        to: $LAMBDAPARAM
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$CONV
+              - pattern: $X.$CONV(...)
+              - pattern: $O.$HOF(_.$CONV)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(toInt|toLong|toShort|toByte|toDouble|toFloat|toBoolean|toIntOption|toLongOption|toDoubleOption|toBooleanOption|toShortOption|length|size|isEmpty|nonEmpty|isDefined|hashCode|contains|startsWith|endsWith|equals|equalsIgnoreCase|exists|forall|count|indexOf)$
+      - patterns:
+          - pattern: $N.$PARSE(...)
+          - metavariable-regex:
+              metavariable: $N
+              regex: ^(Integer|Long|java\.lang\.Long|java\.lang\.Integer|Short|Double|java\.lang\.Double|UUID|java\.util\.UUID|BigInt|BigDecimal|Instant|LocalDate)$
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(parseInt|parseLong|parseShort|parseDouble|valueOf|fromString|parse|apply)$
+      - patterns:
+          - pattern-either:
+              - pattern: $M.get($K)
+              - pattern: $M.getOrElse($K, ...)
+              - pattern: $M.apply($K)
+              - pattern: $M($K)
+          - metavariable-regex:
+              metavariable: $M
+              regex: (?i)^\w*(allow|permit|valid|whitelist|safe|known|column|sort|order|mapping|supported|lookup)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $M.get($K)
+              - pattern: $M.getOrElse($K, $D)
+          - metavariable-regex:
+              metavariable: $K
+              regex: ^[a-z_][\w.]*$
+          - metavariable-regex:
+              metavariable: $M
+              regex: (?i)^(?!.*(params|querystring|headers|cookies|body|form|data|query|args|fields|request|req|requests|client|http|ws|sttp|backend)$)[\w.]+$
+      - patterns:
+          - pattern-either:
+              - pattern-inside: if (<... $S.contains($A) ...>) $T
+              - pattern-inside: if (<... $S.contains($A) ...>) $T else $E
+              - pattern-inside: if (<... $S.exists(...) ...>) $T
+              - pattern-inside: |
+                  $V match { case $P if <... $S.contains($A) ...> => $B }
+          - metavariable-regex:
+              metavariable: $S
+              regex: (?i)^\w*(allow|white|permit|valid|whitelist|safe|known|trusted|supported|accepted|column|sort|order|mapping|options|choices)\w*$
+          - pattern: $Y
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(\w+\.)*(check|validat|sanitiz|safe|clean|verify|ensure)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $F($A)
+              - pattern: $F($A, $B)
+              - pattern: $F($A, $B, $C)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(?!getFrom)(get|build|make|create|resolve|compute|find|lookup|load|fetch|read)[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^[\w.]+$
+      - patterns:
+          - pattern: $O.$F(...)
+          - metavariable-regex:
+              metavariable: $O
+              regex: ^[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^[a-z]\w*(Path|Url|Uri|Link|Dir|Directory)$
+
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(Regex\.quote|Pattern\.quote|scala\.util\.matching\.Regex\.quote|java\.util\.regex\.Pattern\.quote|Regex\.quoteReplacement)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new Regex($X, ...)
+              # StringOps: "...".r compiles the string as a regular expression.
+              - pattern: $X.r
+              - pattern: new scala.util.matching.Regex($X, ...)
+              - pattern: Pattern.compile($X, ...)
+              - pattern: $S.matches($X)
+              - pattern: $S.replaceAll($X, ...)
+              - pattern: $S.replaceFirst($X, ...)
+              - pattern: $S.split($X, ...)
+          - focus-metavariable: $X
+    metadata:
+      cwe:
+        - "CWE-1333: Inefficient Regular Expression Complexity"
+        - "CWE-625: Permissive Regular Expression"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1333.html
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+      technology: [scala]

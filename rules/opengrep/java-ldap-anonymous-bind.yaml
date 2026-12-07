@@ -1,0 +1,30 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-ldap-anonymous-bind
+    languages: [java]
+    severity: WARNING
+    message: >-
+      The JNDI LDAP connection is configured with
+      Context.SECURITY_AUTHENTICATION set to "none", an anonymous bind. Every
+      search then runs without credentials, so the directory must expose its
+      data to anyone who can reach it, and code that uses a successful bind as
+      proof of a login check accepts any user. Bind with a dedicated service
+      account ("simple" over LDAPS or StartTLS, or SASL), and authenticate users
+      by binding with their own DN and password.
+    pattern-either:
+      - pattern: $ENV.put(Context.SECURITY_AUTHENTICATION, "none")
+      - pattern: $ENV.put(javax.naming.Context.SECURITY_AUTHENTICATION, "none")
+      - pattern: $ENV.put("java.naming.security.authentication", "none")
+      - pattern: $ENV.setProperty(Context.SECURITY_AUTHENTICATION, "none")
+      - pattern: $ENV.setProperty(javax.naming.Context.SECURITY_AUTHENTICATION, "none")
+    metadata:
+      cwe:
+        - "CWE-287: Improper Authentication"
+      category: security
+      confidence: HIGH
+      security-severity: "4.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/287.html
+        - https://docs.oracle.com/javase/jndi/tutorial/ldap/security/auth.html
+      technology: [java, ldap]

@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-weak-hash-algorithm
+    languages: [elixir]
+    severity: INFO
+    message: >-
+      Data is hashed with MD4, MD5 or SHA-1 through :crypto.hash,
+      :crypto.hash_init or an HMAC built on them. Collisions for these
+      algorithms are practical, so the digest cannot prove integrity or
+      identity: an attacker can craft two inputs with the same hash (a file, a
+      signed message, a cache key used for access decisions). Use :sha256 or
+      :sha512 (or :sha3_256); for passwords use Argon2, Bcrypt or Pbkdf2; MD5
+      is acceptable only as a non-security checksum.
+    pattern-either:
+      - pattern: :crypto.hash(:md4, ...)
+      - pattern: :crypto.hash(:md5, ...)
+      - pattern: :crypto.hash(:sha, ...)
+      - pattern: :crypto.hash_init(:md5)
+      - pattern: :crypto.hash_init(:sha)
+      - pattern: :crypto.mac(:hmac, :md5, ...)
+      - pattern: :crypto.mac(:hmac, :sha, ...)
+    metadata:
+      cwe:
+        - "CWE-328: Use of Weak Hash"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://www.erlang.org/doc/apps/crypto/crypto.html#hash/2
+      technology: [crypto]

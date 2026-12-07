@@ -1,0 +1,203 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-archive-extract-path-traversal
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      The path stored in an archive entry (a ZIPFoundation entry while
+      iterating an Archive, an SWCompression entry name, or a libarchive or
+      minizip entry name) is appended to the destination folder and the file
+      is written there, with no check that the result stays inside that
+      folder. An archive with an entry named ../../Library/LaunchAgents/x.plist
+      or an absolute path writes anywhere the app can write: this is the zip
+      slip flaw, and it often ends in code execution or in replaced
+      application data. Extract the whole archive with
+      FileManager.unzipItem(at:to:), which checks every entry; when you
+      extract entry by entry, refuse names that are absolute or contain a
+      ".." component and check that the standardized destination URL still
+      starts with the standardized folder path followed by a slash.
+    mode: taint
+    pattern-sources:
+      # ZIPFoundation: entries met while iterating an Archive.
+      - patterns:
+          - pattern-inside: |
+              import ZIPFoundation
+              ...
+          - pattern-either:
+              - pattern-inside: |
+                  for $E in $ARCHIVE { ... }
+              - pattern-inside: |
+                  for $E in $ARCHIVE where $COND { ... }
+              - pattern-inside: |
+                  $ARCHIVE.forEach { $E in ... }
+              - pattern-inside: |
+                  while let $E = $IT.next() { ... }
+          - pattern: $E.path
+          - metavariable-regex:
+              metavariable: $E
+              regex: (?i)^\w*(entry|member|item|file|element)\w*$
+      # SWCompression: ZipContainer, TarContainer and 7-Zip entries.
+      - patterns:
+          - pattern-inside: |
+              import SWCompression
+              ...
+          - pattern: $E.info.name
+      # C libraries called from Swift.
+      - pattern: archive_entry_pathname(...)
+      - pattern: archive_entry_pathname_utf8(...)
+      - pattern: zip_get_name(...)
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - pattern: unzGetCurrentFileInfo($UF, $INFO, $NAME, ...)
+              - pattern: unzGetCurrentFileInfo64($UF, $INFO, $NAME, ...)
+              - pattern: unzGetCurrentFileInfo($UF, $INFO, &$NAME, ...)
+              - pattern: unzGetCurrentFileInfo64($UF, $INFO, &$NAME, ...)
+          - focus-metavariable: $NAME
+    pattern-sanitizers:
+      - pattern: $X.lastPathComponent
+      - pattern: ($X as NSString).lastPathComponent
+      - patterns:
+          - pattern: $X.$P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(count|isEmpty|hashValue|pathExtension|hasSuffix|hasPrefix|contains|starts)$
+      # A negated check (guard !name.contains("..")) is not seen as a side
+      # effect by the Swift engine: the name is clean after such a guard. A
+      # name with no "/" at all cannot leave the folder either.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  guard !$V.contains($DOTS) else { ... }
+                  ...
+              - pattern-inside: |
+                  guard !$V.contains($DOTS), ... else { ... }
+                  ...
+              - pattern-inside: |
+                  guard !$V.path.contains($DOTS) else { ... }
+                  ...
+              - pattern-inside: |
+                  guard !$V.path.contains($DOTS), ... else { ... }
+                  ...
+          - metavariable-regex:
+              metavariable: $DOTS
+              regex: ^"(\.\.\/?|\/)"$
+          - pattern-either:
+              - pattern: $V
+              - pattern: $V.path
+      # The destination was compared with the folder it must stay in.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  guard $U.$STD.path.hasPrefix(...) else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $U.$STD.path.hasPrefix(...), ... else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $U.$STDCALL().path.hasPrefix(...) else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $U.path.hasPrefix(...) else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $U.path.hasPrefix(...), ... else { ... }
+                  ...
+              - pattern-inside: |
+                  if $U.$STD.path.hasPrefix(...) { ... }
+              - pattern-inside: |
+                  if $U.path.hasPrefix(...) { ... }
+              - pattern-inside: |
+                  guard $U.isContained(...) else { ... }
+                  ...
+          - pattern: $U
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $V.contains($DOTS)
+                      - pattern: $V.path.contains($DOTS)
+                      - pattern: $V.pathComponents.contains($DOTS)
+                      - pattern: '$V.components(separatedBy: "/").contains($DOTS)'
+                      - pattern: '$V.split(separator: "/").contains($DOTS)'
+                  - metavariable-regex:
+                      metavariable: $DOTS
+                      regex: ^"\.\.\/?"$
+              - pattern: $V.standardizedFileURL.path.hasPrefix($ROOT)
+              - pattern: $V.standardized.path.hasPrefix($ROOT)
+              - pattern: $V.resolvingSymlinksInPath().path.hasPrefix($ROOT)
+              - pattern: $V.path.hasPrefix($ROOT)
+              - pattern: $V.isContained(...)
+          - focus-metavariable: $V
+      # A helper whose name says it validates or cleans the entry path.
+      - patterns:
+          - pattern-either:
+              - pattern: $CLEAN(...)
+              - pattern: $OBJ.$CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^\w*(sanitiz|safe|secure|contained|validat|normaliz|clean|relativeMember)\w*$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "$ARCHIVE.extract($ENTRY, to: $Q, ...)"
+              - pattern: "$D.write(to: $Q, ...)"
+              - pattern: "$D.write(toFile: $Q, ...)"
+              - pattern: "$FM.createFile(atPath: $Q, ...)"
+              - pattern: "$FM.createDirectory(at: $Q, ...)"
+              - pattern: "$FM.createDirectory(atPath: $Q, ...)"
+              - pattern: "$FM.createSymbolicLink(at: $Q, ...)"
+              - pattern: "$FM.createSymbolicLink(atPath: $Q, ...)"
+              - pattern: "$FM.moveItem(at: $S, to: $Q)"
+              - pattern: "$FM.copyItem(at: $S, to: $Q)"
+              - pattern: "$FM.moveItem(atPath: $S, toPath: $Q)"
+              - pattern: "$FM.copyItem(atPath: $S, toPath: $Q)"
+              - pattern: "FileHandle(forWritingTo: $Q)"
+              - pattern: "FileHandle(forWritingAtPath: $Q)"
+              - pattern: "FileHandle(forUpdating: $Q)"
+              - pattern: "OutputStream(url: $Q, ...)"
+              - pattern: "OutputStream(toFileAtPath: $Q, ...)"
+              - pattern: fopen($Q, "wb")
+              - pattern: fopen($Q, "w")
+          # The resolved destination was compared with the folder before the
+          # write, whatever the names of the intermediate values.
+          - pattern-not-inside: |
+              guard $RESOLVED.hasPrefix(...) else { ... }
+              ...
+          - pattern-not-inside: |
+              guard $RESOLVED.starts(...) else { ... }
+              ...
+          - pattern-not-inside: |
+              guard $RESOLVED.starts(...), ... else { ... }
+              ...
+          - pattern-not-inside: |
+              guard $SAME == $ROOT || $RESOLVED.starts(...) else { ... }
+              ...
+          - pattern-not-inside: |
+              guard $RESOLVED.hasPrefix(...), ... else { ... }
+              ...
+          - pattern-not-inside: |
+              guard $SAME == $ROOT || $RESOLVED.hasPrefix(...) else { ... }
+              ...
+          - pattern-not-inside:
+              patterns:
+                - pattern: |
+                    if $NOTINSIDE { ... }
+                    ...
+                - metavariable-regex:
+                    metavariable: $NOTINSIDE
+                    regex: ^[\s\S]*!\s*[\w.()]+\.(hasPrefix|starts)\(
+          - focus-metavariable: $Q
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://github.com/weichsel/ZIPFoundation#extracting-archive-entries
+        - https://developer.apple.com/documentation/foundation/url/standardizedfileurl
+      technology: [zipfoundation, swcompression, foundation]

@@ -1,0 +1,68 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-hardcoded-crypto-key
+    languages: [go]
+    severity: ERROR
+    message: >-
+      An encryption key is built from a value written in the source
+      code: aes.NewCipher, des.NewCipher, chacha20poly1305.New or secretbox
+      called with a []byte conversion of a string literal, a byte
+      slice literal, or a package-level constant or variable holding one.
+      Anyone with the repository or the binary (strings shows it) extracts the
+      key, then decrypts every value encrypted with it, and the key cannot be rotated without a release. Read the key at start-up
+      from a secret store or an environment variable, or generate it with
+      crypto/rand and keep it in a key management service.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: aes.NewCipher($KEY)
+              - pattern: des.NewCipher($KEY)
+              - pattern: des.NewTripleDESCipher($KEY)
+              - pattern: chacha20poly1305.New($KEY)
+              - pattern: chacha20poly1305.NewX($KEY)
+              - pattern: blowfish.NewCipher($KEY)
+              - pattern: rc4.NewCipher($KEY)
+          - pattern-either:
+              - pattern: $F([]byte("..."))
+              - pattern: $F($H, []byte("..."))
+              - pattern: $F([]byte{...})
+              - pattern: $F($H, []byte{...})
+              - pattern: $F(make([]byte, $N))
+              - pattern: $F($H, make([]byte, $N))
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const $C = "..."
+                          ...
+                      - pattern-inside: |
+                          var $C = "..."
+                          ...
+                  - pattern-either:
+                      - pattern: $F([]byte($C))
+                      - pattern: $F($H, []byte($C))
+              - patterns:
+                  - pattern-inside: |
+                      var $C = []byte("...")
+                      ...
+                  - pattern-either:
+                      - pattern: $F($C)
+                      - pattern: $F($H, $C)
+      - pattern: 'secretbox.Seal($OUT, $MSG, $NONCE, &[32]byte{...})'
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+        - "**/examples/**"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://pkg.go.dev/crypto/aes#NewCipher
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#key-management
+      technology: [go]

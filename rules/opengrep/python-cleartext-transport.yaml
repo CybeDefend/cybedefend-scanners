@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-cleartext-transport
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This connection sends data, and often credentials, without encryption: an
+      FTP or Telnet session, or an HTTP request to an http:// URL that carries
+      credentials (auth=...). Anyone on the network path can read the login and
+      the content and change it in transit. Use FTP_TLS or SFTP (paramiko), SSH
+      instead of Telnet, and https:// URLs for every authenticated request.
+    pattern-either:
+      - pattern: ftplib.FTP(...)
+      - pattern: telnetlib.Telnet(...)
+      - patterns:
+          - pattern-either:
+              - pattern: requests.$M("$URL", ..., auth=$AUTH, ...)
+              - pattern: httpx.$M("$URL", ..., auth=$AUTH, ...)
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^http://(?!(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:|/|$))
+    metadata:
+      cwe:
+        - "CWE-319: Cleartext Transmission of Sensitive Information"
+        - "CWE-523: Unprotected Transport of Credentials"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/319.html
+        - https://docs.python.org/3/library/ftplib.html#ftplib.FTP_TLS
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+      technology: [ftplib, telnetlib, requests]

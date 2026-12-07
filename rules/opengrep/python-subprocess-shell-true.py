@@ -1,23 +1,120 @@
 # Annotated test file for python-subprocess-shell-true. Deliberately vulnerable: do not run.
+import asyncio
+import shlex
 import subprocess
+import subprocess as sp
+
+from fastapi import FastAPI
+from flask import Flask, request
+
+app = Flask(__name__)
+api = FastAPI()
 
 
-def ping(host):
+@app.route("/ping")
+def ping():
+    host = request.args["host"]
     cmd = "ping -c 1 " + host
     # ruleid: python-subprocess-shell-true
     subprocess.run(cmd, shell=True)
+    return "ok"
 
 
+@app.route("/archive/<name>")
 def archive(name):
     # ruleid: python-subprocess-shell-true
     return subprocess.check_output(f"tar czf {name}.tgz {name}", shell=True)
 
 
-def ping_list(host):
+@app.route("/grep")
+def grep():
+    pattern = request.form.get("pattern")
+    # ruleid: python-subprocess-shell-true
+    proc = sp.Popen("grep %s /var/log/app.log" % pattern, shell=True, stdout=sp.PIPE)
+    return proc.communicate()[0]
+
+
+@app.route("/kw")
+def keyword_args():
+    # ruleid: python-subprocess-shell-true
+    subprocess.call(args="echo {}".format(request.args["msg"]), shell=True)
+    return "ok"
+
+
+@app.route("/getoutput")
+def getoutput():
+    # ruleid: python-subprocess-shell-true
+    return subprocess.getoutput("whois " + request.args["domain"])
+
+
+def django_view(request):
+    # ruleid: python-subprocess-shell-true
+    subprocess.check_call("convert " + request.POST["file"] + " out.png", shell=True)
+
+
+@api.get("/dig")
+async def dig(domain: str):
+    # ruleid: python-subprocess-shell-true
+    proc = await asyncio.create_subprocess_shell(f"dig {domain}")
+    return {"rc": await proc.wait()}
+
+
+@app.route("/ping-list")
+def ping_list():
     # ok: python-subprocess-shell-true
-    subprocess.run(["ping", "-c", "1", host])
+    subprocess.run(["ping", "-c", "1", request.args["host"]])
+    return "ok"
 
 
+@app.route("/ping-no-shell")
+def ping_no_shell():
+    # ok: python-subprocess-shell-true
+    subprocess.run("ping -c 1 " + request.args["host"], shell=False)
+    return "ok"
+
+
+@app.route("/quoted")
+def quoted():
+    host = shlex.quote(request.args["host"])
+    # ok: python-subprocess-shell-true
+    subprocess.run(f"ping -c 1 {host}", shell=True)
+    return "ok"
+
+
+@app.route("/count")
+def count():
+    n = int(request.args["n"])
+    # ok: python-subprocess-shell-true
+    subprocess.run(f"seq {n}", shell=True)
+    return "ok"
+
+
+@app.route("/constant")
 def constant():
     # ok: python-subprocess-shell-true
     subprocess.call("ls -l /tmp", shell=True)
+    return "ok"
+
+
+def nightly_backup(settings):
+    # A command built from configuration, not from a request.
+    # ok: python-subprocess-shell-true
+    subprocess.run(f"pg_dump {settings.DB_NAME} > /backup/db.sql", shell=True)
+
+
+@app.route("/more-shell")
+def more_shell():
+    parts = ["convert"]
+    parts.append(request.args.get("file", ""))
+    # ruleid: python-subprocess-shell-true
+    subprocess.run(" ".join(parts), shell=True)
+    raw = request.args.get("host", "")
+    host = raw[:253]
+    # ruleid: python-subprocess-shell-true
+    subprocess.check_output("ping -c 1 " + host, shell=True)
+    count = int(request.args.get("count", "1"))
+    # ok: python-subprocess-shell-true
+    subprocess.run("ping -c %d example.org" % count, shell=True)
+    # ok: python-subprocess-shell-true
+    subprocess.run(["ping", "-c", "1", host])
+    return "ok"

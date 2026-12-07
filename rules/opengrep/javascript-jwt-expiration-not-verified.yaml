@@ -1,0 +1,44 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-jwt-expiration-not-verified
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      JSON Web Tokens are verified with ignoreExpiration: true
+      (jsonwebtoken's verify options, or a passport-jwt / NestJS JWT
+      strategy). The signature is still checked but the exp claim is not, so
+      a token that leaked from a log, a browser history or a former employee
+      stays valid forever and logging out or short token lifetimes protect
+      nothing. Remove ignoreExpiration (it defaults to false) and keep
+      access tokens short-lived; renew sessions with a refresh token that
+      the server can revoke. If clocks differ between services, allow a few
+      seconds with clockTolerance instead.
+    patterns:
+      - pattern-not-inside: |
+          if (<... TokenExpiredError ...>) { ... }
+      - pattern-not-inside: |
+          if (<... $J.TokenExpiredError ...>) { ... }
+      - pattern-not-inside: |
+          if (<... $E.name === "TokenExpiredError" ...>) { ... }
+      - pattern-either:
+          - pattern: '$JWT.verify($TOKEN, $KEY, {..., ignoreExpiration: true, ...}, ...)'
+          - pattern: '{..., ignoreExpiration: true, ..., secretOrKey: $K, ...}'
+          - pattern: '{..., secretOrKey: $K, ..., ignoreExpiration: true, ...}'
+          - pattern: '{..., ignoreExpiration: true, ..., secretOrKeyProvider: $K, ...}'
+          - pattern: '{..., secretOrKeyProvider: $K, ..., ignoreExpiration: true, ...}'
+          - pattern: '{..., ignoreExpiration: true, ..., jwtFromRequest: $K, ...}'
+          - pattern: '{..., jwtFromRequest: $K, ..., ignoreExpiration: true, ...}'
+          - pattern: '$JWT.verify($TOKEN, {..., ignoreExpiration: true, ...})'
+          - pattern: '$JWT.verifyAsync($TOKEN, {..., ignoreExpiration: true, ...})'
+    metadata:
+      cwe:
+        - "CWE-613: Insufficient Session Expiration"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      technology: [jsonwebtoken, passport-jwt, nestjs]
+      references:
+        - https://cwe.mitre.org/data/definitions/613.html
+        - https://github.com/auth0/node-jsonwebtoken#jwtverifytoken-secretorpublickey-options-callback
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html

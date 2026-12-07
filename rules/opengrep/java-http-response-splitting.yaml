@@ -1,0 +1,179 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-http-response-splitting
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Request data is written into an HTTP response header value (setHeader,
+      addHeader, a new Cookie) without removing carriage returns and line feeds.
+      On a server or proxy that passes CR/LF through, an attacker who sends a
+      value containing them ends the header early and adds headers of their
+      choice (Set-Cookie, a second Location) or a whole forged body, which leads
+      to cache poisoning, session fixation or cross-site scripting; even without
+      CR/LF the value can rewrite header parameters such as a Content-
+      Disposition file name. Do not copy request values into headers; when you
+      must, allowlist the expected values, or strip control characters
+      (value.replaceAll("[\\r\\n]", "")) and encode parameters
+      (ContentDisposition.attachment().filename(name, UTF_8) in Spring).
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (ServletRequest $REQ).$GETTER(...)
+              - pattern: (javax.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest $REQ).$GETTER(...)
+              - pattern: (StaplerRequest2 $REQ).$GETTER(...)
+              - pattern: (UriInfo $REQ).$GETTER(...)
+              - pattern: (HttpHeaders $REQ).$GETTER(...)
+              - pattern: (ContainerRequestContext $REQ).$GETTER(...)
+              - pattern: $REQ.getUriInfo().$GETTER(...)
+              - pattern: (HttpRequest<?> $REQ).$GETTER(...)
+              - pattern: (HttpRequest<$T> $REQ).$GETTER(...)
+              - pattern: (HttpRequest $REQ).$GETTER(...)
+              - pattern: (HttpServerRequest $REQ).$GETTER(...)
+              - pattern: (RoutingContext $REQ).$GETTER(...)
+              - pattern: (RoutingContext $REQ).request().$GETTER(...)
+              - pattern: (Context $REQ).$GETTER(...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+      - patterns:
+          - pattern-either:
+              - pattern: (APIGatewayProxyRequestEvent $EVENT).$EVGET()
+              - pattern: (APIGatewayV2HTTPEvent $EVENT).$EVGET()
+          - metavariable-regex:
+              metavariable: $EVGET
+              regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      - pattern: (Cookie $COOKIE).getValue()
+      - pattern: (Part $PART).getSubmittedFileName()
+      - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
+      # Liferay: ParamUtil.getString(request, "name")
+      - patterns:
+          - pattern: ParamUtil.$PARAMGET($PARAMREQ, ...)
+          - metavariable-regex:
+              metavariable: $PARAMGET
+              regex: ^(get|getString|getStringValues|getParameterValues)$
+      - pattern: (FileItem $UPLOAD).getName()
+      - pattern: (FormDataContentDisposition $UPLOAD).getFileName()
+      - pattern: (CompletedFileUpload $UPLOAD).getFilename()
+      - pattern: (FileUpload $UPLOAD).fileName()
+      - pattern: (FileUpload $UPLOAD).getClientFileName()
+      - pattern-either:
+          - pattern: $CTX.queryParam($KEY)
+          - pattern: $CTX.pathParam($KEY)
+          - pattern: $CTX.formParam($KEY)
+          - pattern: $CTX.request().getParam($KEY)
+          - pattern: $CTX.request().getFormAttribute($KEY)
+          - pattern: $CTX.body().asString(...)
+          - pattern: $CTX.body().asJsonObject()
+          - pattern: $CTX.body().asJsonArray()
+          - pattern: $CTX.body().asPojo(...)
+          - pattern: $CTX.getBodyAsString(...)
+          - pattern: $CTX.getBodyAsJson()
+          - pattern: $CTX.bodyAsClass(...)
+          - pattern: (Request $SPARKREQ).queryParams(...)
+          - pattern: (Request $SPARKREQ).params(...)
+          - pattern: (Request $SPARKREQ).queryMap(...)
+          - pattern: (Request $SPARKREQ).queryParamsValues(...)
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$HTTP
+                  $RET $METHOD(..., String $SRC, ...) { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  $RET $METHOD(..., String $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $HTTP
+              regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
+          - focus-metavariable: $SRC
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sanitizers:
+      - pattern: Integer.valueOf(...)
+      - pattern: Long.valueOf(...)
+      # A lookup in a constant map returns a value the code chose, whatever the key.
+      - patterns:
+          - pattern: $CONSTMAP.get(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|fromString|find\w*|load(?!(Class|As|All)$)[A-Z]\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|getPropertyValue|getInitParameter|getMessage|expandString|queryOne|queryList|queryFirst|queryIterator|queryCount|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
+        exact: true
+      - patterns:
+          - pattern: $OBJ.$GETTER($KEY, ...)
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$)[A-Z]\w*$
+          - pattern-not: $JSONBODY.asJsonObject().$GETTER(...)
+          - pattern-not: ParamUtil.$GETTER(...)
+          - pattern-not: $JSONBODY.getBodyAsJson().$GETTER(...)
+          - pattern-not: (JsonObject $JSONBODY).$GETTER(...)
+        exact: true
+      - patterns:
+          - pattern-either:
+              - pattern: $X.replaceAll("$RE", ...)
+              - pattern: $X.replace("$RE", ...)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: .*(\\r|\\n|\r|\n|\\s|\\v|\\R|\\p\{Cntrl\}|\\p\{C\}|\\x0|\\u000)
+      - patterns:
+          - pattern-either:
+              - pattern: $CHK.$VALIDATE(...)
+              - pattern: $VALIDATE(...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(validate|sanitize|escape|encode|clean|strip|normalize|safe)\w*$
+      - pattern: URLEncoder.encode(...)
+      - pattern: UriUtils.$ENC(...)
+      - pattern: ContentDisposition.$BUILDER(...).filename(...).build()
+      - pattern: Encode.$ENC(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpServletResponse $RESP).setHeader($NAME, $VALUE)
+              - pattern: (HttpServletResponse $RESP).addHeader($NAME, $VALUE)
+              - pattern: (ServletResponse $RESP).setHeader($NAME, $VALUE)
+              - pattern: (javax.servlet.http.HttpServletResponse $RESP).setHeader($NAME, $VALUE)
+              - pattern: (javax.servlet.http.HttpServletResponse $RESP).addHeader($NAME, $VALUE)
+              - pattern: (jakarta.servlet.http.HttpServletResponse $RESP).setHeader($NAME, $VALUE)
+              - pattern: (jakarta.servlet.http.HttpServletResponse $RESP).addHeader($NAME, $VALUE)
+              - pattern: new Cookie($NAME, $VALUE)
+              - pattern: new javax.servlet.http.Cookie($NAME, $VALUE)
+              - pattern: new jakarta.servlet.http.Cookie($NAME, $VALUE)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: ^(?!"(?i:location|access-control-allow-origin)"$)(?!HttpHeaders\.(LOCATION|ACCESS_CONTROL_ALLOW_ORIGIN)$)
+          - focus-metavariable: $VALUE
+    metadata:
+      cwe:
+        - "CWE-113: Improper Neutralization of CRLF Sequences in HTTP Headers ('HTTP Request/Response Splitting')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/113.html
+        - https://owasp.org/www-community/attacks/HTTP_Response_Splitting
+        - https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/http/httpservletresponse
+      technology: [java, servlet]

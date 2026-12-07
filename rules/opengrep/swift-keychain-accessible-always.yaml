@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-keychain-accessible-always
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      A Keychain item is stored with the accessibility class
+      kSecAttrAccessibleAlways or kSecAttrAccessibleAlwaysThisDeviceOnly (or
+      the .always / .alwaysThisDeviceOnly option of a Keychain wrapper). Such an
+      item is not protected by the device passcode: it can be read while the
+      device is locked, for example by someone holding a stolen device or by a
+      forensic or jailbreak tool, and Apple has deprecated both classes. Use
+      kSecAttrAccessibleWhenUnlockedThisDeviceOnly for secrets that are only
+      needed in the foreground, or
+      kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly for background work.
+    pattern-either:
+      - pattern: kSecAttrAccessibleAlways
+      - pattern: kSecAttrAccessibleAlwaysThisDeviceOnly
+      - pattern: $KC.accessibility(.always, ...)
+      - pattern: $KC.accessibility(.alwaysThisDeviceOnly, ...)
+    metadata:
+      cwe:
+        - "CWE-311: Missing Encryption of Sensitive Data"
+        - "CWE-922: Insecure Storage of Sensitive Information"
+      category: security
+      confidence: HIGH
+      security-severity: "5.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/922.html
+        - https://developer.apple.com/documentation/security/restricting-keychain-item-accessibility
+        - https://mas.owasp.org/MASVS/controls/MASVS-STORAGE-1/
+      technology: [ios, keychain]

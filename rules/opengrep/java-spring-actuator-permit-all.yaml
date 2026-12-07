@@ -1,0 +1,42 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-spring-actuator-permit-all
+    languages: [java]
+    severity: WARNING
+    message: >-
+      The Spring Security configuration lets anonymous users reach every Spring
+      Boot Actuator endpoint (EndpointRequest.toAnyEndpoint() or /actuator/**
+      with permitAll). Any endpoint exposed over HTTP is then public: env and
+      configprops reveal configuration and credentials, heapdump returns a
+      memory dump with session tokens and secrets, loggers and shutdown change
+      the running service. Permit only health and info anonymously
+      (EndpointRequest.to(HealthEndpoint.class, InfoEndpoint.class)) and require
+      an authenticated operator role for the rest
+      (requestMatchers(EndpointRequest.toAnyEndpoint()).hasRole("ACTUATOR")).
+    pattern-either:
+      - pattern: $AUTH.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll()
+      - pattern: $AUTH.requestMatchers(EndpointRequest.toAnyEndpoint().$EXCLUDING(...)).permitAll()
+      - pattern: $AUTH.requestMatchers(EndpointRequest.toAnyEndpoint(), ...).permitAll()
+      - pattern: $AUTH.requestMatcher(EndpointRequest.toAnyEndpoint()).permitAll()
+      - pattern: $HTTP.requestMatcher(EndpointRequest.toAnyEndpoint()).authorizeRequests().anyRequest().permitAll()
+      - pattern: $HTTP.securityMatcher(EndpointRequest.toAnyEndpoint()).authorizeHttpRequests().anyRequest().permitAll()
+      - patterns:
+          - pattern-either:
+              - pattern: $AUTH.antMatchers("$PATH").permitAll()
+              - pattern: $AUTH.mvcMatchers("$PATH").permitAll()
+              - pattern: $AUTH.requestMatchers("$PATH").permitAll()
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^/(manage(ment)?/)?actuator/?\*\*$
+    metadata:
+      cwe:
+        - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/200.html
+        - https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security
+        - https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html
+      technology: [java, spring-boot, spring-security]

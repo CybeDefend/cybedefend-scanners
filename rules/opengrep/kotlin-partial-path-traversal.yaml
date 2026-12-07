@@ -1,0 +1,98 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-partial-path-traversal
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      A path is checked to be inside a base directory by comparing two
+      canonical or absolute path strings with startsWith, and the base has no
+      trailing separator. The string "/srv/data-private/x" starts with
+      "/srv/data", so a file name such as "../data-private/x" passes the check
+      and reaches a sibling directory whose name begins with the base name
+      (archive extraction, upload and download handlers are the usual places).
+      Compare paths, not strings: target.toPath().normalize().startsWith(base
+      .toPath()) on java.nio.file.Path, or Kotlin's File.startsWith(File) on
+      canonical files, work per path segment. Otherwise append File.separator
+      to the canonical base before calling startsWith.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $TARGET.$GETPATH.startsWith($BASE.$GETPATH2)
+              - pattern: $TARGET.$GETPATH().startsWith($BASE.$GETPATH2())
+              - pattern: $TARGET.$GETPATH.startsWith($BASE.$GETPATH2())
+              - pattern: $TARGET.$GETPATH().startsWith($BASE.$GETPATH2)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          val $BASEPATH = $BASE.$GETPATH2
+                          ...
+                      - pattern-inside: |
+                          val $BASEPATH: String = $BASE.$GETPATH2
+                          ...
+                      - pattern-inside: |
+                          val $BASEPATH = $BASE.$GETPATH2()
+                          ...
+                  - pattern-either:
+                      - pattern: $TARGET.$GETPATH.startsWith($BASEPATH)
+                      - pattern: $TARGET.$GETPATH().startsWith($BASEPATH)
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  val $TARGETPATH = $TARGET.$GETPATH
+                                  ...
+                              - pattern-inside: |
+                                  val $TARGETPATH: String = $TARGET.$GETPATH
+                                  ...
+                              - pattern-inside: |
+                                  val $TARGETPATH = $TARGET.$GETPATH()
+                                  ...
+                          - pattern: $TARGETPATH.startsWith($BASEPATH)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          val $TARGETPATH = $TARGET.$GETPATH
+                          ...
+                      - pattern-inside: |
+                          val $TARGETPATH: String = $TARGET.$GETPATH
+                          ...
+                      - pattern-inside: |
+                          val $TARGETPATH = $TARGET.$GETPATH()
+                          ...
+                  - pattern-either:
+                      - pattern: $TARGETPATH.startsWith($BASE.$GETPATH2)
+                      - pattern: $TARGETPATH.startsWith($BASE.$GETPATH2())
+          - metavariable-regex:
+              metavariable: $GETPATH
+              regex: ^(canonicalPath|absolutePath|getCanonicalPath|getAbsolutePath)$
+          - metavariable-regex:
+              metavariable: $GETPATH2
+              regex: ^(canonicalPath|absolutePath|getCanonicalPath|getAbsolutePath)$
+      # java.nio.file.Path turned into strings before the comparison:
+      # target.normalize().toString().startsWith(base.normalize().toString()).
+      - pattern: $TARGET.$NORM().toString().startsWith($BASE.$NORM2().toString())
+      - pattern: $TARGET.$NORM().toString().startsWith($BASE.toString())
+      - pattern: $TARGET.$NORM().pathString.startsWith($BASE.$NORM2().pathString)
+      - pattern: $TARGET.absolutePathString().startsWith($BASE.absolutePathString())
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $BASESTR = $BASE.$NORM2().toString()
+                  ...
+              - pattern-inside: |
+                  val $BASESTR = $BASE.absolutePathString()
+                  ...
+          - pattern-either:
+              - pattern: $TARGET.$NORM().toString().startsWith($BASESTR)
+              - pattern: $TARGET.absolutePathString().startsWith($BASESTR)
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.io/starts-with.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html#startsWith(java.nio.file.Path)
+      technology: [kotlin]

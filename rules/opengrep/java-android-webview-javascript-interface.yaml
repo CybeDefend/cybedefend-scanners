@@ -1,0 +1,29 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-android-webview-javascript-interface
+    languages: [java]
+    severity: WARNING
+    message: >-
+      addJavascriptInterface exposes a Java/Kotlin object to the JavaScript of
+      every page this WebView loads, including pages of other origins it
+      navigates to, iframes and content injected into a plain-HTTP page. Any
+      such script can call the object's @JavascriptInterface methods with the
+      app's permissions and data (reading tokens, starting intents, writing
+      files). Expose the bridge only to the app's own content: load only
+      https:// pages of your own domains (check the URL in
+      shouldOverrideUrlLoading), keep the exposed methods minimal and validate
+      their arguments, or use WebViewCompat.addWebMessageListener with an
+      allowed-origin list instead.
+    pattern: $WEBVIEW.addJavascriptInterface($OBJ, $NAME)
+    metadata:
+      cwe:
+        - "CWE-749: Exposed Dangerous Method or Function"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/749.html
+        - https://developer.android.com/reference/android/webkit/WebView#addJavascriptInterface(java.lang.Object,%20java.lang.String)
+        - https://developer.android.com/privacy-and-security/risks/insecure-webview-native-bridges
+      technology: [android]

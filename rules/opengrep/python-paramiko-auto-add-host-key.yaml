@@ -1,0 +1,31 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-paramiko-auto-add-host-key
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This SSH client accepts any host key it has not seen before (AutoAddPolicy
+      or WarningPolicy). A machine-in-the-middle on the network can present its
+      own key, receive the password or the commands sent over the session, and
+      change their output. Load the known hosts (client.load_system_host_keys()
+      or load_host_keys) and keep the default RejectPolicy, pinning the server's
+      key when it is first provisioned.
+    pattern-either:
+      - pattern: $CLIENT.set_missing_host_key_policy(paramiko.AutoAddPolicy(...))
+      - pattern: $CLIENT.set_missing_host_key_policy(paramiko.AutoAddPolicy)
+      - pattern: $CLIENT.set_missing_host_key_policy(paramiko.WarningPolicy(...))
+      - pattern: $CLIENT.set_missing_host_key_policy(paramiko.WarningPolicy)
+      - pattern: $CLIENT.set_missing_host_key_policy(paramiko.client.AutoAddPolicy(...))
+      - pattern: $CLIENT.set_missing_host_key_policy(paramiko.client.WarningPolicy(...))
+    metadata:
+      cwe:
+        - "CWE-322: Key Exchange without Entity Authentication"
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/322.html
+        - https://docs.paramiko.org/en/stable/api/client.html#paramiko.client.AutoAddPolicy
+      technology: [paramiko]

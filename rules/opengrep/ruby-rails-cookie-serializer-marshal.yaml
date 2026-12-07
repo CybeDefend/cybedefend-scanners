@@ -1,0 +1,29 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-cookie-serializer-marshal
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      Signed and encrypted cookies are serialized with Marshal (:marshal, or
+      :hybrid which still reads Marshal cookies). If secret_key_base ever leaks
+      (a committed credentials file, a backup, a misconfigured log), an attacker
+      signs a cookie holding a Marshal payload and gets remote code execution
+      when the application reads it. Set
+      Rails.application.config.action_dispatch.cookies_serializer = :json once
+      existing cookies have been migrated through :hybrid.
+    pattern-either:
+      - pattern: $CONFIG.cookies_serializer = :marshal
+      - pattern: $CONFIG.cookies_serializer = :hybrid
+      - pattern: $CONFIG.cookies_serializer = Marshal
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://guides.rubyonrails.org/configuring.html#config-action-dispatch-cookies-serializer
+        - https://api.rubyonrails.org/classes/ActionDispatch/Cookies.html
+      technology: [rails]

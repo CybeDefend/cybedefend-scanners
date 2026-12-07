@@ -1,0 +1,61 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-mass-assignment
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      TryUpdateModel or TryUpdateModelAsync copies every posted form field onto
+      the object because no list of allowed properties is given. When the
+      object is an entity, the sender can add fields the form never showed,
+      such as IsAdmin, Price, OwnerId or Balance, and they are saved
+      (over-posting). Pass the properties that may be updated as lambda
+      expressions (TryUpdateModelAsync(entity, "", e => e.Name, e => e.Email)),
+      or bind the request to a view model that contains only the editable
+      fields and copy them onto the entity yourself.
+    patterns:
+      - pattern-either:
+          - pattern: TryUpdateModelAsync($MODEL)
+          - pattern: TryUpdateModelAsync<$T>($MODEL)
+          - pattern: TryUpdateModelAsync($MODEL, $PREFIX)
+          - pattern: TryUpdateModelAsync<$T>($MODEL, $PREFIX)
+          - pattern: this.TryUpdateModelAsync($MODEL)
+          - pattern: this.TryUpdateModelAsync($MODEL, $PREFIX)
+          - pattern: TryUpdateModel($MODEL)
+          - pattern: TryUpdateModel($MODEL, $PREFIX)
+          - pattern: UpdateModel($MODEL)
+      - pattern-either:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - pattern-inside: |
+              class $CLS : $BASE, $I { ... }
+      - metavariable-regex:
+          metavariable: $BASE
+          regex: ^(\w+\.)*\w*(Controller|ControllerBase|PageModel)$
+      - metavariable-regex:
+          metavariable: $MODEL
+          regex: (?i)^(?!.*(viewmodel|vm|dto|input|request|form|command|options|settings)$)
+      - pattern-not-inside: |
+          var $MODEL = new $VM(...);
+          ...
+      - pattern-not-inside: |
+          var $MODEL = new $VM { ... };
+          ...
+      - pattern-not-inside: |
+          var $MODEL = new $VM();
+          ...
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+    metadata:
+      cwe:
+        - "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/915.html
+        - https://learn.microsoft.com/aspnet/core/data/ef-rp/crud#overposting
+        - https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html
+      technology: [asp.net-core, asp.net-mvc]

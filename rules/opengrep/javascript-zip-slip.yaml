@@ -1,0 +1,266 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-zip-slip
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      The name of an entry read from a ZIP or TAR archive (adm-zip entryName,
+      unzipper entry.path, yauzl entry.fileName, tar-stream header.name, a
+      JSZip file path) decides where a file or directory is written during
+      extraction, and nothing checks before the write that the resolved path
+      stays inside the target directory. An archive with an entry named
+      "../../.ssh/authorized_keys" or an absolute path writes a file anywhere
+      the process can write, which usually ends in code execution. Compute
+      path.resolve(target, name) and refuse the entry unless it starts with
+      path.resolve(target) + path.sep, or keep only path.basename(name); also
+      skip symbolic link entries.
+    mode: taint
+    # The entry objects are the parameters of the archive libraries' callbacks; their
+    # name and path fields carry the entry name. Matching the parameter (and not every
+    # expression inside the callback) keeps the rule fast on large files.
+    pattern-sources:
+      - pattern-either:
+          - pattern: $E.entryName
+          - patterns:
+              - pattern-either:
+                  - pattern: $Z.on("entry", ($E, ...) => $BODY)
+                  - pattern: $Z.on("entry", async ($E, ...) => $BODY)
+                  - pattern: $Z.on("entry", function ($E, ...) { ... })
+                  - pattern: $Z.on("entry", async function ($E, ...) { ... })
+              # Only in a file that imports an archive library (also lets the analysis skip other files).
+              - pattern-either:
+                  - pattern-inside: |
+                      $LIB = require("unzipper")
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("unzipper")
+                      ...
+                  - pattern-inside: |
+                      import $LIB from "unzipper"
+                      ...
+                  - pattern-inside: |
+                      import * as $LIB from "unzipper"
+                      ...
+                  - pattern-inside: |
+                      import { ... } from "unzipper"
+                      ...
+                  - pattern-inside: |
+                      $LIB = require("unzip-stream")
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("unzip-stream")
+                      ...
+                  - pattern-inside: |
+                      import $LIB from "unzip-stream"
+                      ...
+                  - pattern-inside: |
+                      import * as $LIB from "unzip-stream"
+                      ...
+                  - pattern-inside: |
+                      import { ... } from "unzip-stream"
+                      ...
+                  - pattern-inside: |
+                      $LIB = require("yauzl")
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("yauzl")
+                      ...
+                  - pattern-inside: |
+                      import $LIB from "yauzl"
+                      ...
+                  - pattern-inside: |
+                      import * as $LIB from "yauzl"
+                      ...
+                  - pattern-inside: |
+                      import { ... } from "yauzl"
+                      ...
+                  - pattern-inside: |
+                      $LIB = require("yauzl-promise")
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("yauzl-promise")
+                      ...
+                  - pattern-inside: |
+                      import $LIB from "yauzl-promise"
+                      ...
+                  - pattern-inside: |
+                      import * as $LIB from "yauzl-promise"
+                      ...
+                  - pattern-inside: |
+                      import { ... } from "yauzl-promise"
+                      ...
+                  - pattern-inside: |
+                      $LIB = require("tar-stream")
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("tar-stream")
+                      ...
+                  - pattern-inside: |
+                      import $LIB from "tar-stream"
+                      ...
+                  - pattern-inside: |
+                      import * as $LIB from "tar-stream"
+                      ...
+                  - pattern-inside: |
+                      import { ... } from "tar-stream"
+                      ...
+                  - pattern-inside: |
+                      $LIB = require("tar")
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("tar")
+                      ...
+                  - pattern-inside: |
+                      import $LIB from "tar"
+                      ...
+                  - pattern-inside: |
+                      import * as $LIB from "tar"
+                      ...
+                  - pattern-inside: |
+                      import { ... } from "tar"
+                      ...
+                  - pattern-inside: |
+                      $LIB = require("node-stream-zip")
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("node-stream-zip")
+                      ...
+                  - pattern-inside: |
+                      import $LIB from "node-stream-zip"
+                      ...
+                  - pattern-inside: |
+                      import * as $LIB from "node-stream-zip"
+                      ...
+                  - pattern-inside: |
+                      import { ... } from "node-stream-zip"
+                      ...
+              - focus-metavariable: $E
+          - patterns:
+              - pattern-either:
+                  - pattern: $Z.forEach(($REL, $FILE) => $BODY)
+                  - pattern: $Z.forEach(async ($REL, $FILE) => $BODY)
+                  - pattern: $Z.forEach(function ($REL, $FILE) { ... })
+              # JSZip's forEach(relativePath, file): the receiver is the loaded archive.
+              - metavariable-regex:
+                  metavariable: $Z
+                  regex: (?i)^(this\.)?\w*(zip|archive)\w*$
+              - pattern-either:
+                  - pattern-inside: |
+                      $LIB = require("jszip")
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("jszip")
+                      ...
+                  - pattern-inside: |
+                      import $LIB from "jszip"
+                      ...
+                  - pattern-inside: |
+                      import * as $LIB from "jszip"
+                      ...
+                  - pattern-inside: |
+                      import { ... } from "jszip"
+                      ...
+              - focus-metavariable: $REL
+          - patterns:
+              - pattern-either:
+                  - pattern: $Z.forEach(($REL, $FILE) => $BODY)
+                  - pattern: $Z.forEach(async ($REL, $FILE) => $BODY)
+                  - pattern: $Z.forEach(function ($REL, $FILE) { ... })
+              # JSZip's forEach(relativePath, file): the receiver is the loaded archive.
+              - metavariable-regex:
+                  metavariable: $Z
+                  regex: (?i)^(this\.)?\w*(zip|archive)\w*$
+              - pattern-either:
+                  - pattern-inside: |
+                      $LIB = require("jszip")
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("jszip")
+                      ...
+                  - pattern-inside: |
+                      import $LIB from "jszip"
+                      ...
+                  - pattern-inside: |
+                      import * as $LIB from "jszip"
+                      ...
+                  - pattern-inside: |
+                      import { ... } from "jszip"
+                      ...
+              - focus-metavariable: $FILE
+    pattern-sanitizers:
+      - pattern: path.basename(...)
+      - pattern: $P.basename(...)
+      - patterns:
+          - pattern: $FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: (?i)^(\w+\.)*(sanitize\w*|safe\w*|secure\w*|validate\w*|normalizeEntry\w*)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.startsWith(...)
+              - pattern: $X.includes("..")
+              - pattern: $X.indexOf("..")
+              - pattern: path.isAbsolute($X)
+              - pattern: path.relative($BASE, $X)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)?$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $FS.writeFile($P, ...)
+              - pattern: $FS.writeFileSync($P, ...)
+              - pattern: $FS.createWriteStream($P, ...)
+              - pattern: $FS.mkdir($P, ...)
+              - pattern: $FS.mkdirSync($P, ...)
+              - pattern: $FS.open($P, ...)
+              - pattern: $FS.openSync($P, ...)
+              - pattern: $FS.appendFile($P, ...)
+              - pattern: $FS.appendFileSync($P, ...)
+              - pattern: $FS.copyFile($SRC, $P, ...)
+              - pattern: $FS.copyFileSync($SRC, $P, ...)
+              - pattern: $FS.rename($SRC, $P, ...)
+              - pattern: $FS.renameSync($SRC, $P, ...)
+              - pattern: $FS.symlink($T, $P, ...)
+              - pattern: $FS.symlinkSync($T, $P, ...)
+              - pattern: $FS.outputFile($P, ...)
+              - pattern: $FS.outputFileSync($P, ...)
+              - pattern: $FS.ensureDir($P, ...)
+              - pattern: $FS.ensureDirSync($P, ...)
+              - pattern: $FS.mkdirp($P, ...)
+              - pattern: $FS.mkdirpSync($P, ...)
+          - metavariable-regex:
+              metavariable: $FS
+              regex: ^(fs|fsp|fse|fsExtra|fs\.promises|promises|fsPromises|graceful|gracefulFs)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: writeFile($P, ...)
+              - pattern: writeFileSync($P, ...)
+              - pattern: createWriteStream($P, ...)
+              - pattern: mkdir($P, ...)
+              - pattern: mkdirSync($P, ...)
+              - pattern: outputFile($P, ...)
+          - focus-metavariable: $P
+    # Test suites extract archives they built themselves.
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/__tests__/**"
+        - "*.test.*"
+        - "*.spec.*"
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://security.snyk.io/research/zip-slip-vulnerability
+        - https://nodejs.org/api/path.html#pathresolvepaths
+      technology: [node.js, adm-zip, unzipper, yauzl, tar-stream, jszip]

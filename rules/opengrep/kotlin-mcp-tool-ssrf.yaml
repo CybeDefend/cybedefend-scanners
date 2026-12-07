@@ -1,0 +1,150 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-mcp-tool-ssrf
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool call (the CallToolRequest of a Kotlin SDK
+      addTool handler, or a parameter of a Spring AI or LangChain4j @Tool
+      function) decides the address of an outgoing HTTP request (URL
+      readText or openConnection, a Ktor or OkHttp client, RestTemplate,
+      java.net.http). Tool arguments are written by the language model, so a
+      prompt injection in a page or document the model reads can make the
+      server call internal services, the cloud metadata endpoint
+      (169.254.169.254) or a localhost admin port, and return the answer to
+      the model. Build the URL from a fixed base and let the argument fill
+      only an encoded path segment or query parameter, or parse it and allow
+      only the hosts and schemes the tool needs, refusing private, loopback
+      and link-local addresses.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # MCP Kotlin SDK: the CallToolRequest given to an addTool handler.
+              - pattern: |
+                  $S.addTool(...) { $P -> ... }
+              - pattern: |
+                  addTool(...) { $P -> ... }
+              # Spring AI @Tool / @McpTool and LangChain4j @Tool functions:
+              # the model fills every parameter.
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          @$ANN(...)
+                          fun $M(..., $P: $T, ...): $R { ... }
+                      - pattern: |
+                          @$ANN(...)
+                          fun $M(..., $P: $T, ...) { ... }
+                      - pattern: |
+                          @$ANN(...)
+                          fun $M(..., $P: $T, ...) = $E
+                  - metavariable-regex:
+                      metavariable: $ANN
+                      regex: ^(Tool|McpTool)$
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(Int|Long|Short|Byte|Double|Float|Boolean|Char|UInt|ULong|BigDecimal|BigInteger|UUID|Instant|LocalDate|LocalDateTime|Duration|ToolContext|McpSyncServerExchange|McpAsyncServerExchange|McpTransportContext)\??$)
+          - focus-metavariable: $P
+      # The implicit parameter of a one-argument handler.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $S.addTool(...) { ... }
+              - pattern-inside: |
+                  addTool(...) { ... }
+          - pattern: it.arguments
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.toInt()
+              - pattern: $X.toLong()
+              - pattern: $X.toIntOrNull()
+              - pattern: $X.toLongOrNull()
+              - pattern: $X.toDouble()
+              - pattern: $X.toBoolean()
+              - pattern: $X.jsonPrimitive.int
+              - pattern: $X.jsonPrimitive.long
+              - pattern: $X.jsonPrimitive.double
+              - pattern: $X.jsonPrimitive.boolean
+              - pattern: $X.jsonPrimitive.intOrNull
+              - pattern: $X.jsonPrimitive.booleanOrNull
+              - pattern: $X?.jsonPrimitive?.int
+              - pattern: $X?.jsonPrimitive?.long
+              - pattern: $X?.jsonPrimitive?.double
+              - pattern: $X?.jsonPrimitive?.boolean
+              - pattern: $X?.jsonPrimitive?.intOrNull
+              - pattern: $X?.jsonPrimitive?.booleanOrNull
+              - pattern: $X?.toIntOrNull()
+              - pattern: $X?.toInt()
+              - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.contains($X)
+              - pattern: $X in $LIST
+              - pattern: $X !in $LIST
+              - pattern: $X.matches($RE)
+              - pattern: $RE.matches($X)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[\w.]+$
+          - focus-metavariable: $X
+      - pattern: URLEncoder.encode(...)
+      - pattern: $X.encodeURLPath()
+      - pattern: $X.encodeURLParameter()
+      - patterns:
+          - pattern: '"$PREFIX$X..."'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(https?://[^/$"]+/|/)
+      - patterns:
+          - pattern: '"$PREFIX" + $VAL'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(https?://[^/"]+/|/)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.contains(URI($U).host)
+              - pattern: $LIST.contains(URL($U).host)
+              - pattern: URI($U).host in $LIST
+              - pattern: URL($U).host in $LIST
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: URL($U).$OPEN(...)
+                  - metavariable-regex:
+                      metavariable: $OPEN
+                      regex: ^(openConnection|openStream|readText|readBytes|getContent)$
+              - patterns:
+                  - pattern: $R.$HTTP($U, ...)
+                  - metavariable-regex:
+                      metavariable: $HTTP
+                      regex: ^(getForObject|getForEntity|postForObject|postForEntity|postForLocation|patchForObject)$
+              - patterns:
+                  - pattern: $C.$VERB($U, ...)
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|head|options|request|prepareGet|preparePost|prepareRequest)$
+                  - metavariable-regex:
+                      metavariable: $C
+                      regex: (?i)^(this\.)?\w*(http)?client$
+              - pattern: HttpRequest.newBuilder(URI.create($U))
+              - pattern: HttpRequest.newBuilder($U)
+              - pattern: Request.Builder().url($U)
+              - pattern: Jsoup.connect($U)
+          - focus-metavariable: $U
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [mcp, ktor, spring-ai]

@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-crypto-insecure-mode
+    languages: [scala]
+    severity: WARNING
+    message: >-
+      A block cipher is used in ECB mode (explicitly, or implicitly by naming
+      only the algorithm, as in Cipher.getInstance("AES"), which the JDK maps
+      to AES/ECB/PKCS5Padding), or RSA is used without OAEP padding. ECB
+      encrypts identical blocks to identical ciphertext, so patterns in the data
+      stay visible and blocks can be swapped; RSA with PKCS#1 v1.5 or no padding
+      is open to padding-oracle and textbook-RSA attacks. Use
+      Cipher.getInstance("AES/GCM/NoPadding") with a random IV, and
+      "RSA/ECB/OAEPWithSHA-256AndMGF1Padding" for RSA encryption.
+    patterns:
+      - pattern-either:
+          - pattern: Cipher.getInstance("$ALG", ...)
+          - pattern: javax.crypto.Cipher.getInstance("$ALG", ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: ^(?i)((AES|DES|DESede|Blowfish|RC2|SEED|ARIA|Camellia|SM4|TwoFish)(/ECB/.*)?|RSA(/(ECB|NONE)/(NoPadding|PKCS1Padding))?)$
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+        - "CWE-780: Use of RSA Algorithm without OAEP"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cwe.mitre.org/data/definitions/780.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [scala, crypto]

@@ -1,0 +1,48 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-weak-cipher
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      This code encrypts with DES, Triple DES or RC2, or uses ECB mode. DES keys
+      can be brute-forced, Triple DES and RC2 have 64-bit blocks that leak data
+      after a few gigabytes (Sweet32), and ECB encrypts equal blocks to equal
+      ciphertext, so patterns of the plaintext show through and blocks can be
+      swapped. Use AesGcm (or ChaCha20Poly1305) with a 256-bit key and a fresh
+      random nonce per message; if only Aes is available, use CBC with a random
+      IV and an HMAC over the ciphertext.
+    pattern-either:
+      - pattern: DES.Create(...)
+      - pattern: System.Security.Cryptography.DES.Create(...)
+      - pattern: System.Security.Cryptography.TripleDES.Create(...)
+      - pattern: System.Security.Cryptography.RC2.Create(...)
+      - pattern: new System.Security.Cryptography.DESCryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.TripleDESCryptoServiceProvider(...)
+      - pattern: TripleDES.Create(...)
+      - pattern: RC2.Create(...)
+      - pattern: new DESCryptoServiceProvider(...)
+      - pattern: new TripleDESCryptoServiceProvider(...)
+      - pattern: new RC2CryptoServiceProvider(...)
+      - pattern: new TripleDESCng(...)
+      - pattern: $X.Mode = CipherMode.ECB
+      - pattern: new $T { ..., Mode = CipherMode.ECB, ... }
+      - pattern: $X.EncryptEcb(...)
+      - pattern: $X.DecryptEcb(...)
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://learn.microsoft.com/dotnet/standard/security/cross-platform-cryptography
+      technology: [.net]

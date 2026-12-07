@@ -1,0 +1,632 @@
+# Annotated test file for ruby-rails-sql-injection. Deliberately vulnerable: do not run.
+
+class UsersController < ApplicationController
+  SORT_COLUMNS = { "name" => "users.name", "age" => "users.age" }.freeze
+  DIRECTIONS = %w[asc desc].freeze
+
+  def where_interpolation
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("name = '#{params[:name]}'")
+  end
+
+  def where_concatenation
+    # ruleid: ruby-rails-sql-injection
+    User.where("email = '" + params[:email] + "'").first
+  end
+
+  def where_variable
+    condition = "role = '#{request.query_parameters['role']}'"
+    # ruleid: ruby-rails-sql-injection
+    User.active.where(condition)
+  end
+
+  def where_string_from_params
+    # ruleid: ruby-rails-sql-injection
+    User.where(params[:filter])
+  end
+
+  def order_from_params
+    # ruleid: ruby-rails-sql-injection
+    User.order(params[:sort])
+  end
+
+  def order_interpolated_direction
+    # ruleid: ruby-rails-sql-injection
+    User.order("created_at #{params[:direction]}")
+  end
+
+  def pluck_column
+    # ruleid: ruby-rails-sql-injection
+    User.pluck(params[:column])
+  end
+
+  def group_having
+    # ruleid: ruby-rails-sql-injection
+    Order.group(:user_id).having("SUM(total) > #{params[:min]}")
+  end
+
+  def joins_string
+    # ruleid: ruby-rails-sql-injection
+    User.joins("LEFT JOIN posts ON posts.user_id = users.id AND posts.tag = '#{params[:tag]}'")
+  end
+
+  def find_by_sql
+    # ruleid: ruby-rails-sql-injection
+    User.find_by_sql("SELECT * FROM users WHERE id = #{params[:id]}")
+  end
+
+  def find_by_string
+    # ruleid: ruby-rails-sql-injection
+    User.find_by("name = '#{cookies[:last_name]}'")
+  end
+
+  def where_not
+    # ruleid: ruby-rails-sql-injection
+    User.where.not("status = '#{params[:status]}'")
+  end
+
+  def array_with_interpolated_text
+    # ruleid: ruby-rails-sql-injection
+    User.where(["name = '#{params[:name]}'"])
+  end
+
+  def connection_execute
+    sql = format("DELETE FROM sessions WHERE token = '%s'", params[:token])
+    # ruleid: ruby-rails-sql-injection
+    ActiveRecord::Base.connection.execute(sql)
+  end
+
+  def select_value
+    # ruleid: ruby-rails-sql-injection
+    ActiveRecord::Base.connection.select_value("SELECT count(*) FROM #{params[:table]}")
+  end
+
+  def arel_sql
+    # ruleid: ruby-rails-sql-injection
+    User.order(Arel.sql("FIELD(id, #{params[:ids]})"))
+  end
+
+  def update_all_string
+    # ruleid: ruby-rails-sql-injection
+    User.where(id: params[:id]).update_all("name = '#{params[:name]}'")
+  end
+
+  def calculate_column
+    # ruleid: ruby-rails-sql-injection
+    Order.calculate(:sum, params[:column])
+  end
+
+  def pg_driver(conn)
+    # ruleid: ruby-rails-sql-injection
+    conn.exec("SELECT * FROM users WHERE name = '#{params[:name]}'")
+  end
+
+  def scope_inside_model
+    # ruleid: ruby-rails-sql-injection
+    where("title LIKE '%#{params[:q]}%'")
+  end
+
+  def hash_condition
+    # ok: ruby-rails-sql-injection
+    User.where(name: params[:name])
+  end
+
+  def placeholder
+    # ok: ruby-rails-sql-injection
+    User.where("name = ? AND role = ?", params[:name], params[:role])
+  end
+
+  def named_placeholder
+    # ok: ruby-rails-sql-injection
+    User.where("name = :name", name: params[:name])
+  end
+
+  def array_placeholder
+    # ok: ruby-rails-sql-injection
+    User.find_by_sql(["SELECT * FROM users WHERE id = ?", params[:id]])
+  end
+
+  def hash_find_by
+    # ok: ruby-rails-sql-injection
+    User.find_by(email: params[:email])
+  end
+
+  def find_by_id
+    # ok: ruby-rails-sql-injection
+    User.find(params[:id])
+  end
+
+  def integer_cast
+    # ok: ruby-rails-sql-injection
+    User.where("age > #{params[:age].to_i}")
+  end
+
+  def quoted
+    name = ActiveRecord::Base.connection.quote(params[:name])
+    # ok: ruby-rails-sql-injection
+    User.where("name = #{name}")
+  end
+
+  def sanitized
+    # ok: ruby-rails-sql-injection
+    User.where(User.sanitize_sql_array(["name = ?", params[:name]]))
+  end
+
+  def allowlisted_order
+    column = SORT_COLUMNS.fetch(params[:sort], "users.name")
+    direction = DIRECTIONS.include?(params[:dir]) ? params[:dir] : "asc"
+    # ok: ruby-rails-sql-injection
+    User.order("#{column} #{direction}")
+  end
+
+  def allowlisted_presence_in
+    direction = params[:dir].presence_in(DIRECTIONS) || "asc"
+    # ok: ruby-rails-sql-injection
+    User.order("name #{direction}")
+  end
+
+  def hash_order
+    # ok: ruby-rails-sql-injection
+    User.order(name: :desc)
+  end
+
+  def symbol_order
+    # ok: ruby-rails-sql-injection
+    User.order(:name)
+  end
+
+  def permitted_hash
+    # ok: ruby-rails-sql-injection
+    User.where(params.permit(:name, :role))
+  end
+
+  def permitted_nested_hash
+    # ok: ruby-rails-sql-injection
+    Order.where(params.require(:filter).permit(:status))
+  end
+
+  def constant_sql
+    # ok: ruby-rails-sql-injection
+    ActiveRecord::Base.connection.execute("VACUUM ANALYZE users")
+  end
+
+  def not_a_database_call
+    # ok: ruby-rails-sql-injection
+    SearchService.new(current_user).execute(params[:q])
+  end
+
+  def record_loaded_first
+    user = User.find(params[:id])
+    # ok: ruby-rails-sql-injection
+    Post.where("author = '#{user.name}'")
+  end
+
+  def string_key_hash
+    # ok: ruby-rails-sql-injection
+    Topic.joins(:tags).where("tags.name": params[:tag_name])
+  end
+
+  def rocket_hash
+    column = "#{params[:filter]}_id"
+    # ok: ruby-rails-sql-injection
+    GroupHistory.where(column => params[:id])
+  end
+
+  def hash_variable
+    conditions = { user_id: params[:user_id], status: params[:status] }
+    # ok: ruby-rails-sql-injection
+    Order.where(conditions)
+  end
+
+  def find_by_hash_variable
+    opts = { slug: params[:slug] }
+    # ok: ruby-rails-sql-injection
+    Topic.find_by(opts)
+  end
+
+  def double_splat
+    # ok: ruby-rails-sql-injection
+    EmailChangeRequest.find_by!(**change_request_params)
+  end
+
+  def placeholders_from_sizes
+    ids = params[:ids]
+    # ok: ruby-rails-sql-injection
+    Post.where("id IN (#{(["?"] * ids.size).join(", ")})", *ids)
+  end
+
+  def guarded_variable
+    sort = params[:sort]
+    if %w[name created_at].include?(sort)
+      # ok: ruby-rails-sql-injection
+      User.order("#{sort} DESC")
+    end
+  end
+
+  def checked_in_same_method
+    by_activity = params[:order] && %w[last_seen_at last_posted_at].include?(params[:order])
+    order = by_activity ? "users.#{params[:order]} DESC" : "users.username"
+    # ok: ruby-rails-sql-injection
+    User.order(order)
+  end
+
+  def arel_predicate
+    # ok: ruby-rails-sql-injection
+    User.where(User.arel_table[:last_activity_on].gteq(params[:from]))
+  end
+
+  def guarded_by_if
+    if DIRECTIONS.include?(params[:dir])
+      # ok: ruby-rails-sql-injection
+      User.order("name #{params[:dir]}")
+    end
+  end
+end
+
+class UserQuery
+  # Outside a controller, `params` is an ordinary argument, not the request.
+  def initialize(params)
+    @params = params
+  end
+
+  def call(params)
+    # ok: ruby-rails-sql-injection
+    User.where(params[:filter])
+  end
+end
+
+# Grape and Sinatra sources.
+module API
+  class Reports < Grape::API
+    get "/by_owner" do
+      # ruleid: ruby-rails-sql-injection
+      Report.where("owner = '#{headers['X-Owner']}'")
+    end
+
+    params do
+      requires :status, type: String
+    end
+    get do
+      # ruleid: ruby-rails-sql-injection
+      Report.where("status = '#{declared(params)[:status]}'")
+      # ok: ruby-rails-sql-injection
+      Report.where(status: declared(params)[:status])
+    end
+  end
+end
+
+get "/items/:sort" do
+  # ruleid: ruby-rails-sql-injection
+  Item.order("#{params[:sort]} DESC")
+end
+
+class SortedProjectsController < ApplicationController
+  def index
+    order_options = { name: :asc }
+    order_options["id"] ||= params[:sort] || "asc"
+    # ok: ruby-rails-sql-injection
+    Project.reorder(order_options)
+    conditions = { status: params[:status] }
+    # ok: ruby-rails-sql-injection
+    Project.where(conditions)
+    clause = "name LIKE '%#{params[:q]}%'"
+    # ruleid: ruby-rails-sql-injection
+    Project.where(clause)
+  end
+end
+
+# Adversarial cases (evasions and their safe twins).
+class ExtraSqlProbeController < ApplicationController
+  ALLOWED_SORT = %w[name created_at].freeze
+
+  def like_helper
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("name LIKE '%#{sanitize_sql_like(params[:q])}%'")
+  end
+
+  def like_helper_model
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("name LIKE '%#{User.sanitize_sql_like(params[:q])}%'")
+  end
+
+  def like_ok
+    # ok: ruby-rails-sql-injection
+    @users = User.where("name LIKE ?", "%#{User.sanitize_sql_like(params[:q])}%")
+  end
+
+  def plus
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("id = " + params[:id])
+  end
+
+  def fmt
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("id = %s" % params[:id])
+  end
+
+  def fmt2
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where(format("name = '%s'", params[:name]))
+  end
+
+  def heredoc
+    sql = <<~SQL
+      SELECT * FROM users WHERE login = '#{params[:login]}'
+    SQL
+    # ruleid: ruby-rails-sql-injection
+    @rows = ActiveRecord::Base.connection.execute(sql)
+  end
+
+  def order_dir
+    # ruleid: ruby-rails-sql-injection
+    @users = User.order("#{params[:col]} #{params[:dir]}")
+  end
+
+  def order_ok_ternary
+    dir = params[:dir] == "desc" ? "DESC" : "ASC"
+    # ok: ruby-rails-sql-injection
+    @users = User.order("name #{dir}")
+  end
+
+  def order_ok_include
+    sort = ALLOWED_SORT.include?(params[:sort]) ? params[:sort] : "name"
+    # ok: ruby-rails-sql-injection
+    @users = User.order(sort)
+  end
+
+  def order_ok_hash
+    # ok: ruby-rails-sql-injection
+    @users = User.order(params[:sort] => :asc)
+  end
+
+  def exists_str
+    # ruleid: ruby-rails-sql-injection
+    taken = User.exists?(["login = '#{params[:login]}'"])
+    render json: taken
+  end
+
+  def exists_ok
+    # ok: ruby-rails-sql-injection
+    taken = User.exists?(login: params[:login])
+    render json: taken
+  end
+
+  def ids_join_ok
+    ids = params[:ids].map(&:to_i).join(",")
+    # ok: ruby-rails-sql-injection
+    @users = User.where("id IN (#{ids})")
+  end
+
+  def ids_join_bad
+    ids = params[:ids].join(",")
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("id IN (#{ids})")
+  end
+
+  def fetch_src
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("role = '#{params.fetch(:role)}'")
+  end
+
+  def dig_src
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("role = '#{params.dig(:filter, :role)}'")
+  end
+
+  def require_src
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("role = '#{params.require(:role)}'")
+  end
+
+  def named_ok
+    # ok: ruby-rails-sql-injection
+    @users = User.where("role = :role AND age > :age", role: params[:role], age: params[:age])
+  end
+
+  def array_ok
+    # ok: ruby-rails-sql-injection
+    @users = User.where(["role = ? AND age > ?", params[:role], params[:age]])
+  end
+
+  def find_by_sql_arr_ok
+    # ok: ruby-rails-sql-injection
+    @users = User.find_by_sql(["SELECT * FROM users WHERE id = ?", params[:id]])
+  end
+
+  def integer_ok
+    id = Integer(params[:id])
+    # ok: ruby-rails-sql-injection
+    @users = User.where("id = #{id}")
+  end
+
+  def quote_ok
+    # ok: ruby-rails-sql-injection
+    @users = User.where("name = #{ActiveRecord::Base.connection.quote(params[:name])}")
+  end
+
+  def joins_bad
+    # ruleid: ruby-rails-sql-injection
+    @users = User.joins("LEFT JOIN #{params[:table]} t ON t.user_id = users.id")
+  end
+
+  def arel_bad
+    # ruleid: ruby-rails-sql-injection
+    @users = User.order(Arel.sql(params[:sort]))
+  end
+
+  def update_all_bad
+    # ruleid: ruby-rails-sql-injection
+    User.where(id: params[:id]).update_all("role = '#{params[:role]}'")
+  end
+
+  def update_all_ok
+    # ok: ruby-rails-sql-injection
+    User.where(id: params[:id]).update_all(role: params[:role])
+  end
+
+  def conn_var
+    conn = ActiveRecord::Base.connection
+    q = "DELETE FROM sessions WHERE token = '" + cookies[:token] + "'"
+    # ruleid: ruby-rails-sql-injection
+    conn.exec_query(q)
+  end
+
+  def header_src
+    # ruleid: ruby-rails-sql-injection
+    @t = Tenant.where("slug = '#{request.headers['X-Tenant']}'").first
+  end
+
+  def strip_chain
+    name = params[:name].to_s.strip.downcase
+    # ruleid: ruby-rails-sql-injection
+    @users = User.where("lower(name) = '#{name}'")
+  end
+
+  def gsub_weak
+    name = params[:name].gsub("'", "")
+    # ruleid: ruby-rails-sql-injection
+    @users = User.order("#{name} ASC")
+  end
+
+  def select_lookalike_ok
+    # ok: ruby-rails-sql-injection
+    picked = params[:items].select { |i| i[:on] }
+    # ok: ruby-rails-sql-injection
+    names = [params[:a], params[:b]].select(&:present?)
+    # ok: ruby-rails-sql-injection
+    total = params[:prices].sum(&:to_f)
+    # ok: ruby-rails-sql-injection
+    grouped = params[:rows].group_by { |r| r[:k] }
+    render json: [picked, names, total, grouped]
+  end
+
+  def count_lookalike_ok
+    # ok: ruby-rails-sql-injection
+    n = params[:tags].count(params[:tag])
+    render json: n
+  end
+end
+
+# Adversarial cases (evasions and their safe twins).
+class ExtraSinatraSqlApp < Sinatra::Base
+  DB = Sequel.connect(ENV["DATABASE_URL"])
+
+  get "/items" do
+    # ruleid: ruby-rails-sql-injection
+    rows = DB["SELECT * FROM items WHERE name = '#{params[:name]}'"].all
+    # ruleid: ruby-rails-sql-injection
+    more = DB.fetch("SELECT * FROM items WHERE owner = '#{params[:owner]}'").all
+    # ruleid: ruby-rails-sql-injection
+    DB.run("DELETE FROM items WHERE id = #{params[:id]}")
+    # ok: ruby-rails-sql-injection
+    safe = DB["SELECT * FROM items WHERE name = ?", params[:name]].all
+    # ok: ruby-rails-sql-injection
+    ds = DB[:items].where(name: params[:name]).all
+    # ruleid: ruby-rails-sql-injection
+    lit = DB[:items].where(Sequel.lit("name = '#{params[:name]}'")).all
+    json rows + more + safe + ds + lit
+  end
+end
+
+class ExtraSqlMoreController < ApplicationController
+  def lookalikes
+    # A lock method with several arguments is another class's own API, not ActiveRecord's.
+    # ok: ruby-rails-sql-injection
+    Table.lock(params[:scope], params[:name], current_user.name)
+    # A Parameters object (permitted or sliced by key) is bound as hash conditions.
+    # ok: ruby-rails-sql-injection
+    Post.where(params.permit!.slice(:author_id))
+    # ok: ruby-rails-sql-injection
+    Post.where(params.slice(:author_id, :state).permit!)
+  end
+
+  def ar_lock
+    # ruleid: ruby-rails-sql-injection
+    Post.where(id: params[:id]).lock("FOR UPDATE #{params[:mode]}").first
+  end
+
+  def string_slice
+    # String#slice keeps request text.
+    # ruleid: ruby-rails-sql-injection
+    Post.where("title LIKE '#{params[:q].slice(0, 20)}%'")
+  end
+end
+
+class LegacyFinderOptionsController < ApplicationController
+  # Finders of old Rails versions: the options are SQL fragments.
+  def conditions_string
+    # ruleid: ruby-rails-sql-injection
+    Account.find(:first, :conditions => "login = '#{params[:login]}'")
+  end
+
+  def order_option
+    # ruleid: ruby-rails-sql-injection
+    Account.all(:order => "login #{params[:direction]}")
+  end
+
+  def group_and_from
+    # ruleid: ruby-rails-sql-injection
+    grouped = Account.find(:all, :group => params[:group], :conditions => { :admin => false })
+    # ruleid: ruby-rails-sql-injection
+    listed = Account.all(:from => params[:from], :conditions => { :admin => false })
+    render json: [grouped, listed]
+  end
+
+  def having_and_select
+    # ruleid: ruby-rails-sql-injection
+    totals = Invoice.all(:conditions => { :account_id => 1 }, :group => :account_id, :having => "total > #{params[:total]}")
+    # ruleid: ruby-rails-sql-injection
+    one = Account.first(:conditions => { :login => params[:login] }, :select => params[:column])
+    render json: [totals, one]
+  end
+
+  def new_hash_syntax
+    # ruleid: ruby-rails-sql-injection
+    Account.paginate(page: params[:page].to_i, order: params[:sort])
+  end
+
+  def update_all_options
+    # An options Hash written with braces is not followed: Hash literals are
+    # treated as bound values everywhere else.
+    # todoruleid: ruby-rails-sql-injection
+    Account.update_all("admin = 1", "login LIKE 'B%'", { :order => params[:order] })
+  end
+
+  def destroy_all_conditions
+    # ruleid: ruby-rails-sql-injection
+    Account.destroy_all(["id = ? AND kind = '#{params[:kind]}'", params[:id]])
+    # ruleid: ruby-rails-sql-injection
+    Account.destroy_all("kind = '#{params[:kind]}'")
+  end
+
+  def bound_values
+    # Hash conditions and placeholder arrays are bound by Rails.
+    # ok: ruby-rails-sql-injection
+    a = Account.find(:first, :conditions => { :login => params[:login] })
+    # ok: ruby-rails-sql-injection
+    b = Account.find(:all, :conditions => ["login = ? AND state = ?", params[:login], params[:state]])
+    # ok: ruby-rails-sql-injection
+    c = Account.all(:conditions => { :admin => false }, :order => "login ASC", :limit => params[:limit].to_i)
+    # ok: ruby-rails-sql-injection
+    d = Account.destroy_all(["kind = ?", params[:kind]])
+    # ok: ruby-rails-sql-injection
+    e = Account.where(kind: params[:kind]).destroy_all
+    render json: [a, b, c, d, e]
+  end
+
+  def other_options
+    # Options that are not SQL fragments (limit, offset, include, page) and
+    # the same option names on objects that are not models.
+    # ok: ruby-rails-sql-injection
+    a = Account.all(:limit => params[:limit], :offset => params[:offset])
+    # ok: ruby-rails-sql-injection
+    b = Account.find(params[:id], :include => :invoices)
+    # ok: ruby-rails-sql-injection
+    c = report_client.all(:order => params[:sort])
+    # ok: ruby-rails-sql-injection
+    d = Account.all(:order => SORTS.fetch(params[:sort], "login ASC"))
+    # ok: ruby-rails-sql-injection
+    e = Mailer.deliver(:from => params[:from], :subject => "Welcome")
+    render json: [a, b, c, d, e]
+  end
+end

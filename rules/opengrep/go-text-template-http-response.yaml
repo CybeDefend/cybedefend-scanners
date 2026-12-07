@@ -1,0 +1,54 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-text-template-http-response
+    languages: [go]
+    severity: WARNING
+    message: >-
+      A text/template template is executed into an http.ResponseWriter.
+      text/template does no escaping at all, so any value in the data that a
+      user controls is written as raw HTML and can carry script (cross-site
+      scripting). Import html/template instead: it has the same API and escapes
+      every value according to where it appears in the page.
+    patterns:
+      - pattern-inside: |
+          import "text/template"
+          ...
+      - pattern-either:
+          - pattern: "$T.Execute(($W : http.ResponseWriter), ...)"
+          - pattern: "$T.ExecuteTemplate(($W : http.ResponseWriter), ...)"
+          - pattern: "$T.Execute(($C : *gin.Context).Writer, ...)"
+          - pattern: "$T.ExecuteTemplate(($C : *gin.Context).Writer, ...)"
+          - pattern: "$T.Execute(($C : echo.Context).Response(), ...)"
+          - pattern: "$T.Execute(($C : echo.Context).Response().Writer, ...)"
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    $HC.Header($KEY, $VAL)
+                    ...
+                - pattern-inside: |
+                    $HW.Header().Set($KEY, $VAL)
+                    ...
+            - metavariable-regex:
+                metavariable: $KEY
+                regex: (?i)^("content-type"|[\w.]*contenttype)$
+            - metavariable-regex:
+                metavariable: $VAL
+                regex: (?i)^(?!.*html).*$
+            - pattern: $T.$EXEC(...)
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://pkg.go.dev/text/template
+        - https://pkg.go.dev/html/template
+      technology: [text/template]

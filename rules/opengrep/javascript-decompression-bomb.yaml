@@ -1,0 +1,77 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-decompression-bomb
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      Compressed data is decompressed into memory in one call (zlib gunzip,
+      inflate, unzip or brotli/zstd decompress, pako, or fflate) without a
+      limit on the output size. A few kilobytes of crafted input can expand to
+      gigabytes, so whoever supplies the compressed body or the archive can
+      exhaust the memory of the Node.js process. Pass the maxOutputLength
+      option to the zlib functions (the call then fails with a RangeError
+      when the limit is reached), and with fflate's unzip check each entry's
+      originalSize in the filter option; libraries without such an option
+      should only be given data whose compressed size is small and bounded.
+    patterns:
+      - pattern-either:
+          # Synchronous one-shot helpers of node:zlib and fflate, whatever the import style.
+          - patterns:
+              - pattern-either:
+                  - pattern: $Z.$F($DATA, ...)
+                  - pattern: $F($DATA, ...)
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(gunzipSync|inflateSync|inflateRawSync|unzipSync|brotliDecompressSync|zstdDecompressSync|decompressSync)$
+          # Callback forms and the pako / fflate one-shot functions on the module object.
+          - patterns:
+              - pattern: $Z.$F($DATA, ...)
+              - metavariable-regex:
+                  metavariable: $Z
+                  regex: ^(zlib|pako|fflate)$
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(gunzip|inflate|inflateRaw|unzip|ungzip|brotliDecompress|zstdDecompress|decompress|unzlibSync|gunzipSync)$
+          # util.promisify(zlib.gunzip) and friends.
+          - patterns:
+              - pattern-inside: |
+                  $G = $PROMISIFY($Z.$F);
+                  ...
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(gunzip|inflate|inflateRaw|unzip|brotliDecompress|zstdDecompress)$
+              - pattern: $G($DATA, ...)
+      # An explicit output limit, or an fflate filter that can inspect entry sizes.
+      - pattern-not: '$Z.$F($DATA, {..., maxOutputLength: $M, ...}, ...)'
+      - pattern-not: '$F($DATA, {..., maxOutputLength: $M, ...}, ...)'
+      - pattern-not: '$Z.$F($DATA, {..., filter: $M, ...}, ...)'
+      - pattern-not: '$F($DATA, {..., filter: $M, ...}, ...)'
+      - pattern-not-inside: |
+          $O = {..., maxOutputLength: $M, ...};
+          ...
+      # A constant is not attacker-controlled.
+      - pattern-not: $Z.$F("...", ...)
+      - pattern-not: $F("...", ...)
+      - pattern-not: $Z.$F(Buffer.from("...", ...), ...)
+      - pattern-not: $F(Buffer.from("...", ...), ...)
+    paths:
+      exclude:
+        - "*.test.js"
+        - "*.test.ts"
+        - "*.spec.js"
+        - "*.spec.ts"
+        - "**/__tests__/**"
+        - "**/test/**"
+        - "**/tests/**"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://nodejs.org/api/zlib.html#class-options
+      technology: [node.js]

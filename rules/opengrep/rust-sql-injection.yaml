@@ -1,0 +1,255 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-sql-injection
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request (an extractor such as Query, Path, Form or
+      Json, a route parameter, a header) is formatted or concatenated into an
+      SQL statement that sqlx, Diesel, rusqlite, tokio-postgres, mysql or SeaORM
+      then runs. A quote or a keyword in that value changes the statement, so
+      the sender can read or modify any table the database user can reach, or
+      bypass a login check. Keep the SQL text a constant and pass request values
+      as bound parameters: sqlx::query("... WHERE id = ?").bind(id) or the
+      query! macros, Diesel's query DSL or sql_query(...).bind::<Text, _>(v),
+      rusqlite params![v], client.query(sql, &[&v]) in tokio-postgres. For a
+      column or sort order chosen by the user, map the value to one of a fixed
+      set of identifiers with a match.
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern: |
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                  - patterns:
+                      - pattern: |
+                          #[$ATTR(...)]
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $ATTR
+                          regex: ^((rocket|actix_web)::)?(get|post|put|patch|delete|head|options|route)$
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^((&\s*(\x27\w+\s+)?)?(str|RawStr)|String|Option<\s*(&\s*(\x27\w+\s+)?)?(str|String)\s*>|Vec<String>|PathBuf|(rocket::)?(http::uri::)?Segments<.*>)$'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-inside: |
+                  while let Some($FLD) = <... $MP.$NEXT() ...> { ... }
+              - metavariable-regex:
+                  metavariable: $MP
+                  regex: (?i)^(mut\s+)?\w*(multipart|payload)\w*$
+              - metavariable-regex:
+                  metavariable: $NEXT
+                  regex: ^(next_field|try_next|next)$
+              - pattern: $FLD
+    pattern-propagators:
+      - pattern: $S.push_str($X)
+        from: $X
+        to: $S
+      - pattern: $S.push($X)
+        from: $X
+        to: $S
+      - pattern: $S.extend($X)
+        from: $X
+        to: $S
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.parse::<$N>()
+              - pattern: $N::from_str(...)
+              - pattern: $N::parse_str(...)
+              - pattern: $N::try_from(...)
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)$'
+      - patterns:
+          - pattern: "let $V: $N = $E;"
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^(Option<|Vec<)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)>?$'
+          - focus-metavariable: $E
+      - pattern-either:
+          - pattern: $X.len()
+          - pattern: $X.is_empty()
+          - pattern: $X.count()
+          - pattern: $X.app_data(...)
+          - pattern: $X.app_data::<$T>()
+          - pattern: $X.extensions()
+          - pattern: $X.extensions_mut()
+          - pattern: $X.peer_addr()
+          - pattern: $X.app_config()
+          - pattern: $X.method()
+          - pattern: $X.version()
+          - pattern: $X.conn_data::<$T>()
+          - pattern: $X.is_some()
+          - pattern: $X.is_none()
+          - pattern: $X.is_ok()
+          - pattern: $X.is_err()
+          - pattern: $X.read_to_end(...)
+          - pattern: $X.limit
+          - pattern: $X.offset
+          - pattern: $X.page
+          - pattern: $X.page_size
+          - pattern: $X.per_page
+          - pattern: $X.page_number
+          - pattern: $X.page_num
+          - pattern: $X.count
+          - pattern: $X.skip
+          - pattern: $X.take
+          - pattern: $X.size
+          - pattern: $X.max_results
+          - pattern: $X.year
+          - pattern: $X.month
+          - pattern: $X.day
+          - pattern: $X.hour
+          - pattern: $X.minute
+          - pattern: $X.timestamp
+          - pattern: $X.since
+          - pattern: $X.until
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X)
+          - pattern-not: $SET.$C(&$Y.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C($X)
+          - pattern-not: $SET.$C(&$Y)
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $F(..., $X, ...)
+              - pattern: $F(..., &$X, ...)
+              - pattern: $F(..., $X.clone().$CONV(), ...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: '(?i)^([\w:]*::|[\w.]*\.)?\w*(validat|verif|sanitiz|check|is_safe|is_allowed|is_valid|ensure_)\w*$'
+          - metavariable-regex:
+              metavariable: $X
+              regex: '^[A-Za-z_][\w.]*$'
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: $O.read_to_string(...)
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^((std|tokio)::)?fs::(read|read_to_string)$
+      - pattern: $X.replace("'", "''")
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: sqlx::$F($Q, ...)
+                      - pattern: sqlx::$F::<$A, $B>($Q, ...)
+                      - pattern: sqlx::$F::<$A>($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^(query|query_as|query_scalar|query_with|query_as_with|query_scalar_with|raw_sql)$
+              - pattern: query_as::<$A, $B>($Q)
+              - pattern: query_scalar::<$A, $B>($Q)
+              - pattern: query_as($Q)
+              - pattern: query_scalar($Q)
+              - pattern: raw_sql($Q)
+              - pattern: diesel::sql_query($Q)
+              - pattern: sql_query($Q)
+              - pattern: diesel::dsl::sql::<$T>($Q)
+              - pattern: sql::<$T>($Q)
+              - pattern: Statement::from_string($B, $Q)
+              - pattern: Statement::from_sql_and_values($B, $Q, $V)
+              - pattern: sea_orm::Statement::from_string($B, $Q)
+              - pattern: QueryBuilder::new($Q)
+              - pattern: sqlx::QueryBuilder::new($Q)
+              - pattern: $DB.simple_query($Q, ...)
+              - pattern: $DB.batch_execute($Q, ...)
+              - pattern: $DB.execute_batch($Q, ...)
+              - pattern: $DB.execute_unprepared($Q, ...)
+              - pattern: $DB.query_unprepared($Q, ...)
+              - pattern: $DB.prepare_cached($Q, ...)
+              - pattern: $DB.query_row($Q, ...)
+              - pattern: $DB.query_row_and_then($Q, ...)
+              - pattern: $DB.query_drop($Q, ...)
+              - pattern: $DB.query_first($Q, ...)
+              - pattern: $DB.query_iter($Q, ...)
+              - pattern: $DB.exec_drop($Q, ...)
+              - pattern: $DB.exec_first($Q, ...)
+              - pattern: $DB.exec_iter($Q, ...)
+              - pattern: $DB.query_raw($Q, ...)
+              - pattern: $DB.prepare_typed($Q, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $DB.execute($Q, ...)
+                      - pattern: $DB.query($Q, ...)
+                      - pattern: $DB.query_one($Q, ...)
+                      - pattern: $DB.query_opt($Q, ...)
+                      - pattern: $DB.prepare($Q, ...)
+                      - pattern: $DB.exec($Q, ...)
+                      - pattern: $DB.fetch_all($Q, ...)
+                      - pattern: $DB.fetch_one($Q, ...)
+                      - pattern: $DB.fetch_optional($Q, ...)
+                      - pattern: $DB.fetch($Q, ...)
+                      - pattern: $DB.query_all($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $DB
+                      regex: '(?i)^&?\s*(mut\s+)?[*&]*(self\.)?[\w.]*(conn|client|db|tx|trans|pool|pg|sql|database|executor|session|manager|stmt|statement|qb|builder)\w*(\(\))?(\.\w+\(\))*$'
+                  - pattern-not: $DB.$M(&[...], ...)
+                  - pattern-not: $DB.$M([...], ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          let mut $QB = QueryBuilder::new(...);
+                          ...
+                      - pattern-inside: |
+                          let mut $QB = sqlx::QueryBuilder::new(...);
+                          ...
+                  - pattern: $QB.push($Q)
+          - focus-metavariable: $Q
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+        - https://docs.rs/sqlx/latest/sqlx/fn.query.html
+      technology: [actix-web, axum, rocket, sqlx, diesel, rusqlite, tokio-postgres]

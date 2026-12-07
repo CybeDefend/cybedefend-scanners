@@ -1,0 +1,57 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-weak-tls-version
+    languages: [php]
+    severity: WARNING
+    message: >-
+      A PHP TLS connection is set to use SSL 2.0, SSL 3.0, TLS 1.0 or TLS 1.1:
+      CURLOPT_SSLVERSION set to an SSLv2, SSLv3, TLSv1, TLSv1_0 or TLSv1_1
+      constant, or a stream crypto_method / stream_socket_enable_crypto using
+      an SSLv2, SSLv3, SSLv23, TLSv1_0 or TLSv1_1 method. These protocol
+      versions are deprecated (RFC 8996) and have known weaknesses (POODLE,
+      BEAST, weak hash and cipher choices), so an attacker on the network can
+      push the connection down to them and attack the session. Leave the
+      version to the TLS library's default, or ask for
+      CURL_SSLVERSION_TLSv1_2 and STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT /
+      TLSv1_3 at least.
+    patterns:
+      - pattern-either:
+          - pattern: CURL_SSLVERSION_SSLv2
+          - pattern: CURL_SSLVERSION_SSLv3
+          - pattern: CURL_SSLVERSION_TLSv1
+          - pattern: CURL_SSLVERSION_TLSv1_0
+          - pattern: CURL_SSLVERSION_TLSv1_1
+          - pattern: CURL_SSLVERSION_MAX_TLSv1_0
+          - pattern: CURL_SSLVERSION_MAX_TLSv1_1
+          - pattern: STREAM_CRYPTO_METHOD_SSLv2_CLIENT
+          - pattern: STREAM_CRYPTO_METHOD_SSLv3_CLIENT
+          - pattern: STREAM_CRYPTO_METHOD_SSLv23_CLIENT
+          - pattern: STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT
+          - pattern: STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT
+          - pattern: STREAM_CRYPTO_METHOD_SSLv2_SERVER
+          - pattern: STREAM_CRYPTO_METHOD_SSLv3_SERVER
+          - pattern: STREAM_CRYPTO_METHOD_SSLv23_SERVER
+          - pattern: STREAM_CRYPTO_METHOD_TLSv1_0_SERVER
+          - pattern: STREAM_CRYPTO_METHOD_TLSv1_1_SERVER
+      # Feature checks and comparisons read the constant, they do not configure a connection.
+      - pattern-not-inside: defined(...)
+      - pattern-not-inside: $X === $Y
+      - pattern-not-inside: $X == $Y
+      - pattern-not-inside: $X & ~$Y
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/test/**"
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://www.php.net/manual/en/function.curl-setopt.php
+        - https://www.rfc-editor.org/rfc/rfc8996
+      technology: [php, curl, tls]

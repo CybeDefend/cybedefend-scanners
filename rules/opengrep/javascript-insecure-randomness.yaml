@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-insecure-randomness
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Math.random() (or the deprecated crypto.pseudoRandomBytes) produces a
+      value that is used as a token, password, secret, nonce or one-time
+      code. Math.random() is not cryptographically secure: its output is
+      predictable after observing a few values, so an attacker can guess
+      reset links, session ids or verification codes. Use crypto.randomBytes()
+      or crypto.randomUUID() in Node.js, crypto.getRandomValues() in the
+      browser, and crypto.randomInt() for numeric codes.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $NAME = <... Math.random() ...>
+              - pattern: $OBJ.$NAME = <... Math.random() ...>
+              - pattern: '{..., $NAME: <... Math.random() ...>, ...}'
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i).*(token|secret|password|passwd|nonce|salt|otp|apikey|api_key|csrf|sessionid|session_id|sessionkey|resetcode|reset_code|verificationcode|verification_code|activationcode|activation_code|invitecode|authcode|auth_code|secretkey|accesskey)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $NAME(...) { ... return <... Math.random() ...>; }
+              - pattern: |
+                  $NAME = (...) => <... Math.random() ...>
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^(generate|gen|create|make|random|new|get)\w*(token|secret|password|passwd|nonce|salt|otp|apikey|csrf)$
+      - pattern: $CRYPTO.pseudoRandomBytes(...)
+    metadata:
+      cwe:
+        - "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/random
+        - https://nodejs.org/api/crypto.html#cryptorandombytessize-callback

@@ -1,0 +1,406 @@
+//go:build ignore
+
+// Annotated test file for go-path-traversal. Deliberately vulnerable: do not run.
+package sample
+
+import (
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"context"
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/gin-gonic/gin"
+	"github.com/gofiber/fiber/v2"
+	"github.com/kataras/iris/v12"
+	"github.com/labstack/echo/v4"
+)
+
+const uploadDir = "/srv/uploads"
+
+func download(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("file")
+	// ruleid: go-path-traversal
+	data, _ := os.ReadFile(filepath.Join(uploadDir, name))
+	w.Write(data)
+}
+
+func serve(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-path-traversal
+	http.ServeFile(w, r, uploadDir+"/"+r.PathValue("name"))
+}
+
+func cleanIsNotEnough(w http.ResponseWriter, r *http.Request) {
+	// filepath.Clean keeps a leading ../ on a relative path.
+	p := filepath.Clean(r.FormValue("p"))
+	// ruleid: go-path-traversal
+	os.Remove(filepath.Join(uploadDir, p))
+}
+
+func upload(w http.ResponseWriter, r *http.Request) {
+	_, hdr, err := r.FormFile("doc")
+	if err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	f, _ := os.Create(filepath.Join(uploadDir, hdr.Filename))
+	defer f.Close()
+}
+
+func ginFile(c *gin.Context) {
+	// ruleid: go-path-traversal
+	c.File("/srv/static/" + c.Param("path"))
+}
+
+func echoAttachment(c echo.Context) error {
+	// ruleid: go-path-traversal
+	return c.Attachment(filepath.Join("/srv/reports", c.QueryParam("r")), "report.pdf")
+}
+
+func fiberSend(c *fiber.Ctx) error {
+	// ruleid: go-path-traversal
+	return c.SendFile(filepath.Join("/srv/files", c.Params("name")))
+}
+
+func writeCookieNamed(w http.ResponseWriter, r *http.Request) {
+	ck, err := r.Cookie("theme")
+	if err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.WriteFile(filepath.Join("/var/app/themes", ck.Value), []byte("x"), 0o600)
+}
+
+func baseOnly(w http.ResponseWriter, r *http.Request) {
+	name := filepath.Base(r.URL.Query().Get("file"))
+	// ok: go-path-traversal
+	os.ReadFile(filepath.Join(uploadDir, name))
+}
+
+func rootedClean(w http.ResponseWriter, r *http.Request) {
+	// Cleaning a rooted path removes every leading ../ before the join.
+	// ok: go-path-traversal
+	os.Open(filepath.Join(uploadDir, filepath.Clean("/"+r.FormValue("p"))))
+}
+
+func isLocalCheck(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	if !filepath.IsLocal(name) {
+		http.Error(w, "bad name", http.StatusBadRequest)
+		return
+	}
+	// ok: go-path-traversal
+	os.Open(filepath.Join(uploadDir, name))
+}
+
+func prefixCheck(w http.ResponseWriter, r *http.Request) {
+	target := filepath.Join(uploadDir, r.FormValue("name"))
+	if !strings.HasPrefix(filepath.Clean(target), uploadDir+string(os.PathSeparator)) {
+		return
+	}
+	// ok: go-path-traversal
+	os.ReadFile(target)
+}
+
+func dotDotCheck(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	if strings.Contains(name, "..") {
+		return
+	}
+	// ok: go-path-traversal
+	os.Open(path.Join(uploadDir, name))
+}
+
+func osRoot(w http.ResponseWriter, r *http.Request) {
+	root, _ := os.OpenRoot(uploadDir)
+	// os.Root refuses names that leave the directory.
+	// ok: go-path-traversal
+	root.Open(r.FormValue("name"))
+}
+
+func httpDir(w http.ResponseWriter, r *http.Request) {
+	// ok: go-path-traversal
+	http.FileServer(http.Dir(uploadDir)).ServeHTTP(w, r)
+}
+
+func fromConfig(dir string) {
+	// ok: go-path-traversal
+	os.ReadFile(filepath.Join(dir, "settings.json"))
+}
+
+func constantPath(w http.ResponseWriter, r *http.Request) {
+	// ok: go-path-traversal
+	os.ReadFile("/srv/static/index.html")
+}
+
+func serviceBuiltPath(c *Context, w http.ResponseWriter, r *http.Request) {
+	// The application service builds the path; the request value is only an id passed to it.
+	reportPath, _ := c.App.GenerateReport(r.FormValue("post_id"))
+	// ok: go-path-traversal
+	os.Open(reportPath)
+}
+
+func lambdaFile(ctx context.Context, req events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+	// ruleid: go-path-traversal
+	data, _ := os.ReadFile(filepath.Join("/srv/files", req.PathParameters["name"]))
+	// ok: go-path-traversal
+	safe, _ := os.ReadFile(filepath.Join("/srv/files", filepath.Base(req.PathParameters["name"])))
+	_, _ = data, safe
+	return events.APIGatewayV2HTTPResponse{}, nil
+}
+
+func irisDownload(ctx iris.Context) {
+	name := ctx.URLParam("file")
+	// ruleid: go-path-traversal
+	os.Remove(filepath.Join("/var/uploads", name))
+	// ok: go-path-traversal
+	os.Remove(filepath.Join("/var/uploads", filepath.Base(name)))
+}
+
+// ---- Adversarial cases ----
+
+func r5JoinClean(w http.ResponseWriter, r *http.Request) {
+	// filepath.Join cleans the result but ".." segments still climb out of the base.
+	p := filepath.Join(baseDir, filepath.Clean(r.URL.Query().Get("f")))
+	// ruleid: go-path-traversal
+	data, _ := os.ReadFile(p)
+	w.Write(data)
+}
+
+func r5Sprintf(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-path-traversal
+	f, _ := os.Open(fmt.Sprintf("%s/%s.json", baseDir, r.FormValue("name")))
+	defer f.Close()
+}
+
+func r5URLPath(w http.ResponseWriter, r *http.Request) {
+	// http.ServeFile rejects a request whose URL path contains a ".." element.
+	// ok: go-path-traversal
+	http.ServeFile(w, r, "./static"+r.URL.Path)
+	p := filepath.Join(siteDir, r.URL.Path)
+	// ok: go-path-traversal
+	http.ServeFile(w, r, p)
+	// A query value is not covered by that check.
+	// ruleid: go-path-traversal
+	http.ServeFile(w, r, filepath.Join(siteDir, r.URL.Query().Get("file")))
+	// Other file APIs have no such check.
+	// ruleid: go-path-traversal
+	os.ReadFile("./static" + r.URL.Path)
+}
+
+func r5StoredUpload(s *r5Uploads, w http.ResponseWriter, r *http.Request) {
+	up, err := s.uploads.resume(r.URL.Query().Get("id"))
+	if err != nil {
+		return
+	}
+	// The path was generated by the server and read back from its own table.
+	// ok: go-path-traversal
+	os.Remove(up.path)
+}
+
+func r5TrimPrefix(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/files/")
+	// ruleid: go-path-traversal
+	os.Remove(filepath.Join(baseDir, name))
+}
+
+func r5Upload(w http.ResponseWriter, r *http.Request) {
+	_, hdr, _ := r.FormFile("file")
+	// ruleid: go-path-traversal
+	dst, _ := os.Create(filepath.Join(uploadDir, hdr.Filename))
+	defer dst.Close()
+	// ok: go-path-traversal
+	dst2, _ := os.Create(filepath.Join(uploadDir, filepath.Base(hdr.Filename)))
+	defer dst2.Close()
+}
+
+func r5OsRoot(w http.ResponseWriter, r *http.Request) {
+	root, _ := os.OpenRoot(baseDir)
+	// os.Root refuses paths that leave the directory.
+	// ok: go-path-traversal
+	f, _ := root.Open(r.URL.Query().Get("f"))
+	defer f.Close()
+}
+
+func r5HTTPDir(w http.ResponseWriter, r *http.Request) {
+	// http.Dir.Open rejects ".." after cleaning.
+	// ok: go-path-traversal
+	f, _ := http.Dir(baseDir).Open(r.URL.Query().Get("f"))
+	defer f.Close()
+}
+
+func r5AbsPrefix(w http.ResponseWriter, r *http.Request) {
+	p, _ := filepath.Abs(filepath.Join(baseDir, r.URL.Query().Get("f")))
+	if !strings.HasPrefix(p, baseDir+string(os.PathSeparator)) {
+		http.Error(w, "forbidden", 403)
+		return
+	}
+	// ok: go-path-traversal
+	os.ReadFile(p)
+}
+
+func r5RelCheck(w http.ResponseWriter, r *http.Request) {
+	p := filepath.Join(baseDir, r.URL.Query().Get("f"))
+	rel, err := filepath.Rel(baseDir, p)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		http.Error(w, "forbidden", 403)
+		return
+	}
+	// ok: go-path-traversal
+	os.ReadFile(p)
+}
+
+func r5IDOnly(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+	if err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	os.ReadFile(filepath.Join(baseDir, fmt.Sprintf("%d.json", id)))
+}
+
+func r5HashName(w http.ResponseWriter, r *http.Request) {
+	sum := sha256.Sum256([]byte(r.URL.Query().Get("key")))
+	// The file name is a hex digest of the request value.
+	// ok: go-path-traversal
+	os.ReadFile(filepath.Join(cacheDir, hex.EncodeToString(sum[:])))
+}
+
+func r5GinSave(c *gin.Context) {
+	file, _ := c.FormFile("file")
+	// ruleid: go-path-traversal
+	c.SaveUploadedFile(file, "./uploads/"+c.PostForm("name"))
+	// ruleid: go-path-traversal
+	c.File("./public/" + c.Param("filepath"))
+}
+
+func r5EchoFile(c echo.Context) error {
+	// ruleid: go-path-traversal
+	return c.File(filepath.Join("assets", c.Param("name")))
+}
+
+func r5FiberSend(c *fiber.Ctx) error {
+	// ruleid: go-path-traversal
+	return c.SendFile("./files/" + c.Params("name"))
+}
+
+// A gRPC method: the request message is client data.
+func (s *r5FileServer) ReadDocument(ctx context.Context, req *pb.ReadDocumentRequest) (*pb.ReadDocumentResponse, error) {
+	// ruleid: go-path-traversal
+	data, err := os.ReadFile(filepath.Join(s.root, req.GetName()))
+	if err != nil {
+		return nil, err
+	}
+	// ok: go-path-traversal
+	os.ReadFile(filepath.Join(s.root, filepath.Base(req.GetName())))
+	return &pb.ReadDocumentResponse{Data: data}, nil
+}
+
+// A container-storage (CSI) node service receives its paths from the node agent.
+func (d *r5Driver) NodeUnpublishVolume(ctx context.Context, req *csi.NodeUnpublishVolumeRequest) (*csi.NodeUnpublishVolumeResponse, error) {
+	// ok: go-path-traversal
+	os.Remove(req.GetTargetPath())
+	return &csi.NodeUnpublishVolumeResponse{}, nil
+}
+
+func (s *r5FileServer) ListDocuments(ctx context.Context, req *pb.ListDocumentsRequest) (*pb.ListDocumentsResponse, error) {
+	checkout, err := s.git.NewClient(req.GetRepoUrl())
+	if err != nil {
+		return nil, err
+	}
+	names, err := checkout.LsFiles(ctx, req.GetPattern())
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]byte{}
+	for _, name := range names {
+		// The names come from the listing of the checkout and the root from the server.
+		// ok: go-path-traversal
+		data, _ := os.ReadFile(filepath.Join(checkout.Root(), name))
+		out[name] = data
+	}
+	return &pb.ListDocumentsResponse{Files: out}, nil
+}
+
+func r5ListDir(w http.ResponseWriter, r *http.Request) {
+	// Listing a directory named by the request is itself a traversal.
+	// ruleid: go-path-traversal
+	entries, _ := os.ReadDir(filepath.Join(baseDir, r.URL.Query().Get("dir")))
+	_ = entries
+}
+
+type pendingUpload struct {
+	path string
+	done bool
+}
+
+type uploadService struct{}
+
+func (s *uploadService) startChunkedUpload(r *http.Request, label string) (string, *pendingUpload, error) {
+	f, err := os.CreateTemp("", "chunk-*")
+	if err != nil {
+		return "", nil, err
+	}
+	defer f.Close()
+	return "id", &pendingUpload{path: f.Name()}, nil
+}
+
+func (s *uploadService) lookupByName(name string) (*pendingUpload, error) {
+	return &pendingUpload{path: filepath.Join(uploadDir, name)}, nil
+}
+
+func (s *uploadService) finish(w http.ResponseWriter, r *http.Request) {
+	// the helper receives the request but returns an object whose path it generated
+	_, up, err := s.startChunkedUpload(r, r.FormValue("label"))
+	if err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	os.Remove(up.path)
+}
+
+func (s *uploadService) finishByName(w http.ResponseWriter, r *http.Request) {
+	// a lookup helper is not a creation helper: the path may come from the request
+	up, err := s.lookupByName(r.FormValue("name"))
+	if err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.Remove(up.path)
+}
+
+func spoolBody(w http.ResponseWriter, r *http.Request) {
+	// the pattern comes from the request, the generated name does not leave the directory
+	f, err := os.CreateTemp(uploadDir, "spool-*"+filepath.Ext(r.FormValue("name")))
+	if err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	defer os.Remove(f.Name())
+	dir, _ := os.MkdirTemp("", "job-"+r.FormValue("job"))
+	// ok: go-path-traversal
+	defer os.RemoveAll(dir)
+	tmp, _ := newTempFile(r.FormValue("kind"))
+	// ok: go-path-traversal
+	os.Remove(tmp)
+}
+
+func spoolNamed(w http.ResponseWriter, r *http.Request) {
+	// a fixed temporary directory joined with a request name is still a traversal
+	p := filepath.Join(os.TempDir(), r.FormValue("name"))
+	// ruleid: go-path-traversal
+	os.Remove(p)
+	q := tempPathFor(r.FormValue("name"))
+	// ruleid: go-path-traversal
+	os.Remove(q)
+}
+
+// An application's own handler context is not a known request source: what its accessors
+// return depends on the application.
+func attachmentByName(ctx *appctx.Context) {
+	// ok: go-path-traversal
+	data, _ := os.ReadFile(filepath.Join(uploadDir, ctx.PathParam("name")))
+	ctx.Write(data)
+}

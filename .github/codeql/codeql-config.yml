@@ -1,0 +1,8 @@
+# CodeQL configuration, applied to default setup through the repository
+# property github-codeql-config-file.
+#
+# rules/opengrep holds, next to each rule, an annotated test file that is
+# deliberately vulnerable: it is the input the rule must report, never code
+# that runs. Analysing those files only produces alerts by design.
+paths-ignore:
+  - rules/opengrep

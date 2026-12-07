@@ -1,0 +1,155 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-decompression-bomb
+    languages: [kotlin]
+    severity: INFO
+    message: >-
+      A decompressing stream (GZIPInputStream, InflaterInputStream,
+      ZipInputStream, a ZipFile entry, or an Apache Commons Compress
+      decompressor) is read to the end with readBytes, readText, copyTo,
+      transferTo, Files.copy or a toByteArray helper, with no limit on the
+      output size. A few kilobytes of crafted input can expand to gigabytes,
+      so whoever supplies the compressed data or the archive can exhaust the
+      memory or the disk of the process. Bound the read: use readNBytes(max)
+      or a loop over read(buffer) that stops once a running total passes your
+      limit, or wrap the stream in a BoundedInputStream, and check
+      ZipEntry.size and the number of entries before extracting an archive.
+    patterns:
+      - pattern-either:
+          - pattern: $S.readBytes()
+          - pattern: $S.readAllBytes()
+          - pattern: $S.copyTo(...)
+          - pattern: $S.transferTo($OUT)
+          - pattern: $S.buffered(...).readBytes()
+          - pattern: $S.bufferedReader(...).readText()
+          - pattern: $S.bufferedReader(...).readLines()
+          - pattern: $S.reader(...).readText()
+          - pattern: $S.reader(...).readLines()
+          - pattern: Files.copy($S, ...)
+          - pattern: IOUtils.toByteArray($S)
+          - pattern: IOUtils.toString($S, ...)
+          - pattern: IOUtils.copy($S, $OUT)
+          - pattern: IOUtils.copyLarge($S, $OUT)
+          - pattern: ByteStreams.toByteArray($S)
+          - pattern: ByteStreams.copy($S, $OUT)
+          - pattern: StreamUtils.copyToByteArray($S)
+          - pattern: StreamUtils.copyToString($S, ...)
+      - pattern-either:
+          # The receiver is the decompressor call itself.
+          - patterns:
+              - pattern-either:
+                  - pattern: $DEC(...).$M(...)
+                  - pattern: $DEC(...).$M1(...).$M(...)
+                  - pattern: $C.$M($DEC(...), ...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: ^(readBytes|readAllBytes|copyTo|transferTo|readText|readLines|copy|copyLarge|toByteArray|toString|copyToByteArray|copyToString|copyInputStreamToFile)$
+              - metavariable-regex:
+                  metavariable: $DEC
+                  regex: ^(java\.util\.zip\.)?(GZIPInputStream|InflaterInputStream|ZipInputStream|JarInputStream|GzipCompressorInputStream|BZip2CompressorInputStream|XZCompressorInputStream|LZMACompressorInputStream|ZstdCompressorInputStream|DeflateCompressorInputStream|BrotliCompressorInputStream|ZipArchiveInputStream|ZstdInputStream|BrotliInputStream)$
+          # A variable or a use/let lambda parameter holding the decompressor.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      val $S = <... $DEC(...) ...>
+                      ...
+                  - pattern-inside: |
+                      var $S = <... $DEC(...) ...>
+                      ...
+                  - pattern-inside: |
+                      val $S: $T = <... $DEC(...) ...>
+                      ...
+                  - pattern-inside: |
+                      $DEC(...).$USE { $S -> ... }
+                  - pattern-inside: |
+                      $DEC(...).$B().$USE { $S -> ... }
+                  - pattern-inside: |
+                      val $S = if ($COND) <... $DEC(...) ...> else $OTHER
+                      ...
+                  - pattern-inside: |
+                      val $S = if ($COND) $OTHER else <... $DEC(...) ...>
+                      ...
+              - metavariable-regex:
+                  metavariable: $DEC
+                  regex: ^(java\.util\.zip\.)?(GZIPInputStream|InflaterInputStream|ZipInputStream|JarInputStream|GzipCompressorInputStream|BZip2CompressorInputStream|XZCompressorInputStream|LZMACompressorInputStream|ZstdCompressorInputStream|DeflateCompressorInputStream|BrotliCompressorInputStream|ZipArchiveInputStream|ZstdInputStream|BrotliInputStream)$
+              - metavariable-regex:
+                  metavariable: $S
+                  regex: ^\w+$
+          # The implicit "it" parameter of use { } / let { }.
+          - patterns:
+              - pattern-inside: |
+                  $DEC(...).$USE { ... }
+              - metavariable-regex:
+                  metavariable: $USE
+                  regex: ^(use|let|run|also|apply)$
+              - metavariable-regex:
+                  metavariable: $DEC
+                  regex: ^(java\.util\.zip\.)?(GZIPInputStream|InflaterInputStream|ZipInputStream|JarInputStream|GzipCompressorInputStream|BZip2CompressorInputStream|XZCompressorInputStream|LZMACompressorInputStream|ZstdCompressorInputStream|DeflateCompressorInputStream|BrotliCompressorInputStream|ZipArchiveInputStream|ZstdInputStream|BrotliInputStream)$
+              - pattern-either:
+                  - pattern: it.$M(...)
+                  - pattern: it.$M1(...).$M(...)
+                  - pattern: $C.$M(it, ...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: ^(readBytes|readAllBytes|copyTo|transferTo|readText|readLines|copy|copyLarge|toByteArray|toString|copyToByteArray|copyToString|copyInputStreamToFile)$
+          # An entry of a java.util.zip.ZipFile.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      ZipFile(...).use { $ZF -> ... }
+                  - pattern-inside: |
+                      val $ZF = ZipFile(...)
+                      ...
+                  - pattern-inside: |
+                      JarFile(...).use { $ZF -> ... }
+              - pattern-either:
+                  - pattern: $ZF.getInputStream($E).$M(...)
+                  - pattern: $ZF.getInputStream($E).$M1(...).$M(...)
+                  - pattern: $C.$M($ZF.getInputStream($E), ...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: ^(readBytes|readAllBytes|copyTo|transferTo|readText|readLines|copy|copyLarge|toByteArray|toString|copyToByteArray|copyToString|copyInputStreamToFile)$
+      # The stream is wrapped in a size limit before being read.
+      - pattern-not-inside: |
+          val $S = <... BoundedInputStream(...) ...>
+          ...
+      - pattern-not-inside: |
+          val $S = <... ByteStreams.limit(...) ...>
+          ...
+      # The declared uncompressed size of the entry is checked in the same function.
+      - pattern-not-inside: |
+          fun $FN(...) {
+            ...
+            if (<... $ENTRY.size ...>) $X
+            ...
+          }
+      - pattern-not-inside: |
+          fun $FN(...): $R {
+            ...
+            if (<... $ENTRY.size ...>) $X
+            ...
+          }
+      # A resource bundled with the application is not attacker-controlled.
+      - pattern-not-inside: $DEC(<... $C.getResourceAsStream(...) ...>).$USE { ... }
+      - pattern-not-inside: |
+          val $S = <... $C.getResourceAsStream(...) ...>
+          ...
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+        - "**/test/**"
+        - "*Test.kt"
+        - "*Tests.kt"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/InputStream.html#readNBytes(int)
+        - https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.io/

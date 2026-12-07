@@ -1,0 +1,85 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-weak-tls-config
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      The TLS configuration allows obsolete protocol versions or weak cipher
+      suites: an SSLv2, SSLv3, TLS 1.0 or TLS 1.1 method or minimum version,
+      a libcurl CURLOPT_SSLVERSION at or below TLS 1.1, or a cipher list
+      that enables NULL, anonymous, export, RC4, DES, MD5 or LOW ciphers or
+      drops the security level to 0. These versions and suites have
+      practical attacks (POODLE, BEAST, Sweet32, RC4 biases, downgrade to
+      export keys) that let a network attacker decrypt or tamper with the
+      traffic. Use TLS_method() / TLS_client_method() / TLS_server_method()
+      with SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION),
+      CURL_SSLVERSION_TLSv1_2 or later, and the library's default cipher
+      list (or "HIGH:!aNULL:!MD5").
+    pattern-either:
+      - pattern: SSLv2_method(...)
+      - pattern: SSLv2_client_method(...)
+      - pattern: SSLv2_server_method(...)
+      - pattern: SSLv3_method(...)
+      - pattern: SSLv3_client_method(...)
+      - pattern: SSLv3_server_method(...)
+      - pattern: TLSv1_method(...)
+      - pattern: TLSv1_client_method(...)
+      - pattern: TLSv1_server_method(...)
+      - pattern: TLSv1_1_method(...)
+      - pattern: TLSv1_1_client_method(...)
+      - pattern: TLSv1_1_server_method(...)
+      - pattern: DTLSv1_method(...)
+      - pattern: DTLSv1_client_method(...)
+      - pattern: DTLSv1_server_method(...)
+      - pattern: wolfSSLv3_client_method(...)
+      - pattern: wolfSSLv3_server_method(...)
+      - pattern: wolfTLSv1_client_method(...)
+      - pattern: wolfTLSv1_server_method(...)
+      - pattern: wolfTLSv1_1_client_method(...)
+      - pattern: wolfTLSv1_1_server_method(...)
+      - patterns:
+          - pattern-either:
+              - pattern: SSL_CTX_set_min_proto_version($C, $VER)
+              - pattern: SSL_set_min_proto_version($C, $VER)
+          - metavariable-regex:
+              metavariable: $VER
+              regex: ^(SSL2_VERSION|SSL3_VERSION|TLS1_VERSION|TLS1_1_VERSION|DTLS1_VERSION)$
+      - patterns:
+          - pattern: curl_easy_setopt($H, CURLOPT_SSLVERSION, $VER)
+          - metavariable-regex:
+              metavariable: $VER
+              regex: ^\(?(long)?\)?\s*CURL_SSLVERSION_(SSLv2|SSLv3|TLSv1|TLSv1_0|TLSv1_1)L?$
+      - patterns:
+          - pattern: mbedtls_ssl_conf_min_version($C, MBEDTLS_SSL_MAJOR_VERSION_3, $MINOR)
+          - metavariable-regex:
+              metavariable: $MINOR
+              regex: ^MBEDTLS_SSL_MINOR_VERSION_[012]$
+      - patterns:
+          - pattern-either:
+              - pattern: SSL_CTX_set_cipher_list($C, $LIST)
+              - pattern: SSL_set_cipher_list($C, $LIST)
+              - pattern: wolfSSL_CTX_set_cipher_list($C, $LIST)
+              - pattern: curl_easy_setopt($H, CURLOPT_SSL_CIPHER_LIST, $LIST)
+          - metavariable-regex:
+              metavariable: $LIST
+              regex: '^"(.*[:, +])?(eNULL|NULL|aNULL|ADH|AECDH|EXPORT|EXP|EXPORT40|EXPORT56|LOW|RC4|DES|RC2|MD5|@SECLEVEL=0)([:, @"-]|$)'
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/testing/**"
+        - "**/unittest/**"
+        - "**/fuzz/**"
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+        - https://docs.openssl.org/master/man3/SSL_CTX_set_min_proto_version/
+      technology: [openssl, wolfssl, libcurl, mbedtls]

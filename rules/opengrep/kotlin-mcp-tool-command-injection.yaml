@@ -1,0 +1,132 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-mcp-tool-command-injection
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool call (the CallToolRequest of a Kotlin SDK
+      addTool handler, or a parameter of a Spring AI or LangChain4j @Tool
+      function) decides the program that ProcessBuilder or Runtime.exec runs,
+      or the script a shell runs with sh -c. Tool arguments are written by
+      the language model, so a prompt injection in the conversation or in any
+      document, issue or web page the model reads can choose them and run any
+      command on the host with the server's rights. Run a fixed program with
+      ProcessBuilder("git", "log", "--", value) so the value stays one
+      argument, check it against an allowlist first, and never build a
+      sh -c string or a single exec string from it.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # MCP Kotlin SDK: the CallToolRequest given to an addTool handler.
+              - pattern: |
+                  $S.addTool(...) { $P -> ... }
+              - pattern: |
+                  addTool(...) { $P -> ... }
+              # Spring AI @Tool / @McpTool and LangChain4j @Tool functions:
+              # the model fills every parameter.
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          @$ANN(...)
+                          fun $M(..., $P: $T, ...): $R { ... }
+                      - pattern: |
+                          @$ANN(...)
+                          fun $M(..., $P: $T, ...) { ... }
+                      - pattern: |
+                          @$ANN(...)
+                          fun $M(..., $P: $T, ...) = $E
+                  - metavariable-regex:
+                      metavariable: $ANN
+                      regex: ^(Tool|McpTool)$
+                  - metavariable-regex:
+                      metavariable: $T
+                      regex: ^(?!(Int|Long|Short|Byte|Double|Float|Boolean|Char|UInt|ULong|BigDecimal|BigInteger|UUID|Instant|LocalDate|LocalDateTime|Duration|ToolContext|McpSyncServerExchange|McpAsyncServerExchange|McpTransportContext)\??$)
+          - focus-metavariable: $P
+      # The implicit parameter of a one-argument handler.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $S.addTool(...) { ... }
+              - pattern-inside: |
+                  addTool(...) { ... }
+          - pattern: it.arguments
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.toInt()
+              - pattern: $X.toLong()
+              - pattern: $X.toIntOrNull()
+              - pattern: $X.toLongOrNull()
+              - pattern: $X.toDouble()
+              - pattern: $X.toBoolean()
+              - pattern: $X.jsonPrimitive.int
+              - pattern: $X.jsonPrimitive.long
+              - pattern: $X.jsonPrimitive.double
+              - pattern: $X.jsonPrimitive.boolean
+              - pattern: $X.jsonPrimitive.intOrNull
+              - pattern: $X.jsonPrimitive.booleanOrNull
+              - pattern: $X?.jsonPrimitive?.int
+              - pattern: $X?.jsonPrimitive?.long
+              - pattern: $X?.jsonPrimitive?.double
+              - pattern: $X?.jsonPrimitive?.boolean
+              - pattern: $X?.jsonPrimitive?.intOrNull
+              - pattern: $X?.jsonPrimitive?.booleanOrNull
+              - pattern: $X?.toIntOrNull()
+              - pattern: $X?.toInt()
+              - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.contains($X)
+              - pattern: $X in $LIST
+              - pattern: $X !in $LIST
+              - pattern: $X.matches($RE)
+              - pattern: $RE.matches($X)
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[\w.]+$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Runtime.getRuntime().exec($CMD, ...)
+          - metavariable-regex:
+              metavariable: $CMD
+              regex: ^(?!arrayOf\()
+          - focus-metavariable: $CMD
+      - patterns:
+          - pattern-either:
+              - pattern: arrayOf($SH, $FLAG, $SCRIPT, ...)
+              - pattern: listOf($SH, $FLAG, $SCRIPT, ...)
+              - pattern: mutableListOf($SH, $FLAG, $SCRIPT, ...)
+              - pattern: arrayListOf($SH, $FLAG, $SCRIPT, ...)
+              - pattern: ProcessBuilder($SH, $FLAG, $SCRIPT, ...)
+              - pattern: $PB.command($SH, $FLAG, $SCRIPT, ...)
+          - metavariable-regex:
+              metavariable: $SH
+              regex: ^"(/usr)?(/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)"$
+          - metavariable-regex:
+              metavariable: $FLAG
+              regex: ^"(-c|/c|/C|-Command)"$
+          - focus-metavariable: $SCRIPT
+      - patterns:
+          # Two arguments at least: a single argument is usually a list
+          # variable, whose tainted element may be a plain argument.
+          - pattern: ProcessBuilder($PROG, $ARG, ...)
+          - focus-metavariable: $PROG
+          - metavariable-regex:
+              metavariable: $PROG
+              regex: ^(?!"[^"$]*"$)(?!listOf\()(?!arrayOf\()
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.0"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+      technology: [mcp, spring-ai, langchain4j]

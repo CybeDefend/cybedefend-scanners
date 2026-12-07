@@ -1,0 +1,369 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-tainted-ldap-injection
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Request input is built into an LDAP search filter or distinguished name
+      (ldap_search, ldap_list, ldap_read, ldap_bind, or a Symfony Ldap query).
+      Characters such as * ( ) & | and \ change the filter, so an attacker lists
+      other entries, reads attributes or bypasses a login that checks the filter
+      result. Escape each value with ldap_escape(value, '', LDAP_ESCAPE_FILTER)
+      for filters or LDAP_ESCAPE_DN for names (Symfony: ldap->escape()).
+    mode: taint
+    options:
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: $_GET
+          - pattern: $_POST
+          - pattern: $_REQUEST
+          - pattern: $_COOKIE
+          - pattern: file_get_contents('php://input')
+          - pattern: file_get_contents("php://input")
+          - pattern: getallheaders()
+          - pattern: apache_request_headers()
+          - pattern: filter_input($TYPE, $NAME)
+          - pattern: filter_input($TYPE, $NAME, FILTER_UNSAFE_RAW, ...)
+          - pattern: filter_input($TYPE, $NAME, FILTER_DEFAULT, ...)
+          - pattern: Request::input(...)
+          - pattern: Request::get(...)
+          - pattern: Request::query(...)
+          - pattern: Request::post(...)
+          - pattern: Request::all(...)
+          - pattern: Request::only(...)
+          - pattern: Request::except(...)
+          - pattern: Request::cookie(...)
+          - pattern: Request::header(...)
+          - pattern: Request::getContent(...)
+          - pattern: Input::get(...)
+          - pattern: Input::all(...)
+          - pattern: request($KEY, ...)
+          - pattern: $UPLOAD->getClientOriginalName()
+          - pattern: $this->input->raw_input_stream
+      # WordPress query vars, except the core ones WP_Query reduces to numbers.
+      - patterns:
+          - pattern: get_query_var($QV, ...)
+          - metavariable-regex:
+              metavariable: $QV
+              regex: ^(?!["'](m|year|monthnum|day|hour|minute|second|w|p|page_id|paged|page|cpage|cat|author|attachment_id|subpost_id|posts_per_page|preview_id|comments_per_page)["']$)
+      - patterns:
+          - pattern: $this->input->$IM(...)
+          - metavariable-regex:
+              metavariable: $IM
+              regex: ^(get|post|cookie|get_post|post_get|request_headers|get_request_header|input_stream|user_agent)$
+      - patterns:
+          - pattern: $this->params()->$PM(...)
+          - metavariable-regex:
+              metavariable: $PM
+              regex: ^(fromQuery|fromPost|fromRoute|fromHeader|fromFiles)$
+      - patterns:
+          - pattern: $FS->$FM(...)
+          - metavariable-regex:
+              metavariable: $FM
+              regex: ^(getValue|getValues|getUserInput)$
+          - metavariable-regex:
+              metavariable: $FS
+              regex: ^\$(form_state|formState)$
+      - patterns:
+          - pattern: $R->getAttribute($ATTR, ...)
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: (?i)^['"](?!.*(user|session|route|identity|auth|token|csrf|locale|lang|flash|tenant|account|member|principal|jwt|claim|middleware|handler|context|client|^_|ip['"]))[\w.-]+['"]$
+          - metavariable-regex:
+              metavariable: $R
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|Yii::\$app->request|Yii::\$app->getRequest\(\))$'
+      - patterns:
+          - pattern: $_FILES[$FIELD][$PART]
+          - metavariable-regex:
+              metavariable: $PART
+              regex: ^['"](name|type|full_path)['"]$
+      - patterns:
+          - pattern: $_SERVER[$KEY]
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^['"](HTTP_[A-Z0-9_]+|REQUEST_URI|QUERY_STRING|PHP_SELF|PATH_INFO|ORIG_PATH_INFO|PATH_TRANSLATED)['"]$
+      - patterns:
+          - pattern-either:
+              - pattern: $R->$BAG->get(...)
+              - pattern: $R->$BAG->all(...)
+              - pattern: $R->$BAG->getString(...)
+          - metavariable-regex:
+              metavariable: $BAG
+              regex: ^(query|request|cookies|headers|files)$
+          - metavariable-regex:
+              metavariable: $R
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|Yii::\$app->request|Yii::\$app->getRequest\(\))$'
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $R->$RM(...)
+                  - metavariable-regex:
+                      metavariable: $RM
+                      regex: ^(get|getContent|toArray|getPayload|getQueryString|input|query|post|all|only|except|cookie|header|string|str|json|collect|getQueryParams|getParsedBody|getCookieParams|getHeaderLine|getHeader|getBody|getQueryParam|getParsedBodyParam|getParam|getParams|get_param|get_params|get_json_params|get_body_params|get_query_params|get_url_params|get_file_params|get_body|get_header|get_headers|getGet|getPost|getVar|getJSON|getJsonVar|getRawInput|getRawInputVar|getPostGet|getGetPost|getCookie|getQuery|getData|getBodyParams|getBodyParam|getRawBody|getReferrer)$
+              - pattern: $R->route($ROUTEKEY, ...)
+              - pattern: $R->getBody()->getContents()
+              - pattern: (string) $R->getBody()
+          - metavariable-regex:
+              metavariable: $R
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|request\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|Yii::\$app->request|Yii::\$app->getRequest\(\))$'
+      - patterns:
+          - pattern-either:
+              - pattern-inside: function $FUNC(..., Request $R, ...) { ... }
+              - pattern-inside: function $FUNC(..., \Illuminate\Http\Request $R, ...) { ... }
+          - pattern: $R->$PROP
+          - pattern-not-inside: $R->$PROP(...)
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(?!(server|attributes|files|session)$)\w+$
+    pattern-propagators:
+      - patterns:
+          - pattern: $CALL
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: (?s)^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)\s*\(
+          - metavariable-pattern:
+              metavariable: $CALL
+              patterns:
+                - pattern: $FN(..., $FROM, ...)
+                - metavariable-regex:
+                    metavariable: $FN
+                    regex: ^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)$
+                - pattern-not-inside: intval(...)
+                - pattern-not-inside: floatval(...)
+                - pattern-not-inside: absint(...)
+                - pattern-not-inside: boolval(...)
+                - pattern-not-inside: sanitize_key(...)
+                - pattern-not-inside: sanitize_title(...)
+                - pattern-not-inside: sanitize_file_name(...)
+                - pattern-not-inside: sanitize_email(...)
+                - pattern-not-inside: sanitize_user(...)
+                - pattern-not-inside: esc_html(...)
+                - pattern-not-inside: esc_attr(...)
+                - pattern-not-inside: esc_url(...)
+                - pattern-not-inside: esc_sql(...)
+                - pattern-not-inside: esc_js(...)
+                - pattern-not-inside: htmlspecialchars(...)
+                - pattern-not-inside: htmlentities(...)
+                - pattern-not-inside: basename(...)
+                - pattern-not-inside: escapeshellarg(...)
+                - pattern-not-inside: escapeshellcmd(...)
+                - pattern-not-inside: ldap_escape(...)
+                - pattern-not-inside: preg_quote(...)
+                - pattern-not-inside: md5(...)
+                - pattern-not-inside: sha1(...)
+                - pattern-not-inside: hash(...)
+                - pattern-not-inside: crc32(...)
+                - pattern-not-inside: count(...)
+                - pattern-not-inside: strlen(...)
+                - pattern-not-inside: is_numeric(...)
+                - pattern-not-inside: in_array(...)
+                - pattern-not-inside: urlencode(...)
+                - pattern-not-inside: rawurlencode(...)
+                - pattern-not-inside: http_build_query(...)
+                - pattern-not-inside: e(...)
+        from: $FROM
+        to: $CALL
+      - patterns:
+          - pattern: $CALL
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: (?s)^(apply_filters|remove_query_arg)\s*\(
+          - metavariable-pattern:
+              metavariable: $CALL
+              pattern-either:
+                - pattern: apply_filters($HOOK, $FROM, ...)
+                - pattern: remove_query_arg($KEYS, $FROM)
+        from: $FROM
+        to: $CALL
+      - patterns:
+          - pattern: $CALL
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: (?s)^(apply_filters|remove_query_arg)\s*\(
+          - metavariable-pattern:
+              metavariable: $CALL
+              patterns:
+                - pattern-either:
+                    - pattern: apply_filters($HOOK, $INNER(..., $FROM, ...), ...)
+                    - pattern: remove_query_arg($KEYS, $INNER(..., $FROM, ...))
+                - metavariable-regex:
+                    metavariable: $INNER
+                    regex: ^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)$
+        from: $FROM
+        to: $CALL
+      - patterns:
+          - pattern: $CALL
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: (?s)^.*->(trim|lower|upper|title|replace|append|prepend|toString|value|get|first|all|toArray|implode|join|explode|substr|limit|finish|start|after|before|between)\s*\(.*\)$
+          - metavariable-pattern:
+              metavariable: $CALL
+              patterns:
+                - pattern: $FROM->$METHOD(...)
+                - metavariable-regex:
+                    metavariable: $METHOD
+                    regex: ^(trim|lower|upper|title|replace|append|prepend|toString|value|get|first|all|toArray|implode|join|explode|substr|limit|finish|start|after|before|between)$
+        from: $FROM
+        to: $CALL
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: intval(...)
+          - pattern: floatval(...)
+          - pattern: boolval(...)
+          - pattern: absint(...)
+          - pattern: (int) $X
+          - pattern: (integer) $X
+          - pattern: (float) $X
+          - pattern: (double) $X
+          - pattern: (bool) $X
+          - pattern: (boolean) $X
+          - pattern: count(...)
+          - pattern: strlen(...)
+          - pattern: md5(...)
+          - pattern: sha1(...)
+          - pattern: hash(...)
+          - pattern: crc32(...)
+          - pattern: number_format(...)
+          - pattern: isset(...)
+          - pattern: empty(...)
+          - pattern: filter_var($V, FILTER_VALIDATE_INT, ...)
+          - pattern: filter_var($V, FILTER_VALIDATE_FLOAT, ...)
+          - pattern: filter_var($V, FILTER_VALIDATE_BOOLEAN, ...)
+          - pattern: filter_var($V, FILTER_VALIDATE_BOOL, ...)
+          - pattern: array_map('intval', ...)
+          - pattern: array_map('absint', ...)
+      - patterns:
+          - pattern: $MAP[$KEY]
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^\$
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: (?i)^(?!\$_|\$(data|input|inputs|params|parameters|query|request|req|args|post|get|fields|values|payload|body|form|attributes|options|row|item)$)(\$\w+|\$this->\w+|self::\$?\w+|static::\$?\w+|[A-Z][A-Z0-9_]*)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: is_numeric($X)
+              - pattern: ctype_digit($X)
+              - pattern: ctype_alnum($X)
+              - pattern: ctype_alpha($X)
+              - pattern: ctype_xdigit($X)
+              - pattern: in_array($X, ...)
+              - pattern: array_key_exists($X, ...)
+              - pattern: preg_match($RE, $X, ...)
+              - pattern: Uuid::isValid($X)
+          - focus-metavariable: $X
+      # The same validators as a later operand when the first operand tests the
+      # same value (isset($x) && ctype_digit($x), !is_string($x) || !in_array($x, ...)).
+      # By side effect, so an "exit unless valid" guard covers the code after it.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $G($X) && $CHK($X, ...)
+              - pattern: "!$G($X) || !$CHK($X, ...)"
+              - pattern: isset($X) && $CHK($X, ...)
+              - pattern: "!isset($X) || !$CHK($X, ...)"
+              - pattern: "!empty($X) && $CHK($X, ...)"
+              - pattern: empty($X) || !$CHK($X, ...)
+              - pattern: $X && $CHK($X, ...)
+              - pattern: "!$X || !$CHK($X, ...)"
+              - pattern: $X != $V && $CHK($X, ...)
+              - pattern: $X !== $V && $CHK($X, ...)
+              - pattern: $X == $V || !$CHK($X, ...)
+              - pattern: $X === $V || !$CHK($X, ...)
+          - metavariable-regex:
+              metavariable: $CHK
+              regex: ^(is_numeric|ctype_digit|ctype_alnum|ctype_alpha|ctype_xdigit|in_array|array_key_exists)$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $G($X) && preg_match($RE, $X, ...)
+              - pattern: "!$G($X) || !preg_match($RE, $X, ...)"
+              - pattern: "!$G($X) || preg_match($RE, $X, ...) !== 1"
+              - pattern: isset($X) && preg_match($RE, $X, ...)
+              - pattern: "!isset($X) || !preg_match($RE, $X, ...)"
+              - pattern: "!empty($X) && preg_match($RE, $X, ...)"
+              - pattern: empty($X) || !preg_match($RE, $X, ...)
+              - pattern: $X && preg_match($RE, $X, ...)
+              - pattern: "!$X || !preg_match($RE, $X, ...)"
+              - pattern: $X != $V && preg_match($RE, $X, ...)
+              - pattern: $X !== $V && preg_match($RE, $X, ...)
+              - pattern: $X == $V || !preg_match($RE, $X, ...)
+              - pattern: $X === $V || !preg_match($RE, $X, ...)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?s)^(?!["'])|.*(\$|\\[zZ])[^\w\s'"]\w*["']$
+          - focus-metavariable: $X
+      # A validator the by-side-effect entry above cannot cover: a later operand
+      # of the condition, or a request value read again after being checked in
+      # place (a source matches afresh at each read). Only the guarded branch
+      # is covered: an "exit unless valid" guard followed by the use would need
+      # a statement-sequence pattern, too slow on large files.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $LEFT && $CHK($X, ...) ...>) { ... } else { ... }
+              - pattern-inside: |
+                  if ($CHK($X, ...)) { ... } else { ... }
+              - pattern-inside: |
+                  if (!$CHK($X, ...)) { ... } else { ... }
+              - pattern-inside: |
+                  $CHK($X, ...) ? $THEN : $ELSE
+          - metavariable-regex:
+              metavariable: $CHK
+              regex: ^(is_numeric|ctype_digit|ctype_alnum|ctype_alpha|ctype_xdigit|in_array|array_key_exists)$
+          - pattern: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $LEFT && preg_match($RE, $X, ...) ...>) { ... } else { ... }
+              - pattern-inside: |
+                  if (preg_match($RE, $X, ...)) { ... } else { ... }
+              - pattern-inside: |
+                  if (!preg_match($RE, $X, ...)) { ... } else { ... }
+          # A pattern written in place counts only when it is anchored at the end:
+          # a scheme or prefix test is not a validation of the whole value.
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?s)^(?!["'])|.*(\$|\\[zZ])[^\w\s'"]\w*["']$
+          - pattern: $X
+      - pattern-either:
+          - pattern: ldap_escape(...)
+          - pattern: $L->escape(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: ldap_search($C, $BASE, $F, ...)
+              - pattern: ldap_list($C, $BASE, $F, ...)
+              - pattern: ldap_read($C, $BASE, $F, ...)
+          - focus-metavariable: $F
+      - patterns:
+          - pattern-either:
+              - pattern: ldap_search($C, $F, ...)
+              - pattern: ldap_list($C, $F, ...)
+              - pattern: ldap_read($C, $F, ...)
+              - pattern: ldap_bind($C, $F, ...)
+          - focus-metavariable: $F
+      - patterns:
+          - pattern-either:
+              - pattern: $L->query($BASE, $F, ...)
+              - pattern: $L->query($F, ...)
+              - pattern: $L->bind($F, ...)
+          - metavariable-regex:
+              metavariable: $L
+              regex: (?i).*ldap\w*$
+          - focus-metavariable: $F
+    metadata:
+      cwe:
+        - "CWE-90: Improper Neutralization of Special Elements used in an LDAP Query ('LDAP Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/90.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html
+        - https://www.php.net/manual/en/function.ldap-escape.php
+      technology: [php, symfony]

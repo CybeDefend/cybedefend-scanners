@@ -1,0 +1,75 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-phoenix-heex-raw-output
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      A Phoenix template marks a value as safe HTML with raw/1 or a
+      {:safe, value} tuple: an assign, a variable, a field of a record, a
+      string that interpolates one, JSON encoded without the html_safe escape
+      option, or Markdown converted to HTML. Phoenix then writes it to the
+      page without escaping, so if any part of the value was typed by a user
+      (a review, a profile field, an error message that repeats the input)
+      its markup runs as script in the browser of every visitor: stored or
+      reflected cross-site scripting. Output the value without raw so the
+      template escapes it, clean rich text with an HTML sanitizer
+      (HtmlSanitizeEx) before raw, and encode JSON for a script block with
+      Jason.encode!(value, escape: :html_safe).
+    # HEEx and EEx templates are not parsed as Elixir, so they are matched as
+    # text: raw value / raw(value) inside an EEx tag, {raw(value)} in a HEEx
+    # body or attribute (also inside ~H sigils of .ex files), value |> raw(),
+    # and {:safe, value} written in a tag. The value is kept when it is data
+    # (an assign, a variable, a field access), an interpolated string, JSON
+    # encoded without escape:, or Earmark output. Calls of other functions
+    # (gettext, a sanitizer, a view helper) and literals are left out.
+    paths:
+      include:
+        - "*.heex"
+        - "*.eex"
+        - "*.leex"
+        - "*.ex"
+      # Templates of formats where no HTML is rendered, code generators, tests.
+      exclude:
+        - "*.text.eex"
+        - "*.txt.eex"
+        - "*.json.eex"
+        - "*.xml.eex"
+        - "*.md.eex"
+        - "*.ex.eex"
+        - "*.exs.eex"
+        - "*.yml.eex"
+        - "*.sh.eex"
+        - "**/priv/templates/**"
+        - "**/test/**"
+        - "**/deps/**"
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-regex: '(?:(?<![.\w])|(?<=Phoenix\.HTML\.))raw[ (]\s*(?P<V>(?:[^%\n<]|%(?!>)|<(?!%))+)(?=(?:[^%<]|%(?!>)|<(?!%))*%>)'
+              - pattern-regex: '(?<![%\w#$])\{\s*(?:Phoenix\.HTML\.)?raw\(\s*(?P<V>[^\n]+)'
+          - metavariable-regex:
+              metavariable: $V
+              regex: '^(?:@?[a-z_]\w*(?:\.[a-z_]\w*[?!]?|\[[^\]\n]*\])*(?<![?!])(?<!\.id)(?<!_id)(?<!_count)(?:\s*\|\|\s*"[^"\n]*")?(?![\w(\[.])(?!\s*(?:\|>|<>|\+\+|\?))|(?:Jason|Poison|JSON)\.encode(?:!|_to_iodata!)?\((?![^\n]*\bescape:)|Earmark\.as_html!?\(|"[^"\n]*#\{[^"\n]*")'
+      - patterns:
+          - pattern-regex: '(?:<%=|(?<![%\w#$])\{)\s*(?P<P>[^|\n{}]+?)\s*\|>\s*(?:Phoenix\.HTML\.)?raw\b'
+          - metavariable-regex:
+              metavariable: $P
+              regex: '^(?:@?[a-z_]\w*(?:\.[a-z_]\w*[?!]?|\[[^\]\n]*\])*(?<![?!])(?<!\.id)(?<!_id)(?<!_count)$|(?:Jason|Poison|JSON)\.encode(?:!|_to_iodata!)?\((?![^\n]*\bescape:))'
+      - patterns:
+          - pattern-regex: '(?:<%=|(?<![%\w#$])\{)\s*\{:safe,\s*(?P<T>[^\n]+)'
+          - metavariable-regex:
+              metavariable: $T
+              regex: '^@?[a-z_]\w*(?:\.[a-z_]\w*[?!]?|\[[^\]\n]*\])*(?<![?!])(?<!\.id)(?<!_id)(?<!_count)\s*\}\s*(?:\}|%>)'
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: LOW
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://hexdocs.pm/phoenix_html/Phoenix.HTML.html#raw/1
+        - https://hexdocs.pm/jason/Jason.html#encode/2
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+      technology: [phoenix, phoenix_html]

@@ -1,0 +1,40 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rsa-weak-key-size
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      An RSA key shorter than 2048 bits is generated. Keys of 1024 bits and
+      less are within reach of well-funded attackers, who can then forge
+      signatures or decrypt data protected with the key. Generate at least 2048
+      bits (3072 for keys that must stay safe beyond 2030), for example
+      OpenSSL::PKey::RSA.new(3072), or use an elliptic-curve key.
+    patterns:
+      - pattern-either:
+          - pattern: OpenSSL::PKey::RSA.new($BITS, ...)
+          - pattern: OpenSSL::PKey::RSA.generate($BITS, ...)
+          - pattern: 'OpenSSL::PKey.generate_key("RSA", rsa_keygen_bits: $BITS)'
+      - metavariable-regex:
+          metavariable: $BITS
+          regex: ^\d+$
+      - metavariable-comparison:
+          metavariable: $BITS
+          comparison: int($BITS) < 2048
+    # Test suites set this on purpose (to test the rejection of the weak setting).
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://docs.ruby-lang.org/en/master/OpenSSL/PKey/RSA.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [ruby, openssl]

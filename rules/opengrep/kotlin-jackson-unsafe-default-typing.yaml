@@ -1,0 +1,42 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-jackson-unsafe-default-typing
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      This Jackson ObjectMapper enables global default typing
+      (enableDefaultTyping, or activateDefaultTyping with
+      LaissezFaireSubTypeValidator), so JSON input can name the JVM class to
+      instantiate. If the mapper ever reads JSON an attacker can influence, they
+      send a known gadget class and get code execution or file and network
+      access on the server during deserialization. Remove default typing and
+      model polymorphism with @JsonTypeInfo(use = JsonTypeInfo.Id.NAME) and
+      @JsonSubTypes on a sealed base class, or activate typing with a
+      BasicPolymorphicTypeValidator that allows only your own packages.
+    patterns:
+      - pattern-either:
+          - pattern: $M.enableDefaultTyping(...)
+          - pattern: enableDefaultTyping(...)
+          - pattern: $M.enableDefaultTypingAsProperty(...)
+          - pattern: enableDefaultTypingAsProperty(...)
+          - pattern: $M.activateDefaultTyping(LaissezFaireSubTypeValidator.instance, ...)
+          - pattern: activateDefaultTyping(LaissezFaireSubTypeValidator.instance, ...)
+          - pattern: $M.activateDefaultTyping(LaissezFaireSubTypeValidator(), ...)
+          - pattern: activateDefaultTyping(LaissezFaireSubTypeValidator(), ...)
+          - pattern: $M.activateDefaultTypingAsProperty(LaissezFaireSubTypeValidator.instance, ...)
+          - pattern: activateDefaultTypingAsProperty(LaissezFaireSubTypeValidator.instance, ...)
+          - pattern: $M.activateDefaultTyping(ptv = LaissezFaireSubTypeValidator.instance, ...)
+          - pattern: ObjectMapper.DefaultTypeResolverBuilder(..., LaissezFaireSubTypeValidator.instance, ...)
+      - pattern-not: SecurityJackson2Modules.enableDefaultTyping(...)
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://github.com/FasterXML/jackson-docs/wiki/JacksonPolymorphicDeserialization
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html#java
+      technology: [kotlin, jackson]

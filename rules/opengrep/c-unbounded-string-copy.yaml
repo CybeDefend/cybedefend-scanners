@@ -1,0 +1,75 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-unbounded-string-copy
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      strcpy(), strcat(), stpcpy() or sprintf() with a "%s" conversion
+      copies a string whose length is not known here into a fixed-size
+      array, and the function does not check its length first. When that
+      string is longer than expected (a long file name, a header, a field
+      from a file) the copy runs past the end of the array and corrupts the
+      stack, which can be exploited to run code. Use the bounded form and
+      handle truncation: snprintf(buf, sizeof buf, "%s", src) and check its
+      return value, strlcpy()/strlcat() where available, or a std::string in
+      C++.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $CPY($DST, $SRC)
+              - metavariable-regex:
+                  metavariable: $CPY
+                  regex: ^(std::)?(strcpy|strcat|stpcpy|wcscpy|wcscat)$
+          - patterns:
+              - pattern: $SPR($DST, $FMT, ..., $SRC, ...)
+              - metavariable-regex:
+                  metavariable: $SPR
+                  regex: ^(std::)?sprintf$
+              - metavariable-regex:
+                  metavariable: $FMT
+                  regex: '^"(.*[^%])?(%%)*%[-+ #0]*[0-9]*s'
+          - patterns:
+              - pattern: vsprintf($DST, $SRC, ...)
+      - pattern-either:
+          - pattern-inside: |
+              $DT $DST[$DN];
+              ...
+          - pattern-inside: |
+              $DT $DST[$DN] = $DINIT;
+              ...
+      - metavariable-regex:
+          metavariable: $SRC
+          regex: ^(?!(L|u8|u|U)?")(?![A-Z][A-Z0-9_]*$)(?!.*\?\s*"[^"]*"\s*:\s*"[^"]*"\s*$)
+      - pattern-not-inside: |
+          <... strlen($SRC) ...>;
+          ...
+      - pattern-not-inside: |
+          $LT $LEN = <... strlen($SRC) ...>;
+          ...
+      - pattern-not-inside: |
+          if (<... strlen($SRC) ...>) $BODY;
+          ...
+      - pattern-not-inside: |
+          if (<... strlen($SRC) ...>) $BODY; else $ELSE;
+          ...
+      - pattern-not-inside: |
+          if (<... strlen($SRC) ...>) { ... }
+      - pattern-not-inside: |
+          if (<... strlen($SRC) ...>) { ... } else { ... }
+      - pattern-not-inside: |
+          $ST $SRC[$DN];
+          ...
+      - pattern-not-inside: |
+          $ST $SRC[$DN] = $SINIT;
+          ...
+    metadata:
+      cwe:
+        - "CWE-120: Buffer Copy without Checking Size of Input ('Classic Buffer Overflow')"
+        - "CWE-676: Use of Potentially Dangerous Function"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.6"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/120.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/STR31-C.+Guarantee+that+storage+for+strings+has+sufficient+space+for+character+data+and+the+null+terminator

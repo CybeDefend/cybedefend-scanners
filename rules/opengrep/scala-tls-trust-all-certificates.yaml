@@ -1,0 +1,46 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-tls-trust-all-certificates
+    languages: [scala]
+    severity: ERROR
+    message: >-
+      This code accepts every TLS server certificate: an X509TrustManager whose
+      checkServerTrusted does nothing, Netty's InsecureTrustManagerFactory, an
+      Apache HttpClient trust-all strategy, or Lightbend ssl-config with
+      acceptAnyCertificate enabled (the setting behind Play WS and Akka HTTP
+      clients). Anyone on the network path can present their own certificate,
+      read the traffic, steal credentials and tokens, and change responses.
+      Use the platform's default trust managers; to trust a private CA, load it
+      into a KeyStore and build an SSLContext from a TrustManagerFactory
+      initialised with that KeyStore.
+    pattern-either:
+      - pattern: |
+          def checkServerTrusted(...): Unit = {}
+      - pattern: |
+          def checkServerTrusted(...): Unit = ()
+      - pattern: |
+          def checkServerTrusted(...) = {}
+      - pattern: |
+          def checkServerTrusted(...) = ()
+      - pattern: |
+          override def checkServerTrusted(...): Unit = {}
+      - pattern: |
+          override def checkServerTrusted(...): Unit = ()
+      - pattern: InsecureTrustManagerFactory.INSTANCE
+      - pattern: TrustAllStrategy.INSTANCE
+      - pattern: new TrustAllStrategy()
+      - pattern: new TrustSelfSignedStrategy()
+      - pattern: $L.withAcceptAnyCertificate(true)
+      - pattern: $L.copy(..., acceptAnyCertificate = true, ...)
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+        - https://lightbend.github.io/ssl-config/LooseSSL.html
+      technology: [scala, tls]

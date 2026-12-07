@@ -1,0 +1,64 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-partial-path-traversal
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A path is checked to be inside a base directory by comparing two
+      canonical or absolute path strings with startsWith, and the base has no
+      trailing separator. The string "/srv/data-private/x" starts with
+      "/srv/data", so a file name such as "../data-private/x" passes the check
+      and reaches a sibling directory whose name begins with the base name
+      (archive extraction, upload and download handlers are the usual places).
+      Compare paths, not strings: target.toPath().normalize().startsWith(base
+      .toPath()) on java.nio.file.Path works per path segment, or append
+      File.separator to the canonical base before calling startsWith.
+    patterns:
+      - pattern-either:
+          - pattern: $TARGET.$GETPATH().startsWith($BASE.$GETPATH2())
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $BASEPATH = $BASE.$GETPATH2();
+                      ...
+                  - pattern-inside: |
+                      String $BASEPATH = $BASE.$GETPATH2();
+                      ...
+              - pattern-either:
+                  - pattern: $TARGET.$GETPATH().startsWith($BASEPATH)
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $TARGETPATH = $TARGET.$GETPATH();
+                              ...
+                          - pattern-inside: |
+                              String $TARGETPATH = $TARGET.$GETPATH();
+                              ...
+                      - pattern: $TARGETPATH.startsWith($BASEPATH)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $TARGETPATH = $TARGET.$GETPATH();
+                      ...
+                  - pattern-inside: |
+                      String $TARGETPATH = $TARGET.$GETPATH();
+                      ...
+              - pattern: $TARGETPATH.startsWith($BASE.$GETPATH2())
+      - metavariable-regex:
+          metavariable: $GETPATH
+          regex: ^(getCanonicalPath|getAbsolutePath)$
+      - metavariable-regex:
+          metavariable: $GETPATH2
+          regex: ^(getCanonicalPath|getAbsolutePath)$
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html#startsWith(java.nio.file.Path)
+        - https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
+      technology: [java]

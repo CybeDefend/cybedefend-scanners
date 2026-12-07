@@ -1,0 +1,143 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-mcp-tool-path-traversal
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool (a handler registered with McpServer.tool,
+      registerTool or the CallToolRequestSchema request handler, or an AI SDK
+      or LangChain tool) is used as a file path to read, write, list, move or
+      delete a file, without a check that it stays inside an allowed folder.
+      Tool arguments are written by the language model, so a prompt injection
+      hidden in a document, web page or repository the model reads can make
+      it ask for ../../.ssh/id_rsa, a credentials file or the server's own
+      configuration, or overwrite a file that later runs. Resolve the path
+      with path.resolve (and fs.realpath for symbolic links) and refuse it
+      unless it equals an allowed root or starts with root + path.sep, or
+      keep only path.basename(value).
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # MCP TypeScript SDK: McpServer.tool / registerTool callbacks and
+              # (a block-bodied arrow function matches the function forms)
+              # the low-level CallToolRequestSchema handler (request.params.arguments).
+              - pattern: $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.tool($NAME, ..., ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.tool($NAME, ..., async function ($ARGS, ...) { ... })
+              - pattern: $SERVER.tool($NAME, ..., function ($ARGS, ...) { ... })
+              - pattern: $SERVER.registerTool($NAME, $SPEC, async ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.registerTool($NAME, $SPEC, ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.registerTool($NAME, $SPEC, async function ($ARGS, ...) { ... })
+              - pattern: $SERVER.registerTool($NAME, $SPEC, function ($ARGS, ...) { ... })
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, async ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, ($ARGS, ...) => $BODY)
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, async function ($ARGS, ...) { ... })
+              - pattern: $SERVER.setRequestHandler(CallToolRequestSchema, function ($ARGS, ...) { ... })
+              # Agent tools whose arguments the model fills in (AI SDK, LangChain).
+              - pattern: |
+                  tool({..., execute: async ($ARGS, ...) => $BODY, ...})
+              - pattern: |
+                  tool({..., execute: ($ARGS, ...) => $BODY, ...})
+              - pattern: |
+                  tool({..., async execute($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  tool(async ($ARGS, ...) => $BODY, {...})
+              - pattern: |
+                  new DynamicStructuredTool({..., func: async ($ARGS, ...) => $BODY, ...})
+              - pattern: |
+                  new DynamicStructuredTool({..., func: async function ($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  new DynamicTool({..., func: async function ($ARGS, ...) { ... }, ...})
+              - pattern: |
+                  tool(async function ($ARGS, ...) { ... }, {...})
+          - focus-metavariable: $ARGS
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Boolean(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $LIST.includes($VAL)
+              - pattern: $LIST.has($VAL)
+              - pattern: $LIST.indexOf($VAL)
+              - pattern: $RE.test($VAL)
+          - focus-metavariable: $VAL
+      - pattern: path.basename(...)
+      - pattern: $PATH.basename(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VAL.startsWith(...)
+              - pattern: $PATH.relative($BASE, $VAL)
+          - focus-metavariable: $VAL
+      # Helpers whose name says they validate or confine a path. As an
+      # assignment they return the checked path; as a statement they throw
+      # when it is outside the allowed folders.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $V = $HELPER(...)
+              - pattern-inside: $V = await $HELPER(...)
+              - pattern-inside: $OUTER(..., await $HELPER(...), ...)
+              - pattern-inside: $OUTER(..., $HELPER(...), ...)
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^(this\.)?(\w+\.)*_*(validate|verify|check|ensure|sanitize|secure|safe|confine|restrict|resolveWithin|resolveSafe|resolveInside|resolveAllowed|assert|isAllowed|isSafe)\w*$
+      - by-side-effect: true
+        patterns:
+          - pattern: $HELPER(..., $VAL, ...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^(this\.)?(\w+\.)*_*(validate|verify|check|ensure|assert|isAllowed|isSafe|isWithin|isInside|isSubpath)\w*$
+          - focus-metavariable: $VAL
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $FS.$METHOD($FILE, ...)
+                      - pattern: $FS.promises.$METHOD($FILE, ...)
+                  - metavariable-regex:
+                      metavariable: $FS
+                      regex: ^(fs|fsp|fse|fsExtra|fsPromises|nodeFs|promises|fs\.promises)$
+              - patterns:
+                  # Functions imported by name from fs or fs/promises.
+                  - pattern: $METHOD($FILE, ...)
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rmSync|rmdir|rmdirSync|readdir|readdirSync|opendir|readJson|writeJson|outputFile)$
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|readdir|readdirSync|opendir|open|openSync|rename|renameSync|copyFile|copyFileSync|cp|cpSync|truncate|truncateSync|readJson|readJsonSync|writeJson|writeJsonSync|outputFile|outputFileSync|remove|removeSync|move|moveSync|copy|copySync|emptyDir|chmod|chmodSync|symlink)$
+          - focus-metavariable: $FILE
+      - patterns:
+          - pattern-either:
+              - pattern: $FS.$METHOD($SRC, $FILE, ...)
+              - pattern: $FS.promises.$METHOD($SRC, $FILE, ...)
+          - metavariable-regex:
+              metavariable: $FS
+              regex: ^(fs|fsp|fse|fsExtra|fsPromises|nodeFs|promises|fs\.promises)$
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(rename|renameSync|copyFile|copyFileSync|cp|cpSync|move|moveSync|copy|copySync|symlink|symlinkSync)$
+          - focus-metavariable: $FILE
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://nodejs.org/api/path.html#pathresolvepaths
+      technology: [mcp, vercel-ai-sdk, langchain, node]

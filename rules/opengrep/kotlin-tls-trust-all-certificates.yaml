@@ -1,0 +1,39 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-tls-trust-all-certificates
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      This code accepts every TLS server certificate: an X509TrustManager whose
+      checkServerTrusted does nothing, a trust strategy that trusts all or self-
+      signed certificates, or Netty's InsecureTrustManagerFactory. Anyone on the
+      network path can present their own certificate, read the traffic, steal
+      credentials and tokens and alter responses. Use the platform's default
+      trust managers; to trust a private CA, load it into a KeyStore and
+      initialise a TrustManagerFactory with that KeyStore.
+    pattern-either:
+      - pattern: |
+          fun checkServerTrusted(...) {}
+      - pattern: |
+          fun checkServerTrusted(...) = Unit
+      - pattern: |
+          fun checkServerTrusted(...) { return }
+      - pattern: TrustAllStrategy.INSTANCE
+      - pattern: TrustAllStrategy()
+      - pattern: TrustSelfSignedStrategy()
+      - pattern: InsecureTrustManagerFactory.INSTANCE
+      - pattern: |
+          $B.loadTrustMaterial($KS) { $C, $A -> true }
+      - pattern: |
+          $B.loadTrustMaterial($KS, TrustStrategy { $C, $A -> true })
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+      technology: [kotlin, tls]

@@ -1,0 +1,66 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-host-header-link-poisoning
+    languages: [elixir]
+    severity: WARNING
+    message: >-
+      A link built from the Host header of the request (conn.host,
+      Plug.Conn.request_url(conn), or the host, x-forwarded-host or origin
+      request header) is put into an e-mail (Swoosh or Bamboo html_body or
+      text_body) or passed to a deliver function for a password-reset,
+      confirmation or invitation message. An attacker who asks for a reset of
+      the victim's account while sending their own Host header gets the
+      victim's secret token in a link that points to the attacker's server:
+      one click and the account is taken over. Build the link with the
+      endpoint's configured URL (url(~p"/users/reset/#{token}") or
+      MyAppWeb.Endpoint.url()), which does not read the request.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern: $C.host
+              - metavariable-regex:
+                  metavariable: $C
+                  regex: ^_?conn$
+          - pattern: request_url($C)
+          - pattern: Plug.Conn.request_url($C)
+          - patterns:
+              - pattern-either:
+                  - pattern: get_req_header($C, "$H")
+                  - pattern: Plug.Conn.get_req_header($C, "$H")
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: (?i)^(host|x-forwarded-host|x-forwarded-server|origin)$
+    pattern-sinks:
+      - pattern-either:
+          - pattern: html_body(...)
+          - pattern: text_body(...)
+          - pattern: Swoosh.Email.html_body(...)
+          - pattern: Swoosh.Email.text_body(...)
+          - pattern: Bamboo.Email.html_body(...)
+          - pattern: Bamboo.Email.text_body(...)
+          - pattern: 'new_email(..., html_body: $X, ...)'
+          - pattern: 'new_email(..., text_body: $X, ...)'
+          - pattern: 'Swoosh.Email.new(..., html_body: $X, ...)'
+          - pattern: 'Swoosh.Email.new(..., text_body: $X, ...)'
+          # deliver_reset_password_instructions(user, url) and similar helpers.
+          - patterns:
+              - pattern-either:
+                  - pattern: $FN(...)
+                  - pattern: $MOD.$FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^((send|deliver|queue|enqueue)_\w*(instructions|mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|login_link)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*_(link|url|mail|email|message|notification|sms))[!?]?$
+    metadata:
+      cwe:
+        - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"
+        - "CWE-644: Improper Neutralization of HTTP Headers for Scripting Syntax"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/640.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+        - https://hexdocs.pm/phoenix/Phoenix.VerifiedRoutes.html#url/1
+      technology: [phoenix, plug, swoosh, bamboo]

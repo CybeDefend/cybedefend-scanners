@@ -1,0 +1,163 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-android-pending-intent-implicit-mutable
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      A PendingIntent is created from an implicit Intent (only an action, no
+      component or package) without FLAG_IMMUTABLE. The app that receives the
+      PendingIntent (a notification listener, a widget host, any app that
+      registers for that action) can fill in the missing component and extras
+      and send it with this app's identity and permissions, reaching non-
+      exported activities or granting itself access to the app's content URIs.
+      Pass PendingIntent.FLAG_IMMUTABLE (combined with FLAG_UPDATE_CURRENT if
+      needed, using or), and make the base Intent explicit with setPackage,
+      setClass or the Intent(context, Target::class.java) constructor.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      val $INTENT = $INIT
+                      ...
+                  - pattern-inside: |
+                      var $INTENT = $INIT
+                      ...
+              - metavariable-pattern:
+                  metavariable: $INIT
+                  pattern-either:
+                    - pattern: Intent($ACTION)
+                    - pattern: Intent($ACTION).apply { ... }
+                    - pattern: Intent($ACTION).also { ... }
+              - pattern: PendingIntent.$GET($CTX, $CODE, $INTENT, $FLAGS, ...)
+          - pattern: PendingIntent.$GET($CTX, $CODE, Intent($ACTION), $FLAGS, ...)
+          - pattern: PendingIntent.$GET($CTX, $CODE, Intent($ACTION).apply { ... }, $FLAGS, ...)
+      - metavariable-regex:
+          metavariable: $GET
+          regex: ^(getActivity|getBroadcast|getService|getForegroundService)$
+      - metavariable-regex:
+          metavariable: $ACTION
+          regex: ^("[^"$]*"|([\w]+\.)*[A-Z][A-Z0-9_]*|([\w]+\.)*\w*(Action|action|ACTION)\w*)$
+      - metavariable-regex:
+          metavariable: $FLAGS
+          regex: ^(?!.*FLAG_IMMUTABLE)(?!.*(?i)flags?$)(\d+|[\w.]*FLAG_\w+(\s*(\bor\b|\|)\s*[\w.]*FLAG_\w+)*)$
+      - pattern-not-inside: |
+          val $INTENT = $INIT
+          ...
+          $INTENT.setPackage(...)
+          ...
+      - pattern-not-inside: |
+          val $INTENT = $INIT
+          ...
+          $INTENT.`package` = $PKG
+          ...
+      - pattern-not-inside: |
+          val $INTENT = $INIT
+          ...
+          $INTENT.setComponent(...)
+          ...
+      - pattern-not-inside: |
+          val $INTENT = $INIT
+          ...
+          $INTENT.component = $CMP
+          ...
+      - pattern-not-inside: |
+          val $INTENT = $INIT
+          ...
+          $INTENT.setClass(...)
+          ...
+      - pattern-not-inside: |
+          val $INTENT = $INIT
+          ...
+          $INTENT.setClassName(...)
+          ...
+      - pattern-not-inside: |
+          val $INTENT = Intent($ACTION).apply {
+            ...
+            setPackage(...)
+            ...
+          }
+          ...
+      - pattern-not: |
+          PendingIntent.$GET($CTX, $CODE, Intent($ACTION).apply {
+            ...
+            setPackage(...)
+            ...
+          }, $FLAGS, ...)
+      - pattern-not-inside: |
+          val $INTENT = Intent($ACTION).apply {
+            ...
+            `package` = $PKG
+            ...
+          }
+          ...
+      - pattern-not: |
+          PendingIntent.$GET($CTX, $CODE, Intent($ACTION).apply {
+            ...
+            `package` = $PKG
+            ...
+          }, $FLAGS, ...)
+      - pattern-not-inside: |
+          val $INTENT = Intent($ACTION).apply {
+            ...
+            setComponent(...)
+            ...
+          }
+          ...
+      - pattern-not: |
+          PendingIntent.$GET($CTX, $CODE, Intent($ACTION).apply {
+            ...
+            setComponent(...)
+            ...
+          }, $FLAGS, ...)
+      - pattern-not-inside: |
+          val $INTENT = Intent($ACTION).apply {
+            ...
+            component = $CMP
+            ...
+          }
+          ...
+      - pattern-not: |
+          PendingIntent.$GET($CTX, $CODE, Intent($ACTION).apply {
+            ...
+            component = $CMP
+            ...
+          }, $FLAGS, ...)
+      - pattern-not-inside: |
+          val $INTENT = Intent($ACTION).apply {
+            ...
+            setClass(...)
+            ...
+          }
+          ...
+      - pattern-not: |
+          PendingIntent.$GET($CTX, $CODE, Intent($ACTION).apply {
+            ...
+            setClass(...)
+            ...
+          }, $FLAGS, ...)
+      - pattern-not-inside: |
+          val $INTENT = Intent($ACTION).apply {
+            ...
+            setClassName(...)
+            ...
+          }
+          ...
+      - pattern-not: |
+          PendingIntent.$GET($CTX, $CODE, Intent($ACTION).apply {
+            ...
+            setClassName(...)
+            ...
+          }, $FLAGS, ...)
+    metadata:
+      cwe:
+        - "CWE-927: Use of Implicit Intent for Sensitive Communication"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/927.html
+        - https://developer.android.com/privacy-and-security/risks/pending-intent
+        - https://developer.android.com/reference/android/app/PendingIntent#FLAG_IMMUTABLE
+      technology: [android]

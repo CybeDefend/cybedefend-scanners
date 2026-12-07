@@ -1,0 +1,47 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-weak-hash
+    languages: [java]
+    severity: INFO
+    message: >-
+      MD5 or SHA-1 (or MD2/MD4) is used through MessageDigest, commons-codec
+      DigestUtils, Spring DigestUtils or Guava Hashing. Collisions for these
+      functions can be computed cheaply, so they must not protect anything an
+      attacker can choose or forge: digital signatures, certificate or file
+      integrity, deduplication keys, tokens or HMAC-free message authentication.
+      Use SHA-256 or SHA-3 (MessageDigest.getInstance("SHA-256")), and for
+      passwords a slow salted function (Argon2, bcrypt, scrypt or PBKDF2). A
+      checksum that only detects accidental corruption is acceptable: mark it as
+      such.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: MessageDigest.getInstance("$ALG", ...)
+              - pattern: java.security.MessageDigest.getInstance("$ALG", ...)
+              - pattern: DigestUtils.getDigest("$ALG")
+              - pattern: org.apache.commons.codec.digest.DigestUtils.getDigest("$ALG")
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(?i)(md2|md4|md5|sha|sha-?1|sha-?0)$
+      - patterns:
+          - pattern-either:
+              - pattern: DigestUtils.$FN(...)
+              - pattern: org.apache.commons.codec.digest.DigestUtils.$FN(...)
+              - pattern: org.springframework.util.DigestUtils.$FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(md2|md2Hex|md5|md5Hex|sha|shaHex|sha1|sha1Hex|getMd2Digest|getMd5Digest|getShaDigest|getSha1Digest|md5Digest|md5DigestAsHex|appendMd5DigestAsHex)$
+      - pattern: Hashing.md5()
+      - pattern: Hashing.sha1()
+    metadata:
+      cwe:
+        - "CWE-328: Use of Weak Hash"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://docs.oracle.com/en/java/javase/21/docs/specs/security/standard-names.html#messagedigest-algorithms
+      technology: [java]

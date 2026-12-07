@@ -1,0 +1,41 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-ssh-host-key-not-verified
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      The SSH client accepts any server host key: a russh or thrussh client
+      Handler whose check_server_key returns Ok(true) without looking at the
+      key, or async-ssh2-tokio ServerCheckMethod::NoCheck. The client never
+      checks that it talks to the intended server, so an attacker on the
+      network can impersonate it, capture the password or the agent
+      signatures used to log in, and read or change everything sent over the
+      session. Compare the key with a known value: russh::keys::check_known_hosts
+      (a known_hosts file), or a fingerprint stored in the configuration, and
+      return Ok(false) when it does not match.
+    pattern-either:
+      - pattern: |
+          fn check_server_key(...) -> $R {
+              Ok(true)
+          }
+      - pattern: ServerCheckMethod::NoCheck
+      - pattern: async_ssh2_tokio::ServerCheckMethod::NoCheck
+      - pattern: async_ssh2_tokio::client::ServerCheckMethod::NoCheck
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-322: Key Exchange without Entity Authentication"
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/322.html
+        - https://docs.rs/russh/latest/russh/client/trait.Handler.html
+        - https://docs.rs/russh/latest/russh/keys/fn.check_known_hosts.html
+      technology: [russh, thrussh, async-ssh2-tokio]

@@ -1,0 +1,96 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-crypto-static-iv
+    languages: [java]
+    severity: WARNING
+    message: >-
+      The IV or GCM nonce passed to the cipher is a constant (a literal byte
+      array, an all-zero array, bytes of a string literal, or a static final
+      array). With a fixed IV, CBC leaks which messages share a prefix, and
+      reusing a GCM or CTR nonce with the same key reveals the XOR of the
+      plaintexts and lets an attacker forge GCM tags. Generate a fresh random IV
+      for every encryption with SecureRandom.nextBytes (12 bytes for GCM, 16 for
+      CBC) and store it next to the ciphertext.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: new IvParameterSpec($IV, ...)
+              - pattern: new javax.crypto.spec.IvParameterSpec($IV, ...)
+              - pattern: new GCMParameterSpec($TLEN, $IV, ...)
+              - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $IV, ...)
+          - metavariable-pattern:
+              metavariable: $IV
+              pattern-either:
+                - pattern: new byte[] {...}
+                - pattern: new byte[$N]
+                - pattern: '"...".getBytes(...)'
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $C { ... static final byte[] $IV = {...}; ... }
+              - pattern-inside: |
+                  class $C { ... static final byte[] $IV = new byte[] {...}; ... }
+              - pattern-inside: |
+                  class $C { ... static final byte[] $IV = "...".getBytes(...); ... }
+              - pattern-inside: |
+                  class $C { ... private static final byte[] $IV = {...}; ... }
+              - pattern-inside: |
+                  class $C { ... private static final byte[] $IV = new byte[] {...}; ... }
+              - pattern-inside: |
+                  class $C { ... private static final byte[] $IV = "...".getBytes(...); ... }
+              - pattern-inside: |
+                  byte[] $IV = {...};
+                  ...
+              - pattern-inside: |
+                  byte[] $IV = new byte[] {...};
+                  ...
+              - pattern-inside: |
+                  byte[] $IV = "...".getBytes(...);
+                  ...
+              - patterns:
+                  - pattern-inside: |
+                      byte[] $IV = new byte[$N];
+                      ...
+                  - pattern-not-inside: |
+                      byte[] $IV = new byte[$N];
+                      ...
+                      $RND.nextBytes($IV);
+                      ...
+                  - pattern-not-inside: |
+                      byte[] $IV = new byte[$N];
+                      ...
+                      $SRC.read($IV, ...);
+                      ...
+                  - pattern-not-inside: |
+                      byte[] $IV = new byte[$N];
+                      ...
+                      $BUF.get($IV, ...);
+                      ...
+                  - pattern-not-inside: |
+                      byte[] $IV = new byte[$N];
+                      ...
+                      System.arraycopy($A, $B, $IV, ...);
+                      ...
+                  - pattern-not-inside: |
+                      byte[] $IV = new byte[$N];
+                      ...
+                      $IN.readFully($IV, ...);
+                      ...
+          - pattern-either:
+              - pattern: new IvParameterSpec($IV, ...)
+              - pattern: new javax.crypto.spec.IvParameterSpec($IV, ...)
+              - pattern: new GCMParameterSpec($TLEN, $IV, ...)
+              - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $IV, ...)
+    metadata:
+      cwe:
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+        - "CWE-1204: Generation of Weak Initialization Vector (IV)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1204.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/javax/crypto/spec/GCMParameterSpec.html
+      technology: [java, crypto]

@@ -1,0 +1,80 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-decompression-bomb
+    languages: [elixir]
+    severity: INFO
+    message: >-
+      Compressed data is decompressed in full with no limit on the output
+      size (:zlib.gunzip, :zlib.uncompress, :zlib.unzip, :zlib.inflate, or a
+      zip or compressed tar archive extracted with :zip.unzip, :zip.extract or
+      :erl_tar.extract). A few kilobytes of crafted input can expand to
+      gigabytes, so whoever supplies the compressed data or the archive can
+      exhaust the memory of the BEAM node or its disk. Inflate with
+      :zlib.safeInflate in a loop and stop once a running total passes your
+      limit, and check the uncompressed size of every entry (from
+      :zip.list_dir or :erl_tar.table with :verbose) and the number of
+      entries before extracting an archive.
+    patterns:
+      - pattern-either:
+          - pattern: :zlib.gunzip($DATA)
+          - pattern: :zlib.uncompress($DATA)
+          - pattern: :zlib.unzip($DATA)
+          - pattern: :zlib.inflate($Z, $DATA)
+          - pattern: :zip.unzip($ARCHIVE)
+          - pattern: :zip.unzip($ARCHIVE, ...)
+          - pattern: :zip.extract($ARCHIVE)
+          - pattern: :zip.extract($ARCHIVE, ...)
+          - pattern: :erl_tar.extract($ARCHIVE, [..., :compressed, ...])
+      # A literal is not attacker-controlled.
+      - pattern-not: :zlib.$F("...")
+      # The entries (and their sizes) are listed before extracting.
+      - pattern-not-inside: |
+          def $F(...) do
+            ...
+            <... :zip.list_dir(...) ...>
+            ...
+          end
+      - pattern-not-inside: |
+          defp $F(...) do
+            ...
+            <... :zip.list_dir(...) ...>
+            ...
+          end
+      - pattern-not-inside: |
+          with ..., $L <- :zip.list_dir(...), ... do
+            ...
+          end
+      - pattern-not-inside: |
+          with ..., $L <- :erl_tar.table(...), ... do
+            ...
+          end
+      - pattern-not-inside: |
+          def $F(...) do
+            ...
+            <... :erl_tar.table(...) ...>
+            ...
+          end
+      - pattern-not-inside: |
+          defp $F(...) do
+            ...
+            <... :erl_tar.table(...) ...>
+            ...
+          end
+    paths:
+      exclude:
+        - "**/test/**"
+        - "*_test.exs"
+        - "**/bench/**"
+        - "**/benchmarks/**"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://www.erlang.org/doc/apps/erts/zlib.html#safeInflate/2
+        - https://www.erlang.org/doc/apps/stdlib/zip.html#list_dir/2

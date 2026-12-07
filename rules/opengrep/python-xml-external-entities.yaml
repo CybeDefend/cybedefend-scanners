@@ -1,0 +1,39 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-xml-external-entities
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This XML parser is configured to resolve external entities, fetch over the
+      network or lift the size limits (lxml XMLParser with
+      resolve_entities=True, no_network=False or huge_tree=True; xml.sax with
+      the external entity features turned on). A document that declares <!ENTITY
+      x SYSTEM "file:///etc/passwd"> then makes the server read local files or
+      call internal URLs and return their content, and nested entities can
+      exhaust memory. Pass resolve_entities=False and keep no_network=True
+      (before lxml 5.0 the default parser resolved entities), or parse
+      untrusted XML with defusedxml.
+    pattern-either:
+      - pattern: lxml.etree.XMLParser(..., resolve_entities=True, ...)
+      - pattern: lxml.etree.XMLParser(..., no_network=False, ...)
+      - pattern: lxml.etree.XMLParser(..., huge_tree=True, ...)
+      - pattern: lxml.etree.XMLPullParser(..., resolve_entities=True, ...)
+      - pattern: lxml.etree.iterparse(..., resolve_entities=True, ...)
+      - pattern: lxml.etree.iterparse(..., no_network=False, ...)
+      - pattern: $P.setFeature(xml.sax.handler.feature_external_ges, True)
+      - pattern: $P.setFeature(xml.sax.handler.feature_external_pes, True)
+      - pattern: $P.setFeature("http://xml.org/sax/features/external-general-entities", True)
+      - pattern: $P.setFeature("http://xml.org/sax/features/external-parameter-entities", True)
+    metadata:
+      cwe:
+        - "CWE-611: Improper Restriction of XML External Entity Reference"
+        - "CWE-776: Improper Restriction of Recursive Entity References in DTDs ('XML Entity Expansion')"
+      category: security
+      confidence: HIGH
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
+        - https://docs.python.org/3/library/xml.html#xml-vulnerabilities
+      technology: [lxml, xml.sax]

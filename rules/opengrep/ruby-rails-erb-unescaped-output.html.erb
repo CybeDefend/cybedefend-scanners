@@ -1,0 +1,102 @@
+<!-- Annotated test file for ruby-rails-erb-unescaped-output. Deliberately vulnerable: do not run. -->
+<div class="profile">
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <%== @member.about %>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <p><%= raw @member.about %></p>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <p><%= raw(note.body) -%></p>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <span><%= current_member.first_name.html_safe %></span>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <span><%=flash[:alert].html_safe%></span>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <li><%= entry.html_safe %></li>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <%= link_to label.html_safe, target_url, class: "cta" %>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <h2><%= "<b>#{@member.name}</b>".html_safe %></h2>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <h2><%= raw "Welcome back, #{member.nickname}!" %></h2>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <%= "(#{raw(item.variant.label)})" if item.variant.label.present? %>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <div data-config="<%= @settings.to_json.html_safe %>"></div>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <div data-rows='<%= raw rows.to_json %>' class="grid"></div>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <%= visible ? t("notes.hidden") : note.rendered&.html_safe %>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <% content_for :title, raw(@page.title) %>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <%= raw @notice || "" %>
+  <!-- ruleid: ruby-rails-erb-unescaped-output -->
+  <%= raw session[:banner] if session[:banner] %>
+
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <p><%= @member.about %></p>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <p><%= sanitize @member.about, tags: %w[b i a], attributes: %w[href] %></p>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <p><%= sanitize(raw note.data["body"][0]) %></p>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <p><%= raw(sanitize(@member.about)) %></p>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <p><%= raw t("mailer.greeting", name: @member.name) %></p>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <p><%= t("notes.help_html").html_safe %></p>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <p><%= raw "<b>Important</b>" %></p>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <td><%= ("<td></td>" * depth).html_safe %></td>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <td><%= admin ? '<i class="yes"></i>'.html_safe : '<i class="no"></i>'.html_safe %></td>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= raw(escape_javascript(@member.about)) %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= raw json_escape(@settings.to_json) %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= @rows.map { |row| hidden_field_tag("ids[]", row.id) }.join.html_safe %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= content_tag(:strong, @member.name).html_safe %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= _('Please <a href="{{url}}">contact us</a>.', :url => help_contact_path.html_safe) %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= raw @member.id %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= raw @cart.items.count %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= link_to "<code>#{h watch.query}</code>".html_safe, watch_path(watch) %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= " List (#{items_count})".html_safe %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= raw render_markdown(@member.about) %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= raw page_meta_tags %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= Branding::FOOTER_HTML.html_safe %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <% if @member.about.html_safe? %><b>safe</b><% end %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <p>Send the raw data.file to support, then <%= link_to "reload", root_path %></p>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <p>Call body.html_safe only on trusted markup. <%= @member.name %></p>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= @upload.raw_name %> <%= withdraw @member.balance %>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <script>window.pageConfig = <%= raw @settings.to_json %>;</script>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <script>var rows = <%= rows.to_json.html_safe %>, mode = <%== view.mode.to_json %>;</script>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <div data-config="<%= @settings.to_json %>"></div>
+  <!-- ok: ruby-rails-erb-unescaped-output -->
+  <%= raw params[:q] %>
+</div>
+
+<%# A value read from a constant (an asset of the application, a class-level helper) is code, not record data. %>
+<!-- ok: ruby-rails-erb-unescaped-output -->
+<%= Rails.application.assets["moderators.css"].to_s.html_safe %>
+<!-- ok: ruby-rails-erb-unescaped-output -->
+<%== EmbedTag.script %>
+<!-- ok: ruby-rails-erb-unescaped-output -->
+<%= raw Admin::FeaturesHelper.plan_details %>

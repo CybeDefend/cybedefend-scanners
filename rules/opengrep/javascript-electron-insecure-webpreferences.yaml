@@ -1,0 +1,53 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-electron-insecure-webpreferences
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      An Electron window, view or webview is created with a webPreferences
+      option that removes a renderer isolation boundary: nodeIntegration (or
+      its worker and sub-frame variants) turned on, contextIsolation or the
+      sandbox turned off, webSecurity off, insecure content allowed, or
+      experimental Blink features enabled. Any script that runs in that
+      renderer, through a cross-site scripting flaw, a malicious document or
+      a page loaded over HTTP, can then call Node.js APIs, reach the
+      preload's privileged objects or bypass the same-origin policy, which
+      turns a web bug into code execution on the user's machine. Keep the
+      defaults (nodeIntegration: false, contextIsolation: true, sandbox:
+      true, webSecurity: true) and expose only the narrow functions the page
+      needs through contextBridge.exposeInMainWorld in a preload script.
+    pattern-either:
+      - pattern: '{..., webPreferences: {..., nodeIntegration: true, ...}, ...}'
+      - pattern: '{..., webPreferences: {..., nodeIntegrationInWorker: true, ...}, ...}'
+      - pattern: '{..., webPreferences: {..., nodeIntegrationInSubFrames: true, ...}, ...}'
+      - pattern: '{..., webPreferences: {..., contextIsolation: false, ...}, ...}'
+      - pattern: '{..., webPreferences: {..., sandbox: false, ...}, ...}'
+      - pattern: '{..., webPreferences: {..., webSecurity: false, ...}, ...}'
+      - pattern: '{..., webPreferences: {..., allowRunningInsecureContent: true, ...}, ...}'
+      - pattern: '{..., webPreferences: {..., experimentalFeatures: true, ...}, ...}'
+      - patterns:
+          - pattern: '{..., webPreferences: {..., enableBlinkFeatures: $FEATURES, ...}, ...}'
+          - metavariable-regex:
+              metavariable: $FEATURES
+              regex: ^["'`].+["'`]$
+      - patterns:
+          - pattern-inside: |
+              $APP.on("web-contents-created", ...)
+          - pattern-either:
+              - pattern: $PREFS.nodeIntegration = true
+              - pattern: $PREFS.contextIsolation = false
+              - pattern: $PREFS.webSecurity = false
+              - pattern: $PREFS.sandbox = false
+    metadata:
+      cwe:
+        - "CWE-1188: Initialization of a Resource with an Insecure Default"
+        - "CWE-693: Protection Mechanism Failure"
+      category: security
+      confidence: HIGH
+      security-severity: "6.5"
+      license: Apache-2.0
+      technology: [electron]
+      references:
+        - https://www.electronjs.org/docs/latest/tutorial/security
+        - https://www.electronjs.org/docs/latest/tutorial/context-isolation
+        - https://www.electronjs.org/docs/latest/api/structures/web-preferences

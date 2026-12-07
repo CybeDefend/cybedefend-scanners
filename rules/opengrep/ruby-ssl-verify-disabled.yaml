@@ -1,0 +1,77 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-ssl-verify-disabled
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      TLS certificate verification is switched off unconditionally
+      (OpenSSL::SSL::VERIFY_NONE, or verify: false / verify_ssl: false /
+      ssl_verify_peer: false in an HTTP client). The connection still looks
+      encrypted, but anyone on the network path can present their own
+      certificate, read and change the traffic, and steal credentials or
+      tokens sent over it. Keep the default verification (VERIFY_PEER); for a
+      private certificate authority, pass its certificate with ca_file or a
+      cert_store instead of disabling the check.
+    pattern-either:
+      - patterns:
+          - pattern: OpenSSL::SSL::VERIFY_NONE
+          # Comparisons and settings chosen at run time (an opt-in option) are not reported.
+          - pattern-not-inside: $A == $B
+          - pattern-not-inside: $A != $B
+          - pattern-not-inside: "$C ? $A : $B"
+          - pattern-not-inside: |
+              if $C
+                ...
+              end
+          - pattern-not-inside: |
+              unless $C
+                ...
+              end
+          - pattern-not-inside: |
+              case $C
+              when ...
+                ...
+              end
+          - pattern-not-inside: |
+              {..., $K => $V, ...}.fetch(...)
+          - pattern-not-inside: |
+              $X.include?(...)
+          # Test assertions that check the setting.
+          - pattern-not-inside: eq(...)
+          - pattern-not-inside: eql(...)
+          - pattern-not-inside: be(...)
+          - pattern-not-inside: assert_equal(...)
+      - patterns:
+          - pattern-either:
+              - pattern: '{..., verify: false, ...}'
+              - pattern: '{..., verify_ssl: false, ...}'
+              - pattern: '{..., verify_ssl: OpenSSL::SSL::VERIFY_NONE, ...}'
+              - pattern: '{..., ssl_verify_peer: false, ...}'
+              - pattern: '$X.$M(..., verify: false, ...)'
+              - pattern: '$X.$M(..., verify_ssl: false, ...)'
+              - pattern: '$X.$M(..., ssl_verify_peer: false, ...)'
+              - pattern: 'Excon.defaults[:ssl_verify_peer] = false'
+              - pattern: '$X.ssl_verify_peer = false'
+          - pattern-either:
+              - pattern-inside: 'Faraday.new(...)'
+              - pattern-inside: 'Faraday.new(...) do |$F| ... end'
+              - pattern-inside: 'HTTParty.$V(...)'
+              - pattern-inside: 'RestClient::Request.execute(...)'
+              - pattern-inside: 'RestClient::Resource.new(...)'
+              - pattern-inside: 'Excon.$V(...)'
+              - pattern-inside: 'Excon.defaults[:ssl_verify_peer] = false'
+              - pattern-inside: 'Excon.new(...)'
+              - pattern-inside: '$X.ssl_verify_peer = false'
+              - pattern-inside: 'class $K; include HTTParty; ...; end'
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://docs.ruby-lang.org/en/master/OpenSSL/SSL/SSLContext.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+      technology: [ruby]

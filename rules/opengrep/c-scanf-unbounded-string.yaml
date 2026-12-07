@@ -1,0 +1,40 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-scanf-unbounded-string
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      A scanf-family call reads a %s or %[ conversion without a field width,
+      so it stores as many characters as the input holds into the
+      destination array. Input longer than the array writes past its end and
+      corrupts the stack or heap. Give every string conversion a width one
+      less than the buffer size ("%63s" for char name[64]), use the POSIX
+      "%ms" form that allocates the string, or read the line with fgets()
+      and parse it with bounded functions.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $SCAN($FMT, ...)
+              - metavariable-regex:
+                  metavariable: $SCAN
+                  regex: ^(std::)?(scanf|vscanf|wscanf)$
+          - patterns:
+              - pattern: $SCAN($IN, $FMT, ...)
+              - metavariable-regex:
+                  metavariable: $SCAN
+                  regex: ^(std::)?(fscanf|sscanf|vfscanf|vsscanf|fwscanf|swscanf)$
+      - metavariable-regex:
+          metavariable: $FMT
+          regex: '^L?"(.*[^%])?(%%)*%l?[sS\[]'
+    metadata:
+      cwe:
+        - "CWE-120: Buffer Copy without Checking Size of Input ('Classic Buffer Overflow')"
+        - "CWE-676: Use of Potentially Dangerous Function"
+      category: security
+      confidence: HIGH
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/120.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/STR31-C.+Guarantee+that+storage+for+strings+has+sufficient+space+for+character+data+and+the+null+terminator
+        - https://man7.org/linux/man-pages/man3/scanf.3.html

@@ -1,0 +1,38 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-vapor-cookie-insecure
+    languages: [swift]
+    severity: INFO
+    message: >-
+      A Vapor cookie (HTTPCookies.Value) is created without isHTTPOnly: true or
+      without isSecure: true; Vapor's own defaults for both are false. Without
+      HttpOnly, any injected script reads the cookie through document.cookie
+      and steals the session; without Secure, the browser also sends it over
+      plain HTTP, where anyone on the network path can read it. Pass
+      isSecure: true and isHTTPOnly: true (and a sameSite policy) for session
+      and authentication cookies, including in the cookieFactory of
+      app.sessions.configuration.
+    pattern-either:
+      - patterns:
+          - pattern: HTTPCookies.Value(...)
+          - pattern-not: "HTTPCookies.Value(..., isHTTPOnly: true, ...)"
+      - patterns:
+          - pattern: HTTPCookies.Value(...)
+          - pattern-not: "HTTPCookies.Value(..., isSecure: true, ...)"
+    paths:
+      exclude:
+        - "**/*Tests/**"
+        - "*Tests.swift"
+    metadata:
+      cwe:
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://docs.vapor.codes/advanced/sessions/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+      technology: [vapor]

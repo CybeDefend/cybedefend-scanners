@@ -1,0 +1,89 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-host-header-link-poisoning
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A link built from the Host header of the request (req.headers.host,
+      req.get('host'), req.hostname, the X-Forwarded-Host or Origin header,
+      ctx.host or ctx.origin in Koa, request.nextUrl.origin or new
+      URL(request.url).origin in Next.js) is put into an e-mail or a
+      password-reset, verification, invitation or magic-link message. An
+      attacker who asks for a reset of the victim's account while sending
+      their own Host header gets the victim's secret token in a link that
+      points to the attacker's server: one click and the account is taken
+      over. Build links sent to users from a configured base URL (an
+      APP_URL or PUBLIC_URL setting), never from request headers, and only
+      trust X-Forwarded-Host behind a proxy that overwrites it.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $REQ.headers.host
+                  - pattern: $REQ.headers.origin
+                  - pattern: $REQ.hostname
+                  - pattern: $REQ.host
+                  - pattern: $REQ.nextUrl.origin
+                  - pattern: $REQ.nextUrl.host
+                  - pattern: $REQ.nextUrl.hostname
+                  - pattern: new URL($REQ.url).origin
+                  - pattern: new URL($REQ.url).host
+                  - patterns:
+                      - pattern-either:
+                          - pattern: $REQ.headers["$H"]
+                          - pattern: $REQ.get("$H")
+                          - pattern: $REQ.header("$H")
+                          - pattern: $REQ.headers.get("$H")
+                      - metavariable-regex:
+                          metavariable: $H
+                          regex: (?i)^(host|x-forwarded-host|x-forwarded-server|x-original-host|origin)$
+              - metavariable-regex:
+                  metavariable: $REQ
+                  regex: ^(req|request|ctx\.request|ctx\.req|c\.req|event\.request)$
+          - patterns:
+              - pattern-either:
+                  - pattern: $CTX.host
+                  - pattern: $CTX.hostname
+                  - pattern: $CTX.origin
+                  - pattern: $CTX.href
+              - metavariable-regex:
+                  metavariable: $CTX
+                  regex: ^(ctx|context)$
+    pattern-sinks:
+      - pattern-either:
+          # nodemailer, SendGrid, Resend, Mailgun, Postmark, AWS SES.
+          - pattern: $T.sendMail(...)
+          - pattern: $R.emails.send(...)
+          - pattern: $MG.messages.create(...)
+          - pattern: new SendEmailCommand(...)
+          - pattern: $C.sendEmail(...)
+          - pattern: $C.sendEmailWithTemplate(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $SG.send(...)
+                  - pattern: $SG.sendMultiple(...)
+              - metavariable-regex:
+                  metavariable: $SG
+                  regex: (?i)^(this\.)?\w*(sg|sendgrid|mail|mailer|email|smtp|postmark|resend)\w*$
+          # Application helpers named after the e-mail or the reset/verification link they send.
+          - patterns:
+              - pattern-either:
+                  - pattern: $FN(...)
+                  - pattern: $OBJ.$FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^((send|deliver|queue|enqueue|dispatch)\w*(mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|loginlink)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*(link|url|mail|email|message|notification|sms))$
+    metadata:
+      cwe:
+        - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"
+        - "CWE-644: Improper Neutralization of HTTP Headers for Scripting Syntax"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/640.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+        - https://expressjs.com/en/guide/behind-proxies.html
+      technology: [node.js, express, koa, next.js, nodemailer]

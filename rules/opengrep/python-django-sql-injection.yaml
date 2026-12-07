@@ -1,0 +1,299 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-django-sql-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request is written into raw SQL that the Django ORM
+      runs: Manager.raw(), QuerySet.extra() (select, where, tables, order_by) or
+      a RawSQL expression. The ORM does not escape text you build yourself, so a
+      quote in the value lets the sender rewrite the query and read or change
+      other rows. Use ORM lookups (filter, Q objects, F expressions), or keep
+      the SQL constant and pass the values in the params list:
+      Model.objects.raw("... WHERE name = %s", [name]).
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$ATTR
+                  - pattern: request.$ATTR
+                  - pattern: self.request.$ATTR
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$METHOD(...)
+                  - pattern: request.$METHOD(...)
+                  - pattern: self.request.$METHOD(...)
+              - metavariable-regex:
+                  metavariable: $METHOD
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - focus-metavariable: $PARAM
+          - pattern: 'self.get_argument(...)'
+          - pattern: 'self.get_arguments(...)'
+          - pattern: 'self.get_query_argument(...)'
+          - pattern: 'self.get_query_arguments(...)'
+          - pattern: 'self.get_body_argument(...)'
+          - pattern: 'self.get_body_arguments(...)'
+          - pattern: 'self.get_cookie(...)'
+          # URL keyword arguments of a Django class-based view.
+          - pattern: 'self.kwargs'
+          # A message read from a WebSocket client (Starlette, FastAPI, aiohttp,
+          # websockets, Django Channels).
+          - pattern: $WS.receive_text(...)
+          - pattern: $WS.receive_json(...)
+          - pattern: $WS.receive_bytes(...)
+          # What the visitor types into a Streamlit application.
+          - pattern: streamlit.text_input(...)
+          - pattern: streamlit.text_area(...)
+          - pattern: streamlit.chat_input(...)
+          - pattern: streamlit.query_params
+          - pattern: 'req.params'
+          - pattern: 'req.media'
+          - pattern: 'req.bounded_stream'
+          - pattern: 'req.matchdict'
+          - pattern: 'req.json_body'
+          - pattern: 'req.get_param(...)'
+          - pattern: 'req.get_param_as_list(...)'
+          - pattern: 'req.get_param_as_json(...)'
+          - pattern: 'req.get_media(...)'
+          - pattern: 'req.get_header(...)'
+          - pattern: 'event["queryStringParameters"]'
+          - pattern: 'event.get("queryStringParameters", ...)'
+          - pattern: 'event["multiValueQueryStringParameters"]'
+          - pattern: 'event.get("multiValueQueryStringParameters", ...)'
+          - pattern: 'event["pathParameters"]'
+          - pattern: 'event.get("pathParameters", ...)'
+          - pattern: 'event["body"]'
+          - pattern: 'event.get("body", ...)'
+          - pattern: 'event["headers"]'
+          - pattern: 'event.get("headers", ...)'
+          - patterns:
+              - pattern-inside: |
+                  class $HANDLER(..., $BASE, ...):
+                    ...
+                    def $VERB(self, ..., $PARAM, ...):
+                      ...
+              - metavariable-regex:
+                  metavariable: $BASE
+                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+              - metavariable-regex:
+                  metavariable: $VERB
+                  regex: ^(get|post|put|patch|delete)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|request|args|kwargs)$)
+              - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+          - pattern: decimal.Decimal(...)
+          - pattern: datetime.datetime.fromisoformat(...)
+          - pattern: datetime.date.fromisoformat(...)
+          - pattern: django.shortcuts.get_object_or_404(...)
+          - pattern: $OBJ.get_absolute_url(...)
+          - pattern: $VIEW.get_return_url(...)
+          - pattern: $VIEW.get_success_url(...)
+      - exact: true
+        patterns:
+          - pattern: $QS.$QUERY(...)
+          - metavariable-regex:
+              metavariable: $QS
+              regex: ^(.*\.objects|.*\.objects\..*|.*_set|.*_set\..*)$
+          - metavariable-regex:
+              metavariable: $QUERY
+              regex: ^(get|first|last|filter|exclude|all|count|exists|aggregate|latest|earliest|in_bulk|get_or_create|values|values_list|only|defer|select_related|prefetch_related|order_by|select_for_update|using)$
+      - exact: true
+        pattern-either:
+          - pattern: open(...).read(...)
+          - pattern: $FILE.read_text(...)
+          - pattern: $FILE.read_bytes(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+          - focus-metavariable: $X
+      - exact: true
+        pattern-either:
+          - pattern: psycopg2.sql.Identifier(...)
+          - pattern: psycopg2.sql.Literal(...)
+          - pattern: psycopg.sql.Identifier(...)
+          - pattern: psycopg.sql.Literal(...)
+          - pattern: sql.Identifier(...)
+          - pattern: sql.Literal(...)
+          - pattern: $DB.escape_string(...)
+          - pattern: $DB.escape(...)
+          - pattern: $DB.literal(...)
+          - pattern: $CUR.mogrify(...)
+          - pattern: pymysql.converters.escape_string(...)
+          - pattern: MySQLdb.escape_string(...)
+          - pattern: $CONN.ops.quote_name(...)
+          - pattern: connection.ops.quote_name(...)
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $MODEL.objects.raw($QUERY, ...)
+              - pattern: $MODEL._default_manager.raw($QUERY, ...)
+              - pattern: $QS.raw($QUERY, ...)
+              - pattern: django.db.models.expressions.RawSQL($QUERY, ...)
+              - pattern: django.db.models.RawSQL($QUERY, ...)
+              - pattern: RawSQL($QUERY, ...)
+          - pattern-not: $X.raw("...", ...)
+          - focus-metavariable: $QUERY
+      - patterns:
+          - pattern-either:
+              - pattern: $QS.extra(select=$QUERY, ...)
+              - pattern: $QS.extra(where=$QUERY, ...)
+              - pattern: $QS.extra(tables=$QUERY, ...)
+              - pattern: $QS.extra(order_by=$QUERY, ...)
+              - pattern: $QS.extra($QUERY, ...)
+              - pattern: $QS.extra($S, $QUERY, ...)
+          - focus-metavariable: $QUERY
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://docs.djangoproject.com/en/stable/topics/db/sql/
+        - https://docs.djangoproject.com/en/stable/ref/models/querysets/#extra
+      technology: [django]

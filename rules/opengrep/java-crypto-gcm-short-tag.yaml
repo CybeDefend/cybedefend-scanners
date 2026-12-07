@@ -1,0 +1,32 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-crypto-gcm-short-tag
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A GCMParameterSpec is created with an authentication tag shorter than 128
+      bits. GCM's forgery resistance falls with the tag length (an attacker who
+      can submit many forged messages succeeds after about 2 to the power of
+      the tag length tries, and much faster on long messages), so a 32, 64 or
+      96-bit tag weakens the integrity of every message encrypted with this
+      key. Use the full 128-bit tag, new GCMParameterSpec(128, nonce), on both
+      the encrypting and the decrypting side.
+    patterns:
+      - pattern-either:
+          - pattern: new GCMParameterSpec($TLEN, ...)
+          - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, ...)
+      - metavariable-comparison:
+          metavariable: $TLEN
+          comparison: $TLEN < 128
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/javax/crypto/spec/GCMParameterSpec.html
+        - https://csrc.nist.gov/pubs/sp/800/38/d/final
+      technology: [java, crypto]

@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-jwt-none-algorithm
+    languages: [go]
+    severity: ERROR
+    message: >-
+      This code uses the JWT "none" algorithm (jwt.SigningMethodNone or
+      jwt.UnsafeAllowNoneSignatureType). A token with alg none carries no
+      signature, so anyone can write one with any user id or role; a verifier
+      that accepts it lets an attacker log in as any user. Sign tokens with
+      HS256, RS256, ES256 or EdDSA, and when parsing restrict the accepted
+      algorithms (jwt.WithValidMethods([]string{"RS256"})) and check
+      token.Method in the key function.
+    pattern-either:
+      - pattern: jwt.UnsafeAllowNoneSignatureType
+      - pattern: jwt.SigningMethodNone
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "8.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://pkg.go.dev/github.com/golang-jwt/jwt/v5#pkg-variables
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+      technology: [golang-jwt]

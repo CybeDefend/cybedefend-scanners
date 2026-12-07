@@ -1,0 +1,37 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-cookie-missing-secure-httponly
+    languages: [scala]
+    severity: INFO
+    message: >-
+      A cookie is created with its Secure or HttpOnly flag explicitly turned
+      off (Play Cookie(..., secure = false) or httpOnly = false, Akka or Pekko
+      HTTP HttpCookie, or a servlet Cookie with setSecure(false) or
+      setHttpOnly(false)). Without Secure the browser also sends the cookie over
+      plain HTTP, where anyone on the network reads it; without HttpOnly any
+      script injected into the page (XSS) can read it and steal the session.
+      Set secure = true and httpOnly = true on session and authentication
+      cookies, and keep them on in production through play.http.session.secure
+      and play.http.session.httpOnly.
+    pattern-either:
+      - pattern: Cookie(..., secure = false, ...)
+      - pattern: Cookie(..., httpOnly = false, ...)
+      - pattern: HttpCookie(..., secure = false, ...)
+      - pattern: HttpCookie(..., httpOnly = false, ...)
+      - pattern: $C.withSecure(false)
+      - pattern: $C.withHttpOnly(false)
+      - pattern: $C.setSecure(false)
+      - pattern: $C.setHttpOnly(false)
+    metadata:
+      cwe:
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+        - https://www.playframework.com/documentation/latest/SettingsSession
+      technology: [scala, play, akka-http]

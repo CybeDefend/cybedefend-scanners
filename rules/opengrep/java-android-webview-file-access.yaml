@@ -1,0 +1,31 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-android-webview-file-access
+    languages: [java]
+    severity: WARNING
+    message: >-
+      The WebView is configured with setAllowUniversalAccessFromFileURLs(true)
+      or setAllowFileAccessFromFileURLs(true). JavaScript running in any page
+      loaded from a file:// URL can then read other local files (the app's
+      databases, shared preferences with tokens) or send requests to any origin
+      with the user's cookies. If an attacker gets a page into a file the
+      WebView opens (a downloaded attachment, a cached HTML file, a file://
+      link), the app's private data is exfiltrated. Leave both settings false
+      (the default since API 16) and load local content through
+      WebViewAssetLoader over https:// instead of file://.
+    pattern-either:
+      - pattern: $SETTINGS.setAllowUniversalAccessFromFileURLs(true)
+      - pattern: $SETTINGS.setAllowFileAccessFromFileURLs(true)
+    metadata:
+      cwe:
+        - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+        - "CWE-1188: Initialization of a Resource with an Insecure Default"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/200.html
+        - https://developer.android.com/reference/android/webkit/WebSettings#setAllowUniversalAccessFromFileURLs(boolean)
+        - https://developer.android.com/develop/ui/views/layout/webapps/load-local-content
+      technology: [android]

@@ -1,0 +1,94 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-insecure-random-token
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      A token, password, key, salt, nonce, OTP or session identifier is
+      generated with a generator that is not cryptographically secure:
+      fastrand, nanorand WyRand, oorandom, a rand SmallRng, Pcg or XorShift
+      generator, or a StdRng or ChaCha generator seeded with a constant. Their
+      output can be predicted from a few observed values or from the seed, so
+      an attacker can guess the next secret and take over the account or
+      session it protects. Use the operating system's generator for every
+      value that must be unguessable: rand::rngs::OsRng, rand::thread_rng() or
+      rand::rng() (ChaCha seeded from the OS), getrandom::fill, or
+      ring::rand::SystemRandom.
+    patterns:
+      - pattern-either:
+          - pattern: fastrand::$X(...)
+          - pattern: fastrand::Rng::$X(...)
+          - pattern: SmallRng::$X(...)
+          - pattern: rand::rngs::SmallRng::$X(...)
+          - pattern: rngs::SmallRng::$X(...)
+          - pattern: Pcg32::$X(...)
+          - pattern: Pcg64::$X(...)
+          - pattern: Pcg64Mcg::$X(...)
+          - pattern: rand_pcg::Pcg32::$X(...)
+          - pattern: rand_pcg::Pcg64::$X(...)
+          - pattern: XorShiftRng::$X(...)
+          - pattern: rand_xorshift::XorShiftRng::$X(...)
+          - pattern: Rand32::$X(...)
+          - pattern: Rand64::$X(...)
+          - pattern: oorandom::Rand32::$X(...)
+          - pattern: oorandom::Rand64::$X(...)
+          - pattern: WyRand::$X(...)
+          - pattern: nanorand::WyRand::$X(...)
+          - pattern: StdRng::seed_from_u64(...)
+          - pattern: rand::rngs::StdRng::seed_from_u64(...)
+          - pattern: rngs::StdRng::seed_from_u64(...)
+          - pattern: ChaCha20Rng::seed_from_u64(...)
+          - pattern: ChaCha8Rng::seed_from_u64(...)
+          - pattern: ChaCha12Rng::seed_from_u64(...)
+          - pattern: rand_chacha::ChaCha20Rng::seed_from_u64(...)
+          - pattern: rand_chacha::ChaCha8Rng::seed_from_u64(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: StdRng::from_seed($SEED)
+                  - pattern: rand::rngs::StdRng::from_seed($SEED)
+                  - pattern: rngs::StdRng::from_seed($SEED)
+                  - pattern: ChaCha20Rng::from_seed($SEED)
+                  - pattern: ChaCha8Rng::from_seed($SEED)
+                  - pattern: rand_chacha::ChaCha20Rng::from_seed($SEED)
+              - metavariable-pattern:
+                  metavariable: $SEED
+                  pattern-either:
+                    - pattern: '[$B; $N]'
+                    - pattern: '*b"..."'
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  fn $FN(...) { ... }
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^\w*(token|secret|passw|apikey|api_key|salt|nonce|otp|session_?id|session_key|csrf|reset_code|verification_code|private_key|signing_key|encryption_key|invite_code|recovery_code)\w*$
+          - patterns:
+              - pattern-inside: |
+                  let $V = $E;
+              - metavariable-regex:
+                  metavariable: $V
+                  regex: (?i)^(mut\s+)?\w*(token|secret|passw|apikey|api_key|salt|nonce|otp|session_?id|session_key|csrf|reset_code|verification_code|private_key|signing_key|encryption_key|invite_code|recovery_code)\w*$
+          - patterns:
+              - pattern-inside: |
+                  let $V: $T = $E;
+              - metavariable-regex:
+                  metavariable: $V
+                  regex: (?i)^(mut\s+)?\w*(token|secret|passw|apikey|api_key|salt|nonce|otp|session_?id|session_key|csrf|reset_code|verification_code|private_key|signing_key|encryption_key|invite_code|recovery_code)\w*$
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
+        - "CWE-330: Use of Insufficiently Random Values"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://rust-random.github.io/book/guide-rngs.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [rand, fastrand]

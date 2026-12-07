@@ -1,0 +1,106 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-decompression-bomb
+    languages: [python]
+    severity: INFO
+    message: >-
+      Compressed data (gzip, zlib, bz2, lzma, or a member of a zip archive) is
+      decompressed in full with no limit on the output size. A few kilobytes
+      of crafted input can expand to gigabytes, so whoever supplies the
+      archive or the compressed body can exhaust the memory or the disk of
+      this process. Bound the output: use zlib.decompressobj() and pass
+      max_length to decompress(), read decompressed file objects in chunks
+      with read(n) and stop once a running total passes your limit, and check
+      ZipInfo.file_size (and the number of entries) before reading or
+      extracting zip members.
+    patterns:
+      - pattern-either:
+          # One-shot helpers: the whole output is returned in memory.
+          - patterns:
+              - pattern: $MOD.decompress($DATA, ...)
+              - metavariable-regex:
+                  metavariable: $MOD
+                  regex: ^(gzip|zlib|bz2|lzma)$
+          # zlib.decompressobj().decompress(data) without max_length.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $D = zlib.decompressobj(...)
+                      ...
+                  - pattern-inside: |
+                      $D = $MOD.BZ2Decompressor(...)
+                      ...
+                  - pattern-inside: |
+                      $D = $MOD.LZMADecompressor(...)
+                      ...
+              - pattern: $D.decompress($DATA)
+          # Decompressing file objects read to the end.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $F = $OPEN(...)
+                      ...
+                  - pattern-inside: |
+                      with $OPEN(...) as $F:
+                        ...
+                  - pattern-inside: |
+                      with $A, $OPEN(...) as $F:
+                        ...
+              - metavariable-regex:
+                  metavariable: $OPEN
+                  regex: ^(gzip\.(open|GzipFile)|bz2\.(open|BZ2File)|lzma\.(open|LZMAFile))$
+              - pattern-either:
+                  - pattern: $F.read()
+                  - pattern: $F.read(-1)
+                  - pattern: $F.readlines()
+                  - pattern: shutil.copyfileobj($F, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $OPEN(...).read()
+                  - pattern: shutil.copyfileobj($OPEN(...), ...)
+              - metavariable-regex:
+                  metavariable: $OPEN
+                  regex: ^(gzip\.(open|GzipFile)|bz2\.(open|BZ2File)|lzma\.(open|LZMAFile))$
+          # Zip members read or extracted without a size check.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $Z = zipfile.ZipFile(...)
+                      ...
+                  - pattern-inside: |
+                      with zipfile.ZipFile(...) as $Z:
+                        ...
+              - pattern-either:
+                  - pattern: $Z.read(...)
+                  - pattern: $Z.open(...).read()
+                  - pattern: $Z.extractall(...)
+                  - pattern: shutil.copyfileobj($Z.open(...), ...)
+          - pattern: zipfile.ZipFile(...).read(...)
+          - pattern: zipfile.ZipFile(...).extractall(...)
+      # A constant is not attacker-controlled.
+      - pattern-not: $MOD.decompress("...", ...)
+      - pattern-not: $MOD.decompress(b"...", ...)
+      # The declared size of the members is checked first.
+      - pattern-not-inside: |
+          def $FN(...):
+            ...
+            <... $INFO.file_size ...>
+            ...
+    paths:
+      exclude:
+        - "test_*.py"
+        - "*_test.py"
+        - "**/tests/**"
+        - "**/test/**"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://docs.python.org/3/library/zlib.html#zlib.Decompress.decompress
+        - https://docs.python.org/3/library/zipfile.html#decompression-pitfalls

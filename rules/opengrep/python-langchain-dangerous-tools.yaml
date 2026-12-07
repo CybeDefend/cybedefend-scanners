@@ -1,0 +1,50 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-langchain-dangerous-tools
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This LangChain agent or toolkit is given the ability to run code, shell
+      commands or arbitrary HTTP requests (allow_dangerous_code=True,
+      allow_dangerous_requests=True, PythonREPLTool, PythonAstREPLTool,
+      ShellTool, or the terminal / python_repl / requests tools). The model
+      decides what to run, and its input can carry a prompt injection from a
+      user, a document or a web page, so an attacker can run commands on the
+      host, read its files and credentials, or reach internal services. Give
+      the agent narrow tools that perform one validated action each; if code
+      execution is the feature, run it in an isolated sandbox without
+      credentials or network access, and require a human approval step.
+    pattern-either:
+      - pattern: $F(..., allow_dangerous_code=True, ...)
+      - pattern: $F(..., allow_dangerous_requests=True, ...)
+      - pattern: $F(..., allow_dangerous_deserialization=True, ...)
+      - pattern: langchain_experimental.tools.PythonREPLTool(...)
+      - pattern: langchain_experimental.tools.python.tool.PythonREPLTool(...)
+      - pattern: langchain_experimental.tools.PythonAstREPLTool(...)
+      - pattern: langchain_experimental.tools.python.tool.PythonAstREPLTool(...)
+      - pattern: langchain_experimental.utilities.PythonREPL(...)
+      - pattern: langchain_community.tools.ShellTool(...)
+      - pattern: langchain_community.tools.shell.tool.ShellTool(...)
+      - pattern: langchain.tools.ShellTool(...)
+      - pattern: langchain_community.tools.shell.ShellTool(...)
+      - patterns:
+          - pattern-either:
+              - pattern: langchain.agents.load_tools([..., $TOOL, ...], ...)
+              - pattern: langchain_community.agent_toolkits.load_tools.load_tools([..., $TOOL, ...], ...)
+              - pattern: langchain_community.agent_toolkits.load_tools([..., $TOOL, ...], ...)
+          - metavariable-regex:
+              metavariable: $TOOL
+              regex: ^["'](terminal|python_repl|requests|requests_all|requests_get|requests_post|requests_put|requests_patch|requests_delete)["']$
+    metadata:
+      cwe:
+        - "CWE-94: Improper Control of Generation of Code ('Code Injection')"
+        - "CWE-1426: Improper Validation of Generative AI Output"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.0"
+      license: Apache-2.0
+      references:
+        - https://python.langchain.com/docs/security/
+        - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+        - https://cwe.mitre.org/data/definitions/94.html
+      technology: [langchain]

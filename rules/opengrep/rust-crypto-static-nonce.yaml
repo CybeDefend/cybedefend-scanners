@@ -1,0 +1,39 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-crypto-static-nonce
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      An encryption nonce or IV is a constant (a byte-string literal, an array
+      of a repeated byte or Nonce::default()), so every message is encrypted
+      with the same nonce under the same key. With AES-GCM or ChaCha20-Poly1305
+      reusing a nonce reveals the XOR of the plaintexts and lets an attacker
+      forge authentication tags; with CBC or CTR it leaks equal prefixes or the
+      plaintext itself. Generate a fresh random nonce for every encryption
+      (Aes256Gcm::generate_nonce(&mut OsRng), or SystemRandom::fill for ring)
+      and store it next to the ciphertext, or use a counter that never repeats
+      for a given key.
+    pattern-either:
+      - pattern-regex: '(?<![\w:])(?:(?:aes_gcm|chacha20poly1305|aes_gcm_siv|aead|generic_array)::)?(?:Nonce|XNonce|Iv|GenericArray)(?:::<[^>()]*>)?::(?:from_slice|clone_from_slice|from)\(\s*(?:&?b\"|&?\[[^\];]*;\s*\w+\s*\]|\"[^\"]*\"\.as_bytes\(\))'
+      - pattern-regex: '(?<![\w:])(?:ring::aead::|aead::)?Nonce::assume_unique_for_key\(\s*(?:\[|&?b\")'
+      - pattern-regex: '\.(?:encrypt|decrypt)(?:_in_place)?\(\s*&(?:\w+::)*Nonce::default\(\)'
+      - pattern-regex: '(?<![\w:])(?:openssl::symm::|symm::)?(?:encrypt|decrypt)(?:_aead)?\(\s*[^,;]+,\s*[^,;]+,\s*Some\(\s*(?:&?b\"|&\[)'
+      - pattern-regex: '(?<![\w:])(?:(?:cbc|ctr|cfb_mode|ofb)::\w+(?:::<[^>()]*>)?|Aes\d+(?:CbcEnc|CbcDec|Ctr\w*))::new\(\s*[^,;]+,\s*\(?&?(?:\[[^\];]*;\s*\w+\s*\]|b\"[^\"]*\")\)?\.into\(\)\s*\)'
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+        - "CWE-323: Reusing a Nonce, Key Pair in Encryption"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/323.html
+        - https://docs.rs/aes-gcm/latest/aes_gcm/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [aes-gcm, chacha20poly1305, ring, openssl, cbc]

@@ -1,0 +1,45 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-insecure-temp-file
+    languages: [go]
+    severity: INFO
+    message: >-
+      A file is created at a fixed, predictable path in the shared temporary
+      directory (/tmp/... or os.TempDir() joined with a constant name). Another
+      local user or process can create that path first, as a symbolic link to a
+      file this program may write, or as a file they can read, and so overwrite
+      data with this program's rights or read what it writes. Create temporary
+      files and directories with os.CreateTemp or os.MkdirTemp, which pick a
+      random name and open it exclusively, and remove them when done.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: os.Create($P)
+              - pattern: os.WriteFile($P, ...)
+              - pattern: ioutil.WriteFile($P, ...)
+              - pattern: os.OpenFile($P, ...)
+              - pattern: os.Mkdir($P, ...)
+              - pattern: os.MkdirAll($P, ...)
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^("|`)/(tmp|var/tmp)/[^"`]+("|`)$
+      - pattern: os.Create(filepath.Join(os.TempDir(), "..."))
+      - pattern: os.WriteFile(filepath.Join(os.TempDir(), "..."), ...)
+      - pattern: os.OpenFile(filepath.Join(os.TempDir(), "..."), ...)
+      - pattern: os.Create(os.TempDir() + "...")
+      - pattern: os.WriteFile(os.TempDir() + "...", ...)
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-377: Insecure Temporary File"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/377.html
+        - https://pkg.go.dev/os#CreateTemp
+        - https://pkg.go.dev/os#MkdirTemp

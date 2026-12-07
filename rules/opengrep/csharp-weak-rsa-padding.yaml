@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-weak-rsa-padding
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      Data is encrypted or decrypted with RSA using PKCS#1 v1.5 padding
+      (RSAEncryptionPadding.Pkcs1, or fOAEP = false on RSACryptoServiceProvider,
+      or RSAPKCS1KeyExchangeFormatter). When an attacker can submit ciphertexts
+      and observe whether decryption fails, this padding lets them decrypt
+      messages or forge signatures one query at a time (Bleichenbacher padding
+      oracle). Use OAEP padding: rsa.Encrypt(data,
+      RSAEncryptionPadding.OaepSHA256) and the same padding to decrypt, or
+      RSAOAEPKeyExchangeFormatter.
+    pattern-either:
+      - pattern: $RSA.Encrypt($DATA, RSAEncryptionPadding.Pkcs1)
+      - pattern: $RSA.Decrypt($DATA, RSAEncryptionPadding.Pkcs1)
+      - pattern: $RSA.TryEncrypt($DATA, $DEST, RSAEncryptionPadding.Pkcs1, ...)
+      - pattern: $RSA.TryDecrypt($DATA, $DEST, RSAEncryptionPadding.Pkcs1, ...)
+      - pattern: (RSACryptoServiceProvider $RSA).Encrypt($DATA, false)
+      - pattern: (RSACryptoServiceProvider $RSA).Decrypt($DATA, false)
+      - pattern: new RSAPKCS1KeyExchangeFormatter(...)
+      - pattern: new RSAPKCS1KeyExchangeDeformatter(...)
+    metadata:
+      cwe:
+        - "CWE-780: Use of RSA Algorithm without OAEP"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/780.html
+        - https://learn.microsoft.com/dotnet/api/system.security.cryptography.rsaencryptionpadding
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html

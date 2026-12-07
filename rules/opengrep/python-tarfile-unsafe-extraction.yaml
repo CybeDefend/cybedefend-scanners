@@ -1,0 +1,58 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-tarfile-unsafe-extraction
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This tar archive is extracted without an extraction filter. Before Python
+      3.14, tarfile writes member names such as ../../etc/cron.d/x or absolute
+      paths as they are and follows symbolic and hard links, so an archive from
+      a user or a download can overwrite any file the process can write. Pass
+      filter="data" to extractall / extract / shutil.unpack_archive (Python
+      3.12+, backported to 3.8.17+), or check every member's resolved path
+      before extracting it.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $TAR = tarfile.open(...)
+                  ...
+              - pattern-inside: |
+                  with tarfile.open(...) as $TAR:
+                    ...
+              - pattern-inside: |
+                  $TAR = tarfile.TarFile(...)
+                  ...
+              - pattern-inside: |
+                  with tarfile.TarFile(...) as $TAR:
+                    ...
+          - pattern-either:
+              - pattern: $TAR.extractall(...)
+              - pattern: $TAR.extract(...)
+          - pattern-not: $TAR.$EXTRACT(..., members=$MEMBERS, ...)
+          - pattern-not: $TAR.$EXTRACT(..., filter="data", ...)
+          - pattern-not: $TAR.$EXTRACT(..., filter="tar", ...)
+          - pattern-not: $TAR.$EXTRACT(..., filter=tarfile.data_filter, ...)
+          - pattern-not: $TAR.$EXTRACT(..., filter=tarfile.tar_filter, ...)
+      - patterns:
+          - pattern: tarfile.open(...).extractall(...)
+          - pattern-not: tarfile.open(...).extractall(..., filter="data", ...)
+          - pattern-not: tarfile.open(...).extractall(..., filter="tar", ...)
+      - patterns:
+          - pattern: shutil.unpack_archive(...)
+          - pattern-not: shutil.unpack_archive(..., filter="data", ...)
+          - pattern-not: shutil.unpack_archive(..., filter="tar", ...)
+          - pattern-not: shutil.unpack_archive($F, $D, "zip", ...)
+          - pattern-not: shutil.unpack_archive(..., format="zip", ...)
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://docs.python.org/3/library/tarfile.html#extraction-filters
+        - https://peps.python.org/pep-0706/
+      technology: [tarfile, shutil]

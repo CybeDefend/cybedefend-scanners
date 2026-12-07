@@ -1,0 +1,71 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-cookie-missing-secure-httponly
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A javax/jakarta Servlet Cookie is added to the response without
+      setSecure(true) and setHttpOnly(true), or with one of them explicitly set
+      to false. Without Secure the browser also sends the cookie over plain
+      HTTP, where anyone on the network reads it; without HttpOnly any script
+      injected through an XSS flaw can read and exfiltrate it. Call
+      cookie.setSecure(true) and cookie.setHttpOnly(true) (and set SameSite, for
+      example through ResponseCookie) before addCookie, or configure the session
+      cookie in server.servlet.session.cookie.*.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: ($CTYPE $C).setSecure(false)
+              - pattern: ($CTYPE $C).setHttpOnly(false)
+          - metavariable-regex:
+              metavariable: $CTYPE
+              regex: ^((javax|jakarta)\.servlet\.http\.)?Cookie$
+      - patterns:
+          - pattern-inside: |
+              $C = new $CCLASS(...);
+              ...
+          - pattern: $RESP.addCookie($C)
+          - metavariable-regex:
+              metavariable: $CCLASS
+              regex: ^((javax|jakarta)\.servlet\.http\.)?Cookie$
+          - pattern-not-inside: |
+              $C = new $CCLASS(...);
+              ...
+              $C.setMaxAge(0);
+              ...
+          - pattern-not-inside: |
+              $C = new $CCLASS(...);
+              ...
+              $C.setSecure(...);
+              ...
+      - patterns:
+          - pattern-inside: |
+              $C = new $CCLASS(...);
+              ...
+          - pattern: $RESP.addCookie($C)
+          - metavariable-regex:
+              metavariable: $CCLASS
+              regex: ^((javax|jakarta)\.servlet\.http\.)?Cookie$
+          - pattern-not-inside: |
+              $C = new $CCLASS(...);
+              ...
+              $C.setMaxAge(0);
+              ...
+          - pattern-not-inside: |
+              $C = new $CCLASS(...);
+              ...
+              $C.setHttpOnly(...);
+              ...
+    metadata:
+      cwe:
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+      technology: [java, servlet]

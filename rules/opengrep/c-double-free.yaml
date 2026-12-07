@@ -1,0 +1,122 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-double-free
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      The same pointer is released twice in one block (free() then free()
+      again, or delete twice) with no new value assigned to it in between.
+      The second release corrupts the allocator's internal lists; an
+      attacker who can shape the heap turns that into a write to a chosen
+      address and code execution, and at best the process aborts. Release
+      each allocation exactly once: set the pointer to NULL right after
+      freeing it (free(p); p = NULL;), or give it one owner and one release
+      path, such as a single cleanup label in C or std::unique_ptr in C++.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: |
+                  free($PTR);
+                  ...
+                  free($PTR);
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      delete $PTR;
+                      ...
+                      delete $PTR;
+                  - pattern: |
+                      delete[] $PTR;
+                      ...
+                      delete[] $PTR;
+              # In C, delete is an ordinary identifier: "delete = node;" is an
+              # assignment to a variable of that name, not a release.
+              - pattern-not-regex: \bdelete\s*=[^=]
+      - pattern-not: |
+          free($PTR);
+          ...
+          $PTR = $NEW;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          if (<... $PTR = $NEW ...>) $RBODY;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          <... &$PTR ...>;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          if (<... &$PTR ...>) $IBODY;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          if (<... &$PTR ...>) $IBODY; else $IELSE;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          $IT $IV = <... &$PTR ...>;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          while (<... &$PTR ...>) $IBODY;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          return ...;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          goto $LBL;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          break;
+          ...
+          free($PTR);
+      - pattern-not: |
+          free($PTR);
+          ...
+          continue;
+          ...
+          free($PTR);
+      - pattern-not: |
+          delete $PTR;
+          ...
+          $PTR = $NEW;
+          ...
+          delete $PTR;
+      - pattern-not: |
+          delete[] $PTR;
+          ...
+          $PTR = $NEW;
+          ...
+          delete[] $PTR;
+    metadata:
+      cwe:
+        - "CWE-415: Double Free"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/415.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/MEM30-C.+Do+not+access+freed+memory

@@ -1,0 +1,50 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-jwt-signature-validation-disabled
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      The JWT validation parameters accept tokens whose signature is not
+      checked: RequireSignedTokens is false, or a SignatureValidator returns the
+      token without verifying it. Anyone can then write a token with any user
+      id, role or tenant, leave the signature empty or use alg none, and the API
+      accepts it as genuine (authentication bypass). Keep RequireSignedTokens =
+      true (the default), remove the custom SignatureValidator, and set
+      IssuerSigningKey or the authority's signing keys so the handler verifies
+      every token.
+    pattern-either:
+      - pattern: new TokenValidationParameters { ..., RequireSignedTokens = false, ... }
+      - pattern: $P.RequireSignedTokens = false
+      - patterns:
+          - pattern-either:
+              - pattern: new TokenValidationParameters { ..., SignatureValidator = $F, ... }
+              - pattern: $P.SignatureValidator = $F
+          - metavariable-pattern:
+              metavariable: $F
+              pattern-either:
+                - pattern: ($T, $PARAMS) => new JwtSecurityToken($T)
+                - pattern: ($T, $PARAMS) => new JsonWebToken($T)
+                - pattern: |
+                    ($T, $PARAMS) => { return new JwtSecurityToken($T); }
+                - pattern: |
+                    ($T, $PARAMS) => { return new JsonWebToken($T); }
+                - pattern: |
+                    delegate ($A $T, $B $PARAMS) { return new JwtSecurityToken($T); }
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: HIGH
+      security-severity: "9.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://learn.microsoft.com/dotnet/api/microsoft.identitymodel.tokens.tokenvalidationparameters.requiresignedtokens
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+      technology: [asp.net-core, jwt]

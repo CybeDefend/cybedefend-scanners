@@ -1,0 +1,50 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-laravel-mass-assignment
+    languages: [php]
+    severity: WARNING
+    message: >-
+      Every field of the request (request->all(), request()->all(),
+      Request::all() or request->except()) is passed to an Eloquent mass
+      assignment (create, fill, update, forceFill, forceCreate, firstOrCreate,
+      updateOrCreate or new Model). Unless the model's fillable is exactly
+      right, an attacker adds fields such as is_admin, role, user_id or team_id
+      to the request and changes them; forceFill and forceCreate ignore fillable
+      entirely. Pass only validated fields: Model::create(request-> validated())
+      or request->only(['name', 'email']).
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $M::$SM($IN, ...)
+              - metavariable-regex:
+                  metavariable: $SM
+                  regex: ^(create|forceCreate)$
+          - patterns:
+              - pattern: $M::$SM($A, $IN, ...)
+              - metavariable-regex:
+                  metavariable: $SM
+                  regex: ^(firstOrCreate|updateOrCreate)$
+          - patterns:
+              - pattern: $O->$OM($IN, ...)
+              - metavariable-regex:
+                  metavariable: $OM
+                  regex: ^(fill|forceFill|update|create)$
+          - pattern: new $M($IN)
+      - pattern-not: $this->create($IN, ...)
+      - pattern-not: $this->update($IN, ...)
+      - pattern-not: $V::make(...)
+      - metavariable-regex:
+          metavariable: $IN
+          regex: ^(\$request|\$this->request|request\(\)|Request::|Input::)(->|)(all\(\)|input\(\)|except\(.*\))$
+    metadata:
+      cwe:
+        - "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/915.html
+        - https://laravel.com/docs/eloquent#mass-assignment
+        - https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html
+      technology: [php, laravel]

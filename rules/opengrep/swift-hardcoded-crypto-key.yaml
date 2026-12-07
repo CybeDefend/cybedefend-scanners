@@ -1,0 +1,55 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-hardcoded-crypto-key
+    languages: [swift]
+    severity: ERROR
+    message: >-
+      An encryption or MAC key is built from a literal in the source code
+      (CryptoKit SymmetricKey(data:), a CryptoSwift AES / ChaCha20 / HMAC
+      key, or the literal password of an RNCryptor call). Anyone with the app binary or the repository extracts the key with
+      a strings dump or a disassembler, then decrypts every stored or
+      transmitted message or forges valid MACs for all users. Generate the key
+      at run time (SymmetricKey(size: .bits256)) and keep it in the Keychain or
+      the Secure Enclave, or derive it from a user secret with HKDF / PBKDF2; on
+      a server, load it from a secret store or the environment.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: "SymmetricKey(data: $KEY)"
+              - pattern: "AES(key: $KEY, ...)"
+              - pattern: "ChaCha20(key: $KEY, ...)"
+              - pattern: "HMAC(key: $KEY, ...)"
+              - pattern: "Blowfish(key: $KEY, ...)"
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: '^(Data\((base64Encoded: *)?|Array\(|\[UInt8\]\()?("[^"\\]+"|\[\s*(0x[0-9a-fA-F]+|\d+)(\s*,\s*(0x[0-9a-fA-F]+|\d+))*\s*,?\s*\])(\.data\(using: *\.\w+\)!?|\.utf8|\.bytes)?\)?!?(\.bytes)?$'
+      - patterns:
+          - pattern-either:
+              - pattern: "RNEncryptor.encryptData($D, with: $SET, password: $PW, ...)"
+              - pattern: "RNDecryptor.decryptData($D, withPassword: $PW, ...)"
+              - pattern: "RNCryptor.encrypt(data: $D, withPassword: $PW)"
+              - pattern: "RNCryptor.decrypt(data: $D, withPassword: $PW)"
+              - pattern: "RNCryptor.Encryptor(password: $PW)"
+              - pattern: "RNCryptor.Decryptor(password: $PW)"
+          - metavariable-regex:
+              metavariable: $PW
+              regex: '^"[^"\\]+"$'
+    paths:
+      exclude:
+        - "**/*Tests/**"
+        - "**/*Test/**"
+        - "*Tests.swift"
+        - "*Test.swift"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://mas.owasp.org/MASVS/controls/MASVS-CRYPTO-2/
+        - https://developer.apple.com/documentation/cryptokit/symmetrickey
+      technology: [cryptokit, cryptoswift]

@@ -1,0 +1,49 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-insecure-random-token
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      A token, password, nonce, salt or one-time code is generated with Kernel
+      rand, Random or Array#sample / #shuffle. These use a Mersenne Twister
+      generator whose output can be predicted from a few observed values, so an
+      attacker who sees some tokens (or knows roughly when one was made) guesses
+      password-reset links, invitation codes or API keys of other users. Use
+      SecureRandom (SecureRandom.urlsafe_base64(32), SecureRandom.hex(32),
+      SecureRandom.random_number(10**6)), or has_secure_token in Rails.
+    patterns:
+      # Anchor on the generator call first (cheap), then look for the variable it is stored in.
+      - pattern-either:
+          - pattern: rand(...)
+          - pattern: Kernel.rand(...)
+          - pattern: Random.rand(...)
+          - pattern: Random.new(...).$M(...)
+          - pattern: Random.new.$M(...)
+          - pattern: Random.bytes(...)
+          - pattern: $ARR.sample(...)
+          - pattern: $ARR.shuffle(...)
+      - pattern-not: '$ARR.sample(..., random: SecureRandom, ...)'
+      - pattern-not: '$ARR.shuffle(..., random: SecureRandom, ...)'
+      - pattern-either:
+          - pattern-inside: $VAR = ...
+          - pattern-inside: $OBJ.$VAR = ...
+      - metavariable-regex:
+          metavariable: $VAR
+          regex: (?i)^[@:"']*\w*(token|secret|passw|nonce|otp|salt|api_?key|reset_?code|verification_?code|confirmation_?code|pin_?code|session_?id|csrf)\w*["':]*$
+    # Tokens made in test suites protect nothing (and their large blocks are slow to match).
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
+    metadata:
+      cwe:
+        - "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://docs.ruby-lang.org/en/master/SecureRandom.html
+        - https://docs.ruby-lang.org/en/master/Random.html

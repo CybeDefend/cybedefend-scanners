@@ -4,27 +4,324 @@ rules:
     languages: [python]
     severity: ERROR
     message: >-
-      This SQL statement is built with string formatting (%, .format(), an
-      f-string or +) and then executed. A value with a quote in it changes the
-      statement. Keep the statement constant and pass the values as
-      parameters: cursor.execute("... WHERE id = %s", (value,)).
-    patterns:
+      A value from the HTTP request is written into the text of an SQL statement
+      (with +, %, .format() or an f-string) that a DB-API cursor, a connection
+      or asyncpg then runs. A quote in the value ends the literal, so the sender
+      can read or change any table, bypass a login check or, on some databases,
+      run commands. Keep the statement constant and pass the values as
+      parameters, for example cursor.execute("SELECT * FROM users WHERE name =
+      %s", (name,)); put identifiers through psycopg's sql.Identifier or an
+      allowlist.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
       - pattern-either:
-          - pattern: $CUR.execute($QUERY, ...)
-          - pattern: $CUR.executemany($QUERY, ...)
-          - pattern: $CUR.executescript($QUERY, ...)
-      - metavariable-pattern:
-          metavariable: $QUERY
-          pattern-either:
-            - pattern: '"..." % $ARGS'
-            - pattern: '"...".format(...)'
-            - pattern: f"...{$X}..."
-            - pattern: '"..." + $X'
-            - pattern: $X + "..."
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$ATTR
+                  - pattern: request.$ATTR
+                  - pattern: self.request.$ATTR
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$METHOD(...)
+                  - pattern: request.$METHOD(...)
+                  - pattern: self.request.$METHOD(...)
+              - metavariable-regex:
+                  metavariable: $METHOD
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - focus-metavariable: $PARAM
+          - pattern: 'self.get_argument(...)'
+          - pattern: 'self.get_arguments(...)'
+          - pattern: 'self.get_query_argument(...)'
+          - pattern: 'self.get_query_arguments(...)'
+          - pattern: 'self.get_body_argument(...)'
+          - pattern: 'self.get_body_arguments(...)'
+          - pattern: 'self.get_cookie(...)'
+          # URL keyword arguments of a Django class-based view.
+          - pattern: 'self.kwargs'
+          # A message read from a WebSocket client (Starlette, FastAPI, aiohttp,
+          # websockets, Django Channels).
+          - pattern: $WS.receive_text(...)
+          - pattern: $WS.receive_json(...)
+          - pattern: $WS.receive_bytes(...)
+          # What the visitor types into a Streamlit application.
+          - pattern: streamlit.text_input(...)
+          - pattern: streamlit.text_area(...)
+          - pattern: streamlit.chat_input(...)
+          - pattern: streamlit.query_params
+          - pattern: 'req.params'
+          - pattern: 'req.media'
+          - pattern: 'req.bounded_stream'
+          - pattern: 'req.matchdict'
+          - pattern: 'req.json_body'
+          - pattern: 'req.get_param(...)'
+          - pattern: 'req.get_param_as_list(...)'
+          - pattern: 'req.get_param_as_json(...)'
+          - pattern: 'req.get_media(...)'
+          - pattern: 'req.get_header(...)'
+          - pattern: 'event["queryStringParameters"]'
+          - pattern: 'event.get("queryStringParameters", ...)'
+          - pattern: 'event["multiValueQueryStringParameters"]'
+          - pattern: 'event.get("multiValueQueryStringParameters", ...)'
+          - pattern: 'event["pathParameters"]'
+          - pattern: 'event.get("pathParameters", ...)'
+          - pattern: 'event["body"]'
+          - pattern: 'event.get("body", ...)'
+          - pattern: 'event["headers"]'
+          - pattern: 'event.get("headers", ...)'
+          - patterns:
+              - pattern-inside: |
+                  class $HANDLER(..., $BASE, ...):
+                    ...
+                    def $VERB(self, ..., $PARAM, ...):
+                      ...
+              - metavariable-regex:
+                  metavariable: $BASE
+                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+              - metavariable-regex:
+                  metavariable: $VERB
+                  regex: ^(get|post|put|patch|delete)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|request|args|kwargs)$)
+              - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+          - pattern: decimal.Decimal(...)
+          - pattern: datetime.datetime.fromisoformat(...)
+          - pattern: datetime.date.fromisoformat(...)
+          - pattern: django.shortcuts.get_object_or_404(...)
+          - pattern: $OBJ.get_absolute_url(...)
+          - pattern: $VIEW.get_return_url(...)
+          - pattern: $VIEW.get_success_url(...)
+      - exact: true
+        patterns:
+          - pattern: $QS.$QUERY(...)
+          - metavariable-regex:
+              metavariable: $QS
+              regex: ^(.*\.objects|.*\.objects\..*|.*_set|.*_set\..*)$
+          - metavariable-regex:
+              metavariable: $QUERY
+              regex: ^(get|first|last|filter|exclude|all|count|exists|aggregate|latest|earliest|in_bulk|get_or_create|values|values_list|only|defer|select_related|prefetch_related|order_by|select_for_update|using)$
+      - exact: true
+        pattern-either:
+          - pattern: open(...).read(...)
+          - pattern: $FILE.read_text(...)
+          - pattern: $FILE.read_bytes(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+          - focus-metavariable: $X
+      - exact: true
+        pattern-either:
+          - pattern: psycopg2.sql.Identifier(...)
+          - pattern: psycopg2.sql.Literal(...)
+          - pattern: psycopg.sql.Identifier(...)
+          - pattern: psycopg.sql.Literal(...)
+          - pattern: sql.Identifier(...)
+          - pattern: sql.Literal(...)
+          - pattern: $DB.escape_string(...)
+          - pattern: $DB.escape(...)
+          - pattern: $DB.literal(...)
+          - pattern: $CUR.mogrify(...)
+          - pattern: pymysql.converters.escape_string(...)
+          - pattern: MySQLdb.escape_string(...)
+          - pattern: $CONN.ops.quote_name(...)
+          - pattern: connection.ops.quote_name(...)
+      # A statement built with the SQLAlchemy query builder (select(), update(),
+      # a .where() or .filter() chain) binds its values; raw text inside it is
+      # the business of the text() rule.
+      - exact: true
+        pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: sqlalchemy.$BUILD(...)
+                  - pattern: sqlmodel.$BUILD(...)
+              - metavariable-regex:
+                  metavariable: $BUILD
+                  regex: ^(select|insert|update|delete|and_|or_|not_|exists|case|cast|bindparam|literal)$
+          - patterns:
+              - pattern: $STMT.$CHAIN(...)
+              - metavariable-regex:
+                  metavariable: $CHAIN
+                  regex: ^(where|filter|filter_by|select_from|order_by|group_by|having|limit|offset|returning|options|on_conflict_do_update|on_conflict_do_nothing|in_|notin_|not_in|like|ilike|is_|isnot|between|scalar_subquery|subquery|cte|distinct|with_for_update|execution_options)$
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $CUR.execute($QUERY, ...)
+              - pattern: $CUR.executemany($QUERY, ...)
+              - pattern: $CUR.executescript($QUERY, ...)
+          - metavariable-regex:
+              metavariable: $CUR
+              regex: (?i)^(.*[._])?(c|cur|curs|cursor|cursor\(\)|conn|connection|con|cnx|db|database|dbconn|db_conn|dbh|session|sess|tx|txn|transaction|engine|pool|pg|mysql|sqlite|duckdb)\d*$
+          - focus-metavariable: $QUERY
+      - patterns:
+          - pattern-either:
+              - pattern: pandas.read_sql($QUERY, ...)
+              - pattern: pandas.read_sql_query($QUERY, ...)
+              - pattern: pandas.read_sql(sql=$QUERY, ...)
+              - pattern: pandas.read_sql_query(sql=$QUERY, ...)
+          - focus-metavariable: $QUERY
+      - patterns:
+          - pattern-either:
+              - pattern: $CUR.execute($QUERY, ...)
+              - pattern: $CUR.executemany($QUERY, ...)
+              - pattern: $CUR.executescript($QUERY, ...)
+              - pattern: $CUR.fetch($QUERY, ...)
+              - pattern: $CUR.fetchrow($QUERY, ...)
+              - pattern: $CUR.fetchval($QUERY, ...)
+              - pattern: $CUR.fetchmany($QUERY, ...)
+          - metavariable-regex:
+              metavariable: $QUERY
+              regex: '(?is)^\s*[fFrRbBuU]*[\"''].*\b(select|insert|update|delete|replace|merge|create|drop|alter|truncate|grant|pragma|with|call)\b'
+          - focus-metavariable: $QUERY
     metadata:
       cwe:
         - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       security-severity: "8.8"
       license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html
+        - https://peps.python.org/pep-0249/#paramstyle
+      technology: [dbapi, flask, django, fastapi, asyncpg]

@@ -1,0 +1,370 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-express-reflected-xss
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request is written into an HTML response body:
+      Express res.send, res.write or res.end (Express sends a string from
+      res.send as text/html), a Fastify reply or Hapi response typed as
+      text/html, Hono's c.html, a Response with an HTML Content-Type (Next.js
+      and Remix route handlers) or an HTML Lambda proxy response. Markup in the value (<script>, an onerror attribute) runs
+      in the victim's browser on this site's origin, where it can read the
+      page and act with the user's session. Return data with res.json(),
+      render it through a template engine that escapes by default, or escape
+      the value for HTML (escape-html, he.encode) before putting it into
+      markup; set an explicit non-HTML Content-Type with res.type("text/plain")
+      for plain text.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.file
+              - pattern: $REQ.files
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.query(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+              - pattern: $REQ.parseBody(...)
+              - pattern: $REQ.queries(...)
+              - pattern: $REQ.state
+              - patterns:
+                  - pattern: $REQ.get("$HEADER")
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: ^[A-Za-z][A-Za-z0-9-]*$
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req|c\.req)$
+      - patterns:
+          - pattern-either:
+              - pattern: $CTX.query
+              - pattern: $CTX.params
+              - pattern: $CTX.querystring
+              - pattern: $CTX.headers
+              - pattern: $CTX.cookies.get(...)
+              - pattern: $CTX.header
+              - pattern: $CTX.url
+              - pattern: $CTX.originalUrl
+          - metavariable-regex:
+              metavariable: $CTX
+              regex: ^(ctx|context)$
+      - pattern: $EVENT.queryStringParameters
+      - pattern: $EVENT.multiValueQueryStringParameters
+      - pattern: $EVENT.pathParameters
+      - pattern: event.body
+      - pattern: event.headers
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $H(..., {..., $P, ...}, ...) { ... }
+              - pattern: |
+                  function $H(..., {..., $P, ...}: $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|searchParams|url)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F(..., $FD: FormData, ...) { ... }
+              - pattern: |
+                  ($FD: FormData) => $BODY
+          - focus-metavariable: $FD
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F($PARENT, $ARGS, $CTX, ...) { ... }
+              - patterns:
+                  - pattern: |
+                      function $F($PARENT, $ARGS) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(_+\w*|parent)$
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(_+\w*|parent|root|obj|source)$
+          - metavariable-regex:
+              metavariable: $ARGS
+              regex: ^(args|_args)$
+          - focus-metavariable: $ARGS
+      # GraphQL resolvers that destructure their arguments: (_, { id }, ctx).
+      - patterns:
+          # (root, { name }) is also the shape of ordinary helpers: without an
+          # underscore parent, a context or info parameter must follow.
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}, ...) { ... }
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}: $TY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(_|__|_parent|_root|_source|_obj)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}, $GQLCTX, ...) { ... }
+                      - pattern: |
+                          function $F($PARENT, {..., $A, ...}: $TY, $GQLCTX, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(parent|root|obj|source)$
+                  - metavariable-regex:
+                      metavariable: $GQLCTX
+                      regex: ^(ctx|context|_ctx|_context|contextValue)$
+              - patterns:
+                  - pattern: |
+                      function $F($PARENT, {..., $A, ...}, {...}, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^(parent|root|obj|source)$
+          - focus-metavariable: $A
+      # Next.js Server Actions: every exported function of a "use server"
+      # file is a public endpoint, its arguments come from the client.
+      - patterns:
+          - pattern-inside: |
+              "use server";
+              ...
+          - pattern-either:
+              - pattern: |
+                  export async function $F(..., $ARG, ...) { ... }
+              - pattern: |
+                  export const $F = async function (..., $ARG, ...) { ... }
+          - focus-metavariable: $ARG
+      # tRPC procedures: the client-supplied input.
+      - patterns:
+          - pattern-either:
+              - pattern: $PROC.query(function ({..., $IN, ...}) { ... })
+              - pattern: $PROC.mutation(function ({..., $IN, ...}) { ... })
+              - pattern: $PROC.subscription(function ({..., $IN, ...}) { ... })
+          - metavariable-regex:
+              metavariable: $IN
+              regex: ^(input|rawInput)$
+          - focus-metavariable: $IN
+      # next/headers: request headers and cookies in the App Router.
+      - patterns:
+          - pattern-either:
+              - pattern: headers()
+              - pattern: cookies()
+          - pattern-inside: |
+              import { ..., $NH, ... } from "next/headers"
+              ...
+      # SvelteKit request event.
+      - pattern: event.params
+      - pattern: event.url.searchParams
+      - pattern: event.url.pathname
+      - pattern: event.url.search
+      - pattern: event.request.json()
+      - pattern: event.request.formData()
+      - pattern: event.request.text()
+      # A handler that destructures the request object in its signature:
+      # ({ params, query }: Request, res, next) => ...
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $F({..., $P, ...}: Request, ...) { ... }
+              - pattern: |
+                  function $F({..., $P, ...}: $NS.Request, ...) { ... }
+              - patterns:
+                  - pattern: |
+                      function $F({..., $P, ...}, $RES, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $RES
+                      regex: ^(res|response|reply)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|query|body|headers|cookies|files|file)$
+          - focus-metavariable: $P
+      # const { query, body } = req
+      - patterns:
+          - pattern: const {..., $P, ...} = $REQ
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(query|body|params|headers|cookies|files|file)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?|Args|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
+          - focus-metavariable: $1
+    pattern-propagators:
+      - patterns:
+          - pattern: $TO = $FROM.$GET(...)
+          - metavariable-regex:
+              metavariable: $GET
+              regex: ^(get|getAll)$
+        from: $FROM
+        to: $TO
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Number.parseInt(...)
+      - pattern: Number.parseFloat(...)
+      - pattern: Boolean(...)
+      - pattern: +$X
+      # an array mapped to numbers, or to a constant (placeholder lists)
+      - pattern: $ARR.map(Number)
+      - pattern: $ARR.map(parseInt)
+      - pattern: $ARR.map(parseFloat)
+      - pattern: $ARR.map(($EL, ...) => parseInt($EL, ...))
+      - pattern: $ARR.map(($EL, ...) => Number($EL))
+      - pattern: $ARR.map(($EL, ...) => +$EL)
+      - pattern: $ARR.map((...) => "...")
+      # a value looked up in a module constant map
+      - patterns:
+          - pattern: $CONSTMAP.get(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^[A-Z][A-Z0-9_]*$
+      - pattern: z.coerce.number().$PARSE(...)
+      - pattern: z.coerce.number().$ZA(...).$PARSE(...)
+      - pattern: z.coerce.number().$ZA(...).$ZB(...).$PARSE(...)
+      - pattern: z.number().$PARSE(...)
+      - pattern: z.number().$ZA(...).$PARSE(...)
+      - pattern: z.number().$ZA(...).$ZB(...).$PARSE(...)
+      # A request field validated in place (allowlist, anchored regex or a
+      # validator) and then read again from the request object.
+      - patterns:
+          - pattern: $REQ.$P.$F
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|ctx\.request|c\.req|event)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $LIST.includes($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $LIST.includes($REQ.$P.$F) ...> ? $THEN : $ELSE
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $LIST.has($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $LIST.has($REQ.$P.$F) ...> ? $THEN : $ELSE
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $RE.test($REQ.$P.$F) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $RE.test($REQ.$P.$F) ...> ? $THEN : $ELSE
+                  - metavariable-regex:
+                      metavariable: $RE
+                      regex: (?i)^(/\^.*\$/[a-z]*|.*(pattern|regex|regexp|re|rx))$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $CHECK($REQ.$P.$F, ...) ...>) $GUARD
+                          ...
+                      - pattern-inside: |
+                          <... $CHECK($REQ.$P.$F, ...) ...> ? $THEN : $ELSE
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
+      # A hex or base64 digest of the value carries no injection.
+      - pattern: $HASH.digest(...)
+      - pattern: Math.$FN(...)
+      - pattern: $X.length
+      - patterns:
+          - pattern: $ESC(...)
+          - metavariable-regex:
+              metavariable: $ESC
+              regex: (?i)^(\w+\.)*(escape|escapeHtml|escapeHTML|htmlEscape|encode|encodeHTML|encodeURIComponent|sanitize|sanitizeHtml|purify|filterXSS|xss|stripTags|striptags)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.send($BODY)
+              - pattern: $RES.status($S).send($BODY)
+              - pattern: $RES.write($BODY, ...)
+              - pattern: $RES.end($BODY, ...)
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^(res|response)$
+          - pattern-not: $RES.send({...})
+          - pattern-not: $RES.status($S).send({...})
+          - pattern-not: $RES.send([...])
+          - pattern-not: $RES.send(JSON.stringify(...))
+          - pattern-not: $RES.end(JSON.stringify(...))
+          - pattern-not: $RES.write(JSON.stringify(...))
+          - pattern-not: $RES.send(Buffer.$FROM(...))
+          - pattern-not: $RES.send(req.body)
+          - pattern-not: $RES.send(req.query)
+          - pattern-not: $RES.send(req.params)
+          - pattern-not: $RES.send(req.headers)
+          - pattern-not: $RES.send(req.cookies)
+          - pattern-not-inside: |
+              $RES.type("=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.contentType("=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.set("=~/^[Cc]ontent-[Tt]ype$/", "=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.setHeader("=~/^[Cc]ontent-[Tt]ype$/", "=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.header("=~/^[Cc]ontent-[Tt]ype$/", "=~/^((?!html).)*$/");
+              ...
+          - pattern-not-inside: |
+              $RES.writeHead($C, {..., "Content-Type": "=~/^((?!html).)*$/", ...});
+              ...
+          - pattern-not-inside: |
+              $RES.writeHead($C, {..., "content-type": "=~/^((?!html).)*$/", ...});
+              ...
+          - pattern-not-inside: $RES.type("=~/^((?!html).)*$/").send(...)
+          - pattern-not-inside: $RES.status(...).type("=~/^((?!html).)*$/").send(...)
+          - focus-metavariable: $BODY
+      - patterns:
+          - pattern-either:
+              - pattern: $REPLY.type("=~/html/").send($BODY)
+              - pattern: $REPLY.header("=~/^[Cc]ontent-[Tt]ype$/", "=~/html/").send($BODY)
+              - pattern: $REPLY.code($C).type("=~/html/").send($BODY)
+              - pattern: $H.response($BODY).type("=~/html/")
+              - pattern: $H.response($BODY).header("=~/^[Cc]ontent-[Tt]ype$/", "=~/html/")
+              - pattern: 'new Response($BODY, {..., headers: {..., "Content-Type": "=~/html/", ...}, ...})'
+              - pattern: 'new Response($BODY, {..., headers: {..., "content-type": "=~/html/", ...}, ...})'
+              - pattern: 'new NextResponse($BODY, {..., headers: {..., "Content-Type": "=~/html/", ...}, ...})'
+              - pattern: 'new NextResponse($BODY, {..., headers: {..., "content-type": "=~/html/", ...}, ...})'
+              - pattern: c.html($BODY, ...)
+              - pattern: '{..., headers: {..., "Content-Type": "=~/html/", ...}, ..., body: $BODY, ...}'
+              - pattern: '{..., body: $BODY, ..., headers: {..., "Content-Type": "=~/html/", ...}, ...}'
+          - focus-metavariable: $BODY
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      technology: [express, node.js]
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+        - https://expressjs.com/en/api.html#res.send

@@ -1,0 +1,191 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-sql-injection
+    languages: [elixir]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request (Phoenix controller params, LiveView
+      event params, conn fields or headers) is interpolated or
+      concatenated into raw SQL run with Repo.query,
+      Ecto.Adapters.SQL.query / stream, Postgrex or MyXQL. A quote in that
+      value ends the SQL string literal, so the sender reads or changes
+      any table the database user can reach. Keep the SQL a constant with
+      numbered placeholders and pass values in the parameter list
+      (Repo.query("SELECT ... WHERE id = the first placeholder", [id]) on
+      PostgreSQL, ? on MySQL), or use Ecto.Query with the pin operator;
+      map a user-chosen column or sort order to a fixed list of atoms.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      def $F($C, $ARG) do
+                        ...
+                      end
+                  - pattern: |
+                      defp $F($C, $ARG) do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($C, $ARG) when $G do
+                        ...
+                      end
+                  - pattern: |
+                      defp $F($C, $ARG) when $G do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($C, $ARG), do: $BODY
+                  - pattern: |
+                      defp $F($C, $ARG), do: $BODY
+              # A parameter whose only variable is allowlisted by the guard of the
+              # clause (def show(conn, %{"sort" => sort}) when sort in @allowed) is not
+              # request text any more. (Compound guards are handled by the sanitizers.)
+              - pattern-not-inside: |
+                  def $F($C, %{$KEY => $X}) when $X in $LIST do
+                    ...
+                  end
+              - pattern-not-inside: |
+                  defp $F($C, %{$KEY => $X}) when $X in $LIST do
+                    ...
+                  end
+              - metavariable-regex:
+                  metavariable: $C
+                  regex: ^(_?conn|%Plug\.Conn\{.*\}\s*=\s*_?conn)$
+              - metavariable-regex:
+                  metavariable: $ARG
+                  regex: (?s)^(%\{\s*"|\w*params$|%\{\s*".*\}\s*=\s*\w*params$)
+              - focus-metavariable: $ARG
+          # Several clauses of one function (def show(conn, %{"id" => id}) ... def show(conn, _))
+          # are analysed as a single function whose parameters have no source text: the
+          # clause head is checked on the text after the first `def`.
+          - patterns:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F($C, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          defp $F($C, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($C, $ARG), do: $BODY
+                      - pattern: |
+                          defp $F($C, $ARG), do: $BODY
+                  - metavariable-regex:
+                      metavariable: $ARG
+                      regex: ^defp?$
+                  - focus-metavariable: $ARG
+              - pattern-regex: \bdefp?(?=\s+[a-z_]\w*[?!]?\(\s*(_?conn|%Plug\.Conn\{[^}]*\}\s*=\s*_?conn)\s*,\s*(%\{\s*"|\w*params\s*[,)=]))(?!\s+[a-z_]\w*[?!]?\([^,()]+,\s*%\{\s*"[^"]*"\s*=>\s*(\w+)\s*\}\s*\)\s*when\s+\3\s+in\b)
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      def handle_event($E, $ARG, $S) do
+                        ...
+                      end
+                  - pattern: |
+                      def handle_params($ARG, $U, $S) do
+                        ...
+                      end
+                  - pattern: |
+                      def mount($ARG, $SE, $S) do
+                        ...
+                      end
+              - metavariable-regex:
+                  metavariable: $ARG
+                  regex: ^[^:]
+              - focus-metavariable: $ARG
+          - patterns:
+              - pattern: $C.$FLD
+              - metavariable-regex:
+                  metavariable: $C
+                  regex: ^(_?conn|.*\(conn.*\))$
+              - metavariable-regex:
+                  metavariable: $FLD
+                  regex: ^(params|query_params|body_params|path_params|cookies|req_cookies|req_headers|query_string)$
+          - pattern: get_req_header(...)
+          - pattern: Plug.Conn.get_req_header(...)
+          - pattern: read_body(...)
+          - pattern: Plug.Conn.read_body(...)
+    pattern-sanitizers:
+      # A value tested for membership in a list or set (if kind in ["a", "b"],
+      # Enum.member?(@allowed, kind)) is an allowlisted value afterwards.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $LIST
+              - pattern: $X not in $LIST
+              - pattern: Enum.member?($LIST, $X)
+              - pattern: MapSet.member?($LIST, $X)
+          - focus-metavariable: $X
+      # A value looked up in a module attribute (a constant table) is the
+      # table's value, not the request's.
+      - patterns:
+          - pattern-either:
+              - pattern: Map.get($TABLE, ...)
+              - pattern: Map.fetch!($TABLE, ...)
+              - pattern: Map.fetch($TABLE, ...)
+              - pattern: Keyword.get($TABLE, ...)
+              - pattern: Keyword.fetch!($TABLE, ...)
+              - pattern: $TABLE[$KEY]
+          - metavariable-regex:
+              metavariable: $TABLE
+              regex: ^@[a-z_]\w*$
+      # The result of an application function (a lookup, a token check, a URL
+      # builder) is not the raw request value; standard library string and
+      # path helpers keep the taint.
+      - patterns:
+          - pattern: $MOD.$FUN(...)
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^(?!(Path|String|Enum|Map|List|Keyword|URI|Base|Kernel|IO|Jason|Poison|Plug\.Conn|Plug\.Conn\.Query|Tuple|Stream|Module|Code|EEx|Regex|Finch|Req|HTTPoison|HTTPotion|Tesla|Phoenix\.HTML|Phoenix\.Controller|Phoenix\.LiveView|System|File|Port|Postgrex|MyXQL|Exqlite\.Sqlite3|SQL|Ecto\.Adapters\.\w+|([\w.]*\.)?Repo|:erlang|:binary|:lists|:string|:unicode|:os|:httpc|:hackney)$)
+      # A local helper whose result is bound (x = helper(...), or in a with
+      # clause) is treated like an application function.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $LHS = $FUN(...)
+              - pattern-inside: $LHS <- $FUN(...)
+          - pattern: $FUN(...)
+          - metavariable-regex:
+              metavariable: $FUN
+              regex: ^(?!(to_string|to_charlist|inspect|hd|tl|elem|get_in|binary_part|raw|html|get_req_header|read_body|fetch_cookies|fetch_query_params|apply|send_resp|redirect|put_resp_header|send_file|send_download|put_resp_content_type)$)[a-z_][\w!?]*$
+      - patterns:
+          - pattern: $FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(String\.to_integer|String\.to_float|Integer\.parse|Float\.parse|Ecto\.UUID\.cast!?|Ecto\.UUID\.dump|UUID\.info!?|String\.length|byte_size|length|Enum\.count|is_binary|is_integer|Map\.has_key\?)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $REPO.$Q_FN($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $REPO
+                      regex: ^([\w.]*\.)?Repo$
+                  - metavariable-regex:
+                      metavariable: $Q_FN
+                      regex: ^(query|query!|query_many|query_many!)$
+              - patterns:
+                  - pattern: $MOD.$Q_FN($CONN, $Q, ...)
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^(Ecto\.Adapters\.SQL|SQL|Postgrex|MyXQL|Exqlite\.Sqlite3|Ecto\.Adapters\.Postgres|Ecto\.Adapters\.MyXQL)$
+                  - metavariable-regex:
+                      metavariable: $Q_FN
+                      regex: ^(query|query!|query_many|query_many!|stream|execute|prepare|prepare_execute|prepare_execute!)$
+          - focus-metavariable: $Q
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+        - https://hexdocs.pm/ecto_sql/Ecto.Adapters.SQL.html#query/4
+      technology: [phoenix, plug, ecto]

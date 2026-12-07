@@ -1,0 +1,44 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-weak-cipher
+    languages: [ruby]
+    severity: WARNING
+    message: >-
+      OpenSSL::Cipher is created with ECB mode or a broken algorithm (DES,
+      3DES, RC2, RC4, Blowfish). ECB encrypts equal blocks to equal output, so
+      patterns of the plaintext show through and blocks can be cut and
+      reordered; DES and RC4 can be broken outright. Use an authenticated mode
+      such as OpenSSL::Cipher.new("aes-256-gcm") with a fresh random IV for
+      every message, or a higher-level library such as
+      ActiveSupport::MessageEncryptor or RbNaCl.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: OpenSSL::Cipher.new("$ALGO")
+              - pattern: OpenSSL::Cipher::Cipher.new("$ALGO")
+          - metavariable-regex:
+              metavariable: $ALGO
+              regex: (?i)^(.*-ecb|des|des-.*|des3|des-ede.*|rc2.*|rc4.*|bf|bf-.*|blowfish.*)$
+      - patterns:
+          - pattern-either:
+              - pattern: OpenSSL::Cipher::AES.new($BITS, :ECB)
+              - pattern: OpenSSL::Cipher::AES.new($BITS, "ECB")
+              - pattern: OpenSSL::Cipher::AES128.new(:ECB)
+              - pattern: OpenSSL::Cipher::AES192.new(:ECB)
+              - pattern: OpenSSL::Cipher::AES256.new(:ECB)
+              - pattern: OpenSSL::Cipher::DES.new(...)
+              - pattern: OpenSSL::Cipher::RC4.new(...)
+              - pattern: OpenSSL::Cipher::RC2.new(...)
+              - pattern: OpenSSL::Cipher::BF.new(...)
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://docs.ruby-lang.org/en/master/OpenSSL/Cipher.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [ruby, openssl]

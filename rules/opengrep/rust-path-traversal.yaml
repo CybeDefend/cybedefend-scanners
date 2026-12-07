@@ -1,0 +1,253 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-path-traversal
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A file path built from the HTTP request (a Path or Query extractor, a form
+      field, a route parameter, a header) is opened, read, written or deleted
+      with std::fs, tokio::fs, File, OpenOptions or a file-serving helper
+      (NamedFile, ServeFile). Path::join and string formatting do not stop ../
+      sequences, and Path::join with an absolute path replaces the base
+      directory, so the sender can read secrets such as configuration files and
+      keys, or overwrite or delete files outside the intended folder. Keep only
+      the last component with Path::new(&name).file_name(), reject values that
+      contain .. or a separator, or canonicalize the joined path and check that
+      it still starts_with the canonical base directory before using it; better,
+      look the file up by an identifier stored on the server.
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern: |
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                  - patterns:
+                      - pattern: |
+                          #[$ATTR(...)]
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $ATTR
+                          regex: ^((rocket|actix_web)::)?(get|post|put|patch|delete|head|options|route)$
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^((&\s*(\x27\w+\s+)?)?(str|RawStr)|String|Option<\s*(&\s*(\x27\w+\s+)?)?(str|String)\s*>|Vec<String>)$'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-inside: |
+                  while let Some($FLD) = <... $MP.$NEXT() ...> { ... }
+              - metavariable-regex:
+                  metavariable: $MP
+                  regex: (?i)^(mut\s+)?\w*(multipart|payload)\w*$
+              - metavariable-regex:
+                  metavariable: $NEXT
+                  regex: ^(next_field|try_next|next)$
+              - pattern: $FLD
+    pattern-propagators:
+      - pattern: $S.push_str($X)
+        from: $X
+        to: $S
+      - pattern: $S.push($X)
+        from: $X
+        to: $S
+      - pattern: $S.extend($X)
+        from: $X
+        to: $S
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.parse::<$N>()
+              - pattern: $N::from_str(...)
+              - pattern: $N::parse_str(...)
+              - pattern: $N::try_from(...)
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)$'
+      - patterns:
+          - pattern: "let $V: $N = $E;"
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^(Option<|Vec<)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)>?$'
+          - focus-metavariable: $E
+      - pattern-either:
+          - pattern: $X.len()
+          - pattern: $X.is_empty()
+          - pattern: $X.count()
+          - pattern: $X.app_data(...)
+          - pattern: $X.app_data::<$T>()
+          - pattern: $X.extensions()
+          - pattern: $X.extensions_mut()
+          - pattern: $X.peer_addr()
+          - pattern: $X.app_config()
+          - pattern: $X.method()
+          - pattern: $X.version()
+          - pattern: $X.conn_data::<$T>()
+          - pattern: $X.is_some()
+          - pattern: $X.is_none()
+          - pattern: $X.is_ok()
+          - pattern: $X.is_err()
+          - pattern: $X.read_to_end(...)
+          - pattern: $X.limit
+          - pattern: $X.offset
+          - pattern: $X.page
+          - pattern: $X.page_size
+          - pattern: $X.per_page
+          - pattern: $X.page_number
+          - pattern: $X.page_num
+          - pattern: $X.count
+          - pattern: $X.skip
+          - pattern: $X.take
+          - pattern: $X.size
+          - pattern: $X.max_results
+          - pattern: $X.year
+          - pattern: $X.month
+          - pattern: $X.day
+          - pattern: $X.hour
+          - pattern: $X.minute
+          - pattern: $X.timestamp
+          - pattern: $X.since
+          - pattern: $X.until
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X)
+          - pattern-not: $SET.$C(&$Y.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C($X)
+          - pattern-not: $SET.$C(&$Y)
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $F(..., $X, ...)
+              - pattern: $F(..., &$X, ...)
+              - pattern: $F(..., $X.clone().$CONV(), ...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: '(?i)^([\w:]*::|[\w.]*\.)?\w*(validat|verif|sanitiz|check|is_safe|is_allowed|is_valid|ensure_)\w*$'
+          - metavariable-regex:
+              metavariable: $X
+              regex: '^[A-Za-z_][\w.]*$'
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $O.$M(...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(fetch_one|fetch_all|fetch_optional|get_result|get_results|load|first|one|all|query_row|find_by_id|get_one)$
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^([A-Z]\w*::)+(read|find|get|fetch|load|select|lookup|query)(_\w+)?$
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $X.file_name()
+                      - pattern: $X.file_stem()
+                  - metavariable-regex:
+                      metavariable: $X
+                      regex: (?i)^(?!&?(mut\s+)?\w*(field|part|item|upload|multipart|chunk|attachment)\w*$).*$
+              - pattern: $X.extension()
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^(sanitize_filename::sanitize|sanitize_filename::sanitize_with_options|path_clean::clean|(?i)(\w+::)*\w*(safe|secure|sanitiz|clean|normaliz|_join|join_)\w*)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.starts_with(...)
+              - pattern: $X.contains("..")
+              - pattern: $X.contains('/')
+              - pattern: $X.contains("/")
+              - pattern: $X.components()
+              - pattern: $X.is_absolute()
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: fs::$F($P, ...)
+                      - pattern: $PA::fs::$F($P, ...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^(read|read_to_string|write|remove_file|remove_dir|remove_dir_all|create_dir|create_dir_all|copy|rename|read_dir|metadata|symlink_metadata|hard_link|set_permissions)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: fs::$F($A, $P)
+                      - pattern: $PA::fs::$F($A, $P)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^(copy|rename|hard_link)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: File::$F($P)
+                      - pattern: $PA::File::$F($P)
+                      - pattern: $PA::$PB::File::$F($P)
+                      - pattern: NamedFile::$F($P)
+                      - pattern: $PA::NamedFile::$F($P)
+                      - pattern: $PA::$PB::NamedFile::$F($P)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^(open|create|create_new|open_async)$
+              - pattern: ServeFile::new($P)
+              - pattern: ServeDir::new($P)
+              - pattern: $PA::$PB::ServeFile::new($P)
+              - pattern: $PA::$PB::ServeDir::new($P)
+          - focus-metavariable: $P
+      - patterns:
+          - pattern: $OO.open($P)
+          - metavariable-regex:
+              metavariable: $OO
+              regex: '(?s)^(.*OpenOptions::new\(\).*|(?i)\w*(open_?options|opts)\w*)$'
+          - focus-metavariable: $P
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://owasp.org/www-community/attacks/Path_Traversal
+        - https://doc.rust-lang.org/std/path/struct.Path.html#method.join
+      technology: [actix-web, axum, rocket, std::fs, tokio]

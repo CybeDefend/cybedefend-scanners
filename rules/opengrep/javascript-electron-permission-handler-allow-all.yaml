@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-electron-permission-handler-allow-all
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      An Electron session permission handler grants every request without
+      looking at which permission is asked or which origin asks for it
+      (the callback is always called with true, or the check handler always
+      returns true). Any page that ends up in the app, including remote or
+      injected content, then gets the camera, microphone, geolocation,
+      notifications, clipboard, HID/serial devices and the openExternal
+      permission without the user being asked. Check the permission name and
+      the requesting origin (webContents.getURL() or the details' requesting
+      URL) against an allowlist, and call the callback with false for
+      everything else.
+    pattern-either:
+      - pattern: $SES.setPermissionRequestHandler(($WC, $PERM, $CB, ...) => $CB(true))
+      - pattern: |
+          $SES.setPermissionRequestHandler(($WC, $PERM, $CB, ...) => { $CB(true); })
+      - pattern: |
+          $SES.setPermissionRequestHandler(function ($WC, $PERM, $CB, ...) { $CB(true); })
+      - pattern: $SES.setPermissionCheckHandler((...) => true)
+      - pattern: |
+          $SES.setPermissionCheckHandler((...) => { return true; })
+      - pattern: |
+          $SES.setPermissionCheckHandler(function (...) { return true; })
+      - pattern: $SES.setDevicePermissionHandler((...) => true)
+      - pattern: |
+          $SES.setDevicePermissionHandler((...) => { return true; })
+    metadata:
+      cwe:
+        - "CWE-276: Incorrect Default Permissions"
+        - "CWE-862: Missing Authorization"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      technology: [electron]
+      references:
+        - https://www.electronjs.org/docs/latest/tutorial/security#5-handle-session-permission-requests-from-remote-content
+        - https://www.electronjs.org/docs/latest/api/session#sessetpermissionrequesthandlerhandler
+        - https://cwe.mitre.org/data/definitions/276.html

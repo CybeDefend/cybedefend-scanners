@@ -1,0 +1,87 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-insecure-deserialization
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      Data is deserialized with BinaryFormatter, SoapFormatter,
+      NetDataContractSerializer, LosFormatter or ObjectStateFormatter, with a
+      JavaScriptSerializer built on a SimpleTypeResolver, or over .NET Remoting
+      with TypeFilterLevel.Full. These formats name the .NET types to create
+      inside the data itself, so whoever controls the bytes chooses the classes
+      the runtime instantiates, and published gadget chains turn that into
+      remote code execution. Microsoft states BinaryFormatter cannot be made
+      safe. Use System.Text.Json or DataContractSerializer with a fixed set of
+      known types, and never deserialize type names taken from the data.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: new $F(...).$D(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $X = new $F(...);
+                          ...
+                      - pattern-inside: |
+                          var $X = new $F(...);
+                          ...
+                      - pattern-inside: |
+                          $T $X = new $F(...);
+                          ...
+                      - pattern-inside: |
+                          $T $X = new(...);
+                          ...
+                  - pattern: $X.$D(...)
+              - pattern: "($F $X).$D(...)"
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(System\.(Runtime\.Serialization(\.Formatters\.(Binary|Soap))?|Web\.UI)\.)?(BinaryFormatter|SoapFormatter|NetDataContractSerializer|LosFormatter|ObjectStateFormatter)$
+          - metavariable-regex:
+              metavariable: $D
+              regex: ^(Deserialize|UnsafeDeserialize|UnsafeDeserializeMethodResponse|ReadObject)$
+      - pattern: new JavaScriptSerializer(new SimpleTypeResolver())
+      - pattern: new System.Web.Script.Serialization.JavaScriptSerializer(new System.Web.Script.Serialization.SimpleTypeResolver())
+      - pattern: new JavaScriptSerializer(new System.Web.Script.Serialization.SimpleTypeResolver())
+      - patterns:
+          - pattern-either:
+              - pattern: $PICKLER.$CREATE(...).$D(...)
+              - pattern: $PICKLER.$CREATE(...).$D<$T>(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          var $X = $PICKLER.$CREATE(...);
+                          ...
+                      - pattern-inside: |
+                          $X = $PICKLER.$CREATE(...);
+                          ...
+                  - pattern-either:
+                      - pattern: $X.$D(...)
+                      - pattern: $X.$D<$T>(...)
+          - metavariable-regex:
+              metavariable: $PICKLER
+              regex: ^(MBrace\.FsPickler\.)?(FsPickler|CsPickler)$
+          - metavariable-regex:
+              metavariable: $CREATE
+              regex: ^Create\w*Serializer$
+          - metavariable-regex:
+              metavariable: $D
+              regex: ^(Deserialize|DeserializeSequence|UnPickle)\w*$
+      - pattern: TypeFilterLevel.Full
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: HIGH
+      security-severity: "8.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://learn.microsoft.com/dotnet/standard/serialization/binaryformatter-security-guide
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+      technology: [.net]

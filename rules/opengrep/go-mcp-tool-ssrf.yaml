@@ -1,0 +1,113 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-mcp-tool-ssrf
+    languages: [go]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool call (the CallToolRequest of an mcp-go or
+      go-sdk tool handler, or the typed input that mcp.AddTool decodes)
+      decides the address of an outgoing HTTP request (http.Get,
+      http.NewRequest, an http.Client). Tool arguments are written by the
+      language model, so a prompt injection in a page or document the model
+      reads can make the server call internal services, the cloud metadata
+      endpoint (169.254.169.254) or a localhost admin port, and return the
+      answer to the model. Build the URL from a fixed base and let the
+      argument fill only an escaped path segment (url.PathEscape) or a query
+      value, or parse it with url.Parse and allow only the hosts and schemes
+      the tool needs, refusing private, loopback and link-local addresses.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # mark3labs/mcp-go handlers take the request by value; the
+              # official go-sdk passes *mcp.CallToolRequest and, with
+              # mcp.AddTool, the decoded arguments as a typed third parameter.
+              - pattern: |
+                  func $F(..., $REQ mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func(..., $REQ mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func $F(..., $REQ *mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func(..., $REQ *mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func $F(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
+              - pattern: |
+                  func(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
+          - focus-metavariable: $REQ
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CLEANFN(...)
+          - metavariable-regex:
+              metavariable: $CLEANFN
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool)|uuid\.(Parse|MustParse)|len)$
+      # Numeric and boolean accessors of the mcp-go request.
+      - patterns:
+          - pattern: $REQ.$GET(...)
+          - metavariable-regex:
+              metavariable: $GET
+              regex: ^(Get|Require)(Int|Float|Bool|IntSlice|FloatSlice|BoolSlice)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: slices.Contains($LIST, $X)
+              - pattern: $RE.MatchString($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $A + $B
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^("https?://[^/"%]+/|`https?://[^/`%]+/|"/|[\w.]*(?i:base|root|api|endpoint|server|upstream|registry|service|host)[\w.]*(\(\))?\s*\+\s*"/)
+      - patterns:
+          - pattern: fmt.Sprintf("$FMT", ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^(https?://[^/%]+/|/)
+      - patterns:
+          - pattern: fmt.Sprintf("$FMT", $BASE, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^%s/
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (?i)^([\w.]*\.)?\w*(base|api|endpoint|server|upstream|host)\w*(url|uri)?(\(\))?$
+      - pattern-either:
+          - pattern: url.PathEscape(...)
+          - pattern: url.QueryEscape(...)
+      - by-side-effect: true
+        patterns:
+          - pattern: $HELPER(..., $X, ...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: (?i)^([\w.]*\.)?_?(validate|verify|check|ensure|isAllowed|isSafe)\w*$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: http.Get($U)
+              - pattern: http.Head($U)
+              - pattern: http.Post($U, ...)
+              - pattern: http.PostForm($U, ...)
+              - pattern: http.NewRequest($M, $U, ...)
+              - pattern: http.NewRequestWithContext($CTX, $M, $U, ...)
+              - pattern: http.DefaultClient.Get($U)
+              - pattern: http.DefaultClient.Post($U, ...)
+              - pattern: "($CL : *http.Client).Get($U)"
+              - pattern: "($CL : *http.Client).Head($U)"
+              - pattern: "($CL : *http.Client).Post($U, ...)"
+          - focus-metavariable: $U
+          - metavariable-regex:
+              metavariable: $U
+              regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [mcp, mcp-go]

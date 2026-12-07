@@ -1,0 +1,44 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-weak-crypto-key-size
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This RSA or DSA key is generated with fewer than 2048 bits, or this
+      elliptic-curve key uses a curve below 224 bits. Keys of that size are
+      within reach of factoring or discrete-log attacks, after which signatures
+      can be forged and traffic decrypted. Generate RSA keys of at least 3072
+      bits (2048 as an absolute minimum) or use Ed25519 / ECDSA on P-256 or
+      larger.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key(..., key_size=$SIZE, ...)
+              - pattern: cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key($EXP, $SIZE, ...)
+              - pattern: cryptography.hazmat.primitives.asymmetric.dsa.generate_private_key(..., key_size=$SIZE, ...)
+              - pattern: cryptography.hazmat.primitives.asymmetric.dsa.generate_private_key($SIZE, ...)
+              - pattern: Crypto.PublicKey.RSA.generate($SIZE, ...)
+              - pattern: Crypto.PublicKey.DSA.generate($SIZE, ...)
+              - pattern: Cryptodome.PublicKey.RSA.generate($SIZE, ...)
+              - pattern: Cryptodome.PublicKey.DSA.generate($SIZE, ...)
+              - pattern: Crypto.PublicKey.RSA.generate(bits=$SIZE, ...)
+          - metavariable-comparison:
+              metavariable: $SIZE
+              comparison: $SIZE < 2048
+      - patterns:
+          - pattern: cryptography.hazmat.primitives.asymmetric.ec.$CURVE(...)
+          - metavariable-regex:
+              metavariable: $CURVE
+              regex: ^(SECP192R1|SECT163K1|SECT163R2)$
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://cryptography.io/en/latest/hazmat/primitives/asymmetric/rsa/#generation
+        - https://www.keylength.com/en/4/
+      technology: [cryptography, pycryptodome]

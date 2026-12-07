@@ -1,0 +1,423 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-sql-injection
+    languages: [ruby]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request is placed into the SQL text of an
+      ActiveRecord query method (where, order, group, having, joins, select,
+      pluck, from, find_by_sql, connection.execute, Arel.sql and similar) or of
+      a raw database driver call. A quote or SQL keyword in the value changes
+      the statement, so an attacker can read or modify any table. Keep the SQL
+      text constant and pass values separately: where(name: value),
+      where("name = ?", value) or find_by_sql(["... WHERE id = ?", id]); for
+      column names and sort directions, pick the value from a fixed allowlist.
+    mode: taint
+    pattern-sources:
+      # `params` is the request only in a controller, a view helper, a controller
+      # concern or a Sinatra/Grape route: elsewhere it is often a local Hash.
+      - patterns:
+          - pattern: params
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      class $CLASS < $PARENT
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $CLASS
+                      regex: ^.*(Controller|API|Api|App|Application)$
+              - patterns:
+                  - pattern-inside: |
+                      module $MOD
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^.*(Helper|Controller|Concern)$
+              - patterns:
+                  - pattern-inside: |
+                      class $CLASS < $PARENT
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $PARENT
+                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $VERB $ROUTE do
+                            ...
+                          end
+                      - pattern-inside: |
+                          $VERB($ROUTE, ...) do
+                            ...
+                          end
+                      - pattern-inside: |
+                          $VERB do
+                            ...
+                          end
+                  - metavariable-regex:
+                      metavariable: $VERB
+                      regex: ^(get|post|put|patch|delete|head|options|route)$
+              # Hanami 1 actions (a class that includes Hanami::Action or the app's
+              # Web::Action) receive the request parameters as the argument of call.
+              - patterns:
+                  - pattern-inside: |
+                      class $CLASS
+                        ...
+                        include $ACTION
+                        ...
+                        def call(params)
+                          ...
+                        end
+                        ...
+                      end
+                  - metavariable-regex:
+                      metavariable: $ACTION
+                      regex: ^(::)?(\w+::)*Action$
+      - pattern: cookies[...]
+      - patterns:
+          - pattern: request.$ATTR
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(params|parameters|query_parameters|request_parameters|path_parameters|GET|POST|headers|cookies|env|body|raw_post|query_string|referer|referrer|user_agent|url|original_url|fullpath|original_fullpath)$
+      # Grape endpoints read the request headers through `headers` (in a Rails
+      # controller `headers` is the response, so only Grape classes count).
+      - patterns:
+          - pattern: headers[...]
+          - pattern-inside: |
+              class $CLASS < $PARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $PARENT
+              regex: ^(::)?(Grape::API|Grape::API::Instance|API::Base)$
+      # Rack: the env hash of the current request and Rack::Request (Sinatra, Roda, Hanami).
+      - patterns:
+          - pattern: env[$KEY]
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^["'](QUERY_STRING|REQUEST_URI|PATH_INFO|HTTP_[A-Z0-9_]+|rack\.input|rack\.request\.(query_hash|form_hash|cookie_hash))["']$
+      - pattern: Rack::Request.new(...)
+      - pattern: request[...]
+      # Roda: the request yielded to the routing tree.
+      - patterns:
+          - pattern: $R.$ATTR
+          - pattern-inside: |
+              route do |$R|
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
+    pattern-sanitizers:
+      # Conversions, allowlist lookups, booleans and sizes carry no request text.
+      - patterns:
+          - pattern: $X.$CONV(...)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(to_i|to_f|to_r|presence_in|present\?|blank\?|nil\?|empty\?|any\?|size|length|count)$
+      # Every element converted to a number (params[:ids].map(&:to_i).join(",")).
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$MAP(&:to_i)
+              - pattern: $X.$MAP(&:to_f)
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^(map|collect|filter_map|flat_map)$
+      - patterns:
+          - pattern: "$COND ? $A : $B"
+          - metavariable-pattern:
+              metavariable: $COND
+              pattern-either:
+                - pattern: $L.include?(...)
+                - pattern: $L.member?(...)
+                - pattern: $L.key?(...)
+                - pattern: $L.has_key?(...)
+                - pattern: $L.in?(...)
+      # A variable checked against an allowlist or a validation predicate
+      # (ALLOWED.include?(x), Setting.has_setting?(x)) is clean afterwards.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $L.$PRED($X)
+              - pattern: $X.in?(...)
+          - metavariable-regex:
+              metavariable: $PRED
+              regex: ^(?!(exist|exists|file|directory|readable|writable|executable|symlink|present|blank|nil|empty|start_with|end_with|match|any|all)\?$)\w+\?$
+          - focus-metavariable: $X
+      # A variable matched against a regular expression anchored at both ends, with
+      # no wildcard, is a validated value afterwards (raise unless id =~ /\A[\w-]+\z/).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.match?($RE)
+              - pattern: $X.match($RE)
+              - pattern: $X =~ $RE
+              - pattern: $X !~ $RE
+              - pattern: $RE.match?($X)
+              - pattern: $RE.match($X)
+              - pattern: $RE === $X
+          - metavariable-regex:
+              metavariable: $RE
+              regex: ^(/|%r\{)\\A(?!.*(\.[*+]|\[\^)).*\\z(/|\})[a-z]*$
+          - focus-metavariable: $X
+      # A value looked up in a constant table is the table's value, not the request's.
+      - patterns:
+          - pattern-either:
+              - pattern: $H[$K]
+              - pattern: $H.fetch($K, ...)
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(?!(.*::)?DB$)([A-Z][A-Za-z0-9_]*::)*[A-Z][A-Z0-9_]*$
+      # The return value of the application's own helper methods (validate_back_url(x),
+      # url_method(x)) is not assumed to be the request value: the analysis is per method.
+      # A call that takes a block (a route, respond_to, a loop) is not a helper:
+      # the code inside the block still runs on the request value. A block call
+      # without arguments escapes the pattern-not, so the usual block-taking
+      # DSL names are also left out of the helper names below.
+      - patterns:
+          - pattern: $HELPER(...)
+          - pattern-not: |
+              $HELPER(...) do |...|
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: ^(?!(send_data|puts|print|halt|json|body|declared|get|post|put|patch|delete|head|options|route|route_param|resource|resources|namespace|group|segment|scope|respond_to|helpers|before|after|around|loop|lambda|proc|catch|tap|then|with_options|configure|transaction|params|cookies|request|session|response|format|sprintf|system|exec|spawn|open|eval|instance_eval|class_eval|module_eval|send|public_send|__send__|const_get|render|render_to_string|redirect_to|redirect|link_to|raw|send_file|erb|haml|slim|where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by|find_by_sql|count_by_sql|update_all|delete_all|destroy_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum|calculate|quote|binding|to|sanitize_sql_like)$)([a-z_]\w*[?!]?|Integer|Float)$
+      # A request value that the same method checks against an allowlist
+      # (raise unless ALLOWED.include?(params[:sort])) or passes to a validator
+      # (TopTopic.validate_period(period)) is treated as checked.
+      - patterns:
+          - pattern-inside: |
+              def $FN(...)
+                ...
+                <... $CHECK.$PRED(params[$KEY]) ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $PRED
+              regex: ^(?!(exist|exists|file|directory|readable|writable|executable|symlink|absolute_path|start_with|end_with|match|present|blank|nil|empty|any|valid_encoding|ascii_only)\?$)\w+\?$
+          - pattern: params[$KEY]
+      - patterns:
+          - pattern-inside: |
+              def $FN(...)
+                ...
+                <... $CHECK.$PRED(params[$KEY][$SUB]) ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $PRED
+              regex: ^(?!(exist|exists|file|directory|readable|writable|executable|symlink|absolute_path|start_with|end_with|match|present|blank|nil|empty|any|valid_encoding|ascii_only)\?$)\w+\?$
+          - pattern: params[$KEY][$SUB]
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECKER.$VALIDATE($X, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: ^(validate|verify|ensure|check|assert)\w*$
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-inside: |
+              def $FN(...)
+                ...
+                <... params[$KEY].$IN(...) ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $IN
+              regex: ^(in\?|not_in\?|presence_in)$
+          - pattern: params[$KEY]
+      - patterns:
+          - pattern-inside: |
+              def $FN(...)
+                ...
+                <... params[$KEY][$SUB].$IN(...) ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $IN
+              regex: ^(in\?|not_in\?|presence_in)$
+          - pattern: params[$KEY][$SUB]
+      - by-side-effect: true
+        patterns:
+          - pattern: $X.not_in?(...)
+          - focus-metavariable: $X
+      # `case value when "A", "B"` is an allowlist: inside a case whose `when` values
+      # are literals and whose else branch (if any) does not use the value, it is safe.
+      - patterns:
+          - pattern-inside: |
+              case $X
+              when $V, ...
+                ...
+              end
+          - pattern-not-inside: |
+              case $X
+              when ...
+                ...
+              else
+                ...
+                <... $X ...>
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(["':]|%[wi])
+          - pattern: $X
+      # A record loaded by primary key is data from the database, not request text.
+      # (An old-style find with SQL options is a query built from them, see the sinks.)
+      - patterns:
+          - pattern: $M.find(...)
+          - pattern-not: "$M.find(..., conditions: $V, ...)"
+          - pattern-not: "$M.find(..., order: $V, ...)"
+          - pattern-not: "$M.find(..., group: $V, ...)"
+          - pattern-not: "$M.find(..., having: $V, ...)"
+          - pattern-not: "$M.find(..., select: $V, ...)"
+          - pattern-not: "$M.find(..., joins: $V, ...)"
+          - pattern-not: "$M.find(..., from: $V, ...)"
+      # A Hash literal is bound by ActiveRecord (where(col: value)), never spliced as SQL.
+      - pattern: "{...}"
+      - pattern: $DB.sql_fragment(...)
+      # Arel predicates bind their values (User.arel_table[:age].gt(value)).
+      - pattern: $M.arel_table[$COL].$PRED(...)
+      - pattern: arel_table[$COL].$PRED(...)
+      - pattern: $REL.arel
+      # A permitted or converted Parameters object is a Hash: where(hash) binds its values.
+      - pattern: $P.permit(...)
+      - pattern: $P.permit!
+      - pattern: $P.slice(:$KEY, ...)
+      - pattern: $P.except(:$KEY, ...)
+      - pattern: $P.to_h
+      - pattern: $P.to_unsafe_h
+      - pattern: $C.quote(...)
+      - pattern: $C.quote_column_name(...)
+      - pattern: $C.quote_table_name(...)
+      - pattern: quote(...)
+      - pattern: sanitize_sql(...)
+      - pattern: sanitize_sql_array(...)
+      - pattern: sanitize_sql_for_conditions(...)
+      - pattern: sanitize_sql_for_order(...)
+      - pattern: $M.sanitize_sql(...)
+      - pattern: $M.sanitize_sql_array(...)
+      - pattern: $M.sanitize_sql_for_conditions(...)
+      - pattern: $M.sanitize_sql_for_order(...)
+    pattern-sinks:
+      # ActiveRecord query methods: the first argument is SQL when it is a String.
+      - patterns:
+          - pattern-either:
+              - pattern: $R.$QM($SQL, ...)
+              - pattern: $QM($SQL, ...)
+          - metavariable-regex:
+              metavariable: $QM
+              regex: ^(where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by_sql|count_by_sql|update_all|delete_all|destroy_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum)$
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:|\*|"[^"]*":|'[^']*':|[^"']*=>)
+          # ActiveRecord's lock takes one argument: a lock(scope, name, user) call
+          # is another class's own method.
+          - pattern-not: $R.lock($FIRST, $SECOND, ...)
+          # A variable built as a hash literal is hash conditions or a hash order:
+          # Rails binds the values, quotes the keys and checks order directions.
+          - pattern-not-inside: |
+              $SQL = {...}
+              ...
+          - focus-metavariable: $SQL
+      # Finders of old Rails versions take the SQL fragments as options:
+      # Model.find(:all, :conditions => "...", :order => "..."), Model.all(:group => ...).
+      # A Hash or a placeholder Array of conditions is bound by Rails.
+      - patterns:
+          - pattern-either:
+              - pattern: "$MODEL.find(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.all(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.first(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.last(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.count(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.paginate(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.find_each(..., $KEY: $SQL, ...)"
+          - metavariable-regex:
+              metavariable: $MODEL
+              regex: ^(::)?([A-Z]\w*::)*[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(conditions|order|group|having|select|joins|from|lock)$
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:|true$|false$)
+          - focus-metavariable: $SQL
+      # find_by and find_by! take a Hash in almost every call: only a String argument is SQL.
+      - patterns:
+          - pattern-either:
+              - pattern: $R.find_by($SQL, ...)
+              - pattern: $R.find_by!($SQL, ...)
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^("|'|%Q|%q|params|request\.|cookies)(?!.*=>)(?![^"]*":)
+          - focus-metavariable: $SQL
+      # exists? takes an id, a Hash or conditions: only a String, or an Array whose
+      # SQL text is built with interpolation, is SQL.
+      - patterns:
+          - pattern: $R.exists?($SQL, ...)
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^("|'|%Q|%q|\[\s*"[^"]*#\{)
+          - focus-metavariable: $SQL
+      # Sequel: DB["SELECT ..."] and DB.fetch("SELECT ...") run the string as SQL.
+      - patterns:
+          - pattern-either:
+              - pattern: $DB[$SQL, ...]
+              - pattern: $DB.fetch($SQL, ...)
+          - metavariable-regex:
+              metavariable: $DB
+              regex: ^(([A-Z]\w*::)*DB|Sequel::Model\.db|@?db|@?database)$
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^(?!:)
+          - focus-metavariable: $SQL
+      - patterns:
+          - pattern-either:
+              - pattern: $R.where.not($SQL, ...)
+              - pattern: $R.calculate($OP, $SQL, ...)
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:)
+          - focus-metavariable: $SQL
+      # Raw SQL through the connection, Arel or a database driver.
+      - patterns:
+          - pattern-either:
+              - pattern: Arel.sql($SQL, ...)
+              - pattern: Arel::Nodes::SqlLiteral.new($SQL)
+              - pattern: Sequel.lit($SQL, ...)
+              - pattern: $CONN.$EXEC($SQL, ...)
+          - metavariable-regex:
+              metavariable: $EXEC
+              regex: ^(execute|exec_query|exec_update|exec_delete|exec_insert|select_all|select_one|select_value|select_values|select_rows|exec|exec_params|async_exec|query|run)$
+          - metavariable-regex:
+              metavariable: $CONN
+              regex: (?i).*(connection|\bconn\b|\bdb\b|database|sqlite|mysql|\bpg\b)
+          - focus-metavariable: $SQL
+      - patterns:
+          - pattern-either:
+              - pattern: Arel.sql($SQL, ...)
+              - pattern: Arel::Nodes::SqlLiteral.new($SQL)
+              - pattern: Sequel.lit($SQL, ...)
+          - focus-metavariable: $SQL
+    # Request sources only exist in application code: test suites are not scanned
+    # (their large top-level blocks are slow to analyse and hold no request handling).
+    paths:
+      exclude:
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://guides.rubyonrails.org/security.html#sql-injection
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+      technology: [rails, activerecord]

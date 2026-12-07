@@ -1,0 +1,256 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-ssrf
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      The URL of an outgoing HTTP request (reqwest, ureq, surf, isahc, awc,
+      hyper) comes from the incoming HTTP request. The sender chooses the host
+      this server connects to, so they can reach internal services and cloud
+      metadata endpoints (169.254.169.254) that are not exposed to the internet,
+      scan the internal network, or make this server send authenticated requests
+      on their behalf. Keep the scheme and host fixed in the code and put
+      request values only in the path or the query (escaped), or parse the value
+      with Url::parse and accept it only when its scheme is https and its
+      host_str() is in an allowlist; also refuse redirects to other hosts
+      (reqwest::redirect::Policy::none or a custom policy).
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern: |
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                  - patterns:
+                      - pattern: |
+                          #[$ATTR(...)]
+                          fn $H(..., $P: $TY, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $ATTR
+                          regex: ^((rocket|actix_web)::)?(get|post|put|patch|delete|head|options|route)$
+                      - metavariable-regex:
+                          metavariable: $TY
+                          regex: '^((&\s*(\x27\w+\s+)?)?(str|RawStr)|String|Option<\s*(&\s*(\x27\w+\s+)?)?(str|String)\s*>|Vec<String>|PathBuf|(rocket::)?(http::uri::)?Segments<.*>)$'
+              - focus-metavariable: $P
+          - patterns:
+              - pattern-inside: |
+                  while let Some($FLD) = <... $MP.$NEXT() ...> { ... }
+              - metavariable-regex:
+                  metavariable: $MP
+                  regex: (?i)^(mut\s+)?\w*(multipart|payload)\w*$
+              - metavariable-regex:
+                  metavariable: $NEXT
+                  regex: ^(next_field|try_next|next)$
+              - pattern: $FLD
+    pattern-propagators:
+      - pattern: $S.push_str($X)
+        from: $X
+        to: $S
+      - pattern: $S.push($X)
+        from: $X
+        to: $S
+      - pattern: $S.extend($X)
+        from: $X
+        to: $S
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.parse::<$N>()
+              - pattern: $N::from_str(...)
+              - pattern: $N::parse_str(...)
+              - pattern: $N::try_from(...)
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)$'
+      - patterns:
+          - pattern: "let $V: $N = $E;"
+          - metavariable-regex:
+              metavariable: $N
+              regex: '^(Option<|Vec<)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)>?$'
+          - focus-metavariable: $E
+      - pattern-either:
+          - pattern: $X.len()
+          - pattern: $X.is_empty()
+          - pattern: $X.count()
+          - pattern: $X.app_data(...)
+          - pattern: $X.app_data::<$T>()
+          - pattern: $X.extensions()
+          - pattern: $X.extensions_mut()
+          - pattern: $X.peer_addr()
+          - pattern: $X.app_config()
+          - pattern: $X.method()
+          - pattern: $X.version()
+          - pattern: $X.conn_data::<$T>()
+          - pattern: $X.is_some()
+          - pattern: $X.is_none()
+          - pattern: $X.is_ok()
+          - pattern: $X.is_err()
+          - pattern: $X.read_to_end(...)
+          - pattern: $X.limit
+          - pattern: $X.offset
+          - pattern: $X.page
+          - pattern: $X.page_size
+          - pattern: $X.per_page
+          - pattern: $X.page_number
+          - pattern: $X.page_num
+          - pattern: $X.count
+          - pattern: $X.skip
+          - pattern: $X.take
+          - pattern: $X.size
+          - pattern: $X.max_results
+          - pattern: $X.year
+          - pattern: $X.month
+          - pattern: $X.day
+          - pattern: $X.hour
+          - pattern: $X.minute
+          - pattern: $X.timestamp
+          - pattern: $X.since
+          - pattern: $X.until
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X)
+          - pattern-not: $SET.$C(&$Y.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C($X)
+          - pattern-not: $SET.$C(&$Y)
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern: $SET.$C(&$X.$M())
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(contains|contains_key)$
+          - metavariable-regex:
+              metavariable: $SET
+              regex: '(?i)^[\w.:]*(allow|valid|whitelist|permit|known|safe|support|accept|trusted)\w*$'
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $F(..., $X, ...)
+              - pattern: $F(..., &$X, ...)
+              - pattern: $F(..., $X.clone().$CONV(), ...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: '(?i)^([\w:]*::|[\w.]*\.)?\w*(validat|verif|sanitiz|check|is_safe|is_allowed|is_valid|ensure_)\w*$'
+          - metavariable-regex:
+              metavariable: $X
+              regex: '^[A-Za-z_][\w.]*$'
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $O.$M(...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(fetch_one|fetch_all|fetch_optional|get_result|get_results|load|first|one|all|query_row|find_by_id|get_one)$
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^([A-Z]\w*::)+(read|find|get|fetch|load|select|lookup|query)(_\w+)?$
+      - patterns:
+          - pattern-either:
+              - pattern: $O.read_to_string(...)
+              - patterns:
+                  - pattern: $F(...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^((std|tokio)::)?fs::(read|read_to_string)$
+      - patterns:
+          - pattern: format!($FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: '^"(https?://[^/{}"]+[/?#]|/[^/\\{]|\{\}/|\{[a-z_][a-z_0-9.]*\}/)'
+      - patterns:
+          - pattern: $BASE.join(...)
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (?is)^&?\s*(self\s*\.|[a-z_]\w*\s*\.)[\w.\s]*(base|api|config|settings|endpoint|root|server|registry|upstream|host|origin)\w*(\(\))?$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.host_str()
+              - pattern: $X.host()
+              - pattern: $X.domain()
+              - pattern: $X.starts_with(...)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: reqwest::$F($U)
+                      - pattern: reqwest::blocking::$F($U)
+                      - pattern: ureq::$F($U)
+                      - pattern: surf::$F($U)
+                      - pattern: isahc::$F($U, ...)
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^(get|post|put|delete|patch|head|connect|get_async|post_async)$
+              - pattern: ureq::request($M, $U)
+              - pattern: ureq::request_url($M, $U)
+              - patterns:
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $C.$M($U)
+                          - metavariable-regex:
+                              metavariable: $M
+                              regex: ^(get|post|put|patch|delete|head)$
+                      - pattern: $C.request($METHOD, $U)
+                  - metavariable-regex:
+                      metavariable: $C
+                      regex: '(?i)^(&?\s*[*&]*(self\.)?[\w.]*(client|http|agent|reqwest)\w*(\(\))?|(reqwest::)?(blocking::)?Client::new\(\)|.*Client::builder\(\).*|awc::Client::(new|default)\(\))$'
+              - pattern: Request::builder().uri($U)
+              - pattern: Request::get($U)
+              - pattern: Request::post($U)
+          - pattern-not-inside: |
+              let $HB = <... $HV.domain() ...>;
+              ...
+          - pattern-not-inside: |
+              let $HB = <... $HV.host_str() ...>;
+              ...
+          - pattern-not-inside: |
+              if <... $HV.host_str() ...> { ... }
+              ...
+          - pattern-not-inside: |
+              if <... $HV.domain() ...> { ... }
+              ...
+          - focus-metavariable: $U
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+        - https://docs.rs/reqwest/latest/reqwest/struct.Client.html
+      technology: [actix-web, axum, rocket, reqwest, ureq]

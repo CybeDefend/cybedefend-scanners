@@ -1,0 +1,33 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-crypto-gcm-short-tag
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      AesGcm is created with an authentication tag shorter than 16 bytes. GCM's
+      forgery resistance falls with the tag length (an attacker who can submit
+      many forged messages succeeds after about 2 to the power of the tag
+      length in bits tries, and much faster on long messages), so a 12 to
+      15-byte tag weakens the integrity of every message encrypted with this
+      key. Use new AesGcm(key, 16), or AesGcm.TagByteSizes.MaxSize, on both the
+      encrypting and the decrypting side.
+    patterns:
+      - pattern-either:
+          - pattern: new AesGcm($KEY, $SIZE)
+          - pattern: 'new AesGcm($KEY, tagSizeInBytes: $SIZE)'
+          - pattern: new System.Security.Cryptography.AesGcm($KEY, $SIZE)
+      - metavariable-comparison:
+          metavariable: $SIZE
+          comparison: $SIZE < 16
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.aesgcm.-ctor
+        - https://csrc.nist.gov/pubs/sp/800/38/d/final
+      technology: [dotnet, crypto]

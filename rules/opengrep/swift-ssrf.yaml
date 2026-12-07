@@ -1,0 +1,163 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-ssrf
+    languages: [swift]
+    severity: ERROR
+    message: >-
+      The URL of an outgoing HTTP request comes from the HTTP request
+      (Vapor, Hummingbird) and is fetched with req.client, AsyncHTTPClient
+      or URLSession. An attacker makes the server call internal services
+      such as the cloud metadata endpoint (169.254.169.254), databases or
+      admin interfaces that are not reachable from the Internet, and reads
+      the answer. Only call hosts from a fixed allowlist (compare the
+      parsed URL host), or resolve the host and refuse private, loopback
+      and link-local addresses before connecting, and do not follow
+      redirects to other hosts.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import Vapor
+                  ...
+              - pattern-inside: |
+                  import Hummingbird
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern: $REQ.$IN
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+                  - metavariable-regex:
+                      metavariable: $IN
+                      regex: ^(query|parameters|content|headers|cookies|body|url|uri)$
+              - patterns:
+                  - pattern: $CTX.parameters
+                  - metavariable-regex:
+                      metavariable: $CTX
+                      regex: ^(context|ctx)$
+              - patterns:
+                  - pattern: "$REQ.decode(as: $T, ...)"
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+              # `guard let` / `if let` bindings do not carry taint in the Swift
+              # engine: the bound name is made a source after the binding.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V: $VT = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V = $E { ... }
+                      - pattern-inside: |
+                          if let $V: $VT = $E { ... }
+                      - pattern-inside: |
+                          if let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - pattern: $V
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V0 = $E0, let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V0 = $E0, let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E0
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - metavariable-pattern:
+                      metavariable: $E
+                      pattern: $V0
+                  - pattern: $V
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $CAST($X)
+              - pattern: "UUID(uuidString: $X)"
+          - metavariable-regex:
+              metavariable: $CAST
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|Decimal)$
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.query[$T.self, at: $K]"
+              - pattern: "$REQ.query.get($T.self, at: $K)"
+              - pattern: "$REQ.parameters.get($K, as: $T.self)"
+              - pattern: "$REQ.content.get($T.self, at: $K)"
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID|Decimal)$
+      - patterns:
+          - pattern: $X.$P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(count|isEmpty|hashValue|hasPrefix|hasSuffix|contains)$
+      - pattern: 'URI(scheme: $SCH, host: "$HOST", ...)'
+      - pattern: 'URI(host: "$HOST", ...)'
+      # A value checked to start with "/" is a path: appended to a configured
+      # base it cannot change the host (the reverse-proxy shape).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  guard $V.first == "/" else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.first == nil || $V.first == "/" else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.isEmpty || $V.first == "/" else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.isEmpty || $V.hasPrefix("/") else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.hasPrefix("/") else { ... }
+                  ...
+              - pattern-inside: |
+                  guard $V.hasPrefix("/"), ... else { ... }
+                  ...
+          - pattern: $V
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $CL.$M($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(get|post|put|patch|delete)$
+                  - metavariable-regex:
+                      metavariable: $CL
+                      regex: (?i)^((req|request|app|application)\.)?(client|httpClient|http)$
+              - pattern: "$CL.send($METHOD, to: $Q, ...)"
+              - pattern: "$CL.execute(url: $Q, ...)"
+              - pattern: "$CL.get(url: $Q, ...)"
+              - pattern: "$CL.post(url: $Q, ...)"
+              - pattern: "HTTPClientRequest(url: $Q)"
+              - pattern: "HTTPClient.Request(url: $Q, ...)"
+              - pattern: "$S.data(from: $Q, ...)"
+              - pattern: "$S.dataTask(with: $Q, ...)"
+              - pattern: "$S.download(from: $Q, ...)"
+              - pattern: "URLRequest(url: $Q, ...)"
+              - pattern: "Data(contentsOf: $Q, ...)"
+          - focus-metavariable: $Q
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+        - https://docs.vapor.codes/basics/client/
+      technology: [vapor, hummingbird, async-http-client]

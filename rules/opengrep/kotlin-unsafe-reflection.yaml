@@ -1,0 +1,261 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-unsafe-reflection
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      Request data chooses which class is loaded (Class.forName or
+      ClassLoader.loadClass). An attacker names any class on the classpath, and
+      when the code then instantiates it or calls a method by name they trigger
+      constructors and static initialisers with side effects, or reach classes
+      the feature was never meant to expose. Map the request value to a fixed
+      set of classes with a when expression or a Map of names to KClass instead
+      of loading a class by its name.
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT { ... }
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...) = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN $SRC: $TYPE, ...): $RT = $BODY
+              - pattern: |
+                  fun $F(..., @$ANN(...) $SRC: $TYPE, ...): $RT = $BODY
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|MatrixVariable|RequestPart|QueryParam|QueryParameter|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|RestMatrix|QueryValue|Body|Header|Part)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(Int|Long|Short|Byte|Boolean|Double|Float|Char|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Pageable|Sort|Locale)\??$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT { ... }
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...) = $BODY
+              - pattern-inside: |
+                  fun $F(..., $REQ: HttpServletRequest, ...): $RT = $BODY
+          - pattern-either:
+              - pattern: $REQ.getParameter(...)
+              - pattern: $REQ.getParameterValues(...)
+              - pattern: $REQ.getHeader(...)
+              - pattern: $REQ.queryString
+              - pattern: $REQ.inputStream
+              - pattern: $REQ.reader
+              - pattern: $REQ.pathInfo
+              - pattern: $REQ.cookies
+              - pattern: $REQ.parameterMap
+              - pattern: $REQ.getParameterMap()
+              - pattern: $REQ.parameterNames
+              - pattern: $REQ.headerNames
+              - pattern: $REQ.getHeaders(...)
+              - pattern: $REQ.getPart(...)
+              - pattern: $REQ.parts
+      - pattern-either:
+          - pattern: call.parameters[...]
+          - pattern: call.parameters.get(...)
+          - pattern: call.parameters.getAll(...)
+          - pattern: call.parameters.getOrFail(...)
+          - pattern: call.pathParameters[...]
+          - pattern: call.pathParameters.get(...)
+          - pattern: call.queryParameters[...]
+          - pattern: call.queryParameters.get(...)
+          - pattern: call.request.queryParameters[...]
+          - pattern: call.request.queryParameters.get(...)
+          - pattern: call.request.queryParameters.getAll(...)
+          - pattern: call.request.queryParameters.getOrFail(...)
+          - pattern: call.request.queryString()
+          - pattern: call.request.uri
+          - pattern: call.request.headers[...]
+          - pattern: call.request.headers.get(...)
+          - pattern: call.request.header(...)
+          - pattern: call.request.cookies[...]
+          - pattern: call.receiveText()
+          - pattern: call.receive<$T>()
+          - pattern: call.receive(...)
+          - pattern: call.receiveParameters()
+          - pattern: call.receiveMultipart()
+          - pattern: call.receiveStream()
+          - pattern: call.receiveChannel()
+          - pattern: call.receiveNullable<$T>()
+          - pattern: $PART.originalFileName
+          - pattern: $CTX.queryParam($KEY)
+          - pattern: $CTX.queryParamOrNull($KEY)
+          - pattern: $CTX.pathParam($KEY)
+          - pattern: $CTX.formParam($KEY)
+          - pattern: $CTX.pathVariable($KEY)
+          - pattern: $CTX.awaitBody<$T>()
+          - pattern: $CTX.awaitBodyOrNull<$T>()
+          - pattern: $CTX.bodyToMono<$T>()
+          - pattern: $CTX.awaitFormData()
+          - pattern: $CTX.bodyAsClass<$T>()
+          - pattern: $CTX.request().getParam(...)
+          - pattern: $CTX.request().getHeader(...)
+          - pattern: $CTX.request().getFormAttribute(...)
+          - pattern: $CTX.request().getCookie(...)
+          - pattern: $CTX.request().params()
+          - pattern: $CTX.request().headers()
+          - pattern: $CTX.request().formAttributes()
+          - pattern: $CTX.request().query()
+          - pattern: $CTX.request().uri()
+          - pattern: $CTX.request().absoluteURI()
+          - pattern: $CTX.queryParams()
+          - pattern: $CTX.pathParams()
+          - pattern: $CTX.body().asString(...)
+          - pattern: $CTX.body().asJsonObject()
+          - pattern: $CTX.body().asJsonArray()
+          - pattern: $CTX.body().asPojo(...)
+          - pattern: $CTX.bodyAsString
+          - pattern: $CTX.getBodyAsString(...)
+          - pattern: $CTX.bodyAsJson
+          - pattern: $CTX.getBodyAsJson()
+          - pattern: $CTX.fileUploads()
+          - pattern: $CTX.getHeaderString(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $HREQ.query($KEY)
+              - pattern: $HREQ.queries($KEY)
+              - pattern: $HREQ.path($KEY)
+              - pattern: $HREQ.form($KEY)
+              - pattern: $HREQ.header($KEY)
+              - pattern: $HREQ.bodyString()
+              - pattern: $HREQ.parameters
+              - pattern: $HREQ.getParameters()
+              - pattern: $HREQ.headers.get(...)
+              - pattern: $HREQ.headers[...]
+              - pattern: $HREQ.cookies.get(...)
+              - pattern: $HREQ.cookies.findCookie(...)
+              - pattern: $HREQ.getBody(...)
+              - pattern: $HREQ.queryParameters
+              - pattern: $HREQ.pathParameters
+              - pattern: $HREQ.getQueryParameters(...)
+              - pattern: $HREQ.getPathParameters(...)
+              - pattern: $HREQ.requestUri
+          - metavariable-regex:
+              metavariable: $HREQ
+              regex: ^(req|request|httpRequest|uriInfo|ui)$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$HTTP
+                  fun $F(..., $SRC: String, ...) { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...) { ... }
+              - pattern: |
+                  @$HTTP
+                  fun $F(..., $SRC: String, ...): $RT { ... }
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...): $RT { ... }
+              - pattern: |
+                  @$HTTP
+                  fun $F(..., $SRC: String, ...) = $BODY
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...) = $BODY
+              - pattern: |
+                  @$HTTP(...)
+                  fun $F(..., $SRC: String, ...): $RT = $BODY
+          - metavariable-regex:
+              metavariable: $HTTP
+              regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
+          - focus-metavariable: $SRC
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: |
+          val $OUT = buildString {
+            ...
+            append($X)
+            ...
+          }
+        from: $X
+        to: $OUT
+    pattern-sanitizers:
+      - pattern: $X.toInt()
+      - pattern: $X.toLong()
+      - pattern: $X.toIntOrNull()
+      - pattern: $X?.toIntOrNull()
+      - pattern: $X?.toLongOrNull()
+      - pattern: $X?.toInt()
+      - pattern: $X?.toLong()
+      - pattern: $X.toLongOrNull()
+      - pattern: $X.toBoolean()
+      - pattern: Integer.parseInt(...)
+      - pattern: java.lang.Long.parseLong(...)
+      - pattern: UUID.fromString(...)
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
+          # The regular-expression test cleans its operand by side effect
+          # (below); a value sanitizer on the same call would switch that off.
+          - pattern-not: $OBJ.matches(...)
+          - pattern-not-regex: (?i)\b[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted)\w*\.contains\b
+        exact: true
+      # Membership in an allowlist: the code after the test only sees a listed value.
+      - patterns:
+          - pattern-either:
+              - pattern: $LISTEDVALUE in $ALLOWSET
+              - pattern: $LISTEDVALUE !in $ALLOWSET
+              - pattern: $ALLOWSET.contains($LISTEDVALUE)
+          - metavariable-regex:
+              metavariable: $ALLOWSET
+              regex: (?i)^[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted)\w*$
+          - focus-metavariable: $LISTEDVALUE
+        by-side-effect: true
+      # The value was tested against a regular expression: the code after the
+      # test only sees an accepted value.
+      - patterns:
+          - pattern-either:
+              - pattern: $RE.matches($CHECKEDVALUE)
+              - pattern: $RE.matchEntire($CHECKEDVALUE)
+              - pattern: $CHECKEDVALUE.matches($RE)
+          - focus-metavariable: $CHECKEDVALUE
+        by-side-effect: true
+      # A lookup in a constant map returns a value the code chose, whatever the key.
+      - patterns:
+          - pattern-either:
+              - pattern: $CONSTMAP.get(...)
+              - pattern: $CONSTMAP[...]
+              - pattern: $CONSTMAP.getValue(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Class.forName($NAME, ...)
+              - pattern: java.lang.Class.forName($NAME, ...)
+              - pattern: $CL.loadClass($NAME, ...)
+          - focus-metavariable: $NAME
+    metadata:
+      cwe:
+        - "CWE-470: Use of Externally-Controlled Input to Select Classes or Code ('Unsafe Reflection')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/470.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Class.html#forName(java.lang.String)
+      technology: [kotlin]

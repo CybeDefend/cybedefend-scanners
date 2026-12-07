@@ -1,0 +1,238 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-format-string-injection
+    languages: [c, cpp]
+    severity: ERROR
+    message: >-
+      A value the caller does not control (a network read, a request
+      parameter, a command-line argument, an environment variable or a line
+      read from a file) is used as the format string of a printf-family or
+      syslog() call. Conversion specifiers in that value make the call read
+      arguments that were never passed (%s, %x leak stack and memory
+      contents) and %n writes to memory, which an attacker uses to crash the
+      process or run code. Always pass a constant format and give the data
+      as an argument: printf("%s", value), syslog(LOG_ERR, "%s", value),
+      snprintf(buf, sizeof buf, "%s", value).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: getenv($NAME)
+                  - pattern: secure_getenv($NAME)
+                  - pattern: std::getenv($NAME)
+                  - pattern: FCGX_GetParam($NAME, ...)
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: '^"(QUERY_STRING|REQUEST_URI|PATH_INFO|PATH_TRANSLATED|CONTENT_TYPE|HTTP_(?!PROXY")[A-Z0-9_]+|REMOTE_USER|REMOTE_IDENT|AUTH_USER|SCRIPT_URL|REDIRECT_URL|REDIRECT_QUERY_STRING)"$'
+          - patterns:
+              - pattern: $WEBGET(...)
+              - metavariable-regex:
+                  metavariable: $WEBGET
+                  regex: ^(MHD_lookup_connection_value|evhttp_find_header|evhttp_request_get_uri|evhttp_uri_get_query|evhttp_uri_get_path|mg_get_header|mg_http_get_header)$
+          - patterns:
+              - pattern: mg_get_request_info($CONN)->$FIELD
+              - metavariable-regex:
+                  metavariable: $FIELD
+                  regex: ^(request_uri|local_uri|local_uri_raw|query_string|remote_user)$
+          - patterns:
+              - pattern-inside: |
+                  struct mg_http_message *$HM = $INIT;
+                  ...
+              - pattern: $HM->$FIELD
+              - metavariable-regex:
+                  metavariable: $FIELD
+                  regex: ^(uri|query|body|head|message)$
+          - patterns:
+              - pattern: $REQ.$GETTER(...)
+              - metavariable-regex:
+                  metavariable: $GETTER
+                  regex: ^(get_param_value|get_header_value|get_file_value)$
+          - pattern: $REQ.url_params.get(...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      [...](const httplib::Request &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const httplib::Request &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      [...](const crow::request &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const crow::request &$REQ, ...) { ... }
+              - pattern: $REQ.$FIELD
+              - metavariable-regex:
+                  metavariable: $FIELD
+                  regex: ^(body|path|target|url|raw_url|params|matches|headers)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      [...](const HttpRequestPtr &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      [...](const drogon::HttpRequestPtr &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const HttpRequestPtr &$REQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., const drogon::HttpRequestPtr &$REQ, ...) { ... }
+              - pattern: $REQ->$GETTER(...)
+              - metavariable-regex:
+                  metavariable: $GETTER
+                  regex: ^(getParameter|getOptionalParameter|getParameters|getHeader|getHeaders|getCookie|getCookies|getBody|body|getPath|path|getQuery|query|getJsonObject|getOriginalPath)$
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $READ($SOCK, $BUF, ...)
+                      - pattern: $READ($SOCK, $BUF + $OFF, ...)
+                      - pattern: $READ($SOCK, ($CT)($BUF + $OFF), ...)
+                      - pattern: $READ($SOCK, ($CT)$BUF, ...)
+                      - pattern: $READ($SOCK, &$BUF[$OFF], ...)
+                  - metavariable-regex:
+                      metavariable: $READ
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+              - pattern: mg_get_var($DATA, $LEN, $NAME, $BUF, ...)
+              - pattern: mg_get_cookie($CK, $NAME, $BUF, ...)
+              - pattern: mg_http_get_var($QS, $NAME, $BUF, ...)
+              - pattern: http_argument_get_string($R, $NAME, &$BUF)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RN = $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = $RD2($SOCK, $BUF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RD2($SOCK, $BUF + $OFF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RN = $RD2($SOCK, $BUF + $OFF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = $RD2($SOCK, $BUF + $OFF, ...);
+                          ...
+                      - pattern-inside: |
+                          $RD2($SOCK, ($CT)($BUF + $OFF), ...);
+                          ...
+                      - pattern-inside: |
+                          $RN = $RD2($SOCK, ($CT)($BUF + $OFF), ...);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = $RD2($SOCK, ($CT)($BUF + $OFF), ...);
+                          ...
+                      - pattern-inside: |
+                          if (<... $RD2($SOCK, $BUF, ...) ...>) $RBODY;
+                          ...
+                      - pattern-inside: |
+                          while (<... $RD2($SOCK, $BUF, ...) ...>) $RBODY;
+                  - pattern: $BUF[$IDX] = $VAL
+                  - metavariable-regex:
+                      metavariable: $RD2
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read)$
+          - focus-metavariable: $BUF
+      - by-side-effect: only
+        patterns:
+          - pattern-either:
+              - pattern: fgets($BUF, $N, $STREAM)
+              - pattern: fgets($BUF + $OFF, $N, $STREAM)
+              - pattern: fgets(&$BUF[$OFF], $N, $STREAM)
+              - pattern: getline(&$BUF, $N, $STREAM)
+              - pattern: fread($BUF, ...)
+              - pattern: read($FD, $BUF, ...)
+              - pattern: std::cin >> $BUF
+              - pattern: std::getline($STREAM, $BUF)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          fgets($BUF, $RN2, $RS2);
+                          ...
+                      - pattern-inside: |
+                          $RN = fgets($BUF, $RN2, $RS2);
+                          ...
+                      - pattern-inside: |
+                          $RT $RN = fgets($BUF, $RN2, $RS2);
+                          ...
+                      - pattern-inside: |
+                          if (<... fgets($BUF, $RN2, $RS2) ...>) $RBODY;
+                          ...
+                      - pattern-inside: |
+                          while (<... fgets($BUF, $RN2, $RS2) ...>) $RBODY;
+                  - pattern: $BUF[$IDX] = $VAL
+          - focus-metavariable: $BUF
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $MT main(int $AC, char **$AV, ...) { ... }
+                  - pattern-inside: |
+                      $MT main(int $AC, char *$AV[], ...) { ... }
+              - pattern: $AV[$I]
+          - pattern: optarg
+          - pattern: getenv(...)
+          - pattern: secure_getenv(...)
+    pattern-propagators:
+      - patterns:
+          - pattern: $COPY($DST, ..., $SRC, ...)
+          - metavariable-regex:
+              metavariable: $COPY
+              regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$
+        from: $SRC
+        to: $DST
+      - patterns:
+          - pattern-either:
+              - pattern: $COPY($DST + $OFF, ..., $SRC, ...)
+              - pattern: $COPY(&$DST[$OFF], ..., $SRC, ...)
+          - metavariable-regex:
+              metavariable: $COPY
+              regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|wcscpy|wcsncpy|wcscat)$
+        from: $SRC
+        to: $DST
+      - pattern: sscanf($SRC, $FMT, ..., $DST, ...)
+        from: $SRC
+        to: $DST
+      - pattern: $STR.append($SRC)
+        from: $SRC
+        to: $STR
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CONV(...)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(std::)?(atoi|atol|atoll|atof|strtol|strtoul|strtoll|strtoull|strtod|strtof|strtoimax|strtoumax|stoi|stol|stoul|stoll|stoull|stod)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $P1($FMT, ...)
+                  - metavariable-regex:
+                      metavariable: $P1
+                      regex: ^(std::)?(printf|vprintf|wprintf|vwprintf|warn|warnx|vwarn|vwarnx|g_print|g_printerr|g_error|g_warning|g_message|g_critical|g_debug|printw|FCGI_printf)$
+              - patterns:
+                  - pattern: $P2($OUT, $FMT, ...)
+                  - metavariable-regex:
+                      metavariable: $P2
+                      regex: ^(std::)?(fprintf|vfprintf|sprintf|vsprintf|dprintf|vdprintf|syslog|vsyslog|asprintf|vasprintf|fwprintf|err|errx|verr|verrx|g_strdup_printf|g_string_printf|g_string_append_printf|mg_printf|mg_printf_data|mg_http_printf_chunk|mg_xprintf|evbuffer_add_printf|BIO_printf|FCGX_FPrintF|FCGI_fprintf|ap_rprintf|wprintw)$
+              - patterns:
+                  - pattern: $P3($OUT, $SIZE, $FMT, ...)
+                  - metavariable-regex:
+                      metavariable: $P3
+                      regex: ^(std::)?(snprintf|vsnprintf|swprintf|g_snprintf|BIO_snprintf|ERR_raise_data|mg_ws_printf|mvprintw)$
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^(?!(L|u8|u|U)?")
+          - focus-metavariable: $FMT
+    metadata:
+      cwe:
+        - "CWE-134: Use of Externally-Controlled Format String"
+      category: security
+      confidence: HIGH
+      security-severity: "7.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/134.html
+        - https://owasp.org/www-community/attacks/Format_string_attack
+        - https://wiki.sei.cmu.edu/confluence/display/c/FIO30-C.+Exclude+user+input+from+format+strings
+      technology: [cgi, libmicrohttpd, civetweb, mongoose, libevent, cpp-httplib, crow, drogon]

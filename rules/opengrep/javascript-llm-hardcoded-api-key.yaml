@@ -1,0 +1,58 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-llm-hardcoded-api-key
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A language-model API client (OpenAI, Anthropic, Google, Mistral, Groq,
+      xAI, the Vercel AI SDK providers or LangChain chat models) is created
+      with an API key written in the source, or with a key from a
+      browser-exposed environment variable (NEXT_PUBLIC_, VITE_, REACT_APP_)
+      in a client allowed to run in the browser. Anyone who reads the
+      repository, the built JavaScript bundle or the browser's network panel
+      gets the key and can spend the account's quota, read its stored files
+      and fine-tunes, or get it suspended. Read the key on the server from an
+      environment variable or a secret manager (process.env.OPENAI_API_KEY),
+      call the model from a server route, and revoke any key that was
+      committed.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'new $CLIENT({..., $KEYPROP: $KEY, ...})'
+                      - patterns:
+                          - pattern: '$FACTORY({..., $KEYPROP: $KEY, ...})'
+                          - metavariable-regex:
+                              metavariable: $FACTORY
+                              regex: ^(create[A-Z]\w*|\w*(OpenAI|Anthropic|Gemini|Google\w*|Mistral|Groq|Cohere|DeepSeek|Perplexity|OpenRouter|Ollama|Bedrock|Azure\w*|Vertex\w*|XAI|Xai)\w*)$
+                  - metavariable-regex:
+                      metavariable: $KEYPROP
+                      regex: ^(apiKey|openAIApiKey|anthropicApiKey|azureOpenAIApiKey|googleApiKey|groqApiKey|token)$
+              - pattern: new $CLIENT($KEY)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^["'`](sk-(proj-|ant-|or-v1-)?[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,}|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,})["'`]$
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(?!(?i:.*(x{6}|\.\.\.|your|example|placeholder|dummy|test|fake|change|replace|<)))
+      - patterns:
+          - pattern-either:
+              - pattern: 'new $CLIENT({..., apiKey: $ENV, ..., dangerouslyAllowBrowser: true, ...})'
+              - pattern: 'new $CLIENT({..., dangerouslyAllowBrowser: true, ..., apiKey: $ENV, ...})'
+          - metavariable-regex:
+              metavariable: $ENV
+              regex: ^(process\.env\.(NEXT_PUBLIC_|REACT_APP_|VITE_|EXPO_PUBLIC_|PUBLIC_)\w+|import\.meta\.env\.(VITE_|PUBLIC_)\w+)$
+    metadata:
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+        - "CWE-522: Insufficiently Protected Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      technology: [openai, anthropic, vercel-ai-sdk, langchain]
+      references:
+        - https://cwe.mitre.org/data/definitions/798.html
+        - https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety
+        - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html

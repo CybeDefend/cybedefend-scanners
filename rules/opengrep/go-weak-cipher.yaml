@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-weak-cipher
+    languages: [go]
+    severity: WARNING
+    message: >-
+      This code encrypts with DES, Triple DES or RC4. DES keys can be
+      brute-forced, Triple DES has a 64-bit block that leaks plaintext after a
+      few gigabytes (Sweet32), and RC4 output is biased; data protected with
+      them can be recovered by an attacker who captures enough ciphertext. Use
+      an authenticated cipher: AES-GCM (crypto/aes with cipher.NewGCM) or
+      ChaCha20-Poly1305 (golang.org/x/crypto/chacha20poly1305), with a fresh
+      random nonce for each message.
+    pattern-either:
+      - pattern: des.NewCipher(...)
+      - pattern: des.NewTripleDESCipher(...)
+      - pattern: rc4.NewCipher(...)
+      - pattern: blowfish.NewCipher(...)
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://pkg.go.dev/crypto/cipher#NewGCM
+      technology: [crypto]

@@ -1,0 +1,66 @@
+<!-- Annotated test file for ruby-rails-erb-reflected-xss. Deliberately vulnerable: do not run. -->
+<div class="search">
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <h1>Results for <%== params[:q] %></h1>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <h1>Results for <%= raw params[:q] %></h1>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <p><%= raw(params[:filter][:label]) %></p>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <p><%= params["notice"].html_safe %></p>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <p><%= params[:notice].to_s.strip.html_safe %></p>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <body class="<%= raw cookies[:theme] %>">
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <p>You came from <%= request.referer.html_safe %></p>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <p><%= raw request.headers["X-Forwarded-Host"] %></p>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <p><%= "<b>#{params[:name]}</b> was not found".html_safe %></p>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <p><%= raw "No match for #{params[:q]}" %></p>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <%= link_to params[:label].html_safe, root_path %>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <%= content_tag :div, raw(params[:body]), class: "preview" %>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <div data-filters="<%= raw params[:filters].to_json %>"></div>
+  <!-- ruleid: ruby-rails-erb-reflected-xss -->
+  <%= raw params[:q] if params[:q].present? %>
+
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <h1>Results for <%= params[:q] %></h1>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= sanitize params[:notice], tags: %w[b i] %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= raw(sanitize(params[:notice])) %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= raw h(params[:notice]) %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= sanitize(params[:notice]).html_safe %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= h(raw params[:notice]) %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p>Page <%= raw params[:page].to_i %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= params[:page].to_i.to_s.html_safe %> of <%= @pages %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <script>var filters = <%= raw params[:filters].to_json %>;</script>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= raw LABELS.fetch(params[:kind], "") %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= raw t("search.title_html", query: h(params[:q])) %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= raw @member.about %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= raw search_params[:q] %> <%= @request.referer %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= "<b>#{h params[:name]}</b> was not found".html_safe %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= raw params[:q].present? ? "<b>filtered</b>" : "" %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p>Never call raw params[:q] in a view. <%= link_to "docs", docs_path %></p>
+  <!-- ok: ruby-rails-erb-reflected-xss -->
+  <p><%= request.format.html_safe? %> <%= request.host %></p>
+</div>

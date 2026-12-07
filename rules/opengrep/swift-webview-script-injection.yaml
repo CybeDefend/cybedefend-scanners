@@ -1,0 +1,112 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-webview-script-injection
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      A value from a deep link (application(_:open:), scene
+      openURLContexts, onOpenURL, a continued user activity) or from a
+      message posted by web content (WKScriptMessage body) is built into
+      JavaScript run with evaluateJavaScript / callAsyncJavaScript, or
+      into HTML loaded with loadHTMLString. Anyone who can make the user
+      open a link, or any page shown in the web view, then runs script in
+      the app's web view, with its cookies, local storage and any native
+      bridge it exposes. Pass data to scripts as arguments of
+      callAsyncJavaScript(_:arguments:in:in:) instead of building source
+      text, escape a value for its HTML context before loadHTMLString, and
+      check deep link parameters against the expected format.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func application(..., open $U: URL, ...) -> Bool { ... }
+              - pattern-inside: |
+                  func $F(..., openURLContexts $U: Set<UIOpenURLContext>, ...) { ... }
+              - pattern-inside: |
+                  func $F(..., continue $U: NSUserActivity, ...) { ... }
+              - pattern-inside: |
+                  func $F(..., continue $U: NSUserActivity, ...) -> Bool { ... }
+              - pattern-inside: |
+                  func $F(..., didReceive $U: WKScriptMessage, ...) { ... }
+              - pattern-inside: |
+                  func $F(..., didReceive $U: WKScriptMessage, ...) async -> $RT { ... }
+              - pattern-inside: |
+                  $X.onOpenURL { $U in ... }
+              - pattern-inside: |
+                  $X.onContinueUserActivity($TYPE) { $U in ... }
+          - pattern-either:
+              - pattern: $U
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V = $E { ... }
+                      - pattern-inside: |
+                          if let $V = $E, ... { ... }
+                  - metavariable-pattern:
+                      metavariable: $E
+                      pattern: $U
+                  - pattern: $V
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V0 = $E0, let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V0 = $E0, let $V = $E, ... { ... }
+                  - metavariable-pattern:
+                      metavariable: $E0
+                      pattern: $U
+                  - metavariable-pattern:
+                      metavariable: $E
+                      pattern: $V0
+                  - pattern: $V
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $CAST($X)
+              - pattern: "UUID(uuidString: $X)"
+          - metavariable-regex:
+              metavariable: $CAST
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|Decimal)$
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.query[$T.self, at: $K]"
+              - pattern: "$REQ.query.get($T.self, at: $K)"
+              - pattern: "$REQ.parameters.get($K, as: $T.self)"
+              - pattern: "$REQ.content.get($T.self, at: $K)"
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID|Decimal)$
+      - patterns:
+          - pattern: $X.$P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(count|isEmpty|hashValue|hasPrefix|hasSuffix|contains)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $W.evaluateJavaScript($Q, ...)
+              - pattern: $W.callAsyncJavaScript($Q, ...)
+              - pattern: $W.loadHTMLString($Q, ...)
+              - pattern: "WKUserScript(source: $Q, ...)"
+          - focus-metavariable: $Q
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+        - "CWE-749: Exposed Dangerous Method or Function"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://developer.apple.com/documentation/webkit/wkwebview/callasyncjavascript(_:arguments:in:in:completionhandler:)
+        - https://mas.owasp.org/MASVS/controls/MASVS-PLATFORM-2/
+      technology: [wkwebview, ios]

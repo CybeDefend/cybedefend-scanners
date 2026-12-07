@@ -1,0 +1,128 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-command-injection
+    languages: [swift]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request (Vapor, Hummingbird) becomes the
+      program that Foundation's Process runs, or the script given to a
+      shell with -c. The sender then runs any command on the server with
+      the rights of the service, and reads its files and secrets. Run a
+      fixed executable (Process with executableURL set to a constant path)
+      and pass the value as one element of arguments, never through sh -c;
+      check it against an allowlist when it picks the operation.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import Vapor
+                  ...
+              - pattern-inside: |
+                  import Hummingbird
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern: $REQ.$IN
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+                  - metavariable-regex:
+                      metavariable: $IN
+                      regex: ^(query|parameters|content|headers|cookies|body|url|uri)$
+              - patterns:
+                  - pattern: $CTX.parameters
+                  - metavariable-regex:
+                      metavariable: $CTX
+                      regex: ^(context|ctx)$
+              - patterns:
+                  - pattern: "$REQ.decode(as: $T, ...)"
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+              # `guard let` / `if let` bindings do not carry taint in the Swift
+              # engine: the bound name is made a source after the binding.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V: $VT = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V = $E { ... }
+                      - pattern-inside: |
+                          if let $V: $VT = $E { ... }
+                      - pattern-inside: |
+                          if let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - pattern: $V
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V0 = $E0, let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V0 = $E0, let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E0
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - metavariable-pattern:
+                      metavariable: $E
+                      pattern: $V0
+                  - pattern: $V
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $CAST($X)
+              - pattern: "UUID(uuidString: $X)"
+          - metavariable-regex:
+              metavariable: $CAST
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|Decimal)$
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.query[$T.self, at: $K]"
+              - pattern: "$REQ.query.get($T.self, at: $K)"
+              - pattern: "$REQ.parameters.get($K, as: $T.self)"
+              - pattern: "$REQ.content.get($T.self, at: $K)"
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID|Decimal)$
+      - patterns:
+          - pattern: $X.$P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(count|isEmpty|hashValue|hasPrefix|hasSuffix|contains)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "$P.executableURL = URL(fileURLWithPath: $Q, ...)"
+              - pattern: "$P.executableURL = URL(string: $Q)"
+              - pattern: $P.launchPath = $Q
+              - pattern: '$P.arguments = ["-c", $Q, ...]'
+              - pattern: '$P.arguments = [$SH, "-c", $Q, ...]'
+              - pattern: '$P.arguments = ["-lc", $Q, ...]'
+              - pattern: "Process.launchedProcess(launchPath: $Q, arguments: $A)"
+              - pattern: 'Process.launchedProcess(launchPath: $SH, arguments: ["-c", $Q, ...])'
+              - pattern: "Process.run(URL(fileURLWithPath: $Q), arguments: $A, ...)"
+              - pattern: system($Q)
+              - pattern: popen($Q, ...)
+          - focus-metavariable: $Q
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.8"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+        - https://developer.apple.com/documentation/foundation/process
+      technology: [vapor, hummingbird, foundation]

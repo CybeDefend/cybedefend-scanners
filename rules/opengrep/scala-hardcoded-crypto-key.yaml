@@ -1,0 +1,72 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-hardcoded-crypto-key
+    languages: [scala]
+    severity: ERROR
+    message: >-
+      An encryption key is built from a value written in the source
+      code: a SecretKeySpec made from a string literal, a byte array literal,
+      a decoded Base64 or hex literal, or a val of an object. Anyone with
+      the repository, a build artifact or a decompiled jar extracts the key,
+      then decrypts every value encrypted with it, and the
+      key cannot be rotated without a release. Generate keys with
+      KeyGenerator, keep them in a key store or a secret manager (KMS, Vault,
+      an environment variable read at start-up), or derive them from a secret
+      with a key derivation function.
+    patterns:
+      - pattern-either:
+          - pattern: new SecretKeySpec("...".getBytes(...), ...)
+          - pattern: new SecretKeySpec("...".getBytes, ...)
+          - pattern: new SecretKeySpec(Base64.getDecoder().decode("..."), ...)
+          - pattern: new SecretKeySpec(Base64.getDecoder.decode("..."), ...)
+          - pattern: new SecretKeySpec(Hex.decodeHex("..."), ...)
+          - pattern: new SecretKeySpec(DatatypeConverter.parseHexBinary("..."), ...)
+          - pattern: new SecretKeySpec(DatatypeConverter.parseBase64Binary("..."), ...)
+          - pattern: new SecretKeySpec(Array[Byte](...), ...)
+          - pattern: new SecretKeySpec(new Array[Byte]($N), ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      object $O {
+                        ...
+                        val $KEY = "..."
+                        ...
+                      }
+                  - pattern-inside: |
+                      object $O {
+                        ...
+                        private val $KEY = "..."
+                        ...
+                      }
+                  - pattern-inside: |
+                      object $O {
+                        ...
+                        final val $KEY = "..."
+                        ...
+                      }
+              - pattern-either:
+                  - pattern: new SecretKeySpec($KEY.getBytes(...), ...)
+                  - pattern: new SecretKeySpec($KEY.getBytes, ...)
+                  - pattern: new SecretKeySpec(Base64.getDecoder.decode($KEY), ...)
+      # A fixed HMAC key is often a domain-separation label, not a secret.
+      - pattern-not: new SecretKeySpec($K, "=~/(?i)^hmac/")
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/test/**"
+        - "**/tests/**"
+        - "*Test.scala"
+        - "*Spec.scala"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#key-management
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/javax/crypto/spec/SecretKeySpec.html
+      technology: [scala, jca]

@@ -1,0 +1,56 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-regex-redos
+    languages: [elixir]
+    severity: INFO
+    message: >-
+      This regular expression repeats a group whose content can itself match the
+      same run of characters in more than one way: a nested quantifier such as
+      (a+)+ or (\w+\s?)*, or overlapping alternatives such as (.|\s)*. Elixir's
+      Regex runs on the Erlang :re module (PCRE), which backtracks until its
+      match limit (ten million steps by default) and then reports no match:
+      every call with a string that almost matches burns that much CPU in the
+      calling process, and Regex.match? silently answers false, so a check built
+      on it can be skipped. Rewrite the pattern so that each character can be
+      consumed in only one way (for example ^\w+(\s\w+)* instead of ^(\w+\s?)*),
+      use a possessive quantifier or an atomic group (a++ or (?>...)), and cap
+      the length of the input before matching.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-regex: '~r(?:/[^/\n]*?|\{[^}\n]*?|\|[^|\n]*?|<[^>\n]*?|\"[^\"\n]*?|''[^''\n]*?)(?:(?<!\\)\((?:\?:|\?P?<\w+>)?(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[+*]\??(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*[/}|>"''\n])|(?<!\\)\((?:\?:)?(?:(?P<br>(?:\\{1,2}[^\n]|[^()|\\\s])+)\|(?P=br)|\.\|\\{1,2}[sSwWdD]|\\{1,2}[sSwWdD]\|\.|\\{1,2}w\|\\{1,2}d|\\{1,2}d\|\\{1,2}w)\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*[/}|>"''\n]))'
+              - pattern-not-regex: '(?m)^[ \t]*#[^\n]*'
+          - patterns:
+              - pattern-either:
+                  - pattern: Regex.compile($P, ...)
+                  - pattern: Regex.compile!($P, ...)
+              - metavariable-regex:
+                  metavariable: $P
+                  regex: '^["''][\s\S]*?(?:(?<!\\)\((?:\?:|\?P?<\w+>)?(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[+*]\??(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$)|(?<!\\)\((?:\?:)?(?:(?P<br>(?:\\{1,2}[^\n]|[^()|\\\s])+)\|(?P=br)|\.\|\\{1,2}[sSwWdD]|\\{1,2}[sSwWdD]\|\.|\\{1,2}w\|\\{1,2}d|\\{1,2}d\|\\{1,2}w)\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*["''`]{0,3}\)?$))'
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/__tests__/**"
+        - "**/spec/**"
+        - "**/src/test/**"
+        - "**/Tests/**"
+        - "**/*_test.*"
+        - "**/*.test.*"
+        - "**/*.spec.*"
+        - "**/*Test.*"
+        - "**/*Tests.*"
+        - "**/*Spec.*"
+    metadata:
+      cwe:
+        - "CWE-1333: Inefficient Regular Expression Complexity"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1333.html
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+        - https://hexdocs.pm/elixir/Regex.html
+        - https://www.erlang.org/doc/apps/stdlib/re.html
+      technology: [elixir]

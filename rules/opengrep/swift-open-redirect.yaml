@@ -1,0 +1,134 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-open-redirect
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request (Vapor, Hummingbird) becomes the
+      target of a redirect (req.redirect(to:) or a Location header). An
+      attacker sends a link on your domain that forwards the victim to a
+      look-alike site that collects credentials, or abuses a login return-
+      to parameter. Redirect only to relative paths that start with a
+      single slash (refuse // and backslash), or compare the parsed URL
+      host with an allowlist before redirecting.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import Vapor
+                  ...
+              - pattern-inside: |
+                  import Hummingbird
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern: $REQ.$IN
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+                  - metavariable-regex:
+                      metavariable: $IN
+                      regex: ^(query|parameters|content|headers|cookies|body|url|uri)$
+              - patterns:
+                  - pattern: $CTX.parameters
+                  - metavariable-regex:
+                      metavariable: $CTX
+                      regex: ^(context|ctx)$
+              - patterns:
+                  - pattern: "$REQ.decode(as: $T, ...)"
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(req|request)$
+              # `guard let` / `if let` bindings do not carry taint in the Swift
+              # engine: the bound name is made a source after the binding.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V: $VT = $E else { ... }
+                          ...
+                      - pattern-inside: |
+                          guard let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V = $E { ... }
+                      - pattern-inside: |
+                          if let $V: $VT = $E { ... }
+                      - pattern-inside: |
+                          if let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - pattern: $V
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          guard let $V0 = $E0, let $V = $E, ... else { ... }
+                          ...
+                      - pattern-inside: |
+                          if let $V0 = $E0, let $V = $E, ... { ... }
+                  - metavariable-regex:
+                      metavariable: $E0
+                      regex: '^(req|request)\.(query|parameters|content|headers|cookies|body|url|uri)\b(?!.*\b(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID)\.self)'
+                  - metavariable-pattern:
+                      metavariable: $E
+                      pattern: $V0
+                  - pattern: $V
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $CAST($X)
+              - pattern: "UUID(uuidString: $X)"
+          - metavariable-regex:
+              metavariable: $CAST
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|Decimal)$
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.query[$T.self, at: $K]"
+              - pattern: "$REQ.query.get($T.self, at: $K)"
+              - pattern: "$REQ.parameters.get($K, as: $T.self)"
+              - pattern: "$REQ.content.get($T.self, at: $K)"
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Double|Float|Bool|UUID|Decimal)$
+      - patterns:
+          - pattern: $X.$P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(count|isEmpty|hashValue|hasPrefix|hasSuffix|contains)$
+      # A value placed in the query string of a fixed target does not choose
+      # where the browser goes.
+      - pattern: "URLQueryItem(name: $QN, value: $QV)"
+      # A string that starts with a literal path or with a literal scheme and
+      # host stays on that site, whatever is interpolated after it.
+      - pattern-regex: '"(/[^/\\"\s]|https?://[A-Za-z0-9.-]+(:\d+)?[/?#])[^"\n]*"'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.redirect(to: $Q, ...)"
+              - pattern: '["Location": $Q]'
+              - pattern: '["location": $Q]'
+              - pattern: "$H.replaceOrAdd(name: .location, value: $Q)"
+              - pattern: "$H.add(name: .location, value: $Q)"
+              - pattern: '$H.replaceOrAdd(name: "Location", value: $Q)'
+              - pattern: '$H.add(name: "Location", value: $Q)'
+              - pattern: "$H[.location] = $Q"
+          - focus-metavariable: $Q
+          # a literal path prefix with a first segment keeps the target on this site
+          - metavariable-regex:
+              metavariable: $Q
+              regex: ^(?!"/[^/\\"]|"\./|"\.\./|"\\\(\s*[\w.]*(base_?url|baseURL|BaseURL|publicURL|serverURL|hostname|origin)\s*\)/)
+    metadata:
+      cwe:
+        - "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/601.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
+      technology: [vapor, hummingbird]

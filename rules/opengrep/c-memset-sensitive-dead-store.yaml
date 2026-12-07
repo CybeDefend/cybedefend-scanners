@@ -1,0 +1,57 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-memset-sensitive-dead-store
+    languages: [c, cpp]
+    severity: INFO
+    message: >-
+      A buffer that holds a secret (key, password, token) is cleared with
+      memset() right before it is freed or goes out of scope. The compiler
+      sees that the zeroed memory is never read again and may remove the
+      memset() entirely, so the secret stays in memory where a later memory
+      disclosure, a core dump or swap can expose it. Clear secrets with a
+      function the compiler must keep: explicit_bzero(), memset_s(),
+      OPENSSL_cleanse(), sodium_memzero() or SecureZeroMemory().
+    patterns:
+      - pattern-either:
+          - pattern: |
+              memset($BUF, 0, $N);
+              ...
+              free($BUF);
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $BT $BUF[$BN];
+                      ...
+                  - pattern-inside: |
+                      $BT $BUF[$BN] = $BINIT;
+                      ...
+              - pattern-either:
+                  - pattern: |
+                      memset($BUF, 0, $N);
+                      return ...;
+                  - patterns:
+                      - pattern: memset($BUF, 0, $N);
+                      - pattern-not-inside: |
+                          memset($BUF, 0, $N);
+                          ...
+                          $NEXT;
+      - metavariable-regex:
+          metavariable: $BUF
+          regex: (?i)^(?![\w.>-]*pub)[\w.>-]*(key|passw|pwd|secret|token|priv|seed|nonce|cred|pin)\w*$
+      - pattern-not-inside: |
+          memset($BUF, 0, $N);
+          ...
+          <... $BUF ...>;
+          ...
+          free($BUF);
+    metadata:
+      cwe:
+        - "CWE-14: Compiler Removal of Code to Clear Buffers"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/14.html
+        - https://wiki.sei.cmu.edu/confluence/display/c/MSC06-C.+Beware+of+compiler+optimizations
+        - https://man7.org/linux/man-pages/man3/explicit_bzero.3.html

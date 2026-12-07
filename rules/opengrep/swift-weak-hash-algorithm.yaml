@@ -1,0 +1,37 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: swift-weak-hash-algorithm
+    languages: [swift]
+    severity: INFO
+    message: >-
+      Data is hashed with MD5 or SHA-1 (CryptoKit Insecure.MD5 / Insecure.SHA1,
+      CommonCrypto CC_MD5 / CC_SHA1, CryptoSwift md5() / sha1()). Collisions for both are practical, so the
+      digest cannot prove integrity or identity: an attacker can craft two
+      inputs with the same hash (a file, a certificate, a signed message). Use
+      SHA256 or SHA512 from CryptoKit; for passwords use a slow password hash
+      instead; MD5 is acceptable only as a non-security checksum or cache key.
+    pattern-either:
+      - pattern: Insecure.MD5.hash(...)
+      - pattern: Insecure.SHA1.hash(...)
+      - pattern: Insecure.MD5()
+      - pattern: Insecure.SHA1()
+      - pattern: CC_MD5(...)
+      - pattern: CC_SHA1(...)
+      - pattern: CC_MD5_Init(...)
+      - pattern: CC_SHA1_Init(...)
+      - pattern: $X.md5()
+      - pattern: $X.sha1()
+      - pattern: Digest.md5($X)
+      - pattern: Digest.sha1($X)
+    metadata:
+      cwe:
+        - "CWE-328: Use of Weak Hash"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://developer.apple.com/documentation/cryptokit/insecure
+      technology: [cryptokit, commoncrypto]

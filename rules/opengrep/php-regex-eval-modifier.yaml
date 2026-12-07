@@ -1,0 +1,40 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-regex-eval-modifier
+    languages: [php]
+    severity: ERROR
+    message: >-
+      This regular expression replacement uses the e modifier (preg_replace with
+      /e, or mb_ereg_replace with the "e" option), which evaluates the
+      replacement as PHP code after the matched text has been substituted into
+      it. Any subject string an attacker can influence then runs as code on the
+      server. The modifier was removed from preg_replace in PHP 7 because of
+      this. Use preg_replace_callback() (or mb_ereg_replace_callback()) and
+      compute the replacement in a closure.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: preg_replace($RE, ...)
+              - pattern: preg_filter($RE, ...)
+          - metavariable-regex:
+              metavariable: $RE
+              regex: ^['"]([^A-Za-z0-9\s\\]).*([/#~!|@%+}\)\]>,;:])([imsxuADSUXJn]*e[imsxuADSUXJn]*)['"]$
+      - patterns:
+          - pattern-either:
+              - pattern: mb_ereg_replace($P, $REP, $S, $OPT)
+              - pattern: mb_eregi_replace($P, $REP, $S, $OPT)
+              - pattern: mb_regex_set_options($OPT)
+          - metavariable-regex:
+              metavariable: $OPT
+              regex: ^['"][a-zA-Z]*e[a-zA-Z]*['"]$
+    metadata:
+      cwe:
+        - "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/95.html
+        - https://www.php.net/manual/en/reference.pcre.pattern.modifiers.php
+        - https://www.php.net/manual/en/function.preg-replace-callback.php

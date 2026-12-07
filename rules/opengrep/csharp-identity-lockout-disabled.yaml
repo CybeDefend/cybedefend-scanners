@@ -1,0 +1,36 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-identity-lockout-disabled
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      The password sign-in is called with lockoutOnFailure: false, so failed
+      attempts never lock the account. An attacker can then try passwords
+      against an account without limit (online brute force and credential
+      stuffing). Pass lockoutOnFailure: true to PasswordSignInAsync or
+      CheckPasswordSignInAsync and keep Identity's lockout options
+      (MaxFailedAccessAttempts, DefaultLockoutTimeSpan) enabled.
+    pattern-either:
+      - pattern: "$M.PasswordSignInAsync($U, $P, $R, lockoutOnFailure: false)"
+      - pattern: $M.PasswordSignInAsync($U, $P, $R, false)
+      - pattern: "$M.CheckPasswordSignInAsync($U, $P, lockoutOnFailure: false)"
+      - pattern: $M.CheckPasswordSignInAsync($U, $P, false)
+      - pattern: $O.Lockout.AllowedForNewUsers = false
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-307: Improper Restriction of Excessive Authentication Attempts"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/307.html
+        - https://learn.microsoft.com/aspnet/core/security/authentication/identity-configuration#lockout
+        - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#protect-against-automated-attacks
+      technology: [asp.net-core-identity]

@@ -1,0 +1,34 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-crypto-insecure-mode
+    languages: [java]
+    severity: WARNING
+    message: >-
+      The cipher runs in ECB mode (explicitly, or implicitly because only "AES"
+      was given, which the JDK maps to AES/ECB/PKCS5Padding) or uses RSA without
+      padding. ECB encrypts equal blocks to equal ciphertext, so patterns in the
+      data stay visible and blocks can be swapped or replayed; textbook RSA is
+      deterministic and malleable. Use "AES/GCM/NoPadding" with a fresh random
+      12-byte IV for every message (GCMParameterSpec), and
+      "RSA/ECB/OAEPWithSHA-256AndMGF1Padding" for RSA encryption.
+    patterns:
+      - pattern: $JCA.getInstance("$ALG", ...)
+      - metavariable-regex:
+          metavariable: $JCA
+          regex: ^(javax\.crypto\.)?Cipher$
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: ^(?i)((AES|AES_128|AES_256|Rijndael|Camellia|SEED|ARIA|SM4|Twofish|Serpent)(/ECB(/.*)?)?|RSA(/[^/]*)?/NoPadding)$
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+        - "CWE-780: Use of RSA Algorithm without OAEP"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#cipher-modes
+        - https://docs.oracle.com/en/java/javase/21/docs/specs/security/standard-names.html#cipher-algorithm-modes
+      technology: [java, crypto]

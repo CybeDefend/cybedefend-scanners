@@ -1,0 +1,96 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-mcp-tool-sql-injection
+    languages: [go]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool call (the CallToolRequest of an mcp-go or
+      go-sdk tool handler, or the typed input that mcp.AddTool decodes) is
+      built into the text of an SQL statement run by database/sql, sqlx or
+      pgx. Tool arguments are written by the language model, so a prompt
+      injection in the conversation or in a ticket, document or page the
+      model reads can turn a filter value into UNION SELECT, DROP or an
+      UPDATE that reads or changes any row the server's database account
+      reaches. Keep the SQL text constant and pass tool arguments as
+      placeholders (db.QueryContext(ctx, "... WHERE id = ?", value), or a
+      numbered placeholder on PostgreSQL); when
+      running model-written SQL is the feature, use a read-only role limited
+      to the allowed views and a statement timeout.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # mark3labs/mcp-go handlers take the request by value; the
+              # official go-sdk passes *mcp.CallToolRequest and, with
+              # mcp.AddTool, the decoded arguments as a typed third parameter.
+              - pattern: |
+                  func $F(..., $REQ mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func(..., $REQ mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func $F(..., $REQ *mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func(..., $REQ *mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func $F(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
+              - pattern: |
+                  func(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
+          - focus-metavariable: $REQ
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CLEANFN(...)
+          - metavariable-regex:
+              metavariable: $CLEANFN
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool)|uuid\.(Parse|MustParse)|len)$
+      # Numeric and boolean accessors of the mcp-go request.
+      - patterns:
+          - pattern: $REQ.$GET(...)
+          - metavariable-regex:
+              metavariable: $GET
+              regex: ^(Get|Require)(Int|Float|Bool|IntSlice|FloatSlice|BoolSlice)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: slices.Contains($LIST, $X)
+              - pattern: $RE.MatchString($X)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $DB.$M($Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(Query|QueryRow|Exec|Prepare|Queryx|QueryRowx|MustExec|Select|Get)$
+              - patterns:
+                  - pattern: $DB.$M($CTX, $Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(QueryContext|QueryRowContext|ExecContext|PrepareContext|QueryxContext|QueryRowxContext|MustExecContext)$
+              - patterns:
+                  - pattern: $DB.$M($CTX, $Q, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(Query|QueryRow|Exec)$
+                  - metavariable-regex:
+                      metavariable: $CTX
+                      regex: (?i)^(ctx|.*Context\(\)|.*ctx)$
+          - metavariable-regex:
+              metavariable: $DB
+              regex: (?i)^([\w.]*\.)?\w*(db|database|conn|pool|tx|sqlx|pgx|stmt)$
+          - focus-metavariable: $Q
+          - metavariable-regex:
+              metavariable: $Q
+              regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "8.8"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://go.dev/doc/database/sql-injection
+      technology: [mcp, mcp-go, database-sql]

@@ -1,0 +1,117 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-decompression-bomb
+    languages: [rust]
+    severity: INFO
+    message: >-
+      A decompressing reader (flate2, bzip2, xz2, zstd, brotli or
+      async-compression decoder, or a zip archive entry) is read to the end
+      with read_to_end, read_to_string, io::copy, a tar unpack or a one-shot
+      decode_all / decompress_to_vec, with no limit on the output size. A few
+      kilobytes of crafted input can expand to gigabytes, so whoever supplies
+      the compressed data or the archive can exhaust the memory or the disk of
+      the process. Bound the read with Read::take(max) (and fail when the
+      limit is reached), use the bounded variants such as
+      zstd::bulk::decompress(data, capacity) or
+      miniz_oxide::inflate::decompress_to_vec_with_limit, and check
+      ZipFile::size() and the number of entries before extracting an archive.
+    patterns:
+      - pattern-either:
+          # One-shot helpers returning the whole output.
+          - pattern: zstd::decode_all($SRC)
+          - pattern: zstd::stream::decode_all($SRC)
+          - pattern: miniz_oxide::inflate::decompress_to_vec($SRC)
+          - pattern: miniz_oxide::inflate::decompress_to_vec_zlib($SRC)
+          - pattern: decompress_to_vec($SRC)
+          - pattern: decompress_to_vec_zlib($SRC)
+          # A decoder read to the end.
+          - patterns:
+              - pattern-either:
+                  - pattern: $D.read_to_end(...)
+                  - pattern: $D.read_to_string(...)
+                  - pattern: std::io::copy(&mut $D, ...)
+                  - pattern: io::copy(&mut $D, ...)
+                  - pattern: tokio::io::copy(&mut $D, ...)
+                  - pattern: copy(&mut $D, ...)
+                  - pattern: $TAR::new($D).unpack(...)
+                  - pattern: $TAR::new($D).entries()
+                  - patterns:
+                      - pattern-inside: |
+                          let mut $AR = $TAR::new($D);
+                          ...
+                      - pattern: $AR.unpack(...)
+              - pattern-either:
+                  - pattern-inside: |
+                      let mut $D = $DEC::new(...);
+                      ...
+                  - pattern-inside: |
+                      let $D = $DEC::new(...);
+                      ...
+                  - pattern-inside: |
+                      let mut $D = $DEC::new(...)?;
+                      ...
+                  - pattern-inside: |
+                      let $D = $DEC::new(...)?;
+                      ...
+              - metavariable-pattern:
+                  metavariable: $DEC
+                  pattern-regex: (^|:)(GzDecoder|MultiGzDecoder|ZlibDecoder|DeflateDecoder|BzDecoder|MultiBzDecoder|XzDecoder|GzipDecoder|BrotliDecoder|ZstdDecoder|Lz4Decoder|FrameDecoder)$|^zstd(::\w+)*::Decoder$|^brotli(::\w+)*::Decompressor$
+          - patterns:
+              - pattern-either:
+                  - pattern: $DEC::new(...).read_to_end(...)
+                  - pattern: $DEC::new(...).read_to_string(...)
+                  - pattern: std::io::copy(&mut $DEC::new(...), ...)
+                  - pattern: io::copy(&mut $DEC::new(...), ...)
+                  - pattern: $TAR::new($DEC::new(...)).unpack(...)
+              - metavariable-pattern:
+                  metavariable: $DEC
+                  pattern-regex: (^|:)(GzDecoder|MultiGzDecoder|ZlibDecoder|DeflateDecoder|BzDecoder|MultiBzDecoder|XzDecoder|GzipDecoder|BrotliDecoder|ZstdDecoder|Lz4Decoder|FrameDecoder)$|^zstd(::\w+)*::Decoder$|^brotli(::\w+)*::Decompressor$
+          # A zip archive entry copied whole, or a whole archive extracted.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      let mut $F = $ZIP.$BY(...)?;
+                      ...
+                  - pattern-inside: |
+                      let mut $F = $ZIP.$BY(...).$UNWRAP(...);
+                      ...
+              - metavariable-regex:
+                  metavariable: $BY
+                  regex: ^(by_index|by_name|by_index_decrypt|by_name_decrypt)$
+              - pattern-either:
+                  - pattern: $F.read_to_end(...)
+                  - pattern: $F.read_to_string(...)
+                  - pattern: std::io::copy(&mut $F, ...)
+                  - pattern: io::copy(&mut $F, ...)
+                  - pattern: tokio::io::copy(&mut $F, ...)
+                  - pattern: copy(&mut $F, ...)
+              - pattern-not-inside: |
+                  if <... $F.size() ...> { ... }
+                  ...
+              - pattern-not-inside: |
+                  if <... $F.size() ...> { ... } else { ... }
+          - patterns:
+              - pattern-inside: |
+                  let mut $ZIP = $ZA::new(...)?;
+                  ...
+              - metavariable-pattern:
+                  metavariable: $ZA
+                  pattern-regex: (^|:)ZipArchive$
+              - pattern: $ZIP.extract(...)
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/benches/**"
+        - "build.rs"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://doc.rust-lang.org/std/io/trait.Read.html#method.take
+        - https://docs.rs/zstd/latest/zstd/bulk/fn.decompress.html

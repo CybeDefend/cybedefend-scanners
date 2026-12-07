@@ -1,0 +1,134 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-decompression-bomb
+    languages: [java]
+    severity: INFO
+    message: >-
+      A decompressing stream (GZIPInputStream, InflaterInputStream,
+      ZipInputStream, a ZipFile entry, or an Apache Commons Compress
+      decompressor) is read to the end with readAllBytes, transferTo,
+      Files.copy or a copy/toByteArray helper, with no limit on the output
+      size. A few kilobytes of crafted input can expand to gigabytes, so
+      whoever supplies the compressed data or the archive can exhaust the
+      memory or the disk of the server. Bound the read: use readNBytes(max) or
+      wrap the stream in a BoundedInputStream / ByteStreams.limit and reject
+      the input when the limit is reached, and check ZipEntry.getSize() and
+      the number of entries before extracting an archive.
+    patterns:
+      - pattern-either:
+          - pattern: $S.readAllBytes()
+          - pattern: $S.transferTo($OUT)
+          - pattern: java.nio.file.Files.copy($S, ...)
+          - pattern: org.apache.commons.io.IOUtils.toByteArray($S)
+          - pattern: org.apache.commons.io.IOUtils.toString($S, ...)
+          - pattern: org.apache.commons.io.IOUtils.copy($S, $OUT)
+          - pattern: org.apache.commons.io.IOUtils.copyLarge($S, $OUT)
+          - pattern: org.apache.commons.io.FileUtils.copyInputStreamToFile($S, $OUT)
+          - pattern: com.google.common.io.ByteStreams.toByteArray($S)
+          - pattern: com.google.common.io.ByteStreams.copy($S, $OUT)
+          - pattern: org.springframework.util.StreamUtils.copyToByteArray($S)
+          - pattern: org.springframework.util.StreamUtils.copyToString($S, ...)
+          - pattern: org.springframework.util.StreamUtils.copy($S, $OUT)
+          - pattern: org.springframework.util.FileCopyUtils.copyToByteArray($S)
+          - pattern: org.springframework.util.FileCopyUtils.copy($S, $OUT)
+      - pattern-either:
+          # The stream itself is the decompressor.
+          - patterns:
+              - pattern-either:
+                  - pattern: new $DEC(...).$M(...)
+                  - pattern: $C.$M(new $DEC(...), ...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: ^(readBytes|readAllBytes|copyTo|transferTo|readText|readLines|copy|copyLarge|toByteArray|toString|copyToByteArray|copyToString|copyInputStreamToFile)$
+              - metavariable-regex:
+                  metavariable: $DEC
+                  regex: ^(java\.util\.zip\.)?(GZIPInputStream|InflaterInputStream|ZipInputStream|JarInputStream)$|(GzipCompressorInputStream|BZip2CompressorInputStream|XZCompressorInputStream|LZMACompressorInputStream|ZstdCompressorInputStream|DeflateCompressorInputStream|Deflate64CompressorInputStream|BrotliCompressorInputStream|ZipArchiveInputStream|LZ4FrameInputStream|ZstdInputStream|BrotliInputStream)$
+          # A variable holding the decompressor (possibly wrapped, or chosen by a ternary).
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $T $S = <... new $DEC(...) ...>;
+                      ...
+                  - pattern-inside: |
+                      $S = <... new $DEC(...) ...>;
+                      ...
+                  - pattern-inside: |
+                      try ($T $S = <... new $DEC(...) ...>) { ... }
+                  - pattern-inside: |
+                      try ($T1 $A = $X; $T $S = <... new $DEC(...) ...>) { ... }
+              - metavariable-regex:
+                  metavariable: $DEC
+                  regex: ^(java\.util\.zip\.)?(GZIPInputStream|InflaterInputStream|ZipInputStream|JarInputStream)$|(GzipCompressorInputStream|BZip2CompressorInputStream|XZCompressorInputStream|LZMACompressorInputStream|ZstdCompressorInputStream|DeflateCompressorInputStream|Deflate64CompressorInputStream|BrotliCompressorInputStream|ZipArchiveInputStream|LZ4FrameInputStream|ZstdInputStream|BrotliInputStream)$
+              - metavariable-pattern:
+                  metavariable: $S
+                  pattern-regex: ^\w+$
+          # An entry of a java.util.zip.ZipFile / JarFile.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $T $S = (java.util.zip.ZipFile $ZF).getInputStream($E);
+                      ...
+                  - pattern-inside: |
+                      try ($T $S = (java.util.zip.ZipFile $ZF).getInputStream($E)) { ... }
+                  - pattern-inside: |
+                      $T $S = (java.util.jar.JarFile $ZF).getInputStream($E);
+                      ...
+                  - pattern-inside: |
+                      try ($T $S = (java.util.jar.JarFile $ZF).getInputStream($E)) { ... }
+              - metavariable-pattern:
+                  metavariable: $S
+                  pattern-regex: ^\w+$
+          - patterns:
+              - pattern-either:
+                  - pattern: (java.util.zip.ZipFile $ZF).getInputStream($E).$M(...)
+                  - pattern: $C.$M((java.util.zip.ZipFile $ZF).getInputStream($E), ...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: ^(readBytes|readAllBytes|copyTo|transferTo|readText|readLines|copy|copyLarge|toByteArray|toString|copyToByteArray|copyToString|copyInputStreamToFile)$
+      # The decompressed stream is wrapped in a size limit.
+      - pattern-not-inside: |
+          $T $S = <... new BoundedInputStream(...) ...>;
+          ...
+      - pattern-not-inside: |
+          $T $S = <... BoundedInputStream.builder() ...>;
+          ...
+      - pattern-not-inside: |
+          $T $S = <... ByteStreams.limit(...) ...>;
+          ...
+      # The declared uncompressed size of the entry is checked in the same method.
+      - pattern-not-inside: |
+          $RET $METHOD(...) {
+            ...
+            $VT $V = <... $ENTRY.getSize() ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          $RET $METHOD(...) {
+            ...
+            if (<... $ENTRY.getSize() ...>) { ... }
+            ...
+          }
+      # A resource bundled with the application is not attacker-controlled.
+      - pattern-not-inside: |
+          $T $S = <... $C.getResourceAsStream(...) ...>;
+          ...
+      - pattern-not-inside: |
+          try ($T $S = <... $C.getResourceAsStream(...) ...>) { ... }
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/test/**"
+        - "*Test.java"
+        - "*Tests.java"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/InputStream.html#readNBytes(int)
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/zip/ZipEntry.html#getSize()

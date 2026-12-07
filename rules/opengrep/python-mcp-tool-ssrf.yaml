@@ -1,0 +1,300 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-mcp-tool-ssrf
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool (a function registered with the MCP or
+      FastMCP tool decorator, or an agent tool whose arguments the model fills
+      in) decides the host of an outgoing HTTP request (requests, httpx,
+      aiohttp, urllib). Tool arguments are written by the language model, so
+      a prompt injection in a page or document the model reads can make the
+      server call internal services, the cloud metadata endpoint
+      (169.254.169.254) or a localhost admin port, and hand the response back
+      to the model or to an attacker-chosen address. Build the URL from a
+      fixed base and let the argument be only a path segment or query value,
+      or parse it and allow only the hosts and schemes the tool needs
+      (urllib.parse.urlparse(value).hostname in ALLOWED_HOSTS), refusing
+      private, loopback and link-local addresses after DNS resolution.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$SRV.$DEC(...)
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$SRV.$DEC
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$DEC(...)
+                  def $F(...):
+                    ...
+              - pattern: |
+                  @$DEC
+                  def $F(...):
+                    ...
+          # MCP servers (mcp, FastMCP: tool, call_tool, and the resource and
+          # prompt handlers, whose URI parts and arguments the client sends
+          # too), agent frameworks whose
+          # tool arguments the model fills in (LangChain and CrewAI tool,
+          # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
+          - metavariable-regex:
+              metavariable: $DEC
+              regex: ^(tool|call_tool|tool_plain|function_tool|resource|read_resource|prompt|get_prompt)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE, ...):
+                            ...
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                            ...
+                  # Numbers, booleans, Literal choices (the SDK validates them
+                  # against the schema) and the injected context objects.
+                  - metavariable-regex:
+                      metavariable: $TYPE
+                      regex: ^(?!(?:(?:typing\.)?(?:Optional|Annotated)\[\s*)*(?:int|float|bool|complex|Decimal|datetime|date|time|timedelta|UUID|uuid\.UUID|(?:typing\.)?Literal\[|Context|RunContext|\w*Context\b|ToolContext|Session|ServerSession|Request|Image|Progress))
+              - patterns:
+                  - pattern: |
+                      def $F(..., $PARAM, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                        ...
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|ctx|context|run_context|wrapper)$)
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+              - pattern: re.fullmatch($RE, $X, ...)
+              - pattern: re.match($RE, $X, ...)
+              - pattern: $PATTERN.fullmatch($X, ...)
+              - pattern: $PATTERN.match($X, ...)
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+          # A plain name or item; a call such as urlparse(url).hostname is
+          # handled by the rules that know what it checks.
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[\w.]+(\[[^\]]+\])?$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: urllib.parse.urlparse($URL).hostname in $ALLOWED
+              - pattern: urllib.parse.urlparse($URL).netloc in $ALLOWED
+              - pattern: urllib.parse.urlsplit($URL).hostname in $ALLOWED
+              - pattern: $URL.startswith(...)
+          - focus-metavariable: $URL
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK(..., $URL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*_*(validate|verify|check|ensure|assert|is_allowed|is_safe)\w*$
+          - focus-metavariable: $URL
+      # The value a URL checking helper returns (safe = validate_url(url)).
+      # Only in an assignment: a bare call statement is handled above.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $V = $CLEAN(...)
+              - pattern-inside: $V = await $CLEAN(...)
+          - pattern: $CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(\w+\.)*_*(validate|sanitize|safe|check|ensure|verify)\w*(url|uri|host)\w*$
+      # A URL whose scheme and host are fixed in the code (a literal,
+      # an UPPER_CASE constant or a settings value) or that is only a path:
+      # the argument can only pick a path or a query value there.
+      - patterns:
+          - pattern-either:
+              - pattern: f"..."
+              - pattern: '"..." + $REST'
+              - pattern: '"...".format(...)'
+              - pattern: '"..." % $REST'
+              - pattern: $BASE + $REST
+              - pattern: urllib.parse.urljoin($BASE, ...)
+          - pattern: $E
+          - metavariable-regex:
+              metavariable: $E
+              regex: ^(?:[fF]?[rR]?["'](?:https?|wss?)://[^/{}"'%?#\\]+[/?#]|[fF]?[rR]?["']/|[fF]["']\{(?:[A-Z][A-Z0-9_]*|(?:settings|config|conf|self|cls)\.[\w.]+|\w+\[["'][A-Z_]+["']\])\}[/?]|(?:[A-Z][A-Z0-9_]*|(?:settings|config|conf|self|cls)\.[\w.]+)\s*\+|urllib\.parse\.urljoin\(\s*(?:[A-Z][A-Z0-9_]*|["']https?://|self\.))
+      # The result of the application's own helper functions (a plain
+      # lower-case name or a self method): the analysis does not follow them,
+      # and they usually build a value from fixed parts. Builtins and path or
+      # URL functions that pass their argument through are not in this list.
+      - exact: true
+        patterns:
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: ^(?!(str|repr|bytes|format|list|tuple|dict|set|sorted|reversed|join|abspath|realpath|normpath|expanduser|expandvars|dirname|relpath|joinpath|fspath|unquote|unquote_plus|quote|urljoin|urlunparse|urlunsplit|urlencode|dedent|getattr|open|aopen|remove|unlink|rmdir|rename|rmtree|copy|copyfile|copy2|copytree|move|listdir|scandir|urlopen|urlretrieve|request|fetch|get|post)$)(?!.*(valid|verif|check|ensure|assert|allow|safe|secure|sanitiz|confine|restrict|within))([a-z_]\w*|self(\.\w+)+)$
+      # The host is read into a variable (or the parsed URL kept), then
+      # compared with an allowlist before the request is sent.
+      - by-side-effect: true
+        patterns:
+          - pattern: urllib.parse.$PARSE($URL, ...)
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(urlparse|urlsplit)$
+          - pattern-either:
+              - pattern-inside: |
+                  $PARSED = urllib.parse.$PARSE(...)
+                  ...
+                  if <... $PARSED.$HOST in $ALLOWED ...>:
+                      ...
+              - pattern-inside: |
+                  $PARSED = urllib.parse.$PARSE(...)
+                  ...
+                  if <... $PARSED.$HOST not in $ALLOWED ...>:
+                      ...
+              - pattern-inside: |
+                  $HOSTVAR = urllib.parse.$PARSE(...).$HOST
+                  ...
+                  if <... $HOSTVAR in $ALLOWED ...>:
+                      ...
+              - pattern-inside: |
+                  $HOSTVAR = urllib.parse.$PARSE(...).$HOST
+                  ...
+                  if <... $HOSTVAR not in $ALLOWED ...>:
+                      ...
+          - metavariable-regex:
+              metavariable: $HOST
+              regex: ^(netloc|hostname|host)$
+          - focus-metavariable: $URL
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: requests.$M($URL, ...)
+              - pattern: requests.$M(url=$URL, ...)
+              - pattern: httpx.$M($URL, ...)
+              - pattern: httpx.$M(url=$URL, ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(get|post|put|patch|delete|head|options|stream)$
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: requests.request($METHOD, $URL, ...)
+              - pattern: httpx.request($METHOD, $URL, ...)
+              - pattern: urllib.request.urlopen($URL, ...)
+              - pattern: urllib.request.Request($URL, ...)
+              - pattern: urllib.request.urlretrieve($URL, ...)
+              - pattern: urllib3.request($METHOD, $URL, ...)
+          - focus-metavariable: $URL
+      # A session or client object: requests.Session, httpx.(Async)Client,
+      # aiohttp.ClientSession. A name that says HTTP is enough; a generic
+      # name (client, session) must be created from one of these libraries
+      # in the same function, since cache and database clients also have
+      # get and delete methods.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CLIENT.$M($URL, ...)
+                      - pattern: $CLIENT.$M(url=$URL, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(get|post|put|patch|delete|head|options|stream|ws_connect)$
+              - pattern: $CLIENT.request($METHOD, $URL, ...)
+          - metavariable-regex:
+              metavariable: $CLIENT
+              regex: ^(self\.)?_?((\w*_)?(http|https|httpx|aiohttp|HTTP|HTTPX)(_?\w*)?|requests(_session|_client)?|web_?(client|session))$
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $CLIENT = $LIB.$CTOR(...)
+                  ...
+              - pattern-inside: |
+                  with $LIB.$CTOR(...) as $CLIENT:
+                    ...
+              - pattern-inside: |
+                  async with $LIB.$CTOR(...) as $CLIENT:
+                    ...
+          - metavariable-regex:
+              metavariable: $CTOR
+              regex: ^(Session|session|Client|AsyncClient|ClientSession|PoolManager)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CLIENT.$M($URL, ...)
+                      - pattern: $CLIENT.$M(url=$URL, ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(get|post|put|patch|delete|head|options|stream|ws_connect)$
+              - pattern: $CLIENT.request($METHOD, $URL, ...)
+          - focus-metavariable: $URL
+    metadata:
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/918.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [mcp, fastmcp, requests, httpx, aiohttp]

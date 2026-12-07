@@ -1,0 +1,75 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-android-webview-load-intent-url
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      A URL or HTML string taken from an incoming Intent (getStringExtra,
+      getData, a deep link) is loaded into a WebView without checking where it
+      points. Any app on the device, or any web page through a deep link, can
+      start this component with its own URL: the attacker's page then runs
+      inside the app's WebView with the app's cookies, JavaScript bridges and
+      file access, and can phish the user or call the exposed interfaces
+      (file:// and javascript: URLs are accepted too). Parse the URL with
+      Uri.parse, require the https scheme and compare the host against an
+      allowlist of your own domains before calling loadUrl, or open foreign
+      links in the browser with an ACTION_VIEW intent.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $INTENT.$GETX(...)
+              - pattern: $INTENT?.$GETX(...)
+              - pattern: $INTENT.$PROPX
+              - pattern: $INTENT?.$PROPX
+          - metavariable-regex:
+              metavariable: $INTENT
+              regex: ^(intent|getIntent\(\)|activity\??\.intent|requireActivity\(\)\.intent)$
+          - metavariable-regex:
+              metavariable: $GETX
+              regex: ^(getStringExtra|getCharSequenceExtra|getStringArrayExtra|getParcelableExtra|getBundleExtra)$
+      - patterns:
+          - pattern-either:
+              - pattern: $INTENT.$PROPX
+              - pattern: $INTENT?.$PROPX
+          - metavariable-regex:
+              metavariable: $INTENT
+              regex: ^(intent|getIntent\(\)|activity\??\.intent|requireActivity\(\)\.intent)$
+          - metavariable-regex:
+              metavariable: $PROPX
+              regex: ^(data|dataString|extras)$
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $OBJ.$TEST(...)
+          - metavariable-regex:
+              metavariable: $TEST
+              regex: ^(equals|startsWith|endsWith|contains\w*|matches|isEmpty|isNullOrEmpty|isNullOrBlank|getBooleanExtra|getIntExtra|getLongExtra)$
+        exact: true
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $WEBVIEW.loadUrl($URL, ...)
+              - pattern: $WEBVIEW?.loadUrl($URL, ...)
+              - pattern: $WEBVIEW.loadDataWithBaseURL($BASE, $URL, ...)
+              - pattern: $WEBVIEW.loadDataWithBaseURL($URL, $DATA, ...)
+              - pattern: $WEBVIEW.loadData($URL, ...)
+          - pattern-not-inside: if (<... $URL.startsWith("...") ...>) { ... }
+          - pattern-not-inside: if (<... $URI.host ...>) { ... }
+          - pattern-not-inside: if (<... $CHECK($URL) ...>) { ... }
+          - pattern-not-inside: if (<... $URL.startsWith("...") ...>) { ... } else { ... }
+          - pattern-not-inside: if (<... $URI.host ...>) { ... } else { ... }
+          - pattern-not-inside: if (<... $CHECK($URL) ...>) { ... } else { ... }
+          - focus-metavariable: $URL
+    metadata:
+      cwe:
+        - "CWE-939: Improper Authorization in Handler for Custom URL Scheme"
+        - "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/939.html
+        - https://developer.android.com/privacy-and-security/risks/unsafe-use-of-deeplinks
+        - https://developer.android.com/reference/android/webkit/WebView#loadUrl(java.lang.String)
+      technology: [android]

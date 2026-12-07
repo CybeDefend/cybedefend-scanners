@@ -1,0 +1,48 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-cookie-insecure-flags
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A session or authentication cookie is created with httpOnly: false or
+      secure: false. Without httpOnly, any script running in the page
+      (including injected script) reads the cookie and sends the session to
+      an attacker; without secure, the browser also sends it over plain HTTP
+      where it can be captured on the network. Set httpOnly: true and
+      secure: true (and sameSite: "lax" or "strict") on session and
+      authentication cookies; use an environment check only to relax secure
+      on local HTTP development.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: '$RES.cookie("$NAME", $VALUE, {..., httpOnly: false, ...})'
+              - pattern: '$RES.cookie("$NAME", $VALUE, {..., secure: false, ...})'
+              - pattern: '$CTX.cookies.set("$NAME", $VALUE, {..., httpOnly: false, ...})'
+              - pattern: '$CTX.cookies.set("$NAME", $VALUE, {..., secure: false, ...})'
+              - pattern: '$REPLY.setCookie("$NAME", $VALUE, {..., httpOnly: false, ...})'
+              - pattern: '$REPLY.setCookie("$NAME", $VALUE, {..., secure: false, ...})'
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i).*(sess|auth|token|jwt|sid|login|remember|refresh|access|credential)
+      - patterns:
+          - pattern-either:
+              - pattern: '$SESSION({..., cookie: {..., httpOnly: false, ...}, ...})'
+              - pattern: '$SESSION({..., cookie: {..., secure: false, ...}, ...})'
+              - pattern: '$SESSION({..., httpOnly: false, ...})'
+              - pattern: '$SESSION({..., secure: false, ...})'
+          - metavariable-regex:
+              metavariable: $SESSION
+              regex: (?i)^(\w+\.)*(session|expressSession|cookieSession|koaSession)$
+    metadata:
+      cwe:
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      technology: [express, koa, fastify]
+      references:
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies
+        - https://expressjs.com/en/advanced/best-practice-security.html#use-cookies-securely

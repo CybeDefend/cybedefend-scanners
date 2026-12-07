@@ -1,0 +1,54 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-regex-redos
+    languages: [php]
+    severity: INFO
+    message: >-
+      This regular expression repeats a group whose content can itself match the
+      same run of characters in more than one way: a nested quantifier such as
+      (a+)+ or (\w+\s?)*, or overlapping alternatives such as (.|\s)*. PHP's
+      preg functions backtrack until pcre.backtrack_limit (one million steps by
+      default) is reached, and then return false or null instead of a result
+      (preg_last_error() reports PREG_BACKTRACK_LIMIT_ERROR). Every request
+      carrying a string that almost matches burns CPU up to that limit, and code
+      that reads false as no match silently skips the check, for example a
+      validation meant to reject the input. Rewrite the pattern so that each
+      character can be consumed in only one way (for example ^\w+(\s\w+)*
+      instead of ^(\w+\s?)*), use a possessive quantifier or an atomic group
+      (a++ or (?>...)), cap the length of the input, and test the result with
+      === false and preg_last_error() so a failed match is not taken as a
+      negative answer.
+    patterns:
+      - pattern: $F($P, ...)
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^\\?(preg_match|preg_match_all|preg_replace|preg_replace_callback|preg_split|preg_grep|preg_filter)$
+      - metavariable-regex:
+          metavariable: $P
+          regex: '^["''][\s\S]*?(?:(?<!\\)\((?:\?:|\?P?<\w+>)?(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[+*]\??(?:(?:\\{1,2}[^\n]|\[(?:\\{1,2}.|[^\]\\\n])*\]|[^()\\\[\]|+*?{}"''`\n$^])[?*]\??)*\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*[/#~!@%;|}>)\]][a-zA-Z]*["'']\)?$)|(?<!\\)\((?:\?:)?(?:(?P<br>(?:\\{1,2}[^\n]|[^()|\\\s])+)\|(?P=br)|\.\|\\{1,2}[sSwWdD]|\\{1,2}[sSwWdD]\|\.|\\{1,2}w\|\\{1,2}d|\\{1,2}d\|\\{1,2}w)\)(?:[+*]|\{\d+,\})(?!\+)\??(?!\)*[/#~!@%;|}>)\]][a-zA-Z]*["'']\)?$))'
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/__tests__/**"
+        - "**/spec/**"
+        - "**/src/test/**"
+        - "**/Tests/**"
+        - "**/*_test.*"
+        - "**/*.test.*"
+        - "**/*.spec.*"
+        - "**/*Test.*"
+        - "**/*Tests.*"
+        - "**/*Spec.*"
+    metadata:
+      cwe:
+        - "CWE-1333: Inefficient Regular Expression Complexity"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/1333.html
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+        - https://www.php.net/manual/en/pcre.configuration.php
+      technology: [php]

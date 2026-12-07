@@ -1,0 +1,39 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: rust-hardcoded-cookie-key
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      The key that signs or encrypts cookies is a literal in the source code
+      (cookie::Key, actix-web or axum-extra Key::from or Key::derive_from with
+      a byte string or a constant array, actix-session CookieSession::signed or
+      private). Signed and private cookies are only as secret as this key:
+      anyone who reads the code or the repository history can forge a session
+      cookie for any user, or decrypt and change private cookies. Generate the
+      key once with Key::generate(), store it outside the code (an environment
+      variable or a secret manager) and load it at startup with
+      Key::from(&bytes) or Key::try_from; rotate the key that was committed.
+    pattern-either:
+      - pattern-regex: '(?<![\w:])(?:actix_web::cookie::|cookie::|axum_extra::extract::cookie::|tower_cookies::)?Key::(?:from|try_from)\(\s*&\[[^\];]*;\s*(?:6[4-9]|[7-9]\d|\d{3,})\s*\](?:\[\.\.\])?\s*\)'
+      - pattern-regex: '(?<![\w:])(?:actix_web::cookie::|cookie::|axum_extra::extract::cookie::|tower_cookies::)?Key::(?:from|try_from)\(\s*b?\"[^\"]{64,}\"(?:\.as_bytes\(\))?\s*\)'
+      - pattern-regex: '(?<![\w:])(?:actix_web::cookie::|cookie::|axum_extra::extract::cookie::|tower_cookies::)?Key::derive_from\(\s*&\[[^\];]*;\s*(?:3[2-9]|[4-9]\d|\d{3,})\s*\]\s*\)'
+      - pattern-regex: '(?<![\w:])(?:actix_web::cookie::|cookie::|axum_extra::extract::cookie::|tower_cookies::)?Key::derive_from\(\s*b?\"[^\"]{32,}\"(?:\.as_bytes\(\))?\s*\)'
+      - pattern-regex: '(?<![\w:])(?:actix_session::)?CookieSession::(?:signed|private)\(\s*(?:&\[[^\]]*\]|b\")'
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/examples/**"
+        - "**/benches/**"
+    metadata:
+      cwe:
+        - "CWE-321: Use of Hard-coded Cryptographic Key"
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/321.html
+        - https://docs.rs/cookie/latest/cookie/struct.Key.html
+        - https://docs.rs/actix-session/latest/actix_session/struct.SessionMiddleware.html
+      technology: [actix-web, actix-session, axum-extra, cookie]

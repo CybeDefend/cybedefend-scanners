@@ -1,0 +1,30 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-crypto-gcm-short-tag
+    languages: [go]
+    severity: WARNING
+    message: >-
+      cipher.NewGCMWithTagSize is called with an authentication tag shorter
+      than 16 bytes. GCM's forgery resistance falls with the tag length (an
+      attacker who can submit many forged messages succeeds after about 2 to
+      the power of the tag length in bits tries, and much faster on long
+      messages), so a 4, 8 or 12-byte tag weakens the integrity of every
+      message encrypted with this key. Use cipher.NewGCM, which uses the full
+      16-byte tag, on both the encrypting and the decrypting side.
+    patterns:
+      - pattern: cipher.NewGCMWithTagSize($BLOCK, $SIZE)
+      - metavariable-comparison:
+          metavariable: $SIZE
+          comparison: $SIZE < 16
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://pkg.go.dev/crypto/cipher#NewGCMWithTagSize
+        - https://csrc.nist.gov/pubs/sp/800/38/d/final
+      technology: [go, crypto]

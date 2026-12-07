@@ -1,0 +1,108 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-host-header-link-poisoning
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      A link built from the Host header of the request (Request.Host, the
+      Host, X-Forwarded-Host or Origin header, GetDisplayUrl(), or an
+      absolute URL from Url.Action, Url.Page, Url.RouteUrl or LinkGenerator
+      called with Request.Scheme and no host) is put into an e-mail or a
+      password-reset, e-mail confirmation or invitation message. ASP.NET Core
+      fills the missing host of those helpers from the request, so an
+      attacker who asks for a reset of the victim's account while sending
+      their own Host header gets the victim's secret token in a link that
+      points to the attacker's server: one click and the account is taken
+      over. Pass the host from configuration (Url.Page(..., protocol:
+      "https", host: options.PublicHost)) or build the link from a
+      configured base URL, and restrict AllowedHosts instead of "*".
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $CTX.Request.Host
+          - pattern: Request.Host
+          - pattern: Request.Url
+          - pattern: $CTX.Request.Url
+          - pattern: Request.Headers.Host
+          - pattern: Request.Headers.Origin
+          - pattern: Request.Headers[HeaderNames.Host]
+          - pattern: Request.Headers[HeaderNames.Origin]
+          - pattern: $REQ.GetDisplayUrl()
+          - pattern: $REQ.GetEncodedUrl()
+          - patterns:
+              - pattern-either:
+                  - pattern: Request.Headers["$H"]
+                  - pattern: $CTX.Request.Headers["$H"]
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: (?i)^(host|x-forwarded-host|x-forwarded-server|x-original-host|origin)$
+          # Absolute URLs whose host comes from the request.
+          - patterns:
+              - pattern-either:
+                  - pattern: $LG.GetUriByAction($HTTPCTX, ...)
+                  - pattern: $LG.GetUriByPage($HTTPCTX, ...)
+                  - pattern: $LG.GetUriByName($HTTPCTX, ...)
+              - pattern-not: '$LG.$M(..., host: $HOST, ...)'
+          - patterns:
+              - pattern-either:
+                  - pattern: $URL.Action($A, $C, $V, $PROTO)
+                  - pattern: '$URL.Action(..., protocol: $PROTO, ...)'
+                  - pattern: $URL.Page($P, $H, $V, $PROTO)
+                  - pattern: '$URL.Page(..., protocol: $PROTO, ...)'
+                  - pattern: $URL.RouteUrl($R, $V, $PROTO)
+                  - pattern: '$URL.RouteUrl(..., protocol: $PROTO, ...)'
+                  - pattern: $URL.ActionLink(...)
+                  - pattern: $URL.PageLink(...)
+              - pattern-not: '$URL.$M(..., host: $HOST, ...)'
+              - metavariable-regex:
+                  metavariable: $URL
+                  regex: (?i)^(this\.)?_?url(helper)?$
+    pattern-propagators:
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+    pattern-sinks:
+      - pattern-either:
+          # ASP.NET Core Identity IEmailSender, System.Net.Mail, MailKit/MimeKit, SendGrid.
+          - pattern: $S.SendEmailAsync(...)
+          - pattern: $S.SendEmail(...)
+          - pattern: new MailMessage(...)
+          - pattern: 'new BodyBuilder { ..., HtmlBody = $X, ... }'
+          - pattern: 'new BodyBuilder { ..., TextBody = $X, ... }'
+          - pattern: 'new TextPart(...) { ..., Text = $X, ... }'
+          - pattern: MailHelper.CreateSingleEmail(...)
+          - pattern: MailHelper.CreateSingleEmailToMultipleRecipients(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $M.Body = $X
+                  - pattern: $M.HtmlBody = $X
+                  - pattern: $M.TextBody = $X
+                  - pattern: $M.HtmlContent = $X
+                  - pattern: $M.PlainTextContent = $X
+                  - pattern: $M.AddContent(...)
+                  - pattern: $M.SendAsync(...)
+                  - pattern: $M.Send(...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: (?i)^(this\.)?_?\w*(msg|message|mail|email|smtp|builder)\w*$
+          # Application helpers named after the e-mail or the reset/confirmation link they send.
+          - patterns:
+              - pattern-either:
+                  - pattern: $FN(...)
+                  - pattern: $OBJ.$FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^((send|deliver|queue|enqueue|dispatch)\w*(mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|loginlink)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*(link|url|mail|email|message|notification|sms)(Async)?)$
+    metadata:
+      cwe:
+        - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"
+        - "CWE-644: Improper Neutralization of HTTP Headers for Scripting Syntax"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/640.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+        - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/host-filtering
+      technology: [asp.net-core, asp.net-identity, mailkit]

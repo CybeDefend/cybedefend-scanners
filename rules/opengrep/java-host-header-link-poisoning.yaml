@@ -1,0 +1,107 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-host-header-link-poisoning
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A link built from the Host header of the request
+      (request.getServerName(), getRequestURL(), getHeader("Host") or
+      X-Forwarded-Host, ServletUriComponentsBuilder.fromCurrentRequest() and
+      the other fromCurrent/fromRequest builders, a @RequestHeader("Host")
+      parameter) is put into an e-mail or a password-reset, verification or
+      invitation message. An attacker who asks for a reset of the victim's
+      account while sending their own Host header gets the victim's secret
+      token in a link that points to the attacker's server: one click and the
+      account is taken over. Build links sent to users from a configured base
+      URL (an app.base-url property), never from the request, and if a proxy
+      sets X-Forwarded-Host make it overwrite the header.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.getServerName()
+          - pattern: $REQ.getRequestURL()
+          - patterns:
+              - pattern: $REQ.getHeader("$H")
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: (?i)^(host|x-forwarded-host|x-forwarded-server|x-original-host|origin)$
+          - pattern: $REQ.getHeader(HttpHeaders.HOST)
+          - pattern: $REQ.getHeader(HttpHeaders.ORIGIN)
+          - patterns:
+              - pattern: ServletUriComponentsBuilder.$FROM(...)
+              - metavariable-regex:
+                  metavariable: $FROM
+                  regex: ^(fromCurrentContextPath|fromCurrentRequest|fromCurrentRequestUri|fromCurrentServletMapping|fromContextPath|fromRequest|fromRequestUri|fromServletMapping)$
+          - pattern: MvcUriComponentsBuilder.$FROM(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      $RET $METHOD(..., @RequestHeader("$H") $TYPE $SRC, ...) { ... }
+                  - pattern: |
+                      $RET $METHOD(..., @RequestHeader(value = "$H", ...) $TYPE $SRC, ...) { ... }
+                  - pattern: |
+                      $RET $METHOD(..., @RequestHeader(name = "$H", ...) $TYPE $SRC, ...) { ... }
+                  - pattern: |
+                      $RET $METHOD(..., @HeaderParam("$H") $TYPE $SRC, ...) { ... }
+              - metavariable-regex:
+                  metavariable: $H
+                  regex: (?i)^(host|x-forwarded-host|x-forwarded-server|x-original-host|origin)$
+              - focus-metavariable: $SRC
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      $RET $METHOD(..., @RequestHeader(HttpHeaders.HOST) $TYPE $SRC, ...) { ... }
+                  - pattern: |
+                      $RET $METHOD(..., @RequestHeader(HttpHeaders.ORIGIN) $TYPE $SRC, ...) { ... }
+              - focus-metavariable: $SRC
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $CTX.setVariable($K, $X)
+        from: $X
+        to: $CTX
+      - pattern: $MODEL.put($K, $X)
+        from: $X
+        to: $MODEL
+    pattern-sinks:
+      - pattern-either:
+          # Spring Mail, Jakarta Mail, Commons Email, SendGrid.
+          - pattern: (SimpleMailMessage $M).setText(...)
+          - pattern: (MimeMessageHelper $M).setText(...)
+          - pattern: (MimeMessage $M).setText(...)
+          - pattern: (MimeMessage $M).setContent(...)
+          - pattern: (MimeBodyPart $M).setText(...)
+          - pattern: (MimeBodyPart $M).setContent(...)
+          - pattern: new com.sendgrid.helpers.mail.objects.Content(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $M.setText(...)
+                  - pattern: $M.setContent(...)
+                  - pattern: $M.setMsg(...)
+                  - pattern: $M.setHtmlMsg(...)
+                  - pattern: $M.setTextMsg(...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: (?i)^(this\.)?\w*(helper|msg|message|mail|email|mime)\w*$
+          # Application helpers named after the e-mail or the reset/verification link they send.
+          - patterns:
+              - pattern-either:
+                  - pattern: $FN(...)
+                  - pattern: $OBJ.$FN(...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: (?i)^((send|deliver|queue|enqueue|dispatch)\w*(mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|loginlink)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*(link|url|mail|email|message|notification|sms))$
+    metadata:
+      cwe:
+        - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"
+        - "CWE-644: Improper Neutralization of HTTP Headers for Scripting Syntax"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/640.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+        - https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-uri-building.html
+      technology: [spring, servlet, jakarta-mail]

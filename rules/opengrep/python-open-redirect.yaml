@@ -1,0 +1,510 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-open-redirect
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A value from the HTTP request (often a next or return_to parameter) is the
+      target of a redirect. An attacker sends victims a link to this trusted
+      site that forwards them to a look-alike page to steal their credentials,
+      or to a javascript: URL. Redirect only to paths built in the code
+      (url_for, reverse), or check the target first with
+      django.utils.http.url_has_allowed_host_and_scheme(url,
+      allowed_hosts={request.get_host()}) and fall back to a fixed page.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$ATTR
+                  - pattern: request.$ATTR
+                  - pattern: self.request.$ATTR
+              - metavariable-regex:
+                  metavariable: $ATTR
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+          - patterns:
+              - pattern-either:
+                  - pattern: flask.request.$METHOD(...)
+                  - pattern: request.$METHOD(...)
+                  - pattern: self.request.$METHOD(...)
+              - metavariable-regex:
+                  metavariable: $METHOD
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - pattern-not-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $HANDLER(..., $PARAM: $TYPE = $DEFAULT, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+              - metavariable-regex:
+                  metavariable: $APP
+                  regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|response|db|session|current_user|user|settings|background_tasks|websocket|ws)$)
+              - metavariable-regex:
+                  metavariable: $TYPE
+                  regex: ^(?!(?:Optional\[\s*|Annotated\[\s*)*(?:int|float|bool|UUID|uuid\.UUID|UUID4|datetime|date|time|timedelta|Decimal|PositiveInt|NonNegativeInt|StrictInt|StrictBool|Session|AsyncSession|Request|Response|BackgroundTasks|WebSocket|SecurityScopes|HTTPConnection|CurrentUser|\w*Dep|\w*Session|\w*Service|\w*Repository|Settings)\b)(?![\s\S]*\b(?:Depends|Security)\()
+              - metavariable-regex:
+                  metavariable: $DEFAULT
+                  regex: ^(?!(fastapi\.)?(Depends|Security)\()(?![A-Z]\w*\.\w+$)
+              - focus-metavariable: $PARAM
+          - pattern: 'self.get_argument(...)'
+          - pattern: 'self.get_arguments(...)'
+          - pattern: 'self.get_query_argument(...)'
+          - pattern: 'self.get_query_arguments(...)'
+          - pattern: 'self.get_body_argument(...)'
+          - pattern: 'self.get_body_arguments(...)'
+          - pattern: 'self.get_cookie(...)'
+          # URL keyword arguments of a Django class-based view.
+          - pattern: 'self.kwargs'
+          # A message read from a WebSocket client (Starlette, FastAPI, aiohttp,
+          # websockets, Django Channels).
+          - pattern: $WS.receive_text(...)
+          - pattern: $WS.receive_json(...)
+          - pattern: $WS.receive_bytes(...)
+          # What the visitor types into a Streamlit application.
+          - pattern: streamlit.text_input(...)
+          - pattern: streamlit.text_area(...)
+          - pattern: streamlit.chat_input(...)
+          - pattern: streamlit.query_params
+          - pattern: 'req.params'
+          - pattern: 'req.media'
+          - pattern: 'req.bounded_stream'
+          - pattern: 'req.matchdict'
+          - pattern: 'req.json_body'
+          - pattern: 'req.get_param(...)'
+          - pattern: 'req.get_param_as_list(...)'
+          - pattern: 'req.get_param_as_json(...)'
+          - pattern: 'req.get_media(...)'
+          - pattern: 'req.get_header(...)'
+          - pattern: 'event["queryStringParameters"]'
+          - pattern: 'event.get("queryStringParameters", ...)'
+          - pattern: 'event["multiValueQueryStringParameters"]'
+          - pattern: 'event.get("multiValueQueryStringParameters", ...)'
+          - pattern: 'event["pathParameters"]'
+          - pattern: 'event.get("pathParameters", ...)'
+          - pattern: 'event["body"]'
+          - pattern: 'event.get("body", ...)'
+          - pattern: 'event["headers"]'
+          - pattern: 'event.get("headers", ...)'
+          - patterns:
+              - pattern-inside: |
+                  class $HANDLER(..., $BASE, ...):
+                    ...
+                    def $VERB(self, ..., $PARAM, ...):
+                      ...
+              - metavariable-regex:
+                  metavariable: $BASE
+                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+              - metavariable-regex:
+                  metavariable: $VERB
+                  regex: ^(get|post|put|patch|delete)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|request|args|kwargs)$)
+              - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: bool(...)
+          - pattern: len(...)
+          - pattern: abs(...)
+          - pattern: round(...)
+          - pattern: uuid.UUID(...)
+          - pattern: decimal.Decimal(...)
+          - pattern: datetime.datetime.fromisoformat(...)
+          - pattern: datetime.date.fromisoformat(...)
+          - pattern: django.shortcuts.get_object_or_404(...)
+          - pattern: $OBJ.get_absolute_url(...)
+          - pattern: $VIEW.get_return_url(...)
+          - pattern: $VIEW.get_success_url(...)
+      - exact: true
+        patterns:
+          - pattern: $QS.$QUERY(...)
+          - metavariable-regex:
+              metavariable: $QS
+              regex: ^(.*\.objects|.*\.objects\..*|.*_set|.*_set\..*)$
+          - metavariable-regex:
+              metavariable: $QUERY
+              regex: ^(get|first|last|filter|exclude|all|count|exists|aggregate|latest|earliest|in_bulk|get_or_create|values|values_list|only|defer|select_related|prefetch_related|order_by|select_for_update|using)$
+      - exact: true
+        pattern-either:
+          - pattern: open(...).read(...)
+          - pattern: $FILE.read_text(...)
+          - pattern: $FILE.read_bytes(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+              - pattern: $X.isdigit()
+              - pattern: $X.isnumeric()
+              - pattern: $X.isdecimal()
+              - pattern: $X.isalnum()
+              - pattern: $X.isidentifier()
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHECK($URL, ...)
+              - pattern: $URL and $CHECK($URL, ...)
+              - pattern: $CHECK(..., url=$URL, ...)
+              - pattern: $URL and $CHECK(..., url=$URL, ...)
+              - pattern: not $URL or not $CHECK($URL, ...)
+              - pattern: not $URL or not $CHECK(..., url=$URL, ...)
+              # The None test comes first: the whole condition is matched so
+              # that the short-circuit path (where the value is None) is
+              # covered too.
+              - pattern: $URL is None or not $CHECK($URL, ...)
+              - pattern: $URL is None or not $CHECK(..., url=$URL, ...)
+              - pattern: $URL is not None and $CHECK($URL, ...)
+              - pattern: $URL is not None and $CHECK(..., url=$URL, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i).*(valid|allow|safe|whitelist|allowlist|permit|trusted|check_url|verify_url)
+          - focus-metavariable: $URL
+      - exact: true
+        patterns:
+          - pattern: $CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(.*\.)?(get_safe_\w*|safe_(url|next|redirect|path)\w*|sanitize_?\w*|clean_?(url|next|redirect)\w*|make_safe_\w*|get_next_(path|url)|get_redirect_(path|url|target))$
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $REQ.$URLGEN(...)
+              - pattern: $REQ.matched_route.generate(...)
+          - metavariable-regex:
+              metavariable: $URLGEN
+              regex: ^(route_path|route_url|static_path|static_url|resource_path|resource_url|current_route_path|current_route_url|reverse_url|url_for)$
+      - exact: true
+        pattern-either:
+          - pattern: $SIGNER.unsign(...)
+          - pattern: $SIGNER.unsign_object(...)
+          - pattern: django.core.signing.loads(...)
+      - exact: true
+        patterns:
+          - pattern: $LEFT + $RIGHT
+          - pattern: $WHOLE
+          - metavariable-regex:
+              metavariable: $WHOLE
+              regex: ^(django\.urls\.|flask\.)?(reverse|reverse_lazy|url_for|resolve_url)\(
+      - exact: true
+        pattern-either:
+          - pattern: flask.url_for(...)
+          - pattern: django.urls.reverse(...)
+          - pattern: django.shortcuts.resolve_url(...)
+          - pattern: $REQ.url_for(...)
+          - pattern: $REQ.build_absolute_uri(...)
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: f"..."
+              - pattern: '"..." + $REST'
+              - pattern: '"...".format(...)'
+              - pattern: '"..." % $REST'
+          - pattern: $E
+          - metavariable-regex:
+              metavariable: $E
+              regex: ^(?:[fF]?[rR]?["'](?:https?://[^/{}"'%?#\\]+[/?#]|/[^/\\{}"'%\s]|[?&#]))
+      # Only the path, query or fragment of the parsed URL is kept: the
+      # scheme and host of the request value are dropped.
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $PARSED.path
+              - pattern: $PARSED.query
+              - pattern: $PARSED.fragment
+          - pattern-either:
+              - pattern-inside: |
+                  $PARSED = urllib.parse.urlparse(...)
+                  ...
+              - pattern-inside: |
+                  $PARSED = urllib.parse.urlsplit(...)
+                  ...
+      # A getter that builds a URL on the server side (not one that reads the
+      # "next" or "redirect" parameter).
+      - exact: true
+        patterns:
+          - pattern: $OBJ.$GETURL(...)
+          - metavariable-regex:
+              metavariable: $GETURL
+              regex: ^get_(?!\w*(next|redirect|return|refer|back|target|continue|callback))\w*_(url|uri|link)$
+      # A format string whose first piece is a route built by the framework:
+      # "%s?next=%s" % (reverse("list"), value).
+      - exact: true
+        pattern-either:
+          - pattern: '"..." % (django.urls.reverse(...), ...)'
+          - pattern: '"..." % (django.urls.reverse_lazy(...), ...)'
+          - pattern: '"..." % (django.shortcuts.resolve_url(...), ...)'
+          - pattern: '"..." % (flask.url_for(...), ...)'
+          - pattern: '"...".format(django.urls.reverse(...), ...)'
+          - pattern: '"...".format(flask.url_for(...), ...)'
+      # The URL starts with a base read from an object attribute or a constant
+      # (settings.SITE_URL, config.CONSOLE_WEB_URL, provider.callback_url) and
+      # the request value only comes after the first "/", "?", "&" or "#": it
+      # cannot change the destination host.
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: f"..."
+              - pattern: $LEFT + $RIGHT
+          - pattern: $E
+          - metavariable-regex:
+              metavariable: $E
+              regex: ^(?:[fF]["']\{(?![\w.]*\brequest\b)(?:\w+\.)+\w+\}[?/&#]|[fF]["']\{[A-Z][A-Z0-9_]*\}[?/&#]|(?![\w.]*\brequest\b)(?:\w+\.)+[A-Z][A-Z0-9_]*\s*\+\s*["']|(?![\w.]*\brequest\b)(?:\w+\.)+\w+\s*\+\s*["'][?/&#]|[A-Z][A-Z0-9_]*\s*\+\s*["'][?/&#])
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: django.utils.http.url_has_allowed_host_and_scheme($URL, ...)
+              - pattern: django.utils.http.is_safe_url($URL, ...)
+              - pattern: django.utils.http.url_has_allowed_host_and_scheme(..., url=$URL, ...)
+              - pattern: django.utils.http.is_safe_url(..., url=$URL, ...)
+          - focus-metavariable: $URL
+      - exact: true
+        patterns:
+          - pattern: $HELPER(...)
+          - metavariable-regex:
+              metavariable: $HELPER
+              regex: ^(?!self\.(get_argument|get_arguments|get_query_argument|get_query_arguments|get_body_argument|get_body_arguments|get_cookie)$)(?!(urljoin|unquote|unquote_plus|str|loads|format|urlunparse|urlunsplit|redirect|redirect|redirect|HttpResponseRedirect|HttpResponsePermanentRedirect|RedirectResponse|RedirectResponse)$)(?!.*(valid|allow|safe|whitelist|allowlist|permit|trusted|check|verify|escape|sanitiz|quote|redirect|response|send_file|open|copy|move|remove|unlink|rmtree|urlopen|request))([a-z_]\w*|self(\.\w+)+)$
+    pattern-propagators:
+      # A list keeps the taint of the values added to it.
+      - patterns:
+          - pattern: $LIST.$ADD(..., $ITEM)
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: ^(append|extend|insert|appendleft)$
+        from: $ITEM
+        to: $LIST
+      # The engine does not follow taint through a slice (value[1:], value[:n])
+      # on its own: carry it from the last assignment of the sliced variable to
+      # the variable that receives the slice.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUT = <... $BASE[$LO:$HI] ...>
+              - pattern: $CUT = <... $BASE[$LO:] ...>
+              - pattern: $CUT = <... $BASE[:$HI] ...>
+          - pattern-either:
+              - pattern-inside: |
+                  $BASE = $RHS
+                  ...
+              - pattern-inside: |
+                  $BASE += $RHS
+                  ...
+          - pattern-not-inside: |
+              $BASE = $RHS
+              ...
+              $BASE = $NEWVALUE
+              ...
+              $CUT = $ANYVALUE
+        from: $RHS
+        to: $CUT
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: flask.redirect($URL, ...)
+              - pattern: werkzeug.utils.redirect($URL, ...)
+              - pattern: django.shortcuts.redirect($URL, ...)
+              - pattern: django.http.HttpResponseRedirect($URL, ...)
+              - pattern: django.http.HttpResponsePermanentRedirect($URL, ...)
+              - pattern: starlette.responses.RedirectResponse($URL, ...)
+              - pattern: starlette.responses.RedirectResponse(url=$URL, ...)
+              - pattern: fastapi.responses.RedirectResponse($URL, ...)
+              - pattern: fastapi.responses.RedirectResponse(url=$URL, ...)
+              - pattern: sanic.response.redirect($URL, ...)
+              - pattern: sanic.redirect($URL, ...)
+              - pattern: bottle.redirect($URL, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: pyramid.httpexceptions.$REDIRECT($URL, ...)
+                      - pattern: pyramid.httpexceptions.$REDIRECT(..., location=$URL, ...)
+                      - pattern: aiohttp.web.$REDIRECT($URL, ...)
+                      - pattern: aiohttp.web.$REDIRECT(..., location=$URL, ...)
+                      - pattern: falcon.$REDIRECT($URL, ...)
+                      - pattern: falcon.$REDIRECT(..., location=$URL, ...)
+                  - metavariable-regex:
+                      metavariable: $REDIRECT
+                      regex: ^HTTP(Found|SeeOther|MovedPermanently|TemporaryRedirect|PermanentRedirect)$
+              - patterns:
+                  - pattern-inside: |
+                      class $HANDLER(..., $BASE, ...):
+                        ...
+                  - pattern: self.redirect($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $BASE
+                      regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?![\w.]*\.(matched_route\.generate|route_path|route_url|current_route_path|current_route_url|static_url|static_path)\()
+          - pattern-not-inside: |
+              if <... is_safe_url($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $VALIDATORS.is_safe_url($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... url_has_allowed_host_and_scheme($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $VALIDATORS.url_has_allowed_host_and_scheme($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... is_safe_redirect_url($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $VALIDATORS.is_safe_redirect_url($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... safe_for_redirect($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $VALIDATORS.safe_for_redirect($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... is_safe_redirect($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $VALIDATORS.is_safe_redirect($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... is_valid_redirect($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $VALIDATORS.is_valid_redirect($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... is_allowed_url($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $VALIDATORS.is_allowed_url($URL, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... is_valid_url($URL, ...) ...>:
+                ...
+          # The same value was parsed and its host looked at (allowlist, own
+          # host, empty host for a relative path) before the redirect. An
+          # exact sanitizer on the urlparse() call hides its argument from a
+          # by-side-effect sanitizer, so the check is recognised here.
+          - pattern-not-inside: |
+              if <... urllib.parse.$PARSE($URL, ...).netloc ...>:
+                ...
+          - pattern-not-inside: |
+              if <... urllib.parse.$PARSE($URL, ...).netloc ...>:
+                ...
+              ...
+          - pattern-not-inside: |
+              $PARSED = urllib.parse.$PARSE($URL, ...)
+              ...
+              if <... $PARSED.netloc ...>:
+                ...
+              ...
+          - pattern-not-inside: |
+              $PARSED = urllib.parse.$PARSE($URL, ...)
+              ...
+              if <... $PARSED.netloc ...>:
+                ...
+          - pattern-not-inside: |
+              if <... urllib.parse.$PARSE($URL, ...).hostname ...>:
+                ...
+          - pattern-not-inside: |
+              if <... urllib.parse.$PARSE($URL, ...).hostname ...>:
+                ...
+              ...
+          - pattern-not-inside: |
+              $PARSED = urllib.parse.$PARSE($URL, ...)
+              ...
+              if <... $PARSED.hostname ...>:
+                ...
+              ...
+          - pattern-not-inside: |
+              $PARSED = urllib.parse.$PARSE($URL, ...)
+              ...
+              if <... $PARSED.hostname ...>:
+                ...
+          - focus-metavariable: $URL
+    metadata:
+      cwe:
+        - "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+      category: security
+      confidence: HIGH
+      security-severity: "6.1"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/601.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
+        - https://docs.djangoproject.com/en/stable/ref/utils/#django.utils.http.url_has_allowed_host_and_scheme
+      technology: [flask, django, fastapi]

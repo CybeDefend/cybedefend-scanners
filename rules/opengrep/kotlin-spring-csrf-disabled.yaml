@@ -1,0 +1,49 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-spring-csrf-disabled
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      Spring Security's CSRF protection is disabled for this filter chain, and
+      the same configuration does not make sessions stateless. If browsers
+      authenticate with a session or remember-me cookie, any web site the victim
+      visits can send requests with the victim's cookies and change their data.
+      Keep CSRF protection on (CookieCsrfTokenRepository for JavaScript
+      clients), or exempt only endpoints that authenticate with a bearer token
+      through ignoringRequestMatchers.
+    patterns:
+      - pattern-either:
+          - pattern: $H.csrf().disable()
+          - pattern: |
+              $H.csrf { it.disable() }
+          # Named lambda parameter: csrf { spec -> spec.disable() }
+          - pattern-regex: \.csrf\s*\{\s*(\w+)\s*->\s*\1\.disable\(\)\s*\}
+          # Method reference: csrf(AbstractHttpConfigurer<*, *>::disable),
+          # csrf(ServerHttpSecurity.CsrfSpec::disable).
+          - pattern-regex: \.csrf\(\s*[\w.]+(<[^>()]*>)?::disable\s*\)
+          - pattern: |
+              csrf { disable() }
+      - pattern-not-inside: <... SessionCreationPolicy.STATELESS ...>
+      - pattern-not-inside: |
+          $H {
+            ...
+            sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
+            ...
+          }
+      - pattern-not-inside: |
+          fun $F(...): $RT {
+            ...
+            $X.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+            ...
+          }
+    metadata:
+      cwe:
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html
+      technology: [kotlin, spring]

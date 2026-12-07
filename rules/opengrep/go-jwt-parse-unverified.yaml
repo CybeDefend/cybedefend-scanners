@@ -1,0 +1,63 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-jwt-parse-unverified
+    languages: [go]
+    severity: WARNING
+    message: >-
+      A JSON Web Token is decoded without checking its signature
+      (ParseUnverified in golang-jwt, jwt.ParseInsecure or WithVerify(false)
+      in jwx, UnsafeClaimsWithoutVerification in go-jose). Anyone can write a
+      token with any claims, so a user id, role, tenant or expiry read from
+      it must not be trusted for an authorization decision. Parse with
+      signature verification (jwt.Parse or jwt.ParseWithClaims with a key
+      function and jwt.WithValidMethods); read unverified claims only to pick
+      the verification key, then verify before using them.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/golang-jwt/jwt/v5"
+                  ...
+              - pattern-inside: |
+                  import "github.com/golang-jwt/jwt/v4"
+                  ...
+              - pattern-inside: |
+                  import "github.com/golang-jwt/jwt"
+                  ...
+              - pattern-inside: |
+                  import "github.com/dgrijalva/jwt-go"
+                  ...
+          - pattern: $P.ParseUnverified(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/lestrrat-go/jwx/v2/jwt"
+                  ...
+              - pattern-inside: |
+                  import "github.com/lestrrat-go/jwx/jwt"
+                  ...
+              - pattern-inside: |
+                  import "github.com/lestrrat-go/jwx/v3/jwt"
+                  ...
+          - pattern-either:
+              - pattern: jwt.ParseInsecure(...)
+              - pattern: jwt.Parse($B, ..., jwt.WithVerify(false), ...)
+              - pattern: jwt.ParseString($B, ..., jwt.WithVerify(false), ...)
+              - pattern: jwt.ParseRequest($B, ..., jwt.WithVerify(false), ...)
+      - pattern: $T.UnsafeClaimsWithoutVerification(...)
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
+    metadata:
+      cwe:
+        - "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://pkg.go.dev/github.com/golang-jwt/jwt/v5#Parser.ParseUnverified
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+      technology: [golang-jwt, jwx, go-jose]

@@ -1,0 +1,39 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-ldap-returning-objects
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      The LDAP search is configured to return JVM objects (SearchControls with
+      returningObjFlag set to true, or Spring LDAP's
+      SearchControls(..., true, ...) constructor). JNDI then rebuilds objects
+      from entry attributes such as javaSerializedData or javaCodeBase, so
+      whoever can write to the directory, or answer in its place on the network,
+      can make the application deserialize or load attacker-chosen classes and
+      run code (LDAP entry poisoning). Keep returningObjFlag false (the
+      default), read plain attributes from the SearchResult, and use LDAPS so
+      the directory cannot be impersonated.
+    pattern-either:
+      - pattern: SearchControls($SCOPE, $LIMIT, $TIME, $ATTRS, true, $DEREF)
+      - pattern: $SC.setReturningObjFlag(true)
+      - pattern: $SC.returningObjFlag = true
+      - patterns:
+          - pattern-inside: |
+              SearchControls(...).apply { ... }
+          - pattern: returningObjFlag = true
+      - patterns:
+          - pattern-inside: |
+              SearchControls(...).apply { ... }
+          - pattern: setReturningObjFlag(true)
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: HIGH
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.naming/javax/naming/directory/SearchControls.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html#java
+      technology: [kotlin, ldap]

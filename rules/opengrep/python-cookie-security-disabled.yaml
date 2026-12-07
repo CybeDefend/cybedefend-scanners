@@ -1,0 +1,44 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-cookie-security-disabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A cookie or the session cookie is configured with its Secure or HttpOnly
+      flag explicitly turned off. Without Secure the browser also sends it over
+      plain HTTP, where a network attacker reads it; without HttpOnly any
+      injected script can read and exfiltrate it. Set secure=True and
+      httponly=True on cookies that carry a session or a token
+      (SESSION_COOKIE_SECURE, SESSION_COOKIE_HTTPONLY, CSRF_COOKIE_SECURE in
+      settings).
+    pattern-either:
+      - pattern: $RESP.set_cookie(..., secure=False, ...)
+      - pattern: $RESP.set_cookie(..., httponly=False, ...)
+      - pattern: $RESP.set_signed_cookie(..., secure=False, ...)
+      - pattern: $RESP.set_signed_cookie(..., httponly=False, ...)
+      - pattern: pyramid.authentication.AuthTktCookieHelper(..., secure=False, ...)
+      - pattern: pyramid.authentication.AuthTktAuthenticationPolicy(..., secure=False, ...)
+      - pattern: pyramid.authentication.AuthTktCookieHelper(..., http_only=False, ...)
+      - pattern: pyramid.authentication.AuthTktAuthenticationPolicy(..., http_only=False, ...)
+      - pattern: SESSION_COOKIE_SECURE = False
+      - pattern: SESSION_COOKIE_HTTPONLY = False
+      - pattern: CSRF_COOKIE_SECURE = False
+      - pattern: REMEMBER_COOKIE_SECURE = False
+      - pattern: REMEMBER_COOKIE_HTTPONLY = False
+      - pattern: $APP.config["SESSION_COOKIE_SECURE"] = False
+      - pattern: $APP.config["SESSION_COOKIE_HTTPONLY"] = False
+      - pattern: $APP.config["REMEMBER_COOKIE_SECURE"] = False
+      - pattern: $APP.config["REMEMBER_COOKIE_HTTPONLY"] = False
+    metadata:
+      cwe:
+        - "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"
+        - "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"
+      category: security
+      confidence: HIGH
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://docs.djangoproject.com/en/stable/ref/settings/#session-cookie-secure
+      technology: [django, flask, pyramid]

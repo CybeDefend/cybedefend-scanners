@@ -1,0 +1,40 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-weak-cipher
+    languages: [php]
+    severity: WARNING
+    message: >-
+      Data is encrypted with a broken or unsafe cipher or mode: DES, 3DES, RC2,
+      RC4, Blowfish or another 64-bit block cipher, any cipher in ECB mode, or
+      the mcrypt extension (unmaintained and removed in PHP 7.2). ECB encrypts
+      equal blocks to equal output and leaks the structure of the data, and the
+      old ciphers can be brute-forced or attacked through their small block
+      size. Use sodium_crypto_secretbox() or openssl_encrypt() with
+      'aes-256-gcm' and a random IV from random_bytes(), or a library such as
+      defuse/php-encryption.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: openssl_encrypt($D, $M, ...)
+              - pattern: openssl_decrypt($D, $M, ...)
+              - pattern: openssl_cipher_iv_length($M)
+          - metavariable-regex:
+              metavariable: $M
+              regex: (?i)^["'](des|des3|des-[a-z0-9-]+|rc2[a-z0-9-]*|rc4[a-z0-9-]*|bf|bf-[a-z0-9]+|blowfish|cast5[a-z0-9-]*|idea[a-z0-9-]*|seed[a-z0-9-]*|[a-z0-9-]+-ecb)["']$
+      - pattern: mcrypt_encrypt(...)
+      - pattern: mcrypt_decrypt(...)
+      - pattern: mcrypt_ecb(...)
+      - pattern: mcrypt_cbc(...)
+      - pattern: mcrypt_module_open(...)
+      - pattern: mcrypt_generic(...)
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://www.php.net/manual/en/function.sodium-crypto-secretbox.php

@@ -1,28 +1,315 @@
 // Annotated test file for javascript-child-process-exec-concat. Deliberately vulnerable: do not run.
 const cp = require("child_process");
-const { exec, execFile } = require("child_process");
+const { exec, execFile, spawn } = require("child_process");
+const util = require("util");
+const shell = require("shelljs");
+const express = require("express");
+const app = express();
+const execAsync = util.promisify(exec);
 
-function ping(host) {
+app.get("/ping", (req, res) => {
+  const host = req.query.host;
   // ruleid: javascript-child-process-exec-concat
-  cp.exec("ping -c 1 " + host, () => {});
-}
+  cp.exec("ping -c 1 " + host, () => res.end());
+});
 
-function archive(name) {
+app.post("/archive", (req, res) => {
+  const { name } = req.body;
   // ruleid: javascript-child-process-exec-concat
-  return cp.execSync(`tar czf ${name}.tgz ${name}`);
-}
+  const out = cp.execSync(`tar czf ${name}.tgz ${name}`);
+  res.send(out);
+});
 
-function list(dir) {
+app.get("/list/:dir", (req, res) => {
   // ruleid: javascript-child-process-exec-concat
-  exec("ls -l " + dir, () => {});
-}
+  exec("ls -l " + req.params.dir, () => {});
+  res.end();
+});
 
-function pingSafe(host) {
+app.get("/convert", async (req, res) => {
+  const cmd = ["convert", req.query.file, "out.png"].join(" ");
+  // ruleid: javascript-child-process-exec-concat
+  await execAsync(cmd);
+  res.end();
+});
+
+app.get("/grep", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  spawn("grep " + req.query.pattern + " /var/log/app.log", { shell: true });
+  res.end();
+});
+
+app.get("/sh", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  spawn("/bin/sh", ["-c", `git log ${req.query.ref}`]);
+  res.end();
+});
+
+app.get("/shelljs", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  shell.exec("git checkout " + req.header("X-Branch"));
+  res.end();
+});
+
+app.get("/ping-safe", (req, res) => {
   // ok: javascript-child-process-exec-concat
-  execFile("ping", ["-c", "1", host], () => {});
-}
+  execFile("ping", ["-c", "1", req.query.host], () => res.end());
+});
+
+app.get("/spawn-safe", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  spawn("git", ["log", "--", req.query.ref]);
+  res.end();
+});
+
+app.get("/port", (req, res) => {
+  const port = parseInt(req.query.port, 10);
+  // ok: javascript-child-process-exec-concat
+  cp.exec("lsof -i :" + port, () => res.end());
+});
+
+app.get("/checked", (req, res) => {
+  const branch = req.query.branch;
+  if (!/^[A-Za-z0-9._-]+$/.test(branch)) return res.sendStatus(400);
+  // ok: javascript-child-process-exec-concat
+  cp.exec("git checkout " + branch, () => res.end());
+});
+
+app.get("/regex", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  const m = /^(\d+)$/.exec(req.query.id);
+  res.json(m);
+});
 
 function constant() {
   // ok: javascript-child-process-exec-concat
   cp.exec("ls -l /tmp", () => {});
 }
+
+function fromConfig(config) {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("pg_dump " + config.database, () => {});
+}
+
+function ping(host) {
+  // todoruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + host, () => {}); // host comes from a caller: cross-function flow is not followed
+}
+
+// Next.js Server Action
+async function convert(formData) {
+  "use server";
+  const name = formData.get("name");
+  // An untyped Server Action parameter is not known to be a FormData from the client.
+  // todoruleid: javascript-child-process-exec-concat
+  exec(`convert uploads/${name} out.png`);
+}
+
+// AWS Lambda
+exports.ping = async (event) => {
+  const host = event.queryStringParameters.host;
+  // ruleid: javascript-child-process-exec-concat
+  return cp.execSync("ping -c 1 " + host).toString();
+};
+
+exports.pingSafe = async (event) => {
+  const host = event.queryStringParameters.host;
+  // ok: javascript-child-process-exec-concat
+  return cp.execFileSync("ping", ["-c", "1", host]).toString();
+};
+
+// SvelteKit form action
+const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    // ruleid: javascript-child-process-exec-concat
+    exec("git clone " + data.get("repo"));
+  },
+};
+
+// ---- Adversarial cases (evasions and their safe twins)
+import { exec, execSync, spawn, execFile } from "node:child_process";
+import cp from "child_process";
+import * as childProcess from "child_process";
+import { promisify } from "util";
+import { execa, $ } from "execa";
+const run = promisify(exec);
+const execAsync = util.promisify(cp.exec);
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { tool, generateText, streamText } from "ai";
+import { z } from "zod";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { exec, execFile } from "node:child_process";
+const server = new McpServer({ name: "files", version: "1.0.0" });
+
+app.get("/c1", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  exec("ping -c 1 " + req.query.host, (e, out) => res.send(out));
+});
+app.get("/c2", async (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  const { stdout } = await run(`git log ${req.query.ref}`);
+  res.send(stdout);
+});
+app.get("/c3", async (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  const { stdout } = await execAsync(`git log ${req.query.ref}`);
+  res.send(stdout);
+});
+app.get("/c4", (req, res) => {
+  const cmd = ["convert", req.query.src, "out.png"].join(" ");
+  // ruleid: javascript-child-process-exec-concat
+  childProcess.execSync(cmd);
+});
+app.get("/c5", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  spawn("sh", ["-c", "tar xf " + req.query.f]);
+});
+app.get("/c6", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  spawn(`convert ${req.query.src} out.png`, { shell: true });
+});
+app.get("/c7", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.spawn("convert", [req.query.src], { shell: true });
+});
+app.get("/c8", async (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  await execa(`convert ${req.query.src} out.png`, { shell: true });
+});
+app.get("/c9", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  spawn("bash", ["-lc", `ls ${req.query.dir}`]);
+});
+app.get("/c10", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  spawn("cmd.exe", ["/c", "dir " + req.query.dir]);
+});
+app.get("/c11", (req, res) => {
+  const opts = { shell: true };
+  // ruleid: javascript-child-process-exec-concat
+  spawn("ls " + req.query.dir, opts);
+});
+app.get("/c12", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  spawn("/bin/sh", ["-c", req.body.script]);
+});
+app.get("/c13", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  require("child_process").exec("nslookup " + req.query.host);
+});
+app.get("/c14", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  shell.exec("git clone " + req.body.url);
+});
+// ---- safe twins
+app.get("/k0", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  execFile("git", ["clone", req.body.url]);
+});
+app.get("/k1", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  execFile("ping", ["-c", "1", req.query.host], (e, out) => res.send(out));
+});
+app.get("/k2", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  spawn("convert", [req.query.src, "out.png"]);
+});
+app.get("/k3", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  spawn("convert", [req.query.src, "out.png"], { shell: false });
+});
+app.get("/k4", (req, res) => {
+  const n = parseInt(req.query.n, 10);
+  // ok: javascript-child-process-exec-concat
+  exec("head -n " + n + " /var/log/app.log");
+});
+app.get("/k5", (req, res) => {
+  if (!ALLOWED_HOSTS.includes(req.query.host)) return res.sendStatus(400);
+  // ok: javascript-child-process-exec-concat
+  exec("ping -c 1 " + req.query.host);
+});
+app.get("/k6", (req, res) => {
+  if (!/^[a-z0-9.-]+$/i.test(req.query.host)) return res.sendStatus(400);
+  // ok: javascript-child-process-exec-concat
+  exec("ping -c 1 " + req.query.host);
+});
+app.get("/k7", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  exec("ping -c 1 " + shellQuote.quote([req.query.host]));
+});
+app.get("/k8", async (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  const { stdout } = await $`git log ${req.query.ref}`;
+  res.send(stdout);
+});
+app.get("/k9", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  res.json(pattern.exec(req.query.s));
+});
+app.get("/k10", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  exec("ls -la /var/data", { cwd: BASE, env: { USER_ID: req.query.id } });
+});
+app.get("/k11", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  spawn("sh", ["-c", "tar xf \"$1\"", "sh", req.query.f]);
+});
+server.tool("git_log", { ref: z.string() }, async ({ ref }) => {
+  // ruleid: javascript-child-process-exec-concat
+  exec(`git log ${ref}`, (e, out) => out);
+  return { content: [] };
+});
+server.tool("git_log_safe", { ref: z.string() }, async ({ ref }) => {
+  // ok: javascript-child-process-exec-concat
+  execFile("git", ["log", "--", ref]);
+  return { content: [] };
+});
+const low = new Server({ name: "low", version: "1" }, { capabilities: { tools: {} } });
+low.setRequestHandler(CallToolRequestSchema, async (request) => {
+  const { name, arguments: args } = request.params;
+  if (name === "read") {
+    // (other rule) mcp-tool-path-traversal
+    return { content: [{ type: "text", text: await fs.readFile(args.path, "utf8") }] };
+  }
+  if (name === "run") {
+    // ruleid: javascript-child-process-exec-concat
+    exec("npm run " + args.script);
+  }
+  if (name === "get") {
+    // (other rule) mcp-tool-ssrf
+    const r = await fetch(args.url);
+  }
+});
+export const tools = {
+  readFile: tool({
+    description: "read a file",
+    inputSchema: z.object({ file: z.string() }),
+    execute: async ({ file }) => {
+      // (other rule) mcp-tool-path-traversal
+      return fs.readFile(file, "utf8");
+    },
+  }),
+  shell: tool({
+    description: "run",
+    parameters: z.object({ cmd: z.string() }),
+    execute: async ({ cmd }) => {
+      // ruleid: javascript-child-process-exec-concat
+      exec(cmd);
+    },
+  }),
+};
+
+// exec taken out of the module in one assignment
+const runShell = require("child_process").exec;
+app.post("/r5/ping", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  runShell("ping -c 2 " + req.body.address, (err, stdout) => res.send(stdout));
+});
+app.post("/r5/ping-fixed", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  runShell("ping -c 2 127.0.0.1", (err, stdout) => res.send(stdout));
+});

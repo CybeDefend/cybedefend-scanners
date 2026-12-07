@@ -1,0 +1,134 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-tls-verification-disabled
+    languages: [c, cpp]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is turned off for a client connection:
+      libcurl's CURLOPT_SSL_VERIFYPEER or CURLOPT_SSL_VERIFYHOST set to 0,
+      SSL_VERIFY_NONE on an OpenSSL or wolfSSL client context,
+      MBEDTLS_SSL_VERIFY_NONE on an mbed TLS client, or a verify callback
+      that accepts every certificate. Anyone on the network path (public Wi-
+      Fi, a compromised router, a malicious proxy) can then present their
+      own certificate, read and alter the traffic and steal credentials sent
+      over it. Keep verification on; for a private CA load its certificate
+      (CURLOPT_CAINFO, SSL_CTX_load_verify_locations(),
+      mbedtls_ssl_conf_ca_chain()) and pin keys with CURLOPT_PINNEDPUBLICKEY
+      when needed.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: curl_easy_setopt($H, $OPT, $VAL)
+              - metavariable-regex:
+                  metavariable: $OPT
+                  regex: ^(CURLOPT_SSL_VERIFYPEER|CURLOPT_SSL_VERIFYHOST|CURLOPT_PROXY_SSL_VERIFYPEER|CURLOPT_PROXY_SSL_VERIFYHOST|CURLOPT_DOH_SSL_VERIFYPEER|CURLOPT_DOH_SSL_VERIFYHOST)$
+              - metavariable-regex:
+                  metavariable: $VAL
+                  regex: ^(0|0L|0l|FALSE|false|\(long\)\s*0|0UL)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $CTX = $NEWCTX(TLS_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CT *$CTX = $NEWCTX(TLS_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CTX = $NEWCTX(SSLv23_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CT *$CTX = $NEWCTX(SSLv23_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CTX = $NEWCTX(TLSv1_2_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CT *$CTX = $NEWCTX(TLSv1_2_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CTX = $NEWCTX(TLSv1_3_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CT *$CTX = $NEWCTX(TLSv1_3_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CTX = $NEWCTX(DTLS_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CT *$CTX = $NEWCTX(DTLS_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CTX = $NEWCTX(wolfSSLv23_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CT *$CTX = $NEWCTX(wolfSSLv23_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CTX = $NEWCTX(wolfTLS_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CT *$CTX = $NEWCTX(wolfTLS_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CTX = $NEWCTX(wolfTLSv1_2_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CT *$CTX = $NEWCTX(wolfTLSv1_2_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CTX = $NEWCTX(wolfTLSv1_3_client_method(), ...);
+                      ...
+                  - pattern-inside: |
+                      $CT *$CTX = $NEWCTX(wolfTLSv1_3_client_method(), ...);
+                      ...
+              - pattern-either:
+                  - pattern: $SETV($CTX, SSL_VERIFY_NONE, ...)
+                  - pattern: $SETV($CTX, WOLFSSL_VERIFY_NONE, ...)
+              - metavariable-regex:
+                  metavariable: $NEWCTX
+                  regex: ^(SSL_CTX_new|SSL_CTX_new_ex|wolfSSL_CTX_new)$
+              - metavariable-regex:
+                  metavariable: $SETV
+                  regex: ^(SSL_CTX_set_verify|wolfSSL_CTX_set_verify)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      mbedtls_ssl_config_defaults($CONF, MBEDTLS_SSL_IS_CLIENT, ...);
+                      ...
+                  - pattern-inside: |
+                      $RET = mbedtls_ssl_config_defaults($CONF, MBEDTLS_SSL_IS_CLIENT, ...);
+                      ...
+                  - pattern-inside: |
+                      if (<... mbedtls_ssl_config_defaults($CONF, MBEDTLS_SSL_IS_CLIENT, ...) ...>) $BODY;
+                      ...
+              - pattern: mbedtls_ssl_conf_authmode($CONF, MBEDTLS_SSL_VERIFY_NONE)
+          - patterns:
+              - pattern-inside: |
+                  $CBT $CB(int $OK, X509_STORE_CTX *$STORE) { return 1; }
+                  ...
+              - pattern-either:
+                  - pattern: SSL_CTX_set_verify($C, $MODE, $CB)
+                  - pattern: SSL_set_verify($C, $MODE, $CB)
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    if ($COND) $BODY;
+                - pattern-inside: |
+                    if ($COND) $BODY; else $ELSE;
+            - metavariable-regex:
+                metavariable: $COND
+                regex: (?i).*(insecure|verify|noverify|no_verify|skip|ignore|allow_?invalid|self_?signed|trust_?all|unsafe|debug|test).*
+            - pattern: $ANY(...)
+    metadata:
+      cwe:
+        - "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://curl.se/libcurl/c/CURLOPT_SSL_VERIFYPEER.html
+        - https://docs.openssl.org/master/man3/SSL_CTX_set_verify/
+      technology: [libcurl, openssl, wolfssl, mbedtls]

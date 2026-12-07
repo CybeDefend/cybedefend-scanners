@@ -1,0 +1,85 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: go-mcp-tool-command-injection
+    languages: [go]
+    severity: ERROR
+    message: >-
+      An argument of an MCP tool call (the CallToolRequest of an mcp-go or
+      go-sdk tool handler, or the typed input that mcp.AddTool decodes)
+      decides the program that exec.Command runs, or the script a shell runs
+      with sh -c. Tool arguments are written by the language model, so a
+      prompt injection in the conversation or in any document, issue or web
+      page the model reads can choose them and run any command on the host
+      with the server's rights. Run a fixed program and pass the value as a
+      separate argument (exec.Command("git", "log", "--", value)), check it
+      against an allowlist first, and never build a sh -c string from it.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # mark3labs/mcp-go handlers take the request by value; the
+              # official go-sdk passes *mcp.CallToolRequest and, with
+              # mcp.AddTool, the decoded arguments as a typed third parameter.
+              - pattern: |
+                  func $F(..., $REQ mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func(..., $REQ mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func $F(..., $REQ *mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func(..., $REQ *mcp.CallToolRequest, ...) $RET { ... }
+              - pattern: |
+                  func $F(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
+              - pattern: |
+                  func(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
+          - focus-metavariable: $REQ
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $CLEANFN(...)
+          - metavariable-regex:
+              metavariable: $CLEANFN
+              regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool)|uuid\.(Parse|MustParse)|len)$
+      # Numeric and boolean accessors of the mcp-go request.
+      - patterns:
+          - pattern: $REQ.$GET(...)
+          - metavariable-regex:
+              metavariable: $GET
+              regex: ^(Get|Require)(Int|Float|Bool|IntSlice|FloatSlice|BoolSlice)$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: slices.Contains($LIST, $X)
+              - pattern: $RE.MatchString($X)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command($SH, $FLAG, $CMD, ...)
+              - pattern: exec.CommandContext($C, $SH, $FLAG, $CMD, ...)
+          - metavariable-regex:
+              metavariable: $SH
+              regex: ^"(/usr)?(/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\.exe|powershell|powershell\.exe|pwsh)"$
+          - metavariable-regex:
+              metavariable: $FLAG
+              regex: ^"(-c|-lc|/c|/C|-Command)"$
+          - focus-metavariable: $CMD
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command($PROG, ...)
+              - pattern: exec.CommandContext($C, $PROG, ...)
+          - focus-metavariable: $PROG
+          - metavariable-regex:
+              metavariable: $PROG
+              regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: HIGH
+      security-severity: "9.0"
+      license: Apache-2.0
+      references:
+        - https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://pkg.go.dev/os/exec#Command
+      technology: [mcp, mcp-go]

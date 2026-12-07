@@ -1,0 +1,128 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: scala-decompression-bomb
+    languages: [scala]
+    severity: INFO
+    message: >-
+      A decompressing stream (GZIPInputStream, InflaterInputStream,
+      ZipInputStream, or an Apache Commons Compress decompressor) is read to
+      the end with readAllBytes, transferTo, Files.copy, Source.fromInputStream
+      or a toByteArray helper, with no limit on the output size. A few
+      kilobytes of crafted input can expand to gigabytes, so whoever supplies
+      the compressed data or the archive can exhaust the memory or the disk of
+      the JVM. Bound the read: use readNBytes(max) or a read loop that stops
+      once a running total passes your limit, or wrap the stream in a
+      BoundedInputStream, and check ZipEntry.getSize and the number of entries
+      before extracting an archive.
+    patterns:
+      - pattern-either:
+          - pattern: $S.readAllBytes()
+          - pattern: $S.readAllBytes
+          - pattern: $S.transferTo($OUT)
+          - pattern: Files.copy($S, ...)
+          - pattern: IOUtils.toByteArray($S)
+          - pattern: IOUtils.toString($S, ...)
+          - pattern: IOUtils.copy($S, $OUT)
+          - pattern: IOUtils.copyLarge($S, $OUT)
+          - pattern: ByteStreams.toByteArray($S)
+          - pattern: Source.fromInputStream($S, ...).mkString
+          - pattern: Source.fromInputStream($S, ...).getLines()
+          - pattern: Source.fromInputStream($S)($CODEC).mkString
+          - pattern: Source.fromInputStream($S)($CODEC).getLines()
+      - pattern-either:
+          # The argument is the decompressor itself.
+          - patterns:
+              - pattern-either:
+                  - pattern: new $DEC(...).$M(...)
+                  - pattern: new $DEC(...).$M
+                  - pattern: $C.$M(new $DEC(...), ...)
+                  - pattern: $C.$M(new $DEC(...), ...).$X
+                  - pattern: $C.$M(new $DEC(...), ...).$X(...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: ^(readAllBytes|transferTo|copy|copyLarge|toByteArray|toString|fromInputStream|copyInputStreamToFile)$
+              - metavariable-regex:
+                  metavariable: $DEC
+                  regex: ^(java\.util\.zip\.)?(GZIPInputStream|InflaterInputStream|ZipInputStream|JarInputStream)$|(GzipCompressorInputStream|BZip2CompressorInputStream|XZCompressorInputStream|LZMACompressorInputStream|ZstdCompressorInputStream|DeflateCompressorInputStream|BrotliCompressorInputStream|ZipArchiveInputStream|ZstdInputStream|BrotliInputStream)$
+          # A value or a Using block parameter holding the decompressor.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      val $S = <... new $DEC(...) ...>
+                      ...
+                  - pattern-inside: |
+                      var $S = <... new $DEC(...) ...>
+                      ...
+                  - pattern-inside: |
+                      val $S: $T = <... new $DEC(...) ...>
+                      ...
+                  - pattern-inside: |
+                      Using.resource(new $DEC(...)) { $S => ... }
+                  - pattern-inside: |
+                      Using(new $DEC(...)) { $S => ... }
+              - metavariable-regex:
+                  metavariable: $DEC
+                  regex: ^(java\.util\.zip\.)?(GZIPInputStream|InflaterInputStream|ZipInputStream|JarInputStream)$|(GzipCompressorInputStream|BZip2CompressorInputStream|XZCompressorInputStream|LZMACompressorInputStream|ZstdCompressorInputStream|DeflateCompressorInputStream|BrotliCompressorInputStream|ZipArchiveInputStream|ZstdInputStream|BrotliInputStream)$
+              - metavariable-regex:
+                  metavariable: $S
+                  regex: ^\w+$
+          # Using(new GZIPInputStream(in))(_.readAllBytes()).
+          - patterns:
+              - pattern-either:
+                  - pattern: Using(new $DEC(...))($F)
+                  - pattern: Using.resource(new $DEC(...))($F)
+              - metavariable-regex:
+                  metavariable: $DEC
+                  regex: ^(java\.util\.zip\.)?(GZIPInputStream|InflaterInputStream|ZipInputStream|JarInputStream)$|(GzipCompressorInputStream|BZip2CompressorInputStream|XZCompressorInputStream|LZMACompressorInputStream|ZstdCompressorInputStream|DeflateCompressorInputStream|BrotliCompressorInputStream|ZipArchiveInputStream|ZstdInputStream|BrotliInputStream)$
+              - metavariable-pattern:
+                  metavariable: $F
+                  pattern-regex: ^_\.(readAllBytes|transferTo)\b
+      # The stream is wrapped in a size limit before being read.
+      - pattern-not-inside: |
+          val $S = <... new BoundedInputStream(...) ...>
+          ...
+      - pattern-not-inside: |
+          val $S = <... ByteStreams.limit(...) ...>
+          ...
+      # The declared uncompressed size of the entry is checked in the same method.
+      - pattern-not-inside: |
+          def $FN(...) = {
+            ...
+            if (<... $ENTRY.getSize ...>) $X
+            ...
+          }
+      - pattern-not-inside: |
+          def $FN(...): $R = {
+            ...
+            if (<... $ENTRY.getSize ...>) $X
+            ...
+          }
+      - pattern-not-inside: |
+          while ($COND) {
+            ...
+            if (<... $ENTRY.getSize ...>) $X
+            ...
+          }
+      # A resource bundled with the application is not attacker-controlled.
+      - pattern-not-inside: |
+          val $S = <... $C.getResourceAsStream(...) ...>
+          ...
+      - pattern-not-inside: new $DEC(<... $C.getResourceAsStream(...) ...>)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/test/**"
+        - "*Spec.scala"
+        - "*Test.scala"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/InputStream.html#readNBytes(int)
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/zip/ZipEntry.html#getSize()

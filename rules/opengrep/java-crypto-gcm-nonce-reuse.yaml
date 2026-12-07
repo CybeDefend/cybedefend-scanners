@@ -1,0 +1,123 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-crypto-gcm-nonce-reuse
+    languages: [java]
+    severity: ERROR
+    message: >-
+      An AES-GCM or ChaCha20-Poly1305 cipher is initialised for encryption with
+      a nonce held in a static field (a GCMParameterSpec, ChaCha20ParameterSpec
+      or byte array built once for the whole process), so every message
+      encrypted with the same key reuses the same nonce. Two GCM ciphertexts
+      under one key and nonce reveal the XOR of their plaintexts and let an
+      attacker recover the authentication key and forge messages. Build a new
+      GCMParameterSpec for each encryption from 12 fresh bytes of SecureRandom
+      (or call cipher.init(Cipher.ENCRYPT_MODE, key) and read cipher.getIV()),
+      and store the nonce next to the ciphertext.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $C { ... static GCMParameterSpec $F = $INIT; ... }
+                  - pattern-inside: |
+                      class $C { ... static GCMParameterSpec $F; ... }
+                  - pattern-inside: |
+                      class $C { ... static ChaCha20ParameterSpec $F = $INIT; ... }
+                  - pattern-inside: |
+                      class $C { ... static AlgorithmParameterSpec $F = new GCMParameterSpec(...); ... }
+              - pattern-either:
+                  - pattern: $CIPHER.init(Cipher.ENCRYPT_MODE, $KEY, $F, ...)
+                  - pattern: $CIPHER.init(Cipher.ENCRYPT_MODE, $KEY, $C.$F, ...)
+                  - pattern: $CIPHER.init(Cipher.WRAP_MODE, $KEY, $F, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $C { ... static byte[] $F = $INIT; ... }
+                  - pattern-inside: |
+                      class $C { ... static byte[] $F; ... }
+              # literal and string-literal constants are reported by java-crypto-static-iv
+              - pattern-not-inside: |
+                  class $C { ... static byte[] $F = {...}; ... }
+              - pattern-not-inside: |
+                  class $C { ... static byte[] $F = new byte[] {...}; ... }
+              - pattern-not-inside: |
+                  class $C { ... static byte[] $F = "...".getBytes(...); ... }
+              # an all-zero static array is also reported by java-crypto-static-iv, unless a
+              # static initialiser fills it once (handled by the next branch)
+              - pattern-not-inside: |
+                  class $C { ... static byte[] $F = new byte[$N]; ... }
+              - pattern-inside: |
+                  $RET $METHOD(...) {
+                    ...
+                    $CIPHER.init(Cipher.ENCRYPT_MODE, ...);
+                    ...
+                  }
+              - pattern-either:
+                  - pattern: new GCMParameterSpec($TLEN, $F, ...)
+                  - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $F, ...)
+                  - pattern: new GCMParameterSpec($TLEN, $C.$F, ...)
+                  - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $C.$F, ...)
+                  - pattern: new ChaCha20ParameterSpec($F, ...)
+              - pattern-not-inside: |
+                  $RND.nextBytes($F);
+                  ...
+              - pattern-not-inside: |
+                  $FN(..., $F, ...);
+                  ...
+              - pattern-not-inside: |
+                  $F[$I] = $V;
+                  ...
+          - patterns:
+              - pattern-inside: |
+                  class $C {
+                    ...
+                    static byte[] $F = new byte[$N];
+                    ...
+                    static {
+                      ...
+                      $RNDS.nextBytes($F);
+                      ...
+                    }
+                    ...
+                  }
+              - pattern-inside: |
+                  $RET $METHOD(...) {
+                    ...
+                    $CIPHER.init(Cipher.ENCRYPT_MODE, ...);
+                    ...
+                  }
+              - pattern-either:
+                  - pattern: new GCMParameterSpec($TLEN, $F, ...)
+                  - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $F, ...)
+                  - pattern: new GCMParameterSpec($TLEN, $C.$F, ...)
+                  - pattern: new javax.crypto.spec.GCMParameterSpec($TLEN, $C.$F, ...)
+                  - pattern: new ChaCha20ParameterSpec($F, ...)
+              - pattern-not-inside: |
+                  $RND.nextBytes($F);
+                  ...
+              - pattern-not-inside: |
+                  $FN(..., $F, ...);
+                  ...
+              - pattern-not-inside: |
+                  $F[$I] = $V;
+                  ...
+      # a local variable of the same name shadows the field
+      - pattern-not-inside: |
+          $RET2 $M2(...) {
+            ...
+            $T $F = $LOCAL;
+            ...
+          }
+    metadata:
+      cwe:
+        - "CWE-323: Reusing a Nonce, Key Pair in Encryption"
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/323.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/javax/crypto/spec/GCMParameterSpec.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [java, crypto]

@@ -1,0 +1,77 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-crypto-gcm-nonce-reuse
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An AES-GCM, AES-CCM or ChaCha20-Poly1305 encryption uses a nonce
+      generated once at module level (a top-level os.urandom, secrets.token_bytes
+      or get_random_bytes result) and reused by every call of this function.
+      Every message encrypted with the same key then shares one nonce, which
+      reveals the XOR of the plaintexts and lets an attacker recover the
+      authentication key and forge ciphertexts. Generate the nonce inside the
+      encrypting function, nonce = os.urandom(12), for every message, and store
+      it next to the ciphertext.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $IV = os.urandom(...)
+              ...
+          - pattern-inside: |
+              $IV = secrets.token_bytes(...)
+              ...
+          - pattern-inside: |
+              $IV = get_random_bytes(...)
+              ...
+          - pattern-inside: |
+              $IV = Crypto.Random.get_random_bytes(...)
+              ...
+          - pattern-inside: |
+              $IV = random.randbytes(...)
+              ...
+      - pattern-inside: |
+          def $FN(...):
+              ...
+      - pattern-not-inside: |
+          def $FN2(...):
+              ...
+              $IV = $Y
+              ...
+      - pattern-not-inside: |
+          def $FN2(..., $IV, ...):
+              ...
+      - pattern-either:
+          - patterns:
+              - pattern: $AEAD.encrypt($IV, $DATA, ...)
+              - metavariable-regex:
+                  metavariable: $AEAD
+                  regex: (?i)^(.*\.)?\w*(aead|gcm|ccm|chacha|aesgcm|aesccm|cipher|box)\w*(\(.*\))?$
+          - pattern: cryptography.hazmat.primitives.ciphers.modes.GCM($IV, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $CIPHER.new($KEY, $MODE, nonce=$IV, ...)
+                  - pattern: $CIPHER.new($KEY, $MODE, $IV, ...)
+              - metavariable-regex:
+                  metavariable: $CIPHER
+                  regex: ^(.*\.)?AES$
+              - metavariable-regex:
+                  metavariable: $MODE
+                  regex: ^(.*\.)?(MODE_GCM|MODE_CCM|MODE_EAX|MODE_OCB|MODE_SIV)$
+          - patterns:
+              - pattern: $CHACHA.new(..., nonce=$IV, ...)
+              - metavariable-regex:
+                  metavariable: $CHACHA
+                  regex: ^(.*\.)?(X?ChaCha20_Poly1305)$
+    metadata:
+      cwe:
+        - "CWE-323: Reusing a Nonce, Key Pair in Encryption"
+        - "CWE-329: Generation of Predictable IV with CBC Mode"
+      category: security
+      confidence: HIGH
+      security-severity: "7.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/323.html
+        - https://cryptography.io/en/latest/hazmat/primitives/aead/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [cryptography, pycryptodome]

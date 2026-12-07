@@ -1,0 +1,58 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-weak-hash-signature
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      A signature or certificate is created or verified with MD5, MD4, MD2
+      or SHA-1 as its digest. Collisions for these hashes can be computed
+      (MD5 in seconds, SHA-1 with public tooling), so an attacker can get
+      one document signed and present the signature on a different, chosen
+      one, or forge a certificate that chains to a trusted key. Sign and
+      verify with SHA-256 or stronger (EVP_sha256(), EVP_sha384(),
+      NID_sha256), or use Ed25519 which needs no separate digest.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: EVP_DigestSignInit($CTX, $PCTX, $MD, ...)
+              - pattern: EVP_DigestVerifyInit($CTX, $PCTX, $MD, ...)
+              - pattern: EVP_SignInit($CTX, $MD)
+              - pattern: EVP_SignInit_ex($CTX, $MD, ...)
+              - pattern: EVP_VerifyInit($CTX, $MD)
+              - pattern: EVP_VerifyInit_ex($CTX, $MD, ...)
+              - pattern: X509_sign($X, $KEY, $MD)
+              - pattern: X509_REQ_sign($X, $KEY, $MD)
+              - pattern: X509_CRL_sign($X, $KEY, $MD)
+              - pattern: EVP_PKEY_CTX_set_signature_md($PCTX, $MD)
+          - metavariable-regex:
+              metavariable: $MD
+              regex: '^(EVP_md5|EVP_sha1|EVP_md4|EVP_md2|EVP_mdc2|EVP_ripemd160|EVP_md5_sha1)\(\)$'
+      - patterns:
+          - pattern-either:
+              - pattern: RSA_sign($NID, ...)
+              - pattern: RSA_verify($NID, ...)
+              - pattern: EVP_DigestSignInit_ex($CTX, $PCTX, $NID, ...)
+              - pattern: EVP_DigestVerifyInit_ex($CTX, $PCTX, $NID, ...)
+          - metavariable-regex:
+              metavariable: $NID
+              regex: ^(NID_md5|NID_sha1|NID_md4|NID_md2|"(?i:md5|sha1|sha-1|md4)")$
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/testing/**"
+        - "**/unittest/**"
+        - "**/fuzz/**"
+    metadata:
+      cwe:
+        - "CWE-328: Use of Weak Hash"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://docs.openssl.org/master/man3/EVP_DigestSignInit/
+      technology: [openssl]

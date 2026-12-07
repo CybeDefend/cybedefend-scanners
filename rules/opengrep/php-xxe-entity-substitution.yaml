@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: php-xxe-entity-substitution
+    languages: [php]
+    severity: WARNING
+    message: >-
+      This XML parser is configured to substitute external entities or load DTDs
+      (LIBXML_NOENT, LIBXML_DTDLOAD, LIBXML_DTDATTR, XMLReader SUBST_ENTITIES or
+      LOADDTD, DOMDocument::substituteEntities = true, or
+      libxml_disable_entity_loader(false)). A document whose DTD declares an
+      external entity then makes the server read local files such as /etc/passwd
+      or the application's configuration and send requests to internal hosts
+      (XXE). Parse untrusted XML with the default libxml options, which do not
+      expand external entities, and drop these flags.
+    patterns:
+      - pattern-either:
+          - pattern: $F(..., <... LIBXML_NOENT ...>, ...)
+          - pattern: $O->$F(..., <... LIBXML_NOENT ...>, ...)
+          - pattern: new $C(..., <... LIBXML_NOENT ...>, ...)
+          - pattern: $F(..., <... LIBXML_DTDLOAD ...>, ...)
+          - pattern: $O->$F(..., <... LIBXML_DTDLOAD ...>, ...)
+          - pattern: new $C(..., <... LIBXML_DTDLOAD ...>, ...)
+          - pattern: $F(..., <... LIBXML_DTDATTR ...>, ...)
+          - pattern: $O->$F(..., <... LIBXML_DTDATTR ...>, ...)
+          - pattern: libxml_disable_entity_loader(false)
+          - pattern: $R->setParserProperty(XMLReader::SUBST_ENTITIES, true)
+          - pattern: $R->setParserProperty(XMLReader::LOADDTD, true)
+          - pattern: $D->substituteEntities = true
+      - pattern-not: $F("...", ...)
+      - pattern-not: $F('...', ...)
+      - pattern-not: $O->$F("...", ...)
+      - pattern-not: $O->$F('...', ...)
+    metadata:
+      cwe:
+        - "CWE-611: Improper Restriction of XML External Entity Reference"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
+        - https://www.php.net/manual/en/libxml.constants.php

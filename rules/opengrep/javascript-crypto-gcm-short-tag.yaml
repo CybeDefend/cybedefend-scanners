@@ -1,0 +1,48 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: javascript-crypto-gcm-short-tag
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      An AES-GCM or AES-CCM cipher is configured with an authentication tag
+      shorter than 128 bits (authTagLength below 16 bytes, or a Web Crypto
+      tagLength below 128). Forgery resistance falls with the tag length (an
+      attacker who can submit many forged messages succeeds after about 2 to
+      the power of the tag length in bits tries, and much faster on long GCM
+      messages), so a short tag weakens the integrity of every message
+      encrypted with this key. Use the full 16-byte tag (authTagLength: 16, or
+      tagLength: 128) on both the encrypting and the decrypting side, and
+      reject any received tag that is not 16 bytes long.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: '$C.createCipheriv($ALG, $KEY, $IV, {..., authTagLength: $N, ...})'
+              - pattern: '$C.createDecipheriv($ALG, $KEY, $IV, {..., authTagLength: $N, ...})'
+              - pattern: 'createCipheriv($ALG, $KEY, $IV, {..., authTagLength: $N, ...})'
+              - pattern: 'createDecipheriv($ALG, $KEY, $IV, {..., authTagLength: $N, ...})'
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^["'`]aes-?\d*-?(gcm|ccm)["'`]$
+          - metavariable-comparison:
+              metavariable: $N
+              comparison: $N < 16
+      - patterns:
+          - pattern: '$SUBTLE.$OP({..., tagLength: $N, ...}, ...)'
+          - metavariable-regex:
+              metavariable: $OP
+              regex: ^(encrypt|decrypt)$
+          - metavariable-comparison:
+              metavariable: $N
+              comparison: $N < 128
+    metadata:
+      cwe:
+        - "CWE-326: Inadequate Encryption Strength"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/326.html
+        - https://nodejs.org/api/crypto.html#ccm-mode
+        - https://csrc.nist.gov/pubs/sp/800/38/d/final
+      technology: [node.js, crypto]

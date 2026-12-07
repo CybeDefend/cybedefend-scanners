@@ -1,0 +1,70 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: elixir-phoenix-csrf-protection-missing
+    languages: [elixir]
+    severity: WARNING
+    message: >-
+      A Phoenix router pipeline loads the session (plug :fetch_session) and
+      serves HTML, but does not run plug :protect_from_forgery
+      (Plug.CSRFProtection). Routes in this pipeline authenticate the browser
+      with its session cookie, so any web site the user visits can submit a
+      form to them and perform state-changing actions in the user's name
+      (change the e-mail address, transfer data, delete content). Add
+      plug :protect_from_forgery to the pipeline, as the Phoenix generator does,
+      and keep csrf_meta_tag / form CSRF tokens in the templates.
+    patterns:
+      - pattern: |
+          pipeline $NAME do
+            ...
+          end
+      - pattern: |
+          pipeline $NAME do
+            ...
+            plug :fetch_session
+            ...
+          end
+      - pattern: |
+          pipeline $NAME do
+            ...
+            plug :accepts, $FORMATS
+            ...
+          end
+      - metavariable-regex:
+          metavariable: $FORMATS
+          regex: .*"html"
+      - pattern-not: |
+          pipeline $NAME do
+            ...
+            plug :protect_from_forgery
+            ...
+          end
+      - pattern-not: |
+          pipeline $NAME do
+            ...
+            plug :protect_from_forgery, ...
+            ...
+          end
+      - pattern-not: |
+          pipeline $NAME do
+            ...
+            plug Plug.CSRFProtection
+            ...
+          end
+      - pattern-not: |
+          pipeline $NAME do
+            ...
+            plug Plug.CSRFProtection, ...
+            ...
+          end
+    metadata:
+      cwe:
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://hexdocs.pm/plug/Plug.CSRFProtection.html
+        - https://hexdocs.pm/phoenix/Phoenix.Controller.html#protect_from_forgery/2
+      technology: [phoenix, plug]

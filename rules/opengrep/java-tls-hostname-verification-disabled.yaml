@@ -1,0 +1,44 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: java-tls-hostname-verification-disabled
+    languages: [java]
+    severity: ERROR
+    message: >-
+      TLS hostname verification is turned off: a HostnameVerifier that always
+      returns true, NoopHostnameVerifier, or the ALLOW_ALL verifier. The
+      connection then accepts a valid certificate issued for any other domain,
+      so an attacker on the network path who owns any certificate can
+      impersonate the server, read the traffic and alter responses. Remove the
+      custom verifier and keep the default one (HttpsURLConnection's default,
+      DefaultHostnameVerifier in Apache HttpClient, OkHostnameVerifier in
+      OkHttp).
+    pattern-either:
+      - pattern: |
+          boolean verify(String $H, SSLSession $S) { return true; }
+      - pattern: |
+          public boolean verify(String $H, SSLSession $S) { return true; }
+      - pattern: |
+          boolean verify(String $H, javax.net.ssl.SSLSession $S) { return true; }
+      - pattern: |
+          public boolean verify(String $H, javax.net.ssl.SSLSession $S) { return true; }
+      - patterns:
+          - pattern: $X.$SET(($H, $S) -> true)
+          - metavariable-regex:
+              metavariable: $SET
+              regex: ^(setHostnameVerifier|setDefaultHostnameVerifier|hostnameVerifier|setSSLHostnameVerifier)$
+      - pattern: NoopHostnameVerifier.INSTANCE
+      - pattern: new NoopHostnameVerifier()
+      - pattern: new AllowAllHostnameVerifier()
+      - pattern: SSLConnectionSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER
+      - pattern: SSLSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER
+    metadata:
+      cwe:
+        - "CWE-297: Improper Validation of Certificate with Host Mismatch"
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/297.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+      technology: [java, tls]

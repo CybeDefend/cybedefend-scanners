@@ -1,0 +1,68 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-antiforgery-disabled
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      Anti-forgery token validation is switched off for the whole application
+      (an IgnoreAntiforgeryTokenAttribute global filter or page convention) or
+      for a Razor Page or one of its POST handlers ([IgnoreAntiforgeryToken]),
+      which browsers reach with the session cookie. Another web site can then make a
+      signed-in user's browser submit this form, and the action runs with that
+      user's rights (cross-site request forgery). Keep the default validation
+      ([ValidateAntiForgeryToken] or AutoValidateAntiforgeryToken, and the form
+      tag helper that emits the token); switch it off only for endpoints that
+      authenticate with a bearer token or a request signature, not a cookie.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  [IgnoreAntiforgeryToken]
+                  public class $C : $B { ... }
+              - pattern: |
+                  [IgnoreAntiforgeryToken(...)]
+                  public class $C : $B { ... }
+          - metavariable-regex:
+              metavariable: $B
+              regex: ^(\w+\.)*PageModel$
+          - pattern-not: |
+              [AllowAnonymous]
+              public class $C : $B { ... }
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  [IgnoreAntiforgeryToken]
+                  public $R $M(...) { ... }
+              - pattern: |
+                  [IgnoreAntiforgeryToken(...)]
+                  public $R $M(...) { ... }
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^OnPost\w*$
+          - pattern-inside: |
+              class $C : $B { ... }
+          - metavariable-regex:
+              metavariable: $B
+              regex: ^(\w+\.)*PageModel$
+          - pattern-not: |
+              [AllowAnonymous]
+              public $R $M(...) { ... }
+      - pattern: $FILTERS.Add(new IgnoreAntiforgeryTokenAttribute(...))
+      - pattern: $FILTERS.Add<IgnoreAntiforgeryTokenAttribute>()
+      - pattern: $CONV.ConfigureFilter(new IgnoreAntiforgeryTokenAttribute(...))
+    paths:
+      exclude:
+        - "**/*Test*/**"
+        - "**/*test*/**"
+    metadata:
+      cwe:
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://learn.microsoft.com/aspnet/core/security/anti-request-forgery
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+      technology: [asp.net-core]

@@ -1,0 +1,142 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: csharp-decompression-bomb
+    languages: [csharp]
+    severity: INFO
+    message: >-
+      A decompressing stream (GZipStream, DeflateStream, ZLibStream or
+      BrotliStream in Decompress mode, a SharpZipLib input stream, or a
+      ZipArchiveEntry) is copied or read to the end with CopyTo, ReadToEnd or
+      ExtractToFile / ExtractToDirectory, with no limit on the output size. A
+      few kilobytes of crafted input can expand to gigabytes, so whoever
+      supplies the compressed data or the archive can exhaust the memory or
+      the disk of the server. Read the stream in a loop with Read(buffer) and
+      stop once a running total passes your limit, and before extracting an
+      archive check each ZipArchiveEntry.Length, the sum of the lengths and
+      the number of entries.
+    patterns:
+      - pattern-either:
+          # A decompression stream copied or read to the end.
+          - patterns:
+              - pattern-either:
+                  - pattern: $S.CopyTo(...)
+                  - pattern: $S.CopyToAsync(...)
+                  - pattern: new StreamReader($S, ...).ReadToEnd()
+                  - pattern: new StreamReader($S, ...).ReadToEndAsync(...)
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $T $S = <... new $DEC(..., CompressionMode.Decompress, ...) ...>;
+                              ...
+                          - pattern-inside: |
+                              var $S = <... new $DEC(..., CompressionMode.Decompress, ...) ...>;
+                              ...
+                          - pattern-inside: |
+                              using ($T $S = <... new $DEC(..., CompressionMode.Decompress, ...) ...>) { ... }
+                          - pattern-inside: |
+                              using (var $S = <... new $DEC(..., CompressionMode.Decompress, ...) ...>) { ... }
+                      - metavariable-regex:
+                          metavariable: $DEC
+                          regex: ^(System\.IO\.Compression\.)?(GZipStream|DeflateStream|ZLibStream|BrotliStream)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $T $S = <... new $DEC(...) ...>;
+                              ...
+                          - pattern-inside: |
+                              var $S = <... new $DEC(...) ...>;
+                              ...
+                          - pattern-inside: |
+                              using ($T $S = <... new $DEC(...) ...>) { ... }
+                          - pattern-inside: |
+                              using (var $S = <... new $DEC(...) ...>) { ... }
+                      - metavariable-regex:
+                          metavariable: $DEC
+                          regex: ^(GZipInputStream|InflaterInputStream|ZipInputStream|BZip2InputStream|LzwInputStream|DecompressionStream)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $T $S = $E.Open();
+                              ...
+                          - pattern-inside: |
+                              var $S = $E.Open();
+                              ...
+                          - pattern-inside: |
+                              using ($T $S = $E.Open()) { ... }
+                          - pattern-inside: |
+                              using (var $S = $E.Open()) { ... }
+                          - pattern-inside: |
+                              $T $S = await $E.OpenAsync(...);
+                              ...
+                          - pattern-inside: |
+                              var $S = await $E.OpenAsync(...);
+                              ...
+                      - pattern-either:
+                          - pattern-inside: |
+                              foreach (var $E in $A.Entries) { ... }
+                          - pattern-inside: |
+                              foreach (ZipArchiveEntry $E in $A) { ... }
+                          - pattern-inside: |
+                              $ET $E = $A.GetEntry(...);
+                              ...
+                          - pattern-inside: |
+                              $RET $M(..., ZipArchiveEntry $E, ...) { ... }
+                      - pattern-not-inside: |
+                          if (<... $E.Length ...>) { ... }
+                          ...
+                      - pattern-not-inside: |
+                          if (<... $E.Length ...>) $STMT;
+                          ...
+                  - patterns:
+                      - pattern-either:
+                          - pattern: new $DEC(..., CompressionMode.Decompress, ...).$COPY(...)
+                          - pattern: new StreamReader(new $DEC(..., CompressionMode.Decompress, ...), ...).$COPY(...)
+                      - metavariable-regex:
+                          metavariable: $COPY
+                          regex: ^(CopyTo|CopyToAsync|ReadToEnd|ReadToEndAsync)$
+                      - metavariable-regex:
+                          metavariable: $DEC
+                          regex: ^(System\.IO\.Compression\.)?(GZipStream|DeflateStream|ZLibStream|BrotliStream)$
+          # Whole-archive and whole-entry extraction.
+          - pattern: ZipFile.ExtractToDirectory(...)
+          - pattern: ZipFile.ExtractToDirectoryAsync(...)
+          - pattern: (ZipArchive $A).ExtractToDirectory(...)
+          - pattern: (ZipArchive $A).ExtractToDirectoryAsync(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $E.ExtractToFile(...)
+                  - pattern: $E.ExtractToFileAsync(...)
+              - pattern-not-inside: |
+                  if (<... $E.Length ...>) { ... }
+                  ...
+              - pattern-not-inside: |
+                  if (<... $E.Length ...>) $STMT;
+                  ...
+      # A resource embedded in the assembly is not attacker-controlled.
+      - pattern-not-inside: |
+          var $S = <... $ASM.GetManifestResourceStream(...) ...>;
+          ...
+      - pattern-not-inside: |
+          using (var $S = <... $ASM.GetManifestResourceStream(...) ...>) { ... }
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/*.Tests/**"
+        - "**/*.Test/**"
+        - "*Tests.cs"
+        - "*Test.cs"
+    metadata:
+      cwe:
+        - "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)"
+        - "CWE-400: Uncontrolled Resource Consumption"
+      category: security
+      confidence: MEDIUM
+      security-severity: "3.7"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/409.html
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.ziparchive
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.ziparchiveentry.length
+      technology: [dotnet]

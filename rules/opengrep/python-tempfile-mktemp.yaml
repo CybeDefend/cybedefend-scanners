@@ -1,0 +1,28 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-tempfile-mktemp
+    languages: [python]
+    severity: WARNING
+    message: >-
+      tempfile.mktemp() only returns a name that did not exist when it was
+      called; the file is created later by the caller. In between, another local
+      process can create a file or a symbolic link with that name and make this
+      program write into a file of the attacker's choice or read data the
+      attacker planted. Use tempfile.NamedTemporaryFile, tempfile.mkstemp or
+      tempfile.TemporaryDirectory, which create the file atomically with private
+      permissions.
+    pattern-either:
+      - pattern: tempfile.mktemp(...)
+      - pattern: os.tempnam(...)
+      - pattern: os.tmpnam(...)
+    metadata:
+      cwe:
+        - "CWE-377: Insecure Temporary File"
+      category: security
+      confidence: HIGH
+      security-severity: "5.3"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/377.html
+        - https://docs.python.org/3/library/tempfile.html#tempfile.mktemp
+      technology: [tempfile]
