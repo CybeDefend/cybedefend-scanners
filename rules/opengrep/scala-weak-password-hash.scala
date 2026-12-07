@@ -34,7 +34,7 @@ object Accounts {
 }
 
 // --- Adversarial cases ---
-object Round5Passwords {
+object ExtraPasswords {
   // ruleid: scala-weak-password-hash
   def sha256(password: String): Array[Byte] = MessageDigest.getInstance("SHA-256").digest(password.getBytes("UTF-8"))
 

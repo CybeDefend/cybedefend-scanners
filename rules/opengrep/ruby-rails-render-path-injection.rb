@@ -95,7 +95,7 @@ get "/" do
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5RenderProbeController < ApplicationController
+class ExtraRenderProbeController < ApplicationController
   PAGES = %w[about terms].freeze
 
   def a
@@ -178,7 +178,7 @@ class Round5RenderProbeController < ApplicationController
 end
 
 # A component object is rendered, not a template path chosen by the request.
-class Round5ComponentsController < ApplicationController
+class ExtraComponentsController < ApplicationController
   def index
     @rows = Row.where(kind: params[:kind])
     # ok: ruby-rails-render-path-injection

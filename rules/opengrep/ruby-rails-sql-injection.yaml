@@ -185,7 +185,7 @@ rules:
               end
           - metavariable-regex:
               metavariable: $HELPER
-              regex: ^(?!(send_data|puts|print|halt|json|body|declared|get|post|put|patch|delete|head|options|route|route_param|resource|resources|namespace|group|segment|scope|respond_to|helpers|before|after|around|loop|lambda|proc|catch|tap|then|with_options|configure|transaction|params|cookies|request|session|response|format|sprintf|system|exec|spawn|open|eval|instance_eval|class_eval|module_eval|send|public_send|__send__|const_get|render|render_to_string|redirect_to|redirect|link_to|raw|send_file|erb|haml|slim|where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by|find_by_sql|count_by_sql|update_all|delete_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum|calculate|quote|binding|to|sanitize_sql_like)$)([a-z_]\w*[?!]?|Integer|Float)$
+              regex: ^(?!(send_data|puts|print|halt|json|body|declared|get|post|put|patch|delete|head|options|route|route_param|resource|resources|namespace|group|segment|scope|respond_to|helpers|before|after|around|loop|lambda|proc|catch|tap|then|with_options|configure|transaction|params|cookies|request|session|response|format|sprintf|system|exec|spawn|open|eval|instance_eval|class_eval|module_eval|send|public_send|__send__|const_get|render|render_to_string|redirect_to|redirect|link_to|raw|send_file|erb|haml|slim|where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by|find_by_sql|count_by_sql|update_all|delete_all|destroy_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum|calculate|quote|binding|to|sanitize_sql_like)$)([a-z_]\w*[?!]?|Integer|Float)$
       # A request value that the same method checks against an allowlist
       # (raise unless ALLOWED.include?(params[:sort])) or passes to a validator
       # (TopTopic.validate_period(period)) is treated as checked.
@@ -266,7 +266,16 @@ rules:
               regex: ^(["':]|%[wi])
           - pattern: $X
       # A record loaded by primary key is data from the database, not request text.
-      - pattern: $M.find(...)
+      # (An old-style find with SQL options is a query built from them, see the sinks.)
+      - patterns:
+          - pattern: $M.find(...)
+          - pattern-not: "$M.find(..., conditions: $V, ...)"
+          - pattern-not: "$M.find(..., order: $V, ...)"
+          - pattern-not: "$M.find(..., group: $V, ...)"
+          - pattern-not: "$M.find(..., having: $V, ...)"
+          - pattern-not: "$M.find(..., select: $V, ...)"
+          - pattern-not: "$M.find(..., joins: $V, ...)"
+          - pattern-not: "$M.find(..., from: $V, ...)"
       # A Hash literal is bound by ActiveRecord (where(col: value)), never spliced as SQL.
       - pattern: "{...}"
       - pattern: $DB.sql_fragment(...)
@@ -301,7 +310,7 @@ rules:
               - pattern: $QM($SQL, ...)
           - metavariable-regex:
               metavariable: $QM
-              regex: ^(where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by_sql|count_by_sql|update_all|delete_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum)$
+              regex: ^(where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by_sql|count_by_sql|update_all|delete_all|destroy_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum)$
           - metavariable-regex:
               metavariable: $SQL
               regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:|\*|"[^"]*":|'[^']*':|[^"']*=>)
@@ -313,6 +322,28 @@ rules:
           - pattern-not-inside: |
               $SQL = {...}
               ...
+          - focus-metavariable: $SQL
+      # Finders of old Rails versions take the SQL fragments as options:
+      # Model.find(:all, :conditions => "...", :order => "..."), Model.all(:group => ...).
+      # A Hash or a placeholder Array of conditions is bound by Rails.
+      - patterns:
+          - pattern-either:
+              - pattern: "$MODEL.find(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.all(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.first(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.last(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.count(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.paginate(..., $KEY: $SQL, ...)"
+              - pattern: "$MODEL.find_each(..., $KEY: $SQL, ...)"
+          - metavariable-regex:
+              metavariable: $MODEL
+              regex: ^(::)?([A-Z]\w*::)*[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(conditions|order|group|having|select|joins|from|lock)$
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:|true$|false$)
           - focus-metavariable: $SQL
       # find_by and find_by! take a Hash in almost every call: only a String argument is SQL.
       - patterns:

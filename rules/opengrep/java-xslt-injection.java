@@ -76,7 +76,7 @@ public class ReportController {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_xslt_injection {
+class Extra_java_xslt_injection {
 
     Object transform(javax.servlet.http.HttpServletRequest req) throws Exception {
         javax.xml.transform.TransformerFactory tf = javax.xml.transform.TransformerFactory.newInstance();

@@ -44,7 +44,7 @@ object Verifiers {
 }
 
 // --- Adversarial cases ---
-object Round5Hostnames {
+object ExtraHostnames {
   def underscores(conn: HttpsURLConnection): Unit = {
     // ruleid: scala-tls-hostname-verification-disabled
     conn.setHostnameVerifier((_, _) => true)

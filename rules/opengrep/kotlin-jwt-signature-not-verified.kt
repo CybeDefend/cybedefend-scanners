@@ -71,7 +71,7 @@ fun Application.configureSecurity(secret: String) {
 
 // --- Adversarial cases ---
 
-class Round5Tokens(private val key: java.security.Key) {
+class ExtraTokens(private val key: java.security.Key) {
     fun genericParseOldApi(token: String): Any {
         // ruleid: kotlin-jwt-signature-not-verified
         return Jwts.parser().setSigningKey(key).parse(token).body

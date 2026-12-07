@@ -46,7 +46,7 @@ trait Plain
 case class Created(id: String) extends Command
 
 // --- Adversarial cases ---
-object Round5Mappers {
+object ExtraMappers {
   def restricted: ObjectMapper = {
     val validator = BasicPolymorphicTypeValidator.builder().allowIfSubType("com.example.events.").build()
     // ok: scala-jackson-unsafe-default-typing

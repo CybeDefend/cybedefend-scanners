@@ -316,7 +316,7 @@ class SortedProjectsController < ApplicationController
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5SqlProbeController < ApplicationController
+class ExtraSqlProbeController < ApplicationController
   ALLOWED_SORT = %w[name created_at].freeze
 
   def like_helper
@@ -508,7 +508,7 @@ class Round5SqlProbeController < ApplicationController
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5SinatraSqlApp < Sinatra::Base
+class ExtraSinatraSqlApp < Sinatra::Base
   DB = Sequel.connect(ENV["DATABASE_URL"])
 
   get "/items" do
@@ -528,7 +528,7 @@ class Round5SinatraSqlApp < Sinatra::Base
   end
 end
 
-class Round5SqlMoreController < ApplicationController
+class ExtraSqlMoreController < ApplicationController
   def lookalikes
     # A lock method with several arguments is another class's own API, not ActiveRecord's.
     # ok: ruby-rails-sql-injection
@@ -549,5 +549,84 @@ class Round5SqlMoreController < ApplicationController
     # String#slice keeps request text.
     # ruleid: ruby-rails-sql-injection
     Post.where("title LIKE '#{params[:q].slice(0, 20)}%'")
+  end
+end
+
+class LegacyFinderOptionsController < ApplicationController
+  # Finders of old Rails versions: the options are SQL fragments.
+  def conditions_string
+    # ruleid: ruby-rails-sql-injection
+    Account.find(:first, :conditions => "login = '#{params[:login]}'")
+  end
+
+  def order_option
+    # ruleid: ruby-rails-sql-injection
+    Account.all(:order => "login #{params[:direction]}")
+  end
+
+  def group_and_from
+    # ruleid: ruby-rails-sql-injection
+    grouped = Account.find(:all, :group => params[:group], :conditions => { :admin => false })
+    # ruleid: ruby-rails-sql-injection
+    listed = Account.all(:from => params[:from], :conditions => { :admin => false })
+    render json: [grouped, listed]
+  end
+
+  def having_and_select
+    # ruleid: ruby-rails-sql-injection
+    totals = Invoice.all(:conditions => { :account_id => 1 }, :group => :account_id, :having => "total > #{params[:total]}")
+    # ruleid: ruby-rails-sql-injection
+    one = Account.first(:conditions => { :login => params[:login] }, :select => params[:column])
+    render json: [totals, one]
+  end
+
+  def new_hash_syntax
+    # ruleid: ruby-rails-sql-injection
+    Account.paginate(page: params[:page].to_i, order: params[:sort])
+  end
+
+  def update_all_options
+    # An options Hash written with braces is not followed: Hash literals are
+    # treated as bound values everywhere else.
+    # todoruleid: ruby-rails-sql-injection
+    Account.update_all("admin = 1", "login LIKE 'B%'", { :order => params[:order] })
+  end
+
+  def destroy_all_conditions
+    # ruleid: ruby-rails-sql-injection
+    Account.destroy_all(["id = ? AND kind = '#{params[:kind]}'", params[:id]])
+    # ruleid: ruby-rails-sql-injection
+    Account.destroy_all("kind = '#{params[:kind]}'")
+  end
+
+  def bound_values
+    # Hash conditions and placeholder arrays are bound by Rails.
+    # ok: ruby-rails-sql-injection
+    a = Account.find(:first, :conditions => { :login => params[:login] })
+    # ok: ruby-rails-sql-injection
+    b = Account.find(:all, :conditions => ["login = ? AND state = ?", params[:login], params[:state]])
+    # ok: ruby-rails-sql-injection
+    c = Account.all(:conditions => { :admin => false }, :order => "login ASC", :limit => params[:limit].to_i)
+    # ok: ruby-rails-sql-injection
+    d = Account.destroy_all(["kind = ?", params[:kind]])
+    # ok: ruby-rails-sql-injection
+    e = Account.where(kind: params[:kind]).destroy_all
+    render json: [a, b, c, d, e]
+  end
+
+  def other_options
+    # Options that are not SQL fragments (limit, offset, include, page) and
+    # the same option names on objects that are not models.
+    # ok: ruby-rails-sql-injection
+    a = Account.all(:limit => params[:limit], :offset => params[:offset])
+    # ok: ruby-rails-sql-injection
+    b = Account.find(params[:id], :include => :invoices)
+    # ok: ruby-rails-sql-injection
+    c = report_client.all(:order => params[:sort])
+    # ok: ruby-rails-sql-injection
+    d = Account.all(:order => SORTS.fetch(params[:sort], "login ASC"))
+    # ok: ruby-rails-sql-injection
+    e = Mailer.deliver(:from => params[:from], :subject => "Welcome")
+    render json: [a, b, c, d, e]
   end
 end

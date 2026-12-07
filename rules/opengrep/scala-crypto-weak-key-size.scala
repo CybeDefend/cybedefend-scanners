@@ -46,7 +46,7 @@ object Keys {
 }
 
 // --- Adversarial cases ---
-object Round5KeySizes {
+object ExtraKeySizes {
   def strong(): KeyPair = {
     val generator = KeyPairGenerator.getInstance("RSA")
     // ok: scala-crypto-weak-key-size

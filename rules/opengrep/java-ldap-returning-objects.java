@@ -30,7 +30,7 @@ public class Searches {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_ldap_returning_objects {
+class Extra_java_ldap_returning_objects {
 
     void controls() {
         javax.naming.directory.SearchControls sc = new javax.naming.directory.SearchControls();

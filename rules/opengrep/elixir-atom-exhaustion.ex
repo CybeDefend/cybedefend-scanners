@@ -146,3 +146,23 @@ defmodule MyApp.ClausesAtomExhaustionWorker do
     :noop
   end
 end
+
+defmodule MyAppWeb.GuardedAtomExhaustionController do
+  use MyAppWeb, :controller
+
+  @allowed ~w(first second)
+
+  # An allowlist written as a guard of the action covers the whole body.
+  def allowlisted(conn, %{"sort" => sort}) when sort in @allowed do
+    # ok: elixir-atom-exhaustion
+    order = String.to_atom(sort)
+    send_resp(conn, 204, "")
+  end
+
+  # A guard on the type is not an allowlist.
+  def typed(conn, %{"sort" => sort}) when is_binary(sort) do
+    # ruleid: elixir-atom-exhaustion
+    order = String.to_atom(sort)
+    send_resp(conn, 204, "")
+  end
+end

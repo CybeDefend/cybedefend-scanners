@@ -211,7 +211,7 @@ class Item(val name: String)
 
 // --- Adversarial cases ---
 
-fun round5ResolverByName(zip: ZipInputStream, targetDir: Path) {
+fun extraResolverByName(zip: ZipInputStream, targetDir: Path) {
     var entry = zip.nextEntry
     while (entry != null) {
         val target = PathSafety.resolveEntry(targetDir, entry.name)
@@ -221,7 +221,7 @@ fun round5ResolverByName(zip: ZipInputStream, targetDir: Path) {
     }
 }
 
-fun round5ResolveSafely(zip: ZipInputStream, targetDir: File) {
+fun extraResolveSafely(zip: ZipInputStream, targetDir: File) {
     var entry = zip.nextEntry
     while (entry != null) {
         val target = resolveSafely(targetDir, entry.name)
@@ -231,7 +231,7 @@ fun round5ResolveSafely(zip: ZipInputStream, targetDir: File) {
     }
 }
 
-fun round5PlainResolve(zip: ZipInputStream, targetDir: Path) {
+fun extraPlainResolve(zip: ZipInputStream, targetDir: Path) {
     var entry = zip.nextEntry
     while (entry != null) {
         val target = targetDir.resolve(entry.name)
@@ -241,7 +241,7 @@ fun round5PlainResolve(zip: ZipInputStream, targetDir: Path) {
     }
 }
 
-fun round5Sequence(zipFile: ZipFile, targetDir: File) {
+fun extraSequence(zipFile: ZipFile, targetDir: File) {
     for (entry in zipFile.entries()) {
         val out = File(targetDir, entry.name)
         // ruleid: kotlin-zip-slip
@@ -249,7 +249,7 @@ fun round5Sequence(zipFile: ZipFile, targetDir: File) {
     }
 }
 
-fun round5PrefixWithSeparator(zipFile: ZipFile, targetDir: File) {
+fun extraPrefixWithSeparator(zipFile: ZipFile, targetDir: File) {
     for (entry in zipFile.entries()) {
         val out = File(targetDir, entry.name)
         if (!out.canonicalPath.startsWith(targetDir.canonicalPath + File.separator)) throw SecurityException("zip slip")

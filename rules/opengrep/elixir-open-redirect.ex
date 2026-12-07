@@ -62,7 +62,7 @@ defmodule MyAppWeb.LinkLive do
   end
 end
 
-defmodule MyAppWeb.Round5RedirectController do
+defmodule MyAppWeb.ExtraRedirectController do
   use MyAppWeb, :controller
 
   def clauses(conn, %{"next" => next}) do
@@ -122,7 +122,7 @@ defmodule MyAppWeb.Round5RedirectController do
   end
 end
 
-defmodule MyAppWeb.Round5OauthController do
+defmodule MyAppWeb.ExtraOauthController do
   use MyAppWeb, :controller
 
   # The URL is built by the module's own function from the provider name.
@@ -137,4 +137,24 @@ defmodule MyAppWeb.Round5OauthController do
   end
 
   defp authorize_url!("github"), do: "https://github.com/login/oauth/authorize"
+end
+
+defmodule MyAppWeb.GuardedOpenRedirectController do
+  use MyAppWeb, :controller
+
+  @allowed ~w(first second)
+
+  # An allowlist written as a guard of the action covers the whole body.
+  def allowlisted(conn, %{"return_to" => return_to}) when return_to in @allowed do
+    # ok: elixir-open-redirect
+    redirect(conn, external: return_to)
+    send_resp(conn, 204, "")
+  end
+
+  # A guard on the type is not an allowlist.
+  def typed(conn, %{"return_to" => return_to}) when is_binary(return_to) do
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: return_to)
+    send_resp(conn, 204, "")
+  end
 end

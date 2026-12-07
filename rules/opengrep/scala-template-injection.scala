@@ -79,7 +79,7 @@ class MailController @Inject() (cc: ControllerComponents, cfg: Configuration) ex
 }
 
 // --- Adversarial cases ---
-class Round5TemplateController @Inject() (cc: ControllerComponents, cfg: Configuration) extends AbstractController(cc) {
+class ExtraTemplateController @Inject() (cc: ControllerComponents, cfg: Configuration) extends AbstractController(cc) {
   def preview = Action { request =>
     request.body.asText.map { source =>
       // ruleid: scala-template-injection

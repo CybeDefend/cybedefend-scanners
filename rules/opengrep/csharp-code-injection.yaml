@@ -109,7 +109,7 @@ rules:
                   - pattern: (HttpRequestData $REQ).$PROP
               - metavariable-regex:
                   metavariable: $PROP
-                  regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Url|Files)$
+                  regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Url|Files|Params|RawUrl|UrlReferrer|UserAgent|ServerVariables|InputStream)$
           - patterns:
               - pattern-either:
                   - pattern: (HttpRequest $REQ).$READ(...)
@@ -150,15 +150,21 @@ rules:
         from: $FROM
         to: $SB
     pattern-sanitizers:
+      # A string that a strict parser accepted as a number or a GUID holds nothing else, so
+      # the original string is safe after the call as well as the parsed value.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: int.Parse($X, ...)
+              - pattern: long.Parse($X, ...)
+              - pattern: short.Parse($X, ...)
+              - pattern: decimal.Parse($X, ...)
+              - pattern: double.Parse($X, ...)
+              - pattern: Guid.Parse($X, ...)
+              - pattern: Int32.Parse($X, ...)
+              - pattern: Int64.Parse($X, ...)
+          - focus-metavariable: $X
       - pattern-either:
-          - pattern: int.Parse(...)
-          - pattern: long.Parse(...)
-          - pattern: short.Parse(...)
-          - pattern: decimal.Parse(...)
-          - pattern: double.Parse(...)
-          - pattern: Guid.Parse(...)
-          - pattern: Int32.Parse(...)
-          - pattern: Int64.Parse(...)
           - pattern: Convert.ToInt32(...)
           - pattern: Convert.ToInt64(...)
           - pattern: Convert.ToBoolean(...)
@@ -233,6 +239,8 @@ rules:
               regex: ^(?!\w*(Request|Read|Form|Body|Query|Header|Cookie|Combine|Format|Concat|Join|Replace|Trim|Substring|String|Lower|Upper|Encode|Decode|Escape|Normalize|DisplayUrl|EncodedUrl|Sql|Command))(Get|Find|Load|Resolve|Lookup|Fetch|Process|Handle|Build|Compute|Prepare)\w*$
       - patterns:
           - pattern: $SVC.$SVCMETHOD(...)
+          # a CodeDOM provider is the compiler itself, not an application service
+          - pattern-not: $SVC.CompileAssemblyFromSource(...)
           - metavariable-regex:
               metavariable: $SVC
               regex: (?i)^(this\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext)$
@@ -249,6 +257,7 @@ rules:
               - pattern: Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync<$T>($X, ...)
               - pattern: Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.RunAsync($X, ...)
               - pattern: Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.Create($X, ...)
+              - pattern: $CDP.CompileAssemblyFromSource($CPARAMS, ..., $X, ...)
               - pattern: PowerShell.Create().AddScript($X, ...)
               - pattern: (PowerShell $PS).AddScript($X, ...)
               - pattern: Engine.Razor.RunCompile($X, ...)

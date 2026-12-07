@@ -166,7 +166,7 @@ class FrameworkSources_java_cors_origin_reflection {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_cors_origin_reflection {
+class Extra_java_cors_origin_reflection {
     static final java.util.Set<String> ORIGINS = java.util.Set.of("https://app.example.com");
 
     void cors(javax.servlet.http.HttpServletRequest req, javax.servlet.http.HttpServletResponse resp) {

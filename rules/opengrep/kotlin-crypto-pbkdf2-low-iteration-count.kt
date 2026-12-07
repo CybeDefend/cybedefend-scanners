@@ -27,7 +27,7 @@ class Kdf {
 }
 
 // --- Adversarial cases ---
-object Round5Kdf {
+object ExtraKdf {
     private const val ITERATIONS = 10_000
     private const val STRONG_ITERATIONS = 310_000
 

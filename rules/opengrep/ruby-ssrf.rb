@@ -135,7 +135,7 @@ class ProxyApp
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5SsrfProbeController < ApplicationController
+class ExtraSsrfProbeController < ApplicationController
   API = "https://api.example.com".freeze
   HOSTS = %w[img.example.com cdn.example.com].freeze
 

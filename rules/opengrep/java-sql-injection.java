@@ -257,7 +257,7 @@ class FrameworkSources_java_sql_injection {
 
 // Fully qualified JDBC types, Spring JDBC reached without a typed receiver,
 // conditions collected in a list, request names and enumerations.
-class Round5_java_sql_injection {
+class Extra_java_sql_injection {
     static org.springframework.jdbc.core.JdbcTemplate JDBCtemplate;
 
     public void fqnStatement(javax.servlet.http.HttpServletRequest request, java.sql.Connection connection)

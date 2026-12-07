@@ -236,7 +236,7 @@ class FrameworkClients {
 }
 
 // Fully qualified names, URL objects handed to helpers that fetch them, host allowlists.
-class Round5_java_ssrf {
+class Extra_java_ssrf {
     static final java.util.Set<String> ALLOWED_HOSTS = java.util.Set.of("api.example.com", "cdn.example.com");
 
     public void fqn(javax.servlet.http.HttpServletRequest request) throws Exception {

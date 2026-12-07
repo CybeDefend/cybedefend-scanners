@@ -92,7 +92,7 @@ public class FileTools {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_mcp_tool_path_traversal {
+class Extra_java_mcp_tool_path_traversal {
 
     @Tool(description = "read a document")
     String read(String path) throws Exception {

@@ -72,7 +72,7 @@ object Unzip {
 
 // --- Adversarial cases ---
 
-object Round5Unzip {
+object ExtraUnzip {
   def resolverByName(zis: ZipInputStream, dest: java.nio.file.Path): Unit = {
     var entry = zis.getNextEntry
     while (entry != null) {

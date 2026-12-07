@@ -80,3 +80,40 @@ public class Adv5CodeInjectionScriptsController : Controller
     // ok: csharp-code-injection
     var dt = new System.Data.DataTable(); return Ok(dt.Compute(expr, "")); }
 }
+
+// ---- CodeDOM: request text compiled as source ----
+public class LegacyFormulaHandler
+{
+  public void Compile(HttpRequest req, System.CodeDom.Compiler.CodeDomProvider provider, System.CodeDom.Compiler.CompilerParameters cp) {
+    string body = req.Params.Get("formula");
+    // ruleid: csharp-code-injection
+    var result = provider.CompileAssemblyFromSource(cp, "class F { static double Run() { return " + body + "; } }");
+  }
+  public void CompileFixed(HttpRequest req, System.CodeDom.Compiler.CodeDomProvider provider, System.CodeDom.Compiler.CompilerParameters cp) {
+    // ok: csharp-code-injection
+    var result = provider.CompileAssemblyFromSource(cp, "class F { static double Run() { return 42; } }");
+  }
+}
+
+public class ParsedFormulaHandler
+{
+  public void CompileNumber(HttpRequest req, CodeDomProvider compiler, CompilerParameters cp) {
+    string raw = req.QueryString["n"];
+    int n = int.Parse(raw);
+    // ok: csharp-code-injection
+    var a = compiler.CompileAssemblyFromSource(cp, "class F { static int Run() { return " + n + "; } }");
+    // the parser accepted the string, so it holds only a number
+    // ok: csharp-code-injection
+    var b = compiler.CompileAssemblyFromSource(cp, "class F { static int Run() { return " + raw + "; } }");
+  }
+  public void CompileInline(HttpRequest req, CodeDomProvider compiler, CompilerParameters cp) {
+    // ok: csharp-code-injection
+    var a = compiler.CompileAssemblyFromSource(cp, "class F { static int Run() { return " + int.Parse(req.QueryString["n"]) + "; } }");
+  }
+  public void CompileOther(HttpRequest req, CodeDomProvider compiler, CompilerParameters cp) {
+    int n = int.Parse(req.QueryString["n"]);
+    // parsing one value says nothing about another
+    // ruleid: csharp-code-injection
+    var a = compiler.CompileAssemblyFromSource(cp, "class F { static int Run() { return " + req.QueryString["expr"] + "; } }");
+  }
+}

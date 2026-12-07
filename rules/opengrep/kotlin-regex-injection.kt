@@ -124,7 +124,7 @@ fun Application.routes() {
 
 // --- Adversarial cases ---
 @RestController
-class Round5Search(private val items: List<String>) {
+class ExtraSearch(private val items: List<String>) {
     @GetMapping("/r5/contains")
     fun containsMatchIn(@RequestParam q: String): List<String> {
         // ruleid: kotlin-regex-injection

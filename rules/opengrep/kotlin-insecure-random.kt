@@ -106,7 +106,7 @@ class Tokens {
 }
 
 // --- Adversarial cases ---
-class Round5Tokens {
+class ExtraTokens {
     fun charsRandom(): String {
         val alphabet = ('a'..'z') + ('0'..'9')
         // ruleid: kotlin-insecure-random

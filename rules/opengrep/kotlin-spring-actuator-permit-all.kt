@@ -115,7 +115,7 @@ class SafeConfig {
 
 // --- Adversarial cases ---
 @Configuration
-class Round5Actuator {
+class ExtraActuator {
     @Bean
     fun healthOnly(http: HttpSecurity): SecurityFilterChain {
         http.authorizeHttpRequests {

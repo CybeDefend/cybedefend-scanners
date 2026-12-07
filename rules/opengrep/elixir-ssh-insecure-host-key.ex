@@ -51,7 +51,7 @@ defmodule MyApp.Deploy do
 end
 
 # Adversarial cases (evasions and their safe twins).
-defmodule Round5SshInsecureHostKey.Crypto do
+defmodule ExtraSshInsecureHostKey.Crypto do
   @secret "hardcoded-signing-secret-value-123"
 
   def ciphers(key, iv, data) do

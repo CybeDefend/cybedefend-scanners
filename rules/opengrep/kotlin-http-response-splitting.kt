@@ -105,7 +105,7 @@ fun vertx(ctx: RoutingContext) {
 }
 
 // --- Adversarial cases ---
-class Round5Headers {
+class ExtraHeaders {
     fun download(request: HttpServletRequest, response: HttpServletResponse) {
         val name = request.getParameter("name")
         // ruleid: kotlin-http-response-splitting

@@ -156,7 +156,7 @@ public class Decompress {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_decompression_bomb {
+class Extra_java_decompression_bomb {
 
     int read(javax.servlet.http.HttpServletRequest req) throws Exception {
         java.util.zip.GZIPInputStream gz = new java.util.zip.GZIPInputStream(req.getInputStream());

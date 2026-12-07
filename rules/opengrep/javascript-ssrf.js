@@ -413,3 +413,106 @@ app.get("/r5/oauth/callback", async (req, res) => {
   res.json(info.data);
 });
 
+
+// A guard helper called before the request: it throws (or the handler
+// returns) when the destination is refused.
+app.post("/guard/assert", async (req, res) => {
+  const url = req.body.url;
+  assertSafeUrl(url);
+  // ok: javascript-ssrf
+  const r = await axios.get(url);
+  res.json(r.data);
+});
+app.post("/guard/awaited", async (req, res) => {
+  const url = req.body.url;
+  await validateUrl(url);
+  // ok: javascript-ssrf
+  const r = await fetch(url);
+  res.json(await r.json());
+});
+app.post("/guard/negated", async (req, res) => {
+  const url = req.body.url;
+  if (!isAllowedUrl(url)) throw new Error("blocked");
+  // ok: javascript-ssrf
+  const r = await fetch(url);
+  res.json(await r.json());
+});
+app.post("/guard/awaited-condition", async (req, res) => {
+  const { url } = req.body;
+  if (!(await isUrlAllowed(url))) {
+    return res.status(400).end();
+  }
+  // ok: javascript-ssrf
+  const r = await fetch(url);
+  res.json(await r.json());
+});
+app.post("/guard/address", async (req, res) => {
+  const url = req.body.url;
+  await ensureNotInternalAddress(url);
+  // ok: javascript-ssrf
+  const r = await fetch(url);
+  res.json(await r.json());
+});
+app.post("/guard/service", async (req, res) => {
+  const url = req.body.url;
+  await ssrfGuard.check(url);
+  // ok: javascript-ssrf
+  const r = await fetch(url);
+  res.json(await r.json());
+});
+app.post("/guard/options", async (req, res) => {
+  const { url, method } = req.body;
+  await assertRequestTargetAllowed({ url, method });
+  // ok: javascript-ssrf
+  const r = await axios({ url, method });
+  res.json(r.data);
+});
+app.post("/guard/config-field", async (req, res) => {
+  const config = req.body;
+  await assertSafeUrl(config.url);
+  // ok: javascript-ssrf
+  const r = await axios(config);
+  res.json(r.data);
+});
+app.post("/guard/config-field-read", async (req, res) => {
+  const config = req.body;
+  await assertSafeUrl(config.url);
+  // ok: javascript-ssrf
+  const r = await axios.get(config.url);
+  res.json(r.data);
+});
+app.post("/guard/returned", async (req, res) => {
+  const url = req.body.url;
+  const checked = await validateUrl(url);
+  // ok: javascript-ssrf
+  const r = await fetch(checked);
+  res.json(await r.json());
+});
+// Helpers whose name says nothing about checking the destination.
+app.post("/guard/logged", async (req, res) => {
+  const url = req.body.url;
+  logUrl(url);
+  // ruleid: javascript-ssrf
+  const r = await fetch(url);
+  res.json(await r.json());
+});
+app.post("/guard/audited", async (req, res) => {
+  const { url, method } = req.body;
+  await sendAudit({ url, method });
+  // ruleid: javascript-ssrf
+  const r = await axios({ url, method });
+  res.json(r.data);
+});
+app.post("/guard/other-field", async (req, res) => {
+  const config = req.body;
+  await assertSafeUrl(config.callback);
+  // ruleid: javascript-ssrf
+  const r = await axios(config);
+  res.json(r.data);
+});
+// Only the method and the body come from the request: the destination is fixed.
+app.post("/fixed/destination", async (req, res) => {
+  // ok: javascript-ssrf
+  const r = await axios({ url: API_BASE + "/items", method: req.body.method, data: req.body.item });
+  res.json(r.data);
+});

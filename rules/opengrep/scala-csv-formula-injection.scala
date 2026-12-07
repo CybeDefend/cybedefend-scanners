@@ -51,7 +51,7 @@ class ExportController(cc: ControllerComponents, orders: OrderRepository) extend
 }
 
 // --- Adversarial cases ---
-class Round5ExportController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraExportController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
   def numericCell(amount: String) = Action { request =>
     val value = amount.toLong
     val writer = new CSVWriter(new StringWriter())

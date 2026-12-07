@@ -45,7 +45,7 @@ class SecureReportsController < ApplicationController
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5ConfigProbeController < ApplicationController
+class ExtraConfigProbeController < ApplicationController
   skip_before_action :verify_authenticity_token
   # ruleid: ruby-rails-hardcoded-http-basic-auth
   http_basic_authenticate_with name: "admin", password: "s3cret-pass"

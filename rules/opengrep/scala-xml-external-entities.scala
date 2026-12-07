@@ -71,7 +71,7 @@ object Parsers {
 
 // --- Adversarial cases ---
 
-object Round5Xml {
+object ExtraXml {
   def doctypeAllowedExplicitly(in: java.io.InputStream) = {
     val factory = DocumentBuilderFactory.newInstance()
     // ruleid: scala-xml-external-entities
@@ -102,7 +102,7 @@ object Round5Xml {
   }
 }
 
-object Round5Documents {
+object ExtraDocuments {
   // ok: scala-xml-external-entities
   def empty = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument()
 
@@ -110,7 +110,7 @@ object Round5Documents {
   def parse(in: java.io.InputStream) = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in)
 }
 
-object Round5Readers {
+object ExtraReaders {
   def plain(input: InputSource, handler: ContentHandler): Unit = {
     val reader = XMLReaderFactory.createXMLReader()
     reader.setContentHandler(handler)

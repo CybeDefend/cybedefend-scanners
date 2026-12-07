@@ -106,7 +106,7 @@ interface ResourceLoaderLike { fun load(name: String): Any }
 
 // --- Adversarial cases ---
 @RestController
-class Round5Plugins {
+class ExtraPlugins {
     @GetMapping("/r5/kclass")
     fun javaClassByName(@RequestParam type: String): Any {
         // ruleid: kotlin-unsafe-reflection

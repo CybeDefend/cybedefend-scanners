@@ -48,7 +48,7 @@ class Contexts {
 }
 
 // --- Adversarial cases ---
-object Round5Protocols {
+object ExtraProtocols {
     fun withProvider(): SSLContext {
         // ruleid: kotlin-weak-tls-protocol
         return SSLContext.getInstance("TLSv1.1", "SunJSSE")

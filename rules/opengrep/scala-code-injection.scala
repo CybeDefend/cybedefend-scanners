@@ -84,7 +84,7 @@ object Frontend {
 }
 
 // --- Adversarial cases ---
-class Round5EvalController @Inject() (cc: ControllerComponents, engine: ScriptEngine) extends AbstractController(cc) {
+class ExtraEvalController @Inject() (cc: ControllerComponents, engine: ScriptEngine) extends AbstractController(cc) {
   def formula = Action { request =>
     request.getQueryString("expr").map { expr =>
       // ruleid: scala-code-injection

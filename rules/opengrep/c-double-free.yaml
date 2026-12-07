@@ -19,14 +19,19 @@ rules:
                   free($PTR);
                   ...
                   free($PTR);
-          - pattern: |
-              delete $PTR;
-              ...
-              delete $PTR;
-          - pattern: |
-              delete[] $PTR;
-              ...
-              delete[] $PTR;
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      delete $PTR;
+                      ...
+                      delete $PTR;
+                  - pattern: |
+                      delete[] $PTR;
+                      ...
+                      delete[] $PTR;
+              # In C, delete is an ordinary identifier: "delete = node;" is an
+              # assignment to a variable of that name, not a release.
+              - pattern-not-regex: \bdelete\s*=[^=]
       - pattern-not: |
           free($PTR);
           ...

@@ -77,7 +77,7 @@ public class DbTools {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_mcp_tool_sql_injection {
+class Extra_java_mcp_tool_sql_injection {
 
     @Tool(description = "find rows")
     java.util.List<?> find(String name, JdbcTemplate jdbc) {

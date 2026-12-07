@@ -1,0 +1,294 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: c-archive-extract-unsafe
+    languages: [c, cpp]
+    severity: WARNING
+    message: >-
+      An archive is extracted to disk without protection against entries that
+      leave the destination directory. Either libarchive writes the entries
+      (archive_read_extract, archive_read_extract2 or an archive_write_disk
+      handle) without the flags ARCHIVE_EXTRACT_SECURE_NODOTDOT,
+      ARCHIVE_EXTRACT_SECURE_SYMLINKS and
+      ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS, or the name of an entry read
+      with minizip, libzip, miniz or libarchive is joined to an output path
+      that is opened for writing with no check of the name. An archive with an
+      entry named ../../.ssh/authorized_keys, an absolute path, or a symbolic
+      link followed by a file placed through it then creates or overwrites
+      any file the process can write, which usually ends in code execution.
+      Pass the three SECURE flags to libarchive; when you write the files
+      yourself, refuse names that are absolute or contain a ".." component,
+      and check that the resolved output path still starts with the
+      destination directory.
+    mode: taint
+    pattern-sources:
+      # A libarchive extraction option used in a set of flags in which one
+      # of the three protections is missing. Options added later with |= do
+      # not start a set.
+      - label: FLAGS
+        patterns:
+          - pattern-either:
+              - pattern: ARCHIVE_EXTRACT_TIME
+              - pattern: ARCHIVE_EXTRACT_PERM
+              - pattern: ARCHIVE_EXTRACT_OWNER
+              - pattern: ARCHIVE_EXTRACT_ACL
+              - pattern: ARCHIVE_EXTRACT_FFLAGS
+              - pattern: ARCHIVE_EXTRACT_XATTR
+              - pattern: ARCHIVE_EXTRACT_UNLINK
+              - pattern: ARCHIVE_EXTRACT_NO_OVERWRITE
+              - pattern: ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER
+              - pattern: ARCHIVE_EXTRACT_SPARSE
+              - pattern: ARCHIVE_EXTRACT_MAC_METADATA
+              - pattern: ARCHIVE_EXTRACT_NO_AUTODIR
+              - pattern: ARCHIVE_EXTRACT_NO_HFS_COMPRESSION
+              - pattern: ARCHIVE_EXTRACT_HFS_COMPRESSION_FORCED
+              - pattern: ARCHIVE_EXTRACT_CLEAR_NOCHANGE_FFLAGS
+              - pattern: ARCHIVE_EXTRACT_SAFE_WRITES
+              - pattern: ARCHIVE_EXTRACT_SECURE_NODOTDOT
+              - pattern: ARCHIVE_EXTRACT_SECURE_SYMLINKS
+              - pattern: ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS
+          - pattern-not-inside: $LATER |= $RHS
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: $FT $FV = $INIT;
+                    - pattern: $FV = $INIT
+                    - pattern: return $INIT;
+                    - pattern: archive_read_extract($AR, $ENT, $INIT)
+                    - pattern: archive_write_disk_set_options($WD, $INIT)
+                - metavariable-regex:
+                    metavariable: $INIT
+                    regex: (?=[\s\S]*SECURE_NODOTDOT)(?=[\s\S]*SECURE_SYMLINKS)(?=[\s\S]*SECURE_NOABSOLUTEPATHS)
+      - label: NOFLAGS
+        patterns:
+          - pattern-either:
+              - pattern: archive_read_extract($AR, $ENT, 0)
+              - pattern: archive_write_disk_set_options($WD, 0)
+          - pattern: "0"
+      # A disk writer keeps the default options (no protection) until
+      # archive_write_disk_set_options is called on it.
+      - label: WRITER
+        pattern: archive_write_disk_new()
+      # Entry names as stored in the archive.
+      - label: NAME
+        pattern-either:
+          - pattern: zip_get_name(...)
+          - pattern: archive_entry_pathname(...)
+          - pattern: archive_entry_pathname_utf8(...)
+          - pattern: archive_entry_pathname_w(...)
+          - pattern: unzGetFilePath(...)
+      - label: NAME
+        by-side-effect: only
+        patterns:
+          - pattern-either:
+              - pattern: unzGetCurrentFileInfo($UF, $INFO, $NAME, ...)
+              - pattern: unzGetCurrentFileInfo64($UF, $INFO, $NAME, ...)
+              - pattern: unzGetCurrentFileInfo($UF, $INFO, &$NAME[0], ...)
+              - pattern: unzGetCurrentFileInfo64($UF, $INFO, &$NAME[0], ...)
+              - pattern: mz_zip_reader_get_filename($ZA, $IDX, $NAME, ...)
+              - pattern: mz_zip_reader_file_stat($ZA, $IDX, &$NAME)
+              - pattern: mz_zip_reader_file_stat($ZA, $IDX, $NAME)
+              - pattern: zip_stat_index($ZA, $IDX, $ZFL, &$NAME)
+              - pattern: zip_stat_index($ZA, $IDX, $ZFL, $NAME)
+              - pattern: mz_zip_entry_get_info($ZA, &$NAME)
+              - pattern: mz_zip_reader_entry_get_info($ZA, &$NAME)
+          - focus-metavariable: $NAME
+    pattern-propagators:
+      - patterns:
+          - pattern: $COPY($DST, ..., $SRC, ...)
+          - metavariable-regex:
+              metavariable: $COPY
+              regex: ^(std::)?(strcpy|strncpy|strcat|strncat|stpcpy|stpncpy|strlcpy|strlcat|sprintf|snprintf|vsprintf|vsnprintf|memcpy|memmove|g_strlcpy|g_strlcat|g_snprintf)$
+        from: $SRC
+        to: $DST
+      - patterns:
+          - pattern-either:
+              - pattern: $DST.append($SRC, ...)
+              - pattern: $DST += $SRC
+        from: $SRC
+        to: $DST
+    pattern-sanitizers:
+      # The options were set on the writer (their value is checked where it
+      # is written).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: archive_write_disk_set_options($WD, ...)
+              - pattern: archive_write_disk_set_options($WD.$GET(), ...)
+              - pattern: archive_write_disk_set_options($WD->$GET(), ...)
+          - focus-metavariable: $WD
+      # A protection added afterwards.
+      - by-side-effect: true
+        patterns:
+          - pattern: $FLAGS |= $ADD
+          - metavariable-regex:
+              metavariable: $ADD
+              regex: '[\s\S]*SECURE_NODOTDOT'
+          - focus-metavariable: $FLAGS
+      # The name was tested: what follows only sees an accepted name.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strstr($CHECKED, "$DOTS")
+              - pattern: $CHECKED.find("$DOTS")
+              - pattern: $CHECKED.contains("$DOTS")
+              - pattern: $CHECKED.find("$DOTS", ...)
+          - metavariable-regex:
+              metavariable: $DOTS
+              regex: ^\.\.
+          - focus-metavariable: $CHECKED
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHECK($CHECKED, ...)
+              - pattern: $OBJ.$CHECK($CHECKED, ...)
+              - pattern: $OBJ->$CHECK($CHECKED, ...)
+              - pattern: $NS::$CHECK($CHECKED, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^\w*(valid|safe|sanit|secur|travers|verif|check|clean|normali[sz]|canonical|relative|absolute|dotdot|escap|inside|within|contain|allowed|legal)\w*$
+          - focus-metavariable: $CHECKED
+      # A test in a condition that is negated or joined with || or && is not
+      # seen as a side effect: the name is clean after such an if.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... strstr($CHECKED, "$DOTS") ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... strstr($CHECKED, "$DOTS") ...>) return ...;
+                  ...
+              - pattern-inside: |
+                  if (<... strstr($CHECKED, "$DOTS") ...>) continue;
+                  ...
+              - pattern-inside: |
+                  if (<... strstr($CHECKED, "$DOTS") ...>) break;
+                  ...
+              - pattern-inside: |
+                  if (<... strstr($CHECKED, "$DOTS") ...>) goto $LBL;
+                  ...
+              - pattern-inside: |
+                  if (<... $CHECKED.find("$DOTS") ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $CHECKED.find("$DOTS") ...>) return ...;
+                  ...
+              - pattern-inside: |
+                  if (<... $CHECKED.find("$DOTS") ...>) continue;
+                  ...
+              - pattern-inside: |
+                  if (<... $CHECKED.find("$DOTS") ...>) break;
+                  ...
+              - pattern-inside: |
+                  if (<... $CHECKED.find("$DOTS") ...>) goto $LBL;
+                  ...
+          - metavariable-regex:
+              metavariable: $DOTS
+              regex: ^\.\.
+          - pattern: $CHECKED
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $CHECK($CHECKED, ...) ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $CHECK($CHECKED, ...) ...>) return ...;
+                  ...
+              - pattern-inside: |
+                  if (<... $CHECK($CHECKED, ...) ...>) continue;
+                  ...
+              - pattern-inside: |
+                  if (<... $CHECK($CHECKED, ...) ...>) break;
+                  ...
+              - pattern-inside: |
+                  if (<... $CHECK($CHECKED, ...) ...>) goto $LBL;
+                  ...
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^\w*(valid|safe|sanit|secur|travers|verif|check|clean|normali[sz]|canonical|relative|absolute|dotdot|escap|inside|within|contain|allowed|legal)\w*$
+          - pattern: $CHECKED
+      - pattern: basename(...)
+      - pattern: g_path_get_basename(...)
+      - pattern: strrchr(...)
+      - pattern: realpath(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $CLEAN(...)
+              - pattern: $OBJ.$CLEAN(...)
+              - pattern: $OBJ->$CLEAN(...)
+              - pattern: $NS::$CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^\w*(sanit|safe|secure|clean|normali[sz]|canonical|basename|filename|lexically_normal|strip|flatten)\w*$
+    pattern-sinks:
+      - requires: FLAGS or NOFLAGS
+        patterns:
+          - pattern-either:
+              - pattern: archive_read_extract($AR, $ENT, $SINK)
+              - pattern: archive_write_disk_set_options($WD, $SINK)
+          - focus-metavariable: $SINK
+      # The incomplete set of flags is handed to the function that extracts.
+      - requires: FLAGS
+        patterns:
+          - pattern: $EXTRACT(..., $SINK, ...)
+          - metavariable-regex:
+              metavariable: $EXTRACT
+              regex: (?i)^\w*(extract|unpack|untar|unarchive|uncompress|decompress|expand)\w*$
+          - pattern-not: archive_read_extract(...)
+          - pattern-not: archive_read_extract2(...)
+          - focus-metavariable: $SINK
+      - requires: WRITER
+        patterns:
+          - pattern-either:
+              - pattern: archive_write_header($SINK, $ENT)
+              - pattern: archive_read_extract2($AR, $ENT, $SINK)
+          - focus-metavariable: $SINK
+      - requires: NAME
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: fopen($SINK, $MODE)
+                      - pattern: fopen64($SINK, $MODE)
+                      - pattern: _wfopen($SINK, $MODE)
+                      - pattern: g_fopen($SINK, $MODE)
+                      - pattern: fopen_s($FP, $SINK, $MODE)
+                  - metavariable-regex:
+                      metavariable: $MODE
+                      regex: ^L?"[wa]
+              - patterns:
+                  - pattern-either:
+                      - pattern: open($SINK, $OFLAGS, ...)
+                      - pattern: open64($SINK, $OFLAGS, ...)
+                      - pattern: _open($SINK, $OFLAGS, ...)
+                      - pattern: g_open($SINK, $OFLAGS, ...)
+                      - pattern: openat($DIRFD, $SINK, $OFLAGS, ...)
+                  - metavariable-regex:
+                      metavariable: $OFLAGS
+                      regex: '[\s\S]*O_(CREAT|WRONLY|RDWR|TRUNC|APPEND)'
+              - pattern: creat($SINK, ...)
+              - pattern: mz_zip_reader_extract_to_file($ZA, $IDX, $SINK, ...)
+              - pattern: mz_zip_reader_extract_file_to_file($ZA, $ZNAME, $SINK, ...)
+              - pattern: mz_zip_reader_entry_save_file($ZA, $SINK)
+              - pattern: std::ofstream $STREAM($SINK, ...);
+              - pattern: std::ofstream($SINK, ...)
+              - pattern: ofstream $STREAM($SINK, ...);
+              - pattern: std::fstream $STREAM($SINK, ...);
+              - pattern: g_file_set_contents($SINK, ...)
+              - pattern: symlink($TARGET, $SINK)
+              - pattern: CreateFileA($SINK, ...)
+              - pattern: CreateFileW($SINK, ...)
+              - pattern: CreateFile($SINK, ...)
+          - focus-metavariable: $SINK
+    metadata:
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+        - "CWE-59: Improper Link Resolution Before File Access ('Link Following')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://github.com/libarchive/libarchive/blob/master/libarchive/archive_write_disk.3
+        - https://github.com/libarchive/libarchive/wiki/Examples
+      technology: [libarchive, minizip, libzip, miniz]

@@ -192,7 +192,7 @@ class FrameworkSources_java_unsafe_deserialization {
 }
 
 // Fully qualified names, subclasses, other deserializers, look-ahead filters.
-class Round5_java_unsafe_deserialization {
+class Extra_java_unsafe_deserialization {
     public Object fqn(javax.servlet.http.HttpServletRequest request) throws Exception {
         // ruleid: java-unsafe-deserialization
         java.io.ObjectInputStream in = new java.io.ObjectInputStream(request.getInputStream());

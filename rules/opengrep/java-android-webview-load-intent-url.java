@@ -78,7 +78,7 @@ public class BrowserActivity extends Activity {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_android_webview_load_intent_url {
+class Extra_java_android_webview_load_intent_url {
 
     void open(android.webkit.WebView webView, android.content.Intent intent) {
         // ruleid: java-android-webview-load-intent-url

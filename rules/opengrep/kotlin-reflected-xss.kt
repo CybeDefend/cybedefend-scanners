@@ -191,7 +191,7 @@ fun vertx(ctx: io.vertx.ext.web.RoutingContext) {
 
 // --- Adversarial cases ---
 
-class Round5Servlet : HttpServlet() {
+class ExtraServlet : HttpServlet() {
     override fun doGet(request: HttpServletRequest, response: HttpServletResponse) {
         val name = request.getParameter("name")
         response.contentType = "text/html"

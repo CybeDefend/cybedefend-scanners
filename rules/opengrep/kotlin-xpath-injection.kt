@@ -111,7 +111,7 @@ interface SomeCompiler { fun compile(s: String): Any }
 
 // --- Adversarial cases ---
 @RestController
-class Round5XPath(private val document: Document) {
+class ExtraXPath(private val document: Document) {
     @GetMapping("/r5/format")
     fun formatted(@RequestParam user: String): String {
         val xpath = XPathFactory.newInstance().newXPath()

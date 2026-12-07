@@ -160,7 +160,7 @@ class FrameworkSources_java_unsafe_reflection {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_unsafe_reflection {
+class Extra_java_unsafe_reflection {
     static final java.util.Map<String, String> HANDLERS = java.util.Map.of("csv", "com.example.CsvHandler");
 
     void load(javax.servlet.http.HttpServletRequest req) throws Exception {

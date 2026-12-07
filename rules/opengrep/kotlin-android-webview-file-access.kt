@@ -21,7 +21,7 @@ class Viewer {
     }
 }
 
-class Round5WebViews {
+class ExtraWebViews {
     fun applyBlock(webView: WebView) {
         webView.settings.apply {
             javaScriptEnabled = true

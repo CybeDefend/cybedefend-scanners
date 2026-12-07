@@ -74,7 +74,7 @@ public class WebTools {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_mcp_tool_ssrf {
+class Extra_java_mcp_tool_ssrf {
 
     @Tool(description = "fetch a page")
     String fetch(String url, RestTemplate rest) throws Exception {

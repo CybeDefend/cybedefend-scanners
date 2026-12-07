@@ -407,3 +407,25 @@ public class Adv5SqlInjectionBController : Controller
     // ok: csharp-sql-injection
     return Ok(_db.Users.FromSqlRaw("SELECT * FROM u WHERE team = '" + user.Team + "'").ToList()); }
 }
+
+// ---- Statement text extended with += ----
+public class LegacyCounterHandler
+{
+  public void Bump(HttpRequest req, SqlConnection conn) {
+    var cmd = new SqlCommand();
+    cmd.Connection = conn;
+    foreach (var n in req.Params.Get("names").Split('-')) {
+      // ruleid: csharp-sql-injection
+      cmd.CommandText += "update users set hits = hits + 1 where name = '" + n + "';";
+    }
+    cmd.ExecuteNonQuery();
+  }
+  public void BumpBound(HttpRequest req, SqlConnection conn) {
+    var cmd = new SqlCommand();
+    cmd.Connection = conn;
+    // ok: csharp-sql-injection
+    cmd.CommandText += "update users set hits = hits + 1 where name = @name;";
+    cmd.Parameters.AddWithValue("@name", req.Params.Get("name"));
+    cmd.ExecuteNonQuery();
+  }
+}

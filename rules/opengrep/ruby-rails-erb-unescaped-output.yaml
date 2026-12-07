@@ -1,0 +1,88 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: ruby-rails-erb-unescaped-output
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      An ERB template writes a value to the page without HTML escaping: the
+      double-equals output tag, raw, or html_safe applied to an instance
+      variable, a record attribute, a flash or session entry, or a string that
+      interpolates one. If any part of that value was typed by a user (a
+      profile field, a comment, an error message that repeats the input), its
+      markup runs as script in the browser of every visitor: stored or
+      reflected cross-site scripting. Output the value with the plain output
+      tag so Rails escapes it, pass it through sanitize with a list of allowed
+      tags when some HTML must be kept, and build markup with content_tag or
+      safe_join instead of joining strings. Keep raw and html_safe for HTML
+      that the application itself produced.
+    # ERB is not parsed as Ruby, so the template is matched as text. Three shapes
+    # are read inside a tag: <%== value %>, raw value / raw(value), and
+    # value.html_safe. The value is kept when it is data: an instance
+    # variable, an attribute chain, an indexed entry, or a double-quoted string
+    # that interpolates one. A value read from a constant (an asset, a
+    # class-level helper) is code rather than record data and is left out.
+    # Helper calls with arguments (t, sanitize, link_to,
+    # content_tag, the application's own helpers), literals, numeric
+    # conversions, ids and route helpers are left out, and so is
+    # to_json outside an attribute value. Values read from the request are
+    # reported by ruby-rails-erb-reflected-xss instead.
+    paths:
+      include:
+        - "*.erb"
+        - "*.rhtml"
+      # Templates of formats where no HTML is rendered, and test fixtures.
+      exclude:
+        - "*.text.erb"
+        - "*.txt.erb"
+        - "*.json.erb"
+        - "*.xml.erb"
+        - "*.csv.erb"
+        - "*.yml.erb"
+        - "*.yaml.erb"
+        - "*.ics.erb"
+        - "*.pdf.erb"
+        - "*.rb.erb"
+        - "*.md.erb"
+        - "*.sh.erb"
+        - "*.conf.erb"
+        - "*.sql.erb"
+        - "**/spec/**"
+        - "**/test/**"
+        - "**/features/**"
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-regex: '<%==\s*(?P<V>(?:[^%\n<]|%(?!>)|<(?!%))+)'
+              # raw directly inside sanitize(...), h(...), j(...) is escaped again.
+              - pattern-regex: '(?<!sanitize[ (])(?<!strip_tags[ (])(?<!\bh[ (])(?<!\bj[ (])(?<!escape_javascript[ (])(?<!json_escape[ (])(?<!html_escape[ (])(?<![.\w])raw[ (]\s*(?P<V>(?:[^%\n<]|%(?!>)|<(?!%))+)(?=(?:[^%<]|%(?!>)|<(?!%))*%>)'
+          - metavariable-regex:
+              metavariable: $V
+              regex: '^(?:(?!(?:(?:params|cookies)\b|request\.(?:params|query_parameters|request_parameters|GET|POST|query_string|referer|referrer|user_agent|headers|env|raw_post)\b))(?![^\s"}]*\.to_[if]\b)(?:@@?[a-z_]\w*|[a-z_]\w*(?=&?\.[a-z_]|\[))(?:&?\.[a-z_]\w*[?!]?|\[[^\]\n%]*\])*(?<![?!])(?<!\.to_i)(?<!\.to_f)(?<!\.id)(?<!\.size)(?<!\.count)(?<!\.length)(?<!\.to_param)(?<!_path)(?<!_url)(?<!\.to_json)(?![\w(\[.&:])(?!\s*\?)(?!\s+(?!(?:if|unless|rescue|and|or)\b)[\w:\''"@\[])|"[^"\n]*#\{\s*(?!(?:(?:params|cookies)\b|request\.(?:params|query_parameters|request_parameters|GET|POST|query_string|referer|referrer|user_agent|headers|env|raw_post)\b))(?![^\s"}]*\.to_[if]\b)(?:@@?[a-z_]\w*|[a-z_]\w*(?=&?\.[a-z_]|\[))(?:&?\.[a-z_]\w*[?!]?|\[[^\]\n%]*\])*(?<![?!])(?<!\.to_i)(?<!\.to_f)(?<!\.id)(?<!\.size)(?<!\.count)(?<!\.length)(?<!\.to_param)(?<!_path)(?<!_url)(?<!\.to_json)\s*\})'
+      - patterns:
+          - pattern-regex: '(?<![\w.@:&\])}"\''?!$])(?P<W>(?:@@?[a-z_]\w*|[a-z_]\w*|[A-Z]\w*(?:::[A-Z]\w*)*)(?:&?\.[a-z_]\w*[?!]?|\[[^\]\n%]*\])*|"[^"\n]*#\{[^"\n]*")&?\.html_safe\b(?![?!(])(?=(?:[^%<]|%(?!>)|<(?!%))*%>)'
+          - metavariable-regex:
+              metavariable: $W
+              regex: '^(?!(?:(?:params|cookies)\b|request\.(?:params|query_parameters|request_parameters|GET|POST|query_string|referer|referrer|user_agent|headers|env|raw_post)\b))(?![A-Z])(?![^\s"}]*\.to_[if]\b)(?:[^"].*(?<![?!])(?<!\.to_i)(?<!\.to_f)(?<!\.id)(?<!\.size)(?<!\.count)(?<!\.length)(?<!\.to_param)(?<!_path)(?<!_url)(?<!\.to_json)$|"[^"\n]*#\{\s*(?!(?:(?:params|cookies)\b|request\.(?:params|query_parameters|request_parameters|GET|POST|query_string|referer|referrer|user_agent|headers|env|raw_post)\b))(?![^\s"}]*\.to_[if]\b)(?:@@?[a-z_]\w*|[a-z_]\w*(?=&?\.[a-z_]|\[))(?:&?\.[a-z_]\w*[?!]?|\[[^\]\n%]*\])*(?<![?!])(?<!\.to_i)(?<!\.to_f)(?<!\.id)(?<!\.size)(?<!\.count)(?<!\.length)(?<!\.to_param)(?<!_path)(?<!_url)(?<!\.to_json)\s*\})'
+      # JSON is safe inside a script block (Rails escapes <, > and & in it) but
+      # its double quotes close an HTML attribute.
+      - patterns:
+          - pattern-either:
+              - pattern-regex: '(?<==["\''])<%==\s*(?P<J>[^%\n]+?\.to_json)\b(?!\.)'
+              - pattern-regex: '(?<==["\''])<%=\s*raw[ (]\s*(?P<J>[^%\n]+?\.to_json)\b(?!\.)'
+              - pattern-regex: '(?<==["\''])<%=\s*(?P<J>[^%\n]+?\.to_json)\.html_safe\b'
+          - metavariable-regex:
+              metavariable: $J
+              regex: '^(?!(?:(?:params|cookies)\b|request\.(?:params|query_parameters|request_parameters|GET|POST|query_string|referer|referrer|user_agent|headers|env|raw_post)\b))'
+    metadata:
+      cwe:
+        - "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+      category: security
+      confidence: LOW
+      security-severity: "5.4"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://guides.rubyonrails.org/security.html#cross-site-scripting-xss
+        - https://api.rubyonrails.org/classes/ActionView/Helpers/OutputSafetyHelper.html#method-i-raw
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+      technology: [rails, erb]

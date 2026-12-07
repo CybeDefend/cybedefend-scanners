@@ -70,7 +70,7 @@ class GitTools {
     }
 }
 
-class Round5ShellTools {
+class ExtraShellTools {
     @Tool(description = "Search the logs")
     fun grepLogs(pattern: String): String {
         // ruleid: kotlin-mcp-tool-command-injection

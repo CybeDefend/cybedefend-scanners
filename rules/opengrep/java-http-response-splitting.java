@@ -94,7 +94,7 @@ public class DownloadController {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_http_response_splitting {
+class Extra_java_http_response_splitting {
     void headers(javax.servlet.http.HttpServletRequest req, javax.servlet.http.HttpServletResponse resp) {
         String t = req.getParameter("t");
         // ruleid: java-http-response-splitting

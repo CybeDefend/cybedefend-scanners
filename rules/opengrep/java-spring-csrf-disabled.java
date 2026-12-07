@@ -62,7 +62,7 @@ public class SecurityConfig {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_spring_csrf_disabled {
+class Extra_java_spring_csrf_disabled {
     void configure(HttpSecurity http) throws Exception {
         // ruleid: java-spring-csrf-disabled
         http.csrf(csrf -> csrf.disable());

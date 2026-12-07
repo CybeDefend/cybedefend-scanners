@@ -29,7 +29,7 @@ class Strict : HostnameVerifier {
 }
 
 // --- Adversarial cases ---
-object Round5Hostnames {
+object ExtraHostnames {
     fun underscores(builder: OkHttpClient.Builder) {
         // ruleid: kotlin-tls-hostname-verification-disabled
         builder.hostnameVerifier { _, _ -> true }

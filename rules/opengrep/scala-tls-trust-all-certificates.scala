@@ -58,7 +58,7 @@ object Clients {
 }
 
 // --- Adversarial cases ---
-object Round5Trust {
+object ExtraTrust {
   val commentOnly = new X509TrustManager {
     def checkClientTrusted(chain: Array[X509Certificate], authType: String): Unit = {}
     // ruleid: scala-tls-trust-all-certificates

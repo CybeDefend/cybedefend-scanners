@@ -87,7 +87,7 @@ public class Validators {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_regex_redos {
+class Extra_java_regex_redos {
 
     void patterns() {
         // ruleid: java-regex-redos

@@ -84,7 +84,7 @@ class SecurityModule {
 }
 
 // --- Adversarial cases ---
-object Round5Mappers {
+object ExtraMappers {
     fun restricted(): ObjectMapper {
         val validator = BasicPolymorphicTypeValidator.builder().allowIfSubType("com.example.events.").build()
         // ok: kotlin-jackson-unsafe-default-typing

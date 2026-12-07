@@ -33,7 +33,7 @@ defmodule MyAppWeb.PrefsController do
 end
 
 # Adversarial cases (evasions and their safe twins).
-defmodule Round5CookieSecurityDisabledWeb.Endpoint do
+defmodule ExtraCookieSecurityDisabledWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :probe
 
   # ruleid: elixir-cookie-security-disabled

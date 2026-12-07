@@ -92,7 +92,7 @@ class ImportsController < ApplicationController
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5DeserProbeController < ApplicationController
+class ExtraDeserProbeController < ApplicationController
   def a
     # ruleid: ruby-unsafe-deserialization
     obj = Marshal.load(Base64.decode64(params[:state]))

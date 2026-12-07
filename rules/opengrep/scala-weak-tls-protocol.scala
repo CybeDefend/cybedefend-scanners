@@ -26,7 +26,7 @@ object Protocols {
 }
 
 // --- Adversarial cases ---
-object Round5Protocols {
+object ExtraProtocols {
   // ruleid: scala-weak-tls-protocol
   def withProvider = SSLContext.getInstance("TLSv1.1", "SunJSSE")
 

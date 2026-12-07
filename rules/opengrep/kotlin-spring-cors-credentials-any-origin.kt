@@ -97,7 +97,7 @@ fun Application.ktorCorsSafe() {
 
 // --- Adversarial cases ---
 @Configuration
-class Round5CorsConfig : WebMvcConfigurer {
+class ExtraCorsConfig : WebMvcConfigurer {
     override fun addCorsMappings(registry: CorsRegistry) {
         // ok: kotlin-spring-cors-credentials-any-origin
         registry.addMapping("/api/**").allowedOriginPatterns("https://*.example.org").allowCredentials(true)

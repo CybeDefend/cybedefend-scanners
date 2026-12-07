@@ -28,7 +28,7 @@ object Modes {
 }
 
 // --- Adversarial cases ---
-object Round5Modes {
+object ExtraModes {
   // ruleid: scala-crypto-insecure-mode
   def withProvider = Cipher.getInstance("AES/ECB/PKCS7Padding", "BC")
 

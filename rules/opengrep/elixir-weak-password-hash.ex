@@ -33,7 +33,7 @@ defmodule MyApp.Accounts.User do
 end
 
 # Adversarial cases (evasions and their safe twins).
-defmodule Round5WeakPasswordHash.Crypto do
+defmodule ExtraWeakPasswordHash.Crypto do
   @secret "hardcoded-signing-secret-value-123"
 
   def ciphers(key, iv, data) do

@@ -102,7 +102,7 @@ interface TemplateCache { fun newTemplates(name: String): Any }
 
 // --- Adversarial cases ---
 @RestController
-class Round5Xslt {
+class ExtraXslt {
     @PostMapping("/r5/xslt")
     fun userStylesheet(@RequestBody stylesheet: String): Transformer {
         val factory = TransformerFactory.newInstance()

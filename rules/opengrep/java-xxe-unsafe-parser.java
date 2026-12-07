@@ -131,7 +131,7 @@ public class XmlParsers {
 }
 
 // Fully qualified factories, var declarations, setFeature calls that do not protect.
-class Round5_java_xxe_unsafe_parser {
+class Extra_java_xxe_unsafe_parser {
     Object fqn(String xml) throws Exception {
         javax.xml.parsers.DocumentBuilderFactory f = javax.xml.parsers.DocumentBuilderFactory.newInstance();
         // ruleid: java-xxe-unsafe-parser

@@ -28,7 +28,7 @@ class Hashes {
 }
 
 // --- Adversarial cases ---
-object Round5Digests {
+object ExtraDigests {
     private const val ALGORITHM = "MD5"
 
     fun constantName(data: ByteArray): ByteArray {

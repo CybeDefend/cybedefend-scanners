@@ -92,7 +92,7 @@ public class ShellTools {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_mcp_tool_command_injection {
+class Extra_java_mcp_tool_command_injection {
     static final java.util.Set<String> SERVICES = java.util.Set.of("nginx", "redis");
 
     @Tool(description = "restart a service")

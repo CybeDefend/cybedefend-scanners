@@ -65,7 +65,7 @@ public class PasswordController {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_host_header_link_poisoning {
+class Extra_java_host_header_link_poisoning {
 
     void mail(javax.servlet.http.HttpServletRequest req, JavaMailSender mailSender) {
         String link = "https://" + req.getServerName() + "/reset?token=abc";

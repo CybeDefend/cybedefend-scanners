@@ -132,7 +132,7 @@ class OldServlet extends ScalatraServlet {
 
 // --- Adversarial cases ---
 
-class Round5RedirectController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraRedirectController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
 
   def optionDefault = Action { request =>
     val next = request.getQueryString("next").getOrElse("/")
@@ -201,7 +201,7 @@ class Round5RedirectController @Inject() (cc: ControllerComponents) extends Abst
   }
 }
 
-class Round5RedirectShapes @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraRedirectShapes @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
 
   def ownBaseAndPath = Action { request =>
     // ok: scala-open-redirect
@@ -233,14 +233,14 @@ class Round5RedirectShapes @Inject() (cc: ControllerComponents) extends Abstract
   }
 }
 
-class Round5BackController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraBackController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
   def otherHeader = Action { request =>
     // ruleid: scala-open-redirect
     Redirect(request.headers.get("X-Return-To").getOrElse("/"))
   }
 }
 
-class Round5OwnBaseController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraOwnBaseController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
   def ownBasePathAndQuery = Action { request =>
     val query = if (request.rawQueryString.isEmpty) "" else "?" + request.rawQueryString
     // ok: scala-open-redirect
@@ -248,7 +248,7 @@ class Round5OwnBaseController @Inject() (cc: ControllerComponents) extends Abstr
   }
 }
 
-class Round5RedirectServlet(dest: String) extends HttpServlet {
+class ExtraRedirectServlet(dest: String) extends HttpServlet {
   override def doGet(req: HttpServletRequest, resp: HttpServletResponse): Unit = {
     // A configured destination resolved against the URL of the request itself.
     val newURL = new URL(new URL(req.getRequestURL.toString), dest).toString

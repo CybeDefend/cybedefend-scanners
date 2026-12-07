@@ -99,6 +99,12 @@ rules:
           - metavariable-regex:
               metavariable: $P
               regex: ^(count|isEmpty|hashValue|hasPrefix|hasSuffix|contains)$
+      # A value placed in the query string of a fixed target does not choose
+      # where the browser goes.
+      - pattern: "URLQueryItem(name: $QN, value: $QV)"
+      # A string that starts with a literal path or with a literal scheme and
+      # host stays on that site, whatever is interpolated after it.
+      - pattern-regex: '"(/[^/\\"\s]|https?://[A-Za-z0-9.-]+(:\d+)?[/?#])[^"\n]*"'
     pattern-sinks:
       - patterns:
           - pattern-either:

@@ -357,6 +357,20 @@ rules:
           - metavariable-regex:
               metavariable: $LISTFN
               regex: (?i)^(?!(os|ioutil|io|fs|filepath|path|afero|http)\.)([\w.]*\.)?(ls|list|read_?dir|walk)\w*$
+      # a temporary file or directory the server creates gets a generated name; so does the
+      # upload or temporary object returned by a helper named after that creation, even when
+      # the helper receives the request
+      - pattern-either:
+          - pattern: os.CreateTemp(...)
+          - pattern: os.MkdirTemp(...)
+          - pattern: ioutil.TempFile(...)
+          - pattern: ioutil.TempDir(...)
+          - pattern: $TESTT.TempDir()
+      - patterns:
+          - pattern: $TMPFN(...)
+          - metavariable-regex:
+              metavariable: $TMPFN
+              regex: (?i)^([\w.]*\.)?(start|begin|create|new|open|make|init|alloc\w*|write\w*to)_?\w*((temp|tmp)_?(file|dir|directory|folder)?|upload(_?session)?)$
       - pattern-either:
           - pattern: filepath.Base(...)
           - pattern: path.Base(...)

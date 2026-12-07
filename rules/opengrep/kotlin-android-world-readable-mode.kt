@@ -28,7 +28,7 @@ class Storage2(private val ctx: Context) : Activity() {
 }
 
 // --- Adversarial cases ---
-class Round5Storage(private val context: Context) {
+class ExtraStorage(private val context: Context) {
     fun privatePrefs() =
         // ok: kotlin-android-world-readable-mode
         context.getSharedPreferences("settings", Context.MODE_PRIVATE)

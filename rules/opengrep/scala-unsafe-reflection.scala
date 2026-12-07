@@ -69,7 +69,7 @@ class PluginController @Inject() (cc: ControllerComponents) extends AbstractCont
 }
 
 // --- Adversarial cases ---
-class Round5PluginController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraPluginController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
   def mapped(kind: String) = Action { request =>
     val className = kind match {
       case "csv"  => "com.example.export.CsvExporter"

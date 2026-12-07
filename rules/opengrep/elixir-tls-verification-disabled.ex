@@ -70,7 +70,7 @@ defmodule OptInTls do
 end
 
 # Adversarial cases (evasions and their safe twins).
-defmodule Round5TlsVerificationDisabled.Crypto do
+defmodule ExtraTlsVerificationDisabled.Crypto do
   @secret "hardcoded-signing-secret-value-123"
 
   def ciphers(key, iv, data) do

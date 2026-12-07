@@ -208,7 +208,7 @@ class FrameworkSources_java_path_traversal {
 }
 
 // Fully qualified java.io / java.nio names, request value as the parent directory.
-class Round5_java_path_traversal {
+class Extra_java_path_traversal {
     static final String BASE_DIR = "/srv/files/";
 
     public void fqn(javax.servlet.http.HttpServletRequest request) throws Exception {
@@ -254,7 +254,7 @@ class Round5_java_path_traversal {
 }
 
 // Client file names of upload APIs other than Spring's MultipartFile.
-class Round5Uploads_java_path_traversal {
+class ExtraUploads_java_path_traversal {
     public void commonsFileUpload(java.util.List<FileItem> items, java.io.File uploadDir) throws Exception {
         for (FileItem item : items) {
             // ruleid: java-path-traversal

@@ -186,7 +186,7 @@ class FrameworkSources_java_expression_injection {
 }
 
 // Fully qualified engine types, safe evaluation of a constant expression with request data as a variable.
-class Round5_java_expression_injection {
+class Extra_java_expression_injection {
     public Object fqnScript(javax.servlet.http.HttpServletRequest request) throws Exception {
         javax.script.ScriptEngine engine = new javax.script.ScriptEngineManager().getEngineByName("nashorn");
         // ruleid: java-expression-injection

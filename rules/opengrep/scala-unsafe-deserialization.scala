@@ -81,7 +81,7 @@ object Rpc {
 
 // --- Adversarial cases ---
 
-class Round5DeserializeController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraDeserializeController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
   def hessian = Action(parse.raw) { request =>
     val bytes = request.body.asBytes().get.toArray
     // ruleid: scala-unsafe-deserialization

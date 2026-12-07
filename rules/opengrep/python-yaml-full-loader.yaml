@@ -1,0 +1,43 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-yaml-full-loader
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This call parses YAML with PyYAML's FullLoader (yaml.full_load,
+      yaml.full_load_all, or yaml.load with Loader=FullLoader / CFullLoader).
+      FullLoader stopped building arbitrary Python objects only in PyYAML 5.4:
+      on 5.1 to 5.3.1 a document with a python/object/new or
+      python/object/apply tag still runs code while it is parsed, and the
+      installed version is not visible from this file. Even on 5.4 and later
+      FullLoader resolves more tags than plain data needs and is not meant for
+      untrusted input. For a document that comes from a request, an upload or
+      any other party, use yaml.safe_load (or Loader=yaml.SafeLoader /
+      CSafeLoader); keep FullLoader for files the application itself controls
+      and require PyYAML 5.4 or later.
+    pattern-either:
+      - pattern: yaml.full_load(...)
+      - pattern: yaml.full_load_all(...)
+      - patterns:
+          - pattern-either:
+              - pattern: yaml.load($DATA, Loader=$LOADER, ...)
+              - pattern: yaml.load($DATA, $LOADER, ...)
+              - pattern: yaml.load_all($DATA, Loader=$LOADER, ...)
+              - pattern: yaml.load_all($DATA, $LOADER, ...)
+          - metavariable-pattern:
+              metavariable: $LOADER
+              pattern-either:
+                - pattern: yaml.FullLoader
+                - pattern: yaml.CFullLoader
+    metadata:
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: MEDIUM
+      security-severity: "4.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://pyyaml.org/wiki/PyYAMLDocumentation
+        - https://github.com/yaml/pyyaml/blob/main/CHANGES
+      technology: [pyyaml]

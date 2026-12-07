@@ -19,7 +19,7 @@ fun tags(nonce: ByteArray, buf: ByteArray, tagLen: Int) {
 }
 
 // --- Adversarial cases ---
-object Round5Gcm {
+object ExtraGcm {
     private const val TAG_BITS = 128
     private const val SHORT_TAG_BITS = 64
 

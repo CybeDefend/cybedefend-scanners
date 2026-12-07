@@ -52,7 +52,7 @@ public class Kdf {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_crypto_pbkdf2_low_iteration_count {
+class Extra_java_crypto_pbkdf2_low_iteration_count {
 
     void specs(char[] password, byte[] salt) {
         // ruleid: java-crypto-pbkdf2-low-iteration-count

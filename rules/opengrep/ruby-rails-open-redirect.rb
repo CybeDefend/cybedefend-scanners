@@ -159,7 +159,7 @@ get "/home" do
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5RedirectProbeController < ApplicationController
+class ExtraRedirectProbeController < ApplicationController
   def a
     # ruleid: ruby-rails-open-redirect
     redirect_to params[:return_to]
@@ -241,7 +241,7 @@ class Round5RedirectProbeController < ApplicationController
   end
 end
 
-class Round5RedirectMoreController < ApplicationController
+class ExtraRedirectMoreController < ApplicationController
   # Calls that hand the same text back keep the request value.
   def same_text
     # ruleid: ruby-rails-open-redirect
@@ -270,7 +270,7 @@ class Round5RedirectMoreController < ApplicationController
   end
 end
 
-class Round5DeepLinkController < ApplicationController
+class ExtraDeepLinkController < ApplicationController
   # A configured scheme and a literal host: the request only fills the query.
   def callback
     # ok: ruby-rails-open-redirect

@@ -167,7 +167,7 @@ defmodule MyApp.ClausesPathTraversalWorker do
   end
 end
 
-defmodule MyAppWeb.Round5PathController do
+defmodule MyAppWeb.ExtraPathController do
   use MyAppWeb, :controller
 
   def piped(conn, %{"file" => file}) do
@@ -233,5 +233,25 @@ defmodule MyAppWeb.Round5PathController do
     # ruleid: elixir-path-traversal
     body = File.read!(Path.join("priv/static", uri.path))
     text(conn, body)
+  end
+end
+
+defmodule MyAppWeb.GuardedPathTraversalController do
+  use MyAppWeb, :controller
+
+  @allowed ~w(first second)
+
+  # An allowlist written as a guard of the action covers the whole body.
+  def allowlisted(conn, %{"name" => name}) when name in @allowed do
+    # ok: elixir-path-traversal
+    send_file(conn, 200, Path.join("/var/app/docs", name))
+    send_resp(conn, 204, "")
+  end
+
+  # A guard on the type is not an allowlist.
+  def typed(conn, %{"name" => name}) when is_binary(name) do
+    # ruleid: elixir-path-traversal
+    send_file(conn, 200, Path.join("/var/app/docs", name))
+    send_resp(conn, 204, "")
   end
 end

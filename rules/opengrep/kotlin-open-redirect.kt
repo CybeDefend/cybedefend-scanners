@@ -225,7 +225,7 @@ class OutgoingCall(val label: String)
 // --- Adversarial cases ---
 
 @Controller
-class Round5Redirects {
+class ExtraRedirects {
 
     @GetMapping("/r5/add-header")
     fun addHeader(@RequestParam next: String, response: HttpServletResponse) {
@@ -347,7 +347,7 @@ class Round5Redirects {
     }
 }
 
-fun Route.round5TypedRoutes(database: Database) {
+fun Route.extraTypedRoutes(database: Database) {
     post("/r5/upload") {
         val title = call.receiveParameters()["title"]!!
         val id = database.addVideo(title)
@@ -357,7 +357,7 @@ fun Route.round5TypedRoutes(database: Database) {
 }
 
 @Controller
-class Round5Back {
+class ExtraBack {
     @PostMapping("/r5/back")
     fun backToReferer(request: HttpServletRequest, response: HttpServletResponse) {
         // ok: kotlin-open-redirect

@@ -49,7 +49,7 @@ Rails.application.config.session_store :cookie_store, key: "_app_session", httpo
 Rails.application.config.session_store :cookie_store, key: "_app_session", secure: Rails.env.production?
 
 # Adversarial cases (evasions and their safe twins).
-class Round5ConfigProbeController < ApplicationController
+class ExtraConfigProbeController < ApplicationController
   skip_before_action :verify_authenticity_token
   http_basic_authenticate_with name: "admin", password: "s3cret-pass"
 

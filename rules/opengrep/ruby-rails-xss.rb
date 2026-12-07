@@ -113,7 +113,7 @@ class SearchController < ApplicationController
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5XssProbeController < ApplicationController
+class ExtraXssProbeController < ApplicationController
   def a
     # ruleid: ruby-rails-xss
     render html: "<h1>Hello #{params[:name]}</h1>".html_safe
@@ -171,7 +171,7 @@ end
 
 # A comparison with the request path stores a boolean or a position in
 # the options hash; the other keys of the hash are not request text.
-module Round5NavigationHelper
+module ExtraNavigationHelper
   def tab(options)
     options[:selected] ||= request.fullpath.starts_with?(options[:url])
     # ok: ruby-rails-xss
@@ -190,7 +190,7 @@ module Round5NavigationHelper
   end
 end
 
-class Round5ValidatedController < ApplicationController
+class ExtraValidatedController < ApplicationController
   # A value matched against a fully anchored pattern without wildcard is validated.
   def badge
     name = params[:name]

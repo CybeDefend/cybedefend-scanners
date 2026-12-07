@@ -27,7 +27,7 @@ object Verify {
 
 // --- Adversarial cases ---
 
-class Round5Tokens(key: java.security.Key) {
+class ExtraTokens(key: java.security.Key) {
   def genericParseOldApi(token: String) =
     // ruleid: scala-jwt-signature-not-verified
     Jwts.parser().setSigningKey(key).parse(token).getBody

@@ -154,7 +154,7 @@ interface SearchEngine { fun query(q: String): Any }
 
 // --- Adversarial cases ---
 @RestController
-class Round5Expressions(private val parser: SpelExpressionParser) {
+class ExtraExpressions(private val parser: SpelExpressionParser) {
     @GetMapping("/r5/spel")
     fun evaluate(@RequestParam filter: String): Any? =
         // ruleid: kotlin-expression-injection

@@ -351,16 +351,47 @@ rules:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
           - focus-metavariable: $VAL
+      # A guard helper called before the request, recognised by its name
+      # (validateUrl(url), assertNotInternalAddress(url), await
+      # ssrfGuard.check(url)): it throws, or the caller returns, when the
+      # destination is refused.
       - by-side-effect: true
         patterns:
           - pattern: $CHECK($VAL, ...)
           - metavariable-regex:
               metavariable: $CHECK
-              regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
+              regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(is|check|validate|assert|ensure|verify|guard|block|deny|reject|forbid)\w*(ssrf|internal|private|public|external|loopback|localhost|address|domain|destination|hostname|endpoint)\w*|\w*ssrf\w*(check|guard|filter|protect|validat|safe)\w*|ssrf\w*\.(check|guard|validate|assert|verify|filter)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
           - metavariable-regex:
               metavariable: $VAL
-              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+              regex: ^(?!\{)(?!.*\.(host|hostname|origin|protocol)$)(?!(?!(req|request|ctx|context|event|body|query|params)\.)[A-Za-z_]\w*\.(url|uri|href|baseURL|baseUrl|endpoint|targetUrl)$)
           - focus-metavariable: $VAL
+      # The same helpers given the URL inside an options object
+      # (assertRequestAllowed({ url, method })).
+      - by-side-effect: true
+        patterns:
+          - pattern: '$CHECK({..., $KEY: $VAL, ...}, ...)'
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(url|uri|href|baseURL|baseUrl|endpoint|target|targetUrl|host|hostname)$
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify|guard)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|url|uri|host|ssrf|internal|private|public|external|address|destination|endpoint|target)\w*|\w*ssrf\w*(check|guard|filter|protect|validat|safe)\w*)$
+          - focus-metavariable: $VAL
+      # ... or given the URL field of a request configuration held in a
+      # local variable, which is then passed whole to the HTTP client.
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK($CONF.$KEY, ...)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(url|uri|href|baseURL|baseUrl|endpoint|targetUrl)$
+          - metavariable-regex:
+              metavariable: $CONF
+              regex: ^(?!(req|request|ctx|context|event|body|query|params)$)[A-Za-z_]\w*$
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify|guard)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|url|uri|host|ssrf|internal|private|public|external|address|destination|endpoint|target)\w*|\w*ssrf\w*(check|guard|filter|protect|validat|safe)\w*)$
+          - focus-metavariable: $CONF
       # A URL object whose host is overwritten with a constant (a proxy that
       # keeps the path but always calls a fixed host) no longer points where
       # the request says. Only constants count: a literal, an UPPER_CASE
@@ -459,7 +490,9 @@ rules:
                       metavariable: $RQLIB
                       regex: ^(request|request-promise|request-promise-native|needle|node-fetch|cross-fetch|isomorphic-fetch|got|phin|bent|superagent|axios|undici)$
                   - pattern-either:
-                      - pattern: $RQ($URL, ...)
+                      - patterns:
+                          - pattern: $RQ($URL, ...)
+                          - pattern-not: $RQ({...}, ...)
                       - pattern: '$RQ({..., url: $URL, ...}, ...)'
                       - pattern: '$RQ({..., uri: $URL, ...}, ...)'
                       - pattern: $RQ.$RQVERB($URL, ...)
@@ -468,9 +501,14 @@ rules:
                   - pattern-not: $RQ("...", ...)
                   - pattern-not: $RQ.$RQVERB("...", ...)
               - pattern: nodeFetch($URL, ...)
-              - pattern: got($URL, ...)
-              - pattern: axios($URL, ...)
-              - pattern: ky($URL, ...)
+              # An options object is matched field by field below: a request
+              # value in its method or body does not choose the destination.
+              - patterns:
+                  - pattern-either:
+                      - pattern: got($URL, ...)
+                      - pattern: axios($URL, ...)
+                      - pattern: ky($URL, ...)
+                  - pattern-not: $HTTPCALL({...}, ...)
               - pattern: needle($METHOD, $URL, ...)
               - pattern: 'axios({..., url: $URL, ...})'
               - pattern: 'axios({..., baseURL: $URL, ...})'

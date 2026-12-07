@@ -39,7 +39,7 @@ object WeakCiphers {
 }
 
 // --- Adversarial cases ---
-object Round5Ciphers {
+object ExtraCiphers {
   private val Legacy = "DES/CBC/PKCS5Padding"
   final val LegacyConst = "RC4"
 

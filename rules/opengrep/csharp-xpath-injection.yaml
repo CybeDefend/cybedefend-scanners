@@ -107,7 +107,7 @@ rules:
                   - pattern: (HttpRequestData $REQ).$PROP
               - metavariable-regex:
                   metavariable: $PROP
-                  regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Url|Files)$
+                  regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Url|Files|Params|RawUrl|UrlReferrer|UserAgent|ServerVariables|InputStream)$
           - patterns:
               - pattern-either:
                   - pattern: (HttpRequest $REQ).$READ(...)
@@ -148,6 +148,11 @@ rules:
         from: $FROM
         to: $SB
     pattern-sanitizers:
+      # XML-escaping turns both quote characters into entities, which an XPath string literal
+      # does not decode: the value cannot close the literal it is placed in
+      - pattern-either:
+          - pattern: SecurityElement.Escape(...)
+          - pattern: System.Security.SecurityElement.Escape(...)
       - pattern-either:
           - pattern: int.Parse(...)
           - pattern: long.Parse(...)

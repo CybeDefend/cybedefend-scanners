@@ -181,7 +181,7 @@ defmodule MyApp.ClausesSqlInjectionWorker do
   end
 end
 
-defmodule MyAppWeb.Round5SqlController do
+defmodule MyAppWeb.ExtraSqlController do
   use MyAppWeb, :controller
   import Ecto.Query
   alias MyApp.Repo
@@ -203,5 +203,25 @@ defmodule MyAppWeb.Round5SqlController do
     # ok: elixir-sql-injection
     items = Repo.all(from i in Item, where: fragment("lower(?) = ?", i.name, ^q))
     json(conn, items)
+  end
+end
+
+defmodule MyAppWeb.GuardedSqlInjectionController do
+  use MyAppWeb, :controller
+
+  @allowed ~w(first second)
+
+  # An allowlist written as a guard of the action covers the whole body.
+  def allowlisted(conn, %{"column" => column}) when column in @allowed do
+    # ok: elixir-sql-injection
+    {:ok, result} = MyApp.Repo.query("SELECT #{column} FROM reports")
+    send_resp(conn, 204, "")
+  end
+
+  # A guard on the type is not an allowlist.
+  def typed(conn, %{"column" => column}) when is_binary(column) do
+    # ruleid: elixir-sql-injection
+    {:ok, result} = MyApp.Repo.query("SELECT #{column} FROM reports")
+    send_resp(conn, 204, "")
   end
 end

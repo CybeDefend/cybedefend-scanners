@@ -111,7 +111,7 @@ class Holder {
 }
 
 // --- Adversarial cases ---
-class Round5JwtKeys(private val properties: JwtProperties) {
+class ExtraJwtKeys(private val properties: JwtProperties) {
     fun environment(): Algorithm =
         // ok: kotlin-jwt-hardcoded-secret
         Algorithm.HMAC256(System.getenv("JWT_SECRET"))

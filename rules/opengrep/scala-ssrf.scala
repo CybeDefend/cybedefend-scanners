@@ -160,7 +160,7 @@ object ScalajClient {
 
 // --- Adversarial cases ---
 
-class Round5FetchController @Inject() (cc: ControllerComponents, ws: WSClient)(implicit ec: ExecutionContext)
+class ExtraFetchController @Inject() (cc: ControllerComponents, ws: WSClient)(implicit ec: ExecutionContext)
     extends AbstractController(cc) {
 
   def javaUrl(target: String) = Action { request =>

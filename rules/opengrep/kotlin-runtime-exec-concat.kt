@@ -57,7 +57,7 @@ class Shell {
     }
 }
 
-class Round5PingScreen {
+class ExtraPingScreen {
     fun run(ip: EditText) {
         val line = "ping " + ip.text.toString()
         // ruleid: kotlin-runtime-exec-concat

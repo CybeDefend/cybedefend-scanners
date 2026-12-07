@@ -35,7 +35,7 @@ class Tokens(config: Configuration) {
 }
 
 // --- Adversarial cases ---
-object Round5JwtKeys {
+object ExtraJwtKeys {
   private val Secret = "change-me-please"
 
   // ruleid: scala-jwt-hardcoded-secret

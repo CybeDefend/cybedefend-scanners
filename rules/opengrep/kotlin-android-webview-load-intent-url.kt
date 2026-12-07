@@ -56,7 +56,7 @@ class BrowserActivity : Activity() {
 }
 
 // --- Adversarial cases ---
-class Round5BrowserActivity : AppCompatActivity() {
+class ExtraBrowserActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val webView = findViewById<WebView>(R.id.web)

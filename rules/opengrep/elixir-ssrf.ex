@@ -62,7 +62,7 @@ defmodule MyApp.Feeds do
   end
 end
 
-defmodule MyAppWeb.Round5SsrfController do
+defmodule MyAppWeb.ExtraSsrfController do
   use MyAppWeb, :controller
 
   def clauses(conn, %{"url" => url}) do
@@ -170,5 +170,25 @@ defmodule MyAppWeb.Round5SsrfController do
     # todook: elixir-ssrf
     {:ok, resp} = HTTPoison.get(url)
     text(conn, resp.body)
+  end
+end
+
+defmodule MyAppWeb.GuardedSsrfController do
+  use MyAppWeb, :controller
+
+  @allowed ~w(first second)
+
+  # An allowlist written as a guard of the action covers the whole body.
+  def allowlisted(conn, %{"url" => url}) when url in @allowed do
+    # ok: elixir-ssrf
+    {:ok, resp} = HTTPoison.get(url)
+    send_resp(conn, 204, "")
+  end
+
+  # A guard on the type is not an allowlist.
+  def typed(conn, %{"url" => url}) when is_binary(url) do
+    # ruleid: elixir-ssrf
+    {:ok, resp} = HTTPoison.get(url)
+    send_resp(conn, 204, "")
   end
 end

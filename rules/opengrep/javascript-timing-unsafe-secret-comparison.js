@@ -154,3 +154,55 @@ if (password === confirmPassword) ok();
 if (tokenType === "Bearer") ok();
 // ok: javascript-timing-unsafe-secret-comparison
 if (!apiKey || apiKey.length === 0) return;
+
+// A server module that only takes a type from React is still server code.
+import type { ReactNode } from "react";
+
+export function checkWebhookForRender(req, expectedSignature) {
+  // ruleid: javascript-timing-unsafe-secret-comparison
+  return req.headers["x-signature"] === expectedSignature;
+}
+
+function onTokenFieldChange(event, storedToken) {
+  // ok: javascript-timing-unsafe-secret-comparison
+  return event.target.value === storedToken;
+}
+
+function onSecretFieldInput(e, webhookSecret) {
+  // ok: javascript-timing-unsafe-secret-comparison
+  if (webhookSecret !== e.currentTarget.value) markDirty();
+}
+
+function LegacySettings(props) {
+  const [apiKey, setApiKey] = React.useState("");
+  // ok: javascript-timing-unsafe-secret-comparison
+  const changed = props.saved.apiKey !== apiKey;
+  return changed;
+}
+
+// Browser-side setup form: everything below runs in the page.
+import { useEffect, useState } from "react";
+
+export function PaymentSetup(props) {
+  const [keyData, setKeyData] = useState(props.saved);
+  const [apiKey, setApiKey] = useState("");
+
+  useEffect(() => {
+    // ok: javascript-timing-unsafe-secret-comparison
+    if (apiKey && keyData?.apiKey !== apiKey) {
+      setKeyData({ ...keyData, dirty: true });
+    }
+  }, [apiKey, keyData]);
+
+  const onSubmit = (values) => {
+    // ok: javascript-timing-unsafe-secret-comparison
+    return values.webhookSecret === keyData.webhookSecret;
+  };
+  return onSubmit;
+}
+
+const SecretField = ({ stored }) => {
+  const [secret, setSecret] = useState("");
+  // ok: javascript-timing-unsafe-secret-comparison
+  return secret !== stored.secret;
+};

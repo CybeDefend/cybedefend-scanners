@@ -145,7 +145,7 @@ class JaxRsResource {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_regex_injection {
+class Extra_java_regex_injection {
     void patterns(javax.servlet.http.HttpServletRequest req, String text) {
         String re = req.getParameter("re");
         // ruleid: java-regex-injection

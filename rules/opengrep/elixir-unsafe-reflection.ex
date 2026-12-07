@@ -110,3 +110,23 @@ defmodule MyApp.ClausesUnsafeReflectionWorker do
     :noop
   end
 end
+
+defmodule MyAppWeb.GuardedUnsafeReflectionController do
+  use MyAppWeb, :controller
+
+  @allowed ~w(first second)
+
+  # An allowlist written as a guard of the action covers the whole body.
+  def allowlisted(conn, %{"module" => mod}) when mod in @allowed do
+    # ok: elixir-unsafe-reflection
+    result = apply(String.to_existing_atom("Elixir." <> mod), :run, [])
+    send_resp(conn, 204, "")
+  end
+
+  # A guard on the type is not an allowlist.
+  def typed(conn, %{"module" => mod}) when is_binary(mod) do
+    # ruleid: elixir-unsafe-reflection
+    result = apply(String.to_existing_atom("Elixir." <> mod), :run, [])
+    send_resp(conn, 204, "")
+  end
+end

@@ -49,7 +49,7 @@ class Delegating(private val delegate: X509TrustManager) : X509TrustManager {
 }
 
 // --- Adversarial cases ---
-object Round5Trust {
+object ExtraTrust {
     val commentOnly = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
         // ruleid: kotlin-tls-trust-all-certificates

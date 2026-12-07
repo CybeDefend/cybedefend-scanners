@@ -75,7 +75,7 @@ class ThemeImporter
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5CryptoProbe
+class ExtraCryptoProbe
   SECRET = "0123456789abcdef0123456789abcdef"
 
   def keys(data)

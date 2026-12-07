@@ -137,7 +137,7 @@ interface ProductRepository { fun search(q: String, limit: Int): List<String> }
 // --- Adversarial cases ---
 
 @RestController
-class Round5Directory(private val ldapTemplate: LdapTemplate, private val ctx: DirContext) {
+class ExtraDirectory(private val ldapTemplate: LdapTemplate, private val ctx: DirContext) {
     @GetMapping("/r5/and")
     fun andFilter(@RequestParam uid: String, @RequestParam dept: String): Any {
         val filter = "(&(uid=$uid)(ou=$dept))"
@@ -183,25 +183,25 @@ class Round5Directory(private val ldapTemplate: LdapTemplate, private val ctx: D
 }
 
 // Bind DN built from the login name (shape seen in a real advisory).
-fun round5Bind(credential: UserPasswordCredential, userDNFormat: String, env: MutableMap<String, Any?>) {
+fun extraBind(credential: UserPasswordCredential, userDNFormat: String, env: MutableMap<String, Any?>) {
     env[Context.SECURITY_AUTHENTICATION] = "simple"
     // ruleid: kotlin-ldap-injection
     env[Context.SECURITY_PRINCIPAL] = userDNFormat.format(credential.name)
     env[Context.SECURITY_CREDENTIALS] = credential.password
 }
 
-fun round5BindEscaped(credential: UserPasswordCredential, userDNFormat: String, env: MutableMap<String, Any?>) {
+fun extraBindEscaped(credential: UserPasswordCredential, userDNFormat: String, env: MutableMap<String, Any?>) {
     // ok: kotlin-ldap-injection
     env[Context.SECURITY_PRINCIPAL] = userDNFormat.format(ldapEscape(credential.name))
 }
 
-fun round5BindServiceAccount(config: LdapConfig, env: Hashtable<String, Any?>) {
+fun extraBindServiceAccount(config: LdapConfig, env: Hashtable<String, Any?>) {
     // ok: kotlin-ldap-injection
     env.put(Context.SECURITY_PRINCIPAL, config.managerDn)
 }
 
 @PostMapping("/r5/login")
-fun round5SpringBind(@RequestParam username: String, @RequestParam password: String): DirContext {
+fun extraSpringBind(@RequestParam username: String, @RequestParam password: String): DirContext {
     val env = Hashtable<String, Any?>()
     // ruleid: kotlin-ldap-injection
     env.put(Context.SECURITY_PRINCIPAL, "uid=$username,ou=people,dc=example,dc=org")

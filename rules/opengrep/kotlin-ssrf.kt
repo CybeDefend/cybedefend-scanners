@@ -216,7 +216,7 @@ class OutgoingCall(val label: String)
 // --- Adversarial cases ---
 
 @RestController
-class Round5Fetch(
+class ExtraFetch(
     private val restTemplate: RestTemplate,
     private val webClient: WebClient,
     private val httpClient: HttpClient,
@@ -357,7 +357,7 @@ class Round5Fetch(
     }
 }
 
-fun Route.round5Ktor(client: io.ktor.client.HttpClient) {
+fun Route.extraKtor(client: io.ktor.client.HttpClient) {
     get("/r5/ktor-block") {
         val target = call.request.queryParameters["u"]!!
         // ruleid: kotlin-ssrf

@@ -129,7 +129,7 @@ interface DnsResolver { fun lookup(host: String): Any }
 
 // --- Adversarial cases ---
 @RestController
-class Round5Naming(private val context: Context) {
+class ExtraNaming(private val context: Context) {
     @GetMapping("/r5/jndi")
     fun template(@RequestParam resource: String): Any =
         // ruleid: kotlin-jndi-injection

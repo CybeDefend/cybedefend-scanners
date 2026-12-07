@@ -199,7 +199,7 @@ class OutgoingCall(val label: String)
 // --- Adversarial cases ---
 
 @RestController
-class Round5Files(private val storage: Path) {
+class ExtraFiles(private val storage: Path) {
 
     @GetMapping("/r5/fq")
     fun fullyQualified(@RequestParam name: String): ByteArray {
@@ -350,7 +350,7 @@ class Round5Files(private val storage: Path) {
     }
 }
 
-fun Route.round5Upload(uploadDir: File) {
+fun Route.extraUpload(uploadDir: File) {
     post("/r5/ktor-upload") {
         val multipart = call.receiveMultipart()
         multipart.forEachPart { part ->
@@ -373,7 +373,7 @@ fun Route.round5Upload(uploadDir: File) {
     }
 }
 
-fun Route.round5UploadExtension(uploadDir: File) {
+fun Route.extraUploadExtension(uploadDir: File) {
     post("/r5/ktor-upload-ext") {
         call.receiveMultipart().forEachPart { part ->
             if (part is PartData.FileItem) {
@@ -388,7 +388,7 @@ fun Route.round5UploadExtension(uploadDir: File) {
 }
 
 @RestController
-class Round5Extension {
+class ExtraExtension {
     @PostMapping("/r5/ext")
     fun textAfterLastDot(@RequestParam name: String, @RequestBody body: ByteArray) {
         // "a./../../x" keeps a path after the last dot: this is not an extension check.
@@ -398,7 +398,7 @@ class Round5Extension {
     }
 }
 
-class Round5UploadService(private val uploadDir: File) {
+class ExtraUploadService(private val uploadDir: File) {
     fun store(file: MultipartFile) {
         // ruleid: kotlin-path-traversal
         file.transferTo(File(uploadDir, file.originalFilename!!))

@@ -90,3 +90,38 @@ func afterLoginById(req: Request) throws -> Response {
     // ok: swift-open-redirect
     return req.redirect(to: "/orders/\(id)")
 }
+
+// The request URL is only a query value of a fixed target.
+func ssoStart(req: Request) -> Response {
+    let target = "https://login.example.com/authorize?client_id=app&redirect_uri=\(req.url)"
+    // ok: swift-open-redirect
+    return req.redirect(to: target)
+}
+
+func loginWall(req: Request) -> Response {
+    let back = req.url.path
+    let target = "/login?next=\(back)"
+    // ok: swift-open-redirect
+    return req.redirect(to: target)
+}
+
+func ssoComponents(req: Request) -> Response {
+    var components = URLComponents(string: "https://login.example.com/authorize")!
+    components.queryItems = [URLQueryItem(name: "return_to", value: req.url.string)]
+    // ok: swift-open-redirect
+    return req.redirect(to: components.string!)
+}
+
+func hostFromRequest(req: Request) throws -> Response {
+    let site = try req.query.get(String.self, at: "site")
+    let target = "https://\(site)/welcome"
+    // ruleid: swift-open-redirect
+    return req.redirect(to: target)
+}
+
+func targetThenSuffix(req: Request) throws -> Response {
+    let next = try req.query.get(String.self, at: "next")
+    let target = "\(next)?from=app"
+    // ruleid: swift-open-redirect
+    return req.redirect(to: target)
+}

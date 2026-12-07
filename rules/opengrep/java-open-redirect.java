@@ -287,7 +287,7 @@ class FrameworkRedirects {
 }
 
 // Fully qualified servlet types, Location header variants, host allowlists.
-class Round5_java_open_redirect {
+class Extra_java_open_redirect {
     static final java.util.Set<String> ALLOWED_HOSTS = java.util.Set.of("app.example.com");
 
     public void fqn(javax.servlet.http.HttpServletRequest request, javax.servlet.http.HttpServletResponse response)

@@ -55,7 +55,7 @@ class TokenBox
 end
 
 # The key is a constant of the class, used inside a method.
-class Round5Vault
+class ExtraVault
   MASTER_KEY = "0123456789abcdef0123456789abcdef"
   KEY_FROM_ENV = ENV.fetch("VAULT_KEY")
 
@@ -78,7 +78,7 @@ class Round5Vault
   end
 end
 
-module Round5Signing
+module ExtraSigning
   SIGNING_SECRET = "an-application-secret-of-32-bytes!"
 
   def self.verifier

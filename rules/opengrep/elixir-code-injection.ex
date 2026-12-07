@@ -119,3 +119,23 @@ defmodule MyApp.ClausesCodeInjectionWorker do
     :noop
   end
 end
+
+defmodule MyAppWeb.GuardedCodeInjectionController do
+  use MyAppWeb, :controller
+
+  @allowed ~w(first second)
+
+  # An allowlist written as a guard of the action covers the whole body.
+  def allowlisted(conn, %{"expr" => expr}) when expr in @allowed do
+    # ok: elixir-code-injection
+    {result, _binding} = Code.eval_string(expr)
+    send_resp(conn, 204, "")
+  end
+
+  # A guard on the type is not an allowlist.
+  def typed(conn, %{"expr" => expr}) when is_binary(expr) do
+    # ruleid: elixir-code-injection
+    {result, _binding} = Code.eval_string(expr)
+    send_resp(conn, 204, "")
+  end
+end

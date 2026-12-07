@@ -157,3 +157,22 @@ public class Adv5XssRawHtmlController : Controller
   // ok: csharp-xss-raw-html
   // ldap
 }
+
+// ---- Classic ASP.NET handler: the response is a typed parameter ----
+public class LegacyGreetingHandler
+{
+  public void Greet(HttpRequest req, HttpResponse resp) {
+    string who = req.QueryString["who"];
+    // ruleid: csharp-xss-raw-html
+    resp.Write("<p>Hello " + who + "</p>");
+  }
+  public void GreetEncoded(HttpRequest req, HttpResponse resp) {
+    // ok: csharp-xss-raw-html
+    resp.Write("<p>Hello " + WebUtility.HtmlEncode(req.QueryString["who"]) + "</p>");
+  }
+  public void Log(HttpRequest req, System.IO.TextWriter log) {
+    // a text writer is not the HTTP response
+    // ok: csharp-xss-raw-html
+    log.Write("<p>Hello " + req.QueryString["who"] + "</p>");
+  }
+}

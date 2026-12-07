@@ -167,7 +167,7 @@ class FrameworkSources_java_mongodb_injection {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_mongodb_injection {
+class Extra_java_mongodb_injection {
     void queries(javax.servlet.http.HttpServletRequest req, MongoCollection<Document> c) {
         String n = req.getParameter("n");
         // ruleid: java-mongodb-injection

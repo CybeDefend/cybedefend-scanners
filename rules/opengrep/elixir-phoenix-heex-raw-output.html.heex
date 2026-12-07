@@ -1,0 +1,76 @@
+<!-- Annotated test file for elixir-phoenix-heex-raw-output. Deliberately vulnerable: do not run. -->
+<section class="reviews">
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <div><%= raw review.body %></div>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <div><%= raw(@member.about) %></div>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <div>{raw(@rendered_html)}</div>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <div>{raw(@banner_html || "")}</div>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <p class="flash">{raw(message)}</p>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <span>{Phoenix.HTML.raw(option[:icon])}</span>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <span><%= Phoenix.HTML.raw(@code) %></span>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <p><%= @member.about |> raw() %></p>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <p>{@note.body |> raw}</p>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <p><%= {:safe, @member.signature} %></p>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <p>{{:safe, note.body}}</p>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <h2><%= raw("<b>#{@member.name}</b> wrote:") %></h2>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <script>var origins = <%= raw(Jason.encode!(@origins)) %>;</script>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <script>var labels = <%= Jason.encode!(@labels) |> raw() %>;</script>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <article>{raw(Earmark.as_html!(@note.body))}</article>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <.banner :if={@notice} text={raw(@notice)} />
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <%= live_component(Flash, id: "flash", message: raw(flash)) %>
+  <!-- ruleid: elixir-phoenix-heex-raw-output -->
+  <p><%= raw @conn.params["notice"] %></p>
+
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <div><%= review.body %></div>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <div>{@member.about}</div>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <div>{raw(HtmlSanitizeEx.basic_html(@member.about))}</div>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <div><%= raw(sanitize(review.body)) %></div>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p><%= raw(gettext("Read the <b>terms</b> first")) %></p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p>{raw("<span class='icon'></span>")}</p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p><%= raw(Notices.terms_notice(:html)) %></p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p><%= raw(Notices.intro(@organization, @username, :html)) %></p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <script>var labels = <%= Jason.encode!(@labels, escape: :html_safe) |> raw() %>;</script>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <script>var origins = <%= raw(Jason.encode!(@origins, escape: :html_safe)) %>;</script>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p>{DocsView.render_docs("concepts/query", hide_header: true) |> raw()}</p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p>{raw(@note.id)}</p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p>Export the raw data.csv file, then <%= link("reload", to: "/") %></p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p><%= @upload.raw_name %> <%= withdraw(@balance) %></p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p><%= {:safe, "<br>"} %></p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p>{{:safe, sanitize(note.body)}}</p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p><%= String.trim(@member.about) |> html_escape() |> safe_to_string() %></p>
+  <!-- ok: elixir-phoenix-heex-raw-output -->
+  <p>{@member.raw.name} {draw(@member.avatar)}</p>
+</section>

@@ -38,6 +38,17 @@ rules:
                       def $F($C, $ARG), do: $BODY
                   - pattern: |
                       defp $F($C, $ARG), do: $BODY
+              # A parameter whose only variable is allowlisted by the guard of the
+              # clause (def show(conn, %{"sort" => sort}) when sort in @allowed) is not
+              # request text any more. (Compound guards are handled by the sanitizers.)
+              - pattern-not-inside: |
+                  def $F($C, %{$KEY => $X}) when $X in $LIST do
+                    ...
+                  end
+              - pattern-not-inside: |
+                  defp $F($C, %{$KEY => $X}) when $X in $LIST do
+                    ...
+                  end
               - metavariable-regex:
                   metavariable: $C
                   regex: ^(_?conn|%Plug\.Conn\{.*\}\s*=\s*_?conn)$
@@ -67,7 +78,7 @@ rules:
                       metavariable: $ARG
                       regex: ^defp?$
                   - focus-metavariable: $ARG
-              - pattern-regex: \bdefp?(?=\s+[a-z_]\w*[?!]?\(\s*(_?conn|%Plug\.Conn\{[^}]*\}\s*=\s*_?conn)\s*,\s*(%\{\s*"|\w*params\s*[,)=]))
+              - pattern-regex: \bdefp?(?=\s+[a-z_]\w*[?!]?\(\s*(_?conn|%Plug\.Conn\{[^}]*\}\s*=\s*_?conn)\s*,\s*(%\{\s*"|\w*params\s*[,)=]))(?!\s+[a-z_]\w*[?!]?\([^,()]+,\s*%\{\s*"[^"]*"\s*=>\s*(\w+)\s*\}\s*\)\s*when\s+\3\s+in\b)
           - patterns:
               - pattern-either:
                   - pattern: |

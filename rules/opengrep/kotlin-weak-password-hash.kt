@@ -129,7 +129,7 @@ class BreachCheck(private val api: PwnedApi) {
 class User(val password: String)
 
 // --- Adversarial cases ---
-class Round5Passwords(private val encoder: PasswordEncoder) {
+class ExtraPasswords(private val encoder: PasswordEncoder) {
     fun sha256(password: String): ByteArray =
         // ruleid: kotlin-weak-password-hash
         MessageDigest.getInstance("SHA-256").digest(password.toByteArray())

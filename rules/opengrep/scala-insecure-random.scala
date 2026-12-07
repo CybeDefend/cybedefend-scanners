@@ -44,7 +44,7 @@ object Tokens {
 }
 
 // --- Adversarial cases ---
-object Round5Tokens {
+object ExtraTokens {
   // ruleid: scala-insecure-random
   def newResetToken(): String = Random.alphanumeric.take(32).mkString
 

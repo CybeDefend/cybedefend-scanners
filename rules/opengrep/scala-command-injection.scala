@@ -151,7 +151,7 @@ class AdminServlet extends ScalatraServlet {
 
 // --- Adversarial cases ---
 
-class Round5CommandController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraCommandController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
   import scala.sys.process._
 
   def shellSeqProcess(dir: String) = Action { request =>

@@ -32,7 +32,7 @@ defmodule MyApp.LegacyCrypto do
 end
 
 # Adversarial cases (evasions and their safe twins).
-defmodule Round5WeakCipher.Crypto do
+defmodule ExtraWeakCipher.Crypto do
   @secret "hardcoded-signing-secret-value-123"
 
   def ciphers(key, iv, data) do

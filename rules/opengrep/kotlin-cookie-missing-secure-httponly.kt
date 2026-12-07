@@ -60,7 +60,7 @@ fun Application.cookieRoutes() {
     }
 }
 
-class Round5Cookies {
+class ExtraCookies {
     fun springBuilderInsecure(token: String): ResponseCookie =
         // ruleid: kotlin-cookie-missing-secure-httponly
         ResponseCookie.from("session", token).path("/").httpOnly(true).secure(false).build()

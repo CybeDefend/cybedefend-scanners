@@ -43,7 +43,7 @@ defmodule MyApp.Tokens do
 end
 
 # Adversarial cases (evasions and their safe twins).
-defmodule Round5InsecureRandomToken.Crypto do
+defmodule ExtraInsecureRandomToken.Crypto do
   @secret "hardcoded-signing-secret-value-123"
 
   def ciphers(key, iv, data) do
@@ -115,7 +115,7 @@ defmodule Round5InsecureRandomToken.Crypto do
 end
 
 # Names that only look like secrets.
-defmodule MyApp.Round5Partitions do
+defmodule MyApp.ExtraPartitions do
   def insert(id, tags, partitions) do
     # A partition or cache key is not a secret.
     # ok: elixir-insecure-random-token

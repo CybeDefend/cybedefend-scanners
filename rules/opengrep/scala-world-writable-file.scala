@@ -28,7 +28,7 @@ object Perms {
 }
 
 // --- Adversarial cases ---
-object Round5Permissions {
+object ExtraPermissions {
   // ok: scala-world-writable-file
   def ownerOnly(path: Path) = Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
 

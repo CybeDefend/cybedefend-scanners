@@ -210,7 +210,7 @@ class OutgoingCall(val label: String)
 // --- Adversarial cases ---
 
 @RestController
-class Round5Commands {
+class ExtraCommands {
 
     @GetMapping("/r5/mutable")
     fun mutableList(@RequestParam name: String) {
@@ -365,7 +365,7 @@ class Round5Commands {
 }
 
 // Android: a deep link or an extra of the starting intent reaches a command.
-class Round5DeepLinkActivity : AppCompatActivity() {
+class ExtraDeepLinkActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uri = intent.data

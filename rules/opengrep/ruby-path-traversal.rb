@@ -156,7 +156,7 @@ class FilesApp < Sinatra::Base
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5PathProbeController < ApplicationController
+class ExtraPathProbeController < ApplicationController
   ROOT = Rails.root.join("storage", "docs").to_s
 
   def a
@@ -253,9 +253,35 @@ class Round5PathProbeController < ApplicationController
   end
 
   def regex_ok
-    # Known limit: the check is on params[:name] itself, not on a variable.
+    # The check is on params[:name] itself, not on a variable.
     return head(:bad_request) unless params[:name].match?(/\A[\w-]+\.pdf\z/)
-    # todook: ruby-path-traversal
+    # ok: ruby-path-traversal
+    send_file File.join(ROOT, params[:name])
+  end
+
+  def regex_operator_ok
+    raise ActionController::BadRequest if params[:name] !~ /\A[a-z0-9_]+\z/
+    # ok: ruby-path-traversal
+    send_file File.join(ROOT, "#{params[:name]}.pdf")
+  end
+
+  def regex_other_key
+    # The validated key is :name: :dir is still request text.
+    return head(:bad_request) unless params[:name].match?(/\A[\w-]+\.pdf\z/)
+    # ruleid: ruby-path-traversal
+    send_file File.join(ROOT, params[:dir], params[:name])
+  end
+
+  def regex_unanchored
+    # A regex that is not anchored at both ends, or that allows any character, validates nothing.
+    return head(:bad_request) unless params[:name].match?(/\.pdf\z/)
+    # ruleid: ruby-path-traversal
+    send_file File.join(ROOT, params[:name])
+  end
+
+  def regex_wildcard
+    return head(:bad_request) unless params[:name] =~ /\A.*\.pdf\z/
+    # ruleid: ruby-path-traversal
     send_file File.join(ROOT, params[:name])
   end
 

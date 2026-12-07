@@ -5,13 +5,14 @@ rules:
     severity: ERROR
     message: >-
       This YAML call can build arbitrary Python objects from the document:
-      PyYAML with the Loader, UnsafeLoader, FullLoader (or their C variants),
-      unsafe_load, a yaml.load() without a Loader (unsafe before PyYAML 5.1), or
+      PyYAML with the Loader or UnsafeLoader (or their C variants), unsafe_load,
+      a yaml.load() without a Loader (the unsafe Loader before PyYAML 5.1), or
       ruamel.yaml with typ="unsafe". A document such as
       !!python/object/apply:os.system ["id"] then runs code while it is parsed,
       so anyone who can supply the file or the request body controls the
       process. Use yaml.safe_load (or yaml.load with Loader=yaml.SafeLoader /
-      CSafeLoader) and ruamel.yaml's default safe loader.
+      CSafeLoader) and ruamel.yaml's default safe loader. FullLoader is reported
+      by a separate, lower rule.
     pattern-either:
       - pattern: yaml.unsafe_load(...)
       - pattern: yaml.unsafe_load_all(...)
@@ -19,14 +20,17 @@ rules:
       - pattern: yaml.load_all($DATA)
       - patterns:
           - pattern-either:
-              - pattern: yaml.$FUNC($DATA, Loader=$LOADER, ...)
-              - pattern: yaml.$FUNC($DATA, $LOADER, ...)
-          - metavariable-regex:
-              metavariable: $FUNC
-              regex: ^(load|load_all)$
-          - metavariable-regex:
+              - pattern: yaml.load($DATA, Loader=$LOADER, ...)
+              - pattern: yaml.load($DATA, $LOADER, ...)
+              - pattern: yaml.load_all($DATA, Loader=$LOADER, ...)
+              - pattern: yaml.load_all($DATA, $LOADER, ...)
+          - metavariable-pattern:
               metavariable: $LOADER
-              regex: ^(yaml\.)?C?(Unsafe|Full)?Loader$
+              pattern-either:
+                - pattern: yaml.Loader
+                - pattern: yaml.CLoader
+                - pattern: yaml.UnsafeLoader
+                - pattern: yaml.CUnsafeLoader
       - pattern: ruamel.yaml.YAML(..., typ="unsafe", ...)
       - pattern: ruamel.yaml.YAML(..., typ=["unsafe", ...], ...)
       - pattern: ruamel.yaml.unsafe_load(...)

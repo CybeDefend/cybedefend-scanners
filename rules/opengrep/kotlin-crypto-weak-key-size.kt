@@ -27,7 +27,7 @@ fun keys(bits: Int) {
 }
 
 // --- Adversarial cases ---
-object Round5Keys {
+object ExtraKeys {
     private const val LEGACY_BITS = 1024
 
     fun constantSize(): KeyPair {

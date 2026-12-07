@@ -59,7 +59,7 @@ class Deployer {
 }
 
 // --- Adversarial cases ---
-object Round5Ssh {
+object ExtraSsh {
     fun strict(session: Session) {
         // ok: kotlin-ssh-insecure-host-key
         session.setConfig("StrictHostKeyChecking", "yes")

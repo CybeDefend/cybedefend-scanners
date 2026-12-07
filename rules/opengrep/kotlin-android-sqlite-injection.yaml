@@ -1,0 +1,365 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: kotlin-android-sqlite-injection
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      A value that comes from outside the app (an Intent extra, a deep-link
+      parameter, the selection, projection or sort order received by a
+      ContentProvider, or text typed in a field) becomes part of the text of a
+      SQLite statement: rawQuery, execSQL, compileStatement, a
+      SQLiteQueryBuilder clause, or the selection of query, update or delete.
+      Another app that starts the component or calls the provider can close
+      the string or add clauses, and then read rows and tables it has no right
+      to, or change and delete data. Keep the SQL text constant and pass the
+      value in the bound arguments (rawQuery("... WHERE name = ?",
+      arrayOf(name)), the selectionArgs array), convert identifiers to a
+      number (ContentUris.parseId, toLong), and in a provider build the
+      statement with a SQLiteQueryBuilder in strict mode with a projection
+      map instead of forwarding the caller's clauses.
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      # Intent extras and data: any app can send them to an exported component.
+      - pattern-either:
+          - pattern: $I.getStringExtra(...)
+          - pattern: $I?.getStringExtra(...)
+          - pattern: $I.getCharSequenceExtra(...)
+          - pattern: $I?.getCharSequenceExtra(...)
+          - pattern: $I.getStringArrayExtra(...)
+          - pattern: $I?.getStringArrayExtra(...)
+          - pattern: $I.getStringArrayListExtra(...)
+          - pattern: $I?.getStringArrayListExtra(...)
+          - pattern: $I.getQueryParameter(...)
+          - pattern: $I?.getQueryParameter(...)
+          - pattern: $I.getQueryParameters(...)
+          - pattern: $I?.getQueryParameters(...)
+          - pattern: intent.data
+          - pattern: intent.dataString
+          - pattern: intent.extras
+          - pattern: intent?.data
+          - pattern: intent?.dataString
+          - pattern: intent?.extras
+          - pattern: getIntent().data
+          - pattern: getIntent().dataString
+          - pattern: getIntent().extras
+          - pattern: activity?.intent?.data
+          - pattern: activity?.intent?.dataString
+          - pattern: activity?.intent?.extras
+          - pattern: requireActivity().intent.data
+          - pattern: requireActivity().intent.dataString
+          - pattern: requireActivity().intent.extras
+          - pattern: extras.getString(...)
+          - pattern: extras?.getString(...)
+          - pattern: arguments.getString(...)
+          - pattern: arguments?.getString(...)
+          - pattern: requireArguments().getString(...)
+      # ContentProvider entry points: the caller chooses the projection,
+      # the selection and the sort order (not the bound values). The path
+      # segments of the content URI are left out: a UriMatcher "#" segment
+      # only accepts digits.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  override fun query($P: Uri, $A: $AT, $B: $BT, $ARGS: $CT, $D: $DT): $RT { ... }
+              - pattern: |
+                  override fun query($P: Uri, $A: $AT, $B: $BT, $ARGS: $CT, $D: $DT, $SIG: $ET): $RT { ... }
+              - pattern: |
+                  override fun query($P: Uri, $A: $AT, $B: $BT, $ARGS: $CT, $D: $DT) = $BODY
+          # The provider checks who is calling before it uses the clauses.
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        fun $M(...): $GRT {
+                          ...
+                          if (<... $GUARD(...) ...>) { ... }
+                          ...
+                        }
+                    - pattern: |
+                        fun $M(...): $GRT {
+                          ...
+                          if (<... $GUARD(...) ...>) return $GV
+                          ...
+                        }
+                    - pattern: |
+                        fun $M(...): $GRT {
+                          ...
+                          $GUARD(...)
+                          ...
+                        }
+                - metavariable-regex:
+                    metavariable: $GUARD
+                    regex: (?i)^(\w+\.)*\w*(caller|callingUid|callingPackage|permission|signature|authori[sz]ed)\w*$
+          - focus-metavariable:
+              - $A
+              - $B
+              - $D
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  override fun update($P: Uri, $V: $VT, $B: $BT, $ARGS: $CT): Int { ... }
+              - pattern: |
+                  override fun delete($P: Uri, $B: $BT, $ARGS: $CT): Int { ... }
+              - pattern: |
+                  override fun update($P: Uri, $V: $VT, $B: $BT, $ARGS: $CT) = $BODY
+              - pattern: |
+                  override fun delete($P: Uri, $B: $BT, $ARGS: $CT) = $BODY
+          # The provider checks who is calling before it uses the clauses.
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        fun $M(...): $GRT {
+                          ...
+                          if (<... $GUARD(...) ...>) { ... }
+                          ...
+                        }
+                    - pattern: |
+                        fun $M(...): $GRT {
+                          ...
+                          if (<... $GUARD(...) ...>) return $GV
+                          ...
+                        }
+                    - pattern: |
+                        fun $M(...): $GRT {
+                          ...
+                          $GUARD(...)
+                          ...
+                        }
+                - metavariable-regex:
+                    metavariable: $GUARD
+                    regex: (?i)^(\w+\.)*\w*(caller|callingUid|callingPackage|permission|signature|authori[sz]ed)\w*$
+          - focus-metavariable:
+              - $B
+      # Text typed by the person holding the device.
+      - patterns:
+          - pattern-either:
+              - pattern: $FIELD.text
+              - pattern: $FIELD.getText()
+              - pattern: $FIELD.editableText
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: (?i)^.*(edit|input|field|search|query|name|text|txt|et|user|pass|email|box|entry)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  override fun $LISTEN($TYPED: $TT): Boolean { ... }
+          - metavariable-regex:
+              metavariable: $LISTEN
+              regex: ^(onQueryTextChange|onQueryTextSubmit)$
+          - focus-metavariable: $TYPED
+    pattern-propagators:
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+    pattern-sanitizers:
+      - pattern: DatabaseUtils.sqlEscapeString(...)
+      - pattern: ContentUris.parseId(...)
+      - pattern: $X.toInt()
+      - pattern: $X.toLong()
+      - pattern: $X.toIntOrNull()
+      - pattern: $X.toLongOrNull()
+      - pattern: $X?.toInt()
+      - pattern: $X?.toLong()
+      - pattern: $X?.toIntOrNull()
+      - pattern: $X?.toLongOrNull()
+      - pattern: $X.toDouble()
+      - pattern: $X.toBoolean()
+      - pattern: Integer.parseInt(...)
+      - pattern: java.lang.Long.parseLong(...)
+      - pattern: UUID.fromString(...)
+      # One "?" per element: the list only gives the number of placeholders.
+      - pattern: $IDS.joinToString(...) { "?" }
+      - patterns:
+          - pattern: $OBJ.$TEST(...)
+          - metavariable-regex:
+              metavariable: $TEST
+              regex: ^(equals|startsWith|endsWith|contains\w*|isEmpty|isNotEmpty|isBlank|isNotBlank|isNullOrEmpty|isNullOrBlank|hashCode|indexOf|compareTo|match|getBooleanExtra|getIntExtra|getLongExtra|getInt|getLong|getBoolean)$
+          - pattern-not-regex: (?i)\b[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted|column|projection)\w*\.contains\b
+        exact: true
+      - patterns:
+          - pattern: $OBJ.$SIZE
+          - metavariable-regex:
+              metavariable: $SIZE
+              regex: ^(size|length|count|indices|lastIndex)$
+      - pattern: TextUtils.isEmpty(...)
+      # Membership in an allowlist: the code after the test only sees a listed value.
+      - patterns:
+          - pattern-either:
+              - pattern: $LISTEDVALUE in $ALLOWSET
+              - pattern: $LISTEDVALUE !in $ALLOWSET
+              - pattern: $ALLOWSET.contains($LISTEDVALUE)
+              - pattern: $ALLOWSET.containsKey($LISTEDVALUE)
+          - metavariable-regex:
+              metavariable: $ALLOWSET
+              regex: (?i)^[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted|column|projection)\w*$
+          - focus-metavariable: $LISTEDVALUE
+        by-side-effect: true
+      - patterns:
+          - pattern-either:
+              - pattern: $RE.matches($CHECKEDVALUE)
+              - pattern: $RE.matchEntire($CHECKEDVALUE)
+              - pattern: $CHECKEDVALUE.matches($RE)
+              - pattern: TextUtils.isDigitsOnly($CHECKEDVALUE)
+          - focus-metavariable: $CHECKEDVALUE
+        by-side-effect: true
+      # A validation helper called on the clause: what follows only sees a
+      # clause it accepted.
+      - patterns:
+          - pattern-either:
+              - pattern: $VALIDATE($CHECKEDVALUE, ...)
+              - pattern: $VOBJ.$VALIDATE($CHECKEDVALUE, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(verify|validate|sanitize|check|enforce|assert|ensure|require|isValid|isSafe|isAllowed)\w*$
+          - focus-metavariable: $CHECKEDVALUE
+        by-side-effect: true
+      # A lookup in a constant map returns a value the code chose, whatever the key.
+      - patterns:
+          - pattern-either:
+              - pattern: $CONSTMAP.get(...)
+              - pattern: $CONSTMAP[...]
+              - pattern: $CONSTMAP.getValue(...)
+          - metavariable-regex:
+              metavariable: $CONSTMAP
+              regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.rawQuery($Q, ...)
+              - pattern: $DB?.rawQuery($Q, ...)
+              - pattern: $DB.rawQueryWithFactory($F, $Q, ...)
+              - pattern: $DB.execSQL($Q, ...)
+              - pattern: $DB?.execSQL($Q, ...)
+              - pattern: $DB.execPerConnectionSQL($Q, ...)
+              - pattern: $DB.compileStatement($Q)
+              - pattern: $DB?.compileStatement($Q)
+              - pattern: SimpleSQLiteQuery($Q, ...)
+              - pattern: DatabaseUtils.longForQuery($D0, $Q, ...)
+              - pattern: DatabaseUtils.stringForQuery($D0, $Q, ...)
+              - pattern: DatabaseUtils.queryNumEntries($D0, $T0, $Q, ...)
+              - pattern: $QB.appendWhere($Q)
+              - pattern: $QB.appendWhereStandalone($Q)
+          - focus-metavariable: $Q
+      # query(table, columns, selection, selectionArgs, groupBy, having,
+      # orderBy[, limit]) of SQLiteDatabase and query(db, projection,
+      # selection, selectionArgs, groupBy, having, sortOrder[, limit]) of
+      # SQLiteQueryBuilder: every clause but the bound values is SQL text.
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($T, $COLS, $Q, $ARGS, $G, $H, $O)
+              - pattern: $DB.query($T, $COLS, $Q, $ARGS, $G, $H, $O, $L)
+              - pattern: $DB.query($T, $Q, $S, $ARGS, $G, $H, $O)
+              - pattern: $DB.query($T, $Q, $S, $ARGS, $G, $H, $O, $L)
+              - pattern: $DB.query($T, $COLS, $S, $ARGS, $Q, $H, $O)
+              - pattern: $DB.query($T, $COLS, $S, $ARGS, $G, $Q, $O)
+              - pattern: $DB.query($T, $COLS, $S, $ARGS, $G, $H, $Q)
+              - pattern: $DB.query($T, $COLS, $S, $ARGS, $G, $H, $Q, $L)
+              - pattern: $DB.query($T, $COLS, $S, $ARGS, $G, $H, $O, $Q)
+              - pattern: $DB?.query($T, $COLS, $Q, $ARGS, $G, $H, $O)
+              - pattern: $DB?.query($T, $COLS, $S, $ARGS, $G, $H, $Q)
+              - pattern: $DB.query(true, $T, $COLS, $Q, $ARGS, $G, $H, $O, $L)
+              - pattern: $DB.query(false, $T, $COLS, $Q, $ARGS, $G, $H, $O, $L)
+              - pattern: $DB.query(true, $T, $COLS, $S, $ARGS, $G, $H, $Q, $L)
+              - pattern: $DB.query(false, $T, $COLS, $S, $ARGS, $G, $H, $Q, $L)
+          # Only in a file that imports the Android database classes (the
+          # names query, update and delete are common elsewhere).
+          - pattern-either:
+              - pattern-inside: |
+                  import android.database.$PKGB
+                  ...
+              - pattern-inside: |
+                  import android.database.*
+                  ...
+              - pattern-inside: |
+                  import android.database.sqlite.*
+                  ...
+              - pattern-inside: |
+                  import android.content.ContentValues
+                  ...
+              - pattern-inside: |
+                  import android.content.ContentProvider
+                  ...
+              - pattern-inside: |
+                  import android.content.*
+                  ...
+              - pattern-inside: |
+                  import androidx.sqlite.$PKGA.$PKGB
+                  ...
+              - pattern-inside: |
+                  import net.sqlcipher.$PKGA.$PKGB
+                  ...
+              - pattern-inside: |
+                  import net.zetetic.$PKGA.$PKGB
+                  ...
+          - pattern-not-inside: |
+              $DB.setStrict(true)
+              ...
+          - pattern-not-inside: |
+              $DB.isStrict = true
+              ...
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.update($T, $VALUES, $Q, $ARGS)
+              - pattern: $DB?.update($T, $VALUES, $Q, $ARGS)
+              - pattern: $DB.updateWithOnConflict($T, $VALUES, $Q, $ARGS, $ALGO)
+              - pattern: $DB.delete($T, $Q, $ARGS)
+              - pattern: $DB?.delete($T, $Q, $ARGS)
+          # ContentResolver and ContentProviderClient have the same shape but
+          # hand the clause to another provider.
+          - metavariable-regex:
+              metavariable: $DB
+              regex: (?i)^(?!.*(resolver|provider|client|dao|repo))
+          # Only in a file that imports the Android database classes (the
+          # names query, update and delete are common elsewhere).
+          - pattern-either:
+              - pattern-inside: |
+                  import android.database.$PKGB
+                  ...
+              - pattern-inside: |
+                  import android.database.*
+                  ...
+              - pattern-inside: |
+                  import android.database.sqlite.*
+                  ...
+              - pattern-inside: |
+                  import android.content.ContentValues
+                  ...
+              - pattern-inside: |
+                  import android.content.ContentProvider
+                  ...
+              - pattern-inside: |
+                  import android.content.*
+                  ...
+              - pattern-inside: |
+                  import androidx.sqlite.$PKGA.$PKGB
+                  ...
+              - pattern-inside: |
+                  import net.sqlcipher.$PKGA.$PKGB
+                  ...
+              - pattern-inside: |
+                  import net.zetetic.$PKGA.$PKGB
+                  ...
+          - pattern-not-inside: |
+              $DB.setStrict(true)
+              ...
+          - pattern-not-inside: |
+              $DB.isStrict = true
+              ...
+          - focus-metavariable: $Q
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.5"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html
+        - https://developer.android.com/privacy-and-security/risks/sql-injection
+        - https://developer.android.com/reference/android/database/sqlite/SQLiteQueryBuilder#setStrict(boolean)
+      technology: [android, sqlite]

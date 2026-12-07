@@ -64,7 +64,7 @@ class SecurityModule {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_jackson_unsafe_default_typing {
+class Extra_java_jackson_unsafe_default_typing {
     void mappers(com.fasterxml.jackson.databind.ObjectMapper m) {
         // ruleid: java-jackson-unsafe-default-typing
         m.activateDefaultTyping(LaissezFaireSubTypeValidator.instance, ObjectMapper.DefaultTyping.NON_FINAL);

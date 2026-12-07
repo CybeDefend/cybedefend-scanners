@@ -36,7 +36,7 @@ class Viewer2 {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_android_webview_file_access {
+class Extra_java_android_webview_file_access {
 
     void settings(android.webkit.WebView webView) {
         // ruleid: java-android-webview-file-access

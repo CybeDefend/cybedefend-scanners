@@ -106,7 +106,7 @@ fun Application.templates() {
 
 // --- Adversarial cases ---
 @RestController
-class Round5Templates(private val configuration: Configuration) {
+class ExtraTemplates(private val configuration: Configuration) {
     @PostMapping("/r5/preview")
     fun preview(@RequestBody body: String): String {
         // ruleid: kotlin-template-injection

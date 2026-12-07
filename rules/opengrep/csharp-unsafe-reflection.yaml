@@ -106,7 +106,7 @@ rules:
                   - pattern: (HttpRequestData $REQ).$PROP
               - metavariable-regex:
                   metavariable: $PROP
-                  regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Url|Files)$
+                  regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Url|Files|Params|RawUrl|UrlReferrer|UserAgent|ServerVariables|InputStream)$
           - patterns:
               - pattern-either:
                   - pattern: (HttpRequest $REQ).$READ(...)
@@ -277,7 +277,9 @@ rules:
               - pattern: typeof($C).InvokeMember($NAME, ...)
           - focus-metavariable: $NAME
       - patterns:
-          - pattern: Activator.CreateInstance("...", $NAME, ...)
+          - pattern-either:
+              - pattern: Activator.CreateInstance("...", $NAME, ...)
+              - pattern: Activator.CreateInstance(null, $NAME, ...)
           - focus-metavariable: $NAME
     metadata:
       cwe:

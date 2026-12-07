@@ -52,7 +52,7 @@ class FeedImporter
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5RenderProbeController < ApplicationController
+class ExtraRenderProbeController < ApplicationController
   PAGES = %w[about terms].freeze
 
   def a

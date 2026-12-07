@@ -64,7 +64,7 @@ public class Deployer {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_ssh_insecure_host_key {
+class Extra_java_ssh_insecure_host_key {
     void clients(java.util.Properties cfg, net.schmizz.sshj.SSHClient client) {
         // ruleid: java-ssh-insecure-host-key
         cfg.put("StrictHostKeyChecking", "no");

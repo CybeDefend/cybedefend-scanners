@@ -43,7 +43,7 @@ object Ivs {
 }
 
 // --- Adversarial cases ---
-object Round5Iv {
+object ExtraIv {
   def fresh(key: SecretKey): Cipher = {
     val iv = new Array[Byte](12)
     new SecureRandom().nextBytes(iv)

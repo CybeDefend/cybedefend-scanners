@@ -59,7 +59,7 @@ object Keys {
 }
 
 // --- Adversarial cases ---
-object Round5CryptoKeys {
+object ExtraCryptoKeys {
   // ok: scala-hardcoded-crypto-key
   def fromEnvironment = new SecretKeySpec(Base64.getDecoder.decode(sys.env("DATA_KEY")), "AES")
 

@@ -191,7 +191,7 @@ module API
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5CodeProbeController < ApplicationController
+class ExtraCodeProbeController < ApplicationController
   HANDLERS = %w[export import].freeze
 
   def a
@@ -257,7 +257,7 @@ end
 
 # The event name is checked (as a symbol) against the object's own list
 # of events in the same method.
-class Round5EventsController < ApplicationController
+class ExtraEventsController < ApplicationController
   def fire
     action = "#{params[:e]}!"
     if @order.state_events.include?(params[:e].to_sym) && @order.send(action)

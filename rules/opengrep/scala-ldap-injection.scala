@@ -78,7 +78,7 @@ class DirectoryController @Inject() (cc: ControllerComponents, ctx: DirContext) 
 }
 
 // --- Adversarial cases ---
-class Round5DirectoryController @Inject() (cc: ControllerComponents, ctx: DirContext) extends AbstractController(cc) {
+class ExtraDirectoryController @Inject() (cc: ControllerComponents, ctx: DirContext) extends AbstractController(cc) {
   def bind(username: String) = Action { request =>
     val env = new java.util.Hashtable[String, String]()
     // ruleid: scala-ldap-injection

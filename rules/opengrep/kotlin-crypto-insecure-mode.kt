@@ -19,7 +19,7 @@ fun modes() {
 }
 
 // --- Adversarial cases ---
-object Round5Modes {
+object ExtraModes {
     private const val TRANSFORMATION = "AES/ECB/PKCS5Padding"
 
     fun constantName(): Cipher {

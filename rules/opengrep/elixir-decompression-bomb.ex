@@ -80,7 +80,7 @@ defmodule MyAppWeb.UploadController do
 end
 
 # Adversarial cases (evasions and their safe twins).
-defmodule Round5DecompressionBomb.Crypto do
+defmodule ExtraDecompressionBomb.Crypto do
   @secret "hardcoded-signing-secret-value-123"
 
   def ciphers(key, iv, data) do

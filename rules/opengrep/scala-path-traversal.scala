@@ -148,7 +148,7 @@ class FileServlet extends ScalatraServlet {
 
 // --- Adversarial cases ---
 
-class Round5FileController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraFileController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
   private val baseDir = new File("/var/app/files")
 
   def parent(dir: String) = Action { request =>

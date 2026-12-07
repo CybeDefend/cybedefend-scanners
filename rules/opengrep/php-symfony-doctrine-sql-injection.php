@@ -106,3 +106,37 @@ class Adv5SymfonyController extends AbstractController
     // ruleid: php-symfony-doctrine-sql-injection
     $qb->orderBy('u.' . $request->query->get('sort'), 'ASC'); }
 }
+
+// ---- Native queries and interpolated strings ----
+class ReportController extends AbstractController
+{
+  function nativeConcat(Request $request, EntityManagerInterface $em, $rsm) {
+    // ruleid: php-symfony-doctrine-sql-injection
+    return $em->createNativeQuery('SELECT * FROM report WHERE owner = ' . $request->query->get('owner'), $rsm)->getResult(); }
+  function nativeBound(Request $request, EntityManagerInterface $em, $rsm) {
+    // ok: php-symfony-doctrine-sql-injection
+    return $em->createNativeQuery('SELECT * FROM report WHERE owner = ?', $rsm)->setParameter(1, $request->query->get('owner'))->getResult(); }
+  function interpolated(Request $request, Connection $conn) {
+    $kind = $request->query->get('kind');
+    // ruleid: php-symfony-doctrine-sql-injection
+    return $conn->executeQuery("SELECT * FROM report WHERE kind = '$kind'"); }
+  function interpolatedBraces(Request $request, Connection $conn) {
+    $kind = $request->request->get('kind');
+    // ruleid: php-symfony-doctrine-sql-injection
+    return $conn->executeStatement("DELETE FROM report WHERE kind = '{$kind}'"); }
+  function interpolatedNumber(Request $request, Connection $conn) {
+    $id = (int) $request->query->get('id');
+    // ok: php-symfony-doctrine-sql-injection
+    return $conn->executeQuery("SELECT * FROM report WHERE id = $id"); }
+  function builderInterpolated(Request $request, EntityManagerInterface $em) {
+    $v = $request->query->get('v');
+    $qb = $em->createQueryBuilder();
+    // ruleid: php-symfony-doctrine-sql-injection
+    $qb->select('r')->from('App\\Entity\\Report', 'r')->where("r.owner = $v");
+    return $qb->getQuery()->getResult(); }
+  function builderBound(Request $request, EntityManagerInterface $em) {
+    $qb = $em->createQueryBuilder();
+    // ok: php-symfony-doctrine-sql-injection
+    $qb->select('r')->from('App\\Entity\\Report', 'r')->where('r.owner = :v')->setParameter('v', $request->query->get('v'));
+    return $qb->getQuery()->getResult(); }
+}

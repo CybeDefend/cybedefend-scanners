@@ -186,7 +186,7 @@ object Http4sService {
 
 // --- Adversarial cases ---
 
-class Round5SqlController @Inject() (cc: ControllerComponents, conn: Connection, db: Database, jdbcTemplate: JdbcTemplate)
+class ExtraSqlController @Inject() (cc: ControllerComponents, conn: Connection, db: Database, jdbcTemplate: JdbcTemplate)
     extends AbstractController(cc) {
 
   def conditions(name: String, city: Option[String]) = Action { request =>

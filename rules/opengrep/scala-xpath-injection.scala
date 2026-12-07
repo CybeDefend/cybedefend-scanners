@@ -75,7 +75,7 @@ class CatalogController @Inject() (cc: ControllerComponents, doc: Document) exte
 }
 
 // --- Adversarial cases ---
-class Round5XPathController @Inject() (cc: ControllerComponents, doc: Document) extends AbstractController(cc) {
+class ExtraXPathController @Inject() (cc: ControllerComponents, doc: Document) extends AbstractController(cc) {
   def role(user: String) = Action { request =>
     val xpath = XPathFactory.newInstance().newXPath()
     // ruleid: scala-xpath-injection

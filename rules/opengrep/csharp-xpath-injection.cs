@@ -76,3 +76,25 @@ public class Adv5XpathInjectionController : Controller
     var expr = XPathExpression.Compile("//user[name='" + name + "']"); return Ok(doc.CreateNavigator().Select(expr)); }
   // regex
 }
+
+// ---- Classic ASP.NET handler: typed request, XML-escaped values ----
+public class LegacyDirectoryHandler
+{
+  public void Lookup(HttpRequest req, HttpResponse resp, XPathNavigator nav) {
+    string name = req.Params.Get("name");
+    // ruleid: csharp-xpath-injection
+    var hit = nav.Evaluate("//users/user[name/text()='" + name + "']/secret/text()");
+  }
+  public void LookupEscaped(HttpRequest req, HttpResponse resp, XPathNavigator nav) {
+    // both quote characters become entities, the literal cannot be closed
+    string name = System.Security.SecurityElement.Escape(req.Params.Get("name"));
+    // ok: csharp-xpath-injection
+    var hit = nav.Evaluate("//users/user[name/text()='" + name + "']/secret/text()");
+  }
+  public void LookupReplaced(HttpRequest req, HttpResponse resp, XPathNavigator nav) {
+    // removing one quote character leaves the other
+    string name = req.QueryString["name"].Replace("'", "");
+    // ruleid: csharp-xpath-injection
+    var hit = nav.Evaluate("//users/user[name/text()=\"" + name + "\"]/secret/text()");
+  }
+}

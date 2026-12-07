@@ -344,3 +344,22 @@ public class Adv5OpenRedirectBController : Controller
     // ruleid: csharp-open-redirect
     return Redirect(returnUrl); }
 }
+
+// ---- Classic ASP.NET handler: the response is a typed parameter ----
+public class LegacyRedirectHandler
+{
+  public void Go(HttpRequest req, HttpResponse resp) {
+    string next = req.Params.Get("next");
+    // ruleid: csharp-open-redirect
+    resp.Redirect(next);
+  }
+  public void GoHome(HttpRequest req, HttpResponse resp) {
+    // ok: csharp-open-redirect
+    resp.Redirect("/home?from=" + System.Uri.EscapeDataString(req.Params.Get("from")));
+  }
+  public void Forward(HttpRequest req, Router router) {
+    // a Redirect method on an unrelated object
+    // ok: csharp-open-redirect
+    router.Redirect(req.Params.Get("next"));
+  }
+}

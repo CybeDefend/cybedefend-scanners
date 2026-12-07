@@ -26,7 +26,7 @@ fun ciphers(key: ByteArray) {
 }
 
 // --- Adversarial cases ---
-object Round5Ciphers {
+object ExtraCiphers {
     private const val LEGACY = "DES/CBC/PKCS5Padding"
 
     fun constantName(key: SecretKey): Cipher {

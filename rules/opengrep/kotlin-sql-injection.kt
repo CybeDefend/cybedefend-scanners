@@ -234,7 +234,7 @@ class OutgoingCall(val label: String)
 // --- Adversarial cases ---
 
 @RestController
-class Round5Sql(
+class ExtraSql(
     private val jdbcTemplate: JdbcTemplate,
     private val named: NamedParameterJdbcTemplate,
     private val databaseClient: DatabaseClient,
@@ -407,7 +407,7 @@ class Round5Sql(
     }
 }
 
-class Round5Android(private val db: SQLiteDatabase) {
+class ExtraAndroid(private val db: SQLiteDatabase) {
     fun find(intent: Intent): Cursor {
         val name = intent.getStringExtra("name")
         // todoruleid: kotlin-sql-injection
@@ -416,7 +416,7 @@ class Round5Android(private val db: SQLiteDatabase) {
 }
 
 @RestController
-class Round5SqlAllowlist(private val jdbcTemplate: JdbcTemplate) {
+class ExtraSqlAllowlist(private val jdbcTemplate: JdbcTemplate) {
     @GetMapping("/r5/ok-contains")
     fun sortContains(@RequestParam sort: String): Any {
         if (!allowedSorts.contains(sort)) throw IllegalArgumentException("bad sort")

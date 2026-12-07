@@ -125,7 +125,7 @@ fun zeroProperty(): GCMParameterSpec {
 }
 
 // --- Adversarial cases ---
-object Round5Iv {
+object ExtraIv {
     fun zeroArray(key: SecretKey): Cipher {
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
         // ruleid: kotlin-crypto-static-iv

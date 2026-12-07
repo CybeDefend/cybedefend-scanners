@@ -115,7 +115,7 @@ fun vertx(ctx: RoutingContext) {
 }
 
 // --- Adversarial cases ---
-class Round5Cors {
+class ExtraCors {
     fun reflected(request: HttpServletRequest, response: HttpServletResponse) {
         val origin = request.getHeader("Origin")
         // ruleid: kotlin-cors-origin-reflection

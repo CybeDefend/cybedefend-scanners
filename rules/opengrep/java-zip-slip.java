@@ -142,7 +142,7 @@ public class Extractor {
 }
 
 // Fully qualified java.util.zip / java.io names.
-class Round5_java_zip_slip {
+class Extra_java_zip_slip {
     public void fqn(java.util.zip.ZipInputStream zis, java.io.File dest) throws Exception {
         java.util.zip.ZipEntry entry;
         while ((entry = zis.getNextEntry()) != null) {

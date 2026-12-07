@@ -143,3 +143,16 @@ public class Adv5UnsafeReflectionXmlController : Controller
     }
     return Ok(); }
 }
+
+public class LegacyPluginHandler
+{
+  public void Load(HttpRequest req, HttpResponse resp) {
+    // a null assembly name: the type name alone selects the class
+    // ruleid: csharp-unsafe-reflection
+    var handle = Activator.CreateInstance(null, req.QueryString["type"]);
+  }
+  public void LoadFixed(HttpRequest req, HttpResponse resp) {
+    // ok: csharp-unsafe-reflection
+    var handle = Activator.CreateInstance(null, "Samples.Plugins.Default");
+  }
+}

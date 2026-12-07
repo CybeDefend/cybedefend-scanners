@@ -88,7 +88,7 @@ class PinningTrustManager implements X509TrustManager {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_tls_trust_all_certificates {
+class Extra_java_tls_trust_all_certificates {
     void builders(org.apache.http.ssl.SSLContextBuilder b, java.security.KeyStore pinned) throws Exception {
         // ruleid: java-tls-trust-all-certificates
         b.loadTrustMaterial(null, new org.apache.http.conn.ssl.TrustAllStrategy());

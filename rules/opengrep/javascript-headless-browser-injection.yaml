@@ -108,35 +108,63 @@ rules:
       # GraphQL resolvers that destructure their arguments: (_, { id }, ctx).
       - patterns:
           # (root, { name }) is also the shape of ordinary helpers: without an
-          # underscore parent, a context or info parameter must follow.
+          # underscore parent, a context or info parameter must follow. The
+          # parameter names are written out (not matched by a regex) so that the
+          # engine can still skip files that hold none of the sink names.
           - pattern-either:
+              - pattern: |
+                  function $F(_, {..., $A, ...}, ...) { ... }
+              - pattern: |
+                  function $F(_, {..., $A, ...}: $TY, ...) { ... }
+              - pattern: |
+                  function $F(__, {..., $A, ...}, ...) { ... }
+              - pattern: |
+                  function $F(__, {..., $A, ...}: $TY, ...) { ... }
+              - pattern: |
+                  function $F(_parent, {..., $A, ...}, ...) { ... }
+              - pattern: |
+                  function $F(_parent, {..., $A, ...}: $TY, ...) { ... }
+              - pattern: |
+                  function $F(_root, {..., $A, ...}, ...) { ... }
+              - pattern: |
+                  function $F(_root, {..., $A, ...}: $TY, ...) { ... }
+              - pattern: |
+                  function $F(_source, {..., $A, ...}, ...) { ... }
+              - pattern: |
+                  function $F(_source, {..., $A, ...}: $TY, ...) { ... }
+              - pattern: |
+                  function $F(_obj, {..., $A, ...}, ...) { ... }
+              - pattern: |
+                  function $F(_obj, {..., $A, ...}: $TY, ...) { ... }
               - patterns:
                   - pattern-either:
                       - pattern: |
-                          function $F($PARENT, {..., $A, ...}, ...) { ... }
+                          function $F(parent, {..., $A, ...}, $GQLCTX, ...) { ... }
                       - pattern: |
-                          function $F($PARENT, {..., $A, ...}: $TY, ...) { ... }
-                  - metavariable-regex:
-                      metavariable: $PARENT
-                      regex: ^(_|__|_parent|_root|_source|_obj)$
-              - patterns:
-                  - pattern-either:
+                          function $F(parent, {..., $A, ...}: $TY, $GQLCTX, ...) { ... }
                       - pattern: |
-                          function $F($PARENT, {..., $A, ...}, $GQLCTX, ...) { ... }
+                          function $F(root, {..., $A, ...}, $GQLCTX, ...) { ... }
                       - pattern: |
-                          function $F($PARENT, {..., $A, ...}: $TY, $GQLCTX, ...) { ... }
-                  - metavariable-regex:
-                      metavariable: $PARENT
-                      regex: ^(parent|root|obj|source)$
+                          function $F(root, {..., $A, ...}: $TY, $GQLCTX, ...) { ... }
+                      - pattern: |
+                          function $F(obj, {..., $A, ...}, $GQLCTX, ...) { ... }
+                      - pattern: |
+                          function $F(obj, {..., $A, ...}: $TY, $GQLCTX, ...) { ... }
+                      - pattern: |
+                          function $F(source, {..., $A, ...}, $GQLCTX, ...) { ... }
+                      - pattern: |
+                          function $F(source, {..., $A, ...}: $TY, $GQLCTX, ...) { ... }
                   - metavariable-regex:
                       metavariable: $GQLCTX
                       regex: ^(ctx|context|_ctx|_context|contextValue)$
-              - patterns:
-                  - pattern: |
-                      function $F($PARENT, {..., $A, ...}, {...}, ...) { ... }
-                  - metavariable-regex:
-                      metavariable: $PARENT
-                      regex: ^(parent|root|obj|source)$
+              - pattern: |
+                  function $F(parent, {..., $A, ...}, {...}, ...) { ... }
+              - pattern: |
+                  function $F(root, {..., $A, ...}, {...}, ...) { ... }
+              - pattern: |
+                  function $F(obj, {..., $A, ...}, {...}, ...) { ... }
+              - pattern: |
+                  function $F(source, {..., $A, ...}, {...}, ...) { ... }
           - focus-metavariable: $A
       # Next.js Server Actions: every exported function of a "use server"
       # file is a public endpoint, its arguments come from the client.

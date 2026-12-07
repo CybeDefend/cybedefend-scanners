@@ -253,7 +253,7 @@ class FormatsController < ApplicationController
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5CmdProbeController < ApplicationController
+class ExtraCmdProbeController < ApplicationController
   TOOLS = { "disk" => "df -h", "mem" => "free -m" }.freeze
 
   def a
@@ -357,7 +357,7 @@ class Round5CmdProbeController < ApplicationController
 end
 
 # The upload object reaches a model; its client-chosen name is request text.
-class Round5Attachment < ApplicationRecord
+class ExtraAttachment < ApplicationRecord
   def self.store(file, dir)
     target = "#{dir}/#{file.original_filename}"
     # ruleid: ruby-command-injection

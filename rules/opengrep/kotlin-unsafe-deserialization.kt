@@ -199,7 +199,7 @@ class OutgoingCall(val label: String)
 // --- Adversarial cases ---
 
 @RestController
-class Round5Deserialize {
+class ExtraDeserialize {
     @PostMapping("/r5/fq")
     fun fullyQualified(request: HttpServletRequest): Any {
         // ruleid: kotlin-unsafe-deserialization

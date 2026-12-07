@@ -330,3 +330,77 @@ func r5ListDir(w http.ResponseWriter, r *http.Request) {
 	entries, _ := os.ReadDir(filepath.Join(baseDir, r.URL.Query().Get("dir")))
 	_ = entries
 }
+
+type pendingUpload struct {
+	path string
+	done bool
+}
+
+type uploadService struct{}
+
+func (s *uploadService) startChunkedUpload(r *http.Request, label string) (string, *pendingUpload, error) {
+	f, err := os.CreateTemp("", "chunk-*")
+	if err != nil {
+		return "", nil, err
+	}
+	defer f.Close()
+	return "id", &pendingUpload{path: f.Name()}, nil
+}
+
+func (s *uploadService) lookupByName(name string) (*pendingUpload, error) {
+	return &pendingUpload{path: filepath.Join(uploadDir, name)}, nil
+}
+
+func (s *uploadService) finish(w http.ResponseWriter, r *http.Request) {
+	// the helper receives the request but returns an object whose path it generated
+	_, up, err := s.startChunkedUpload(r, r.FormValue("label"))
+	if err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	os.Remove(up.path)
+}
+
+func (s *uploadService) finishByName(w http.ResponseWriter, r *http.Request) {
+	// a lookup helper is not a creation helper: the path may come from the request
+	up, err := s.lookupByName(r.FormValue("name"))
+	if err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.Remove(up.path)
+}
+
+func spoolBody(w http.ResponseWriter, r *http.Request) {
+	// the pattern comes from the request, the generated name does not leave the directory
+	f, err := os.CreateTemp(uploadDir, "spool-*"+filepath.Ext(r.FormValue("name")))
+	if err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	defer os.Remove(f.Name())
+	dir, _ := os.MkdirTemp("", "job-"+r.FormValue("job"))
+	// ok: go-path-traversal
+	defer os.RemoveAll(dir)
+	tmp, _ := newTempFile(r.FormValue("kind"))
+	// ok: go-path-traversal
+	os.Remove(tmp)
+}
+
+func spoolNamed(w http.ResponseWriter, r *http.Request) {
+	// a fixed temporary directory joined with a request name is still a traversal
+	p := filepath.Join(os.TempDir(), r.FormValue("name"))
+	// ruleid: go-path-traversal
+	os.Remove(p)
+	q := tempPathFor(r.FormValue("name"))
+	// ruleid: go-path-traversal
+	os.Remove(q)
+}
+
+// An application's own handler context is not a known request source: what its accessors
+// return depends on the application.
+func attachmentByName(ctx *appctx.Context) {
+	// ok: go-path-traversal
+	data, _ := os.ReadFile(filepath.Join(uploadDir, ctx.PathParam("name")))
+	ctx.Write(data)
+}

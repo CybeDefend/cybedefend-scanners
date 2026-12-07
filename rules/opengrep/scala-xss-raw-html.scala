@@ -108,7 +108,7 @@ class LegacyServlet extends javax.servlet.http.HttpServlet {
 
 // --- Adversarial cases ---
 
-class Round5HtmlController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+class ExtraHtmlController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
 
   def optionMap = Action { implicit request =>
     val result = request.getQueryString("q").map { text =>

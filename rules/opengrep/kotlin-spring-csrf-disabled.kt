@@ -62,7 +62,7 @@ class SecurityConfig {
 
 // --- Adversarial cases ---
 @Configuration
-class Round5Security {
+class ExtraSecurity {
     @Bean
     fun methodReference(http: HttpSecurity): SecurityFilterChain {
         // ruleid: kotlin-spring-csrf-disabled

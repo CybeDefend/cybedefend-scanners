@@ -73,7 +73,7 @@ class TokenCipher(private val configuredKey: String) {
 }
 
 // --- Adversarial cases ---
-object Round5CryptoKeys {
+object ExtraCryptoKeys {
     fun fromKeyStore(alias: String): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         // ok: kotlin-hardcoded-crypto-key

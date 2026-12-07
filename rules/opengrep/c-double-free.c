@@ -355,3 +355,30 @@ int project_fatal_helper(struct buf *b, const char *remote) {
     free(name);
     return 0;
 }
+
+struct tree_node { struct tree_node *next; };
+void unlink_node(struct tree_node *n);
+void release_node(struct tree_node *n);
+
+/* "delete" is a plain variable name in C. */
+void prune(struct tree_node *root) {
+    struct tree_node *cur, *delete;
+    // ok: c-double-free
+    delete = NULL;
+    cur = root;
+    while (cur != NULL) {
+        if (delete != NULL) {
+            unlink_node(delete);
+            release_node(delete);
+            delete = NULL;
+        }
+        if (cur->next == NULL)
+            delete = cur;
+        cur = cur->next;
+    }
+    if (delete != NULL) {
+        unlink_node(delete);
+        release_node(delete);
+        delete = NULL;
+    }
+}

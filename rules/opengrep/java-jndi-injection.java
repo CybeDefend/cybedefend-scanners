@@ -96,7 +96,7 @@ public class JndiController {
 }
 
 // Fully qualified JNDI types and names taken from a fixed namespace.
-class Round5_java_jndi_injection {
+class Extra_java_jndi_injection {
     public Object fqn(javax.servlet.http.HttpServletRequest request) throws Exception {
         javax.naming.Context ctx = new javax.naming.InitialContext();
         // ruleid: java-jndi-injection

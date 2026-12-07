@@ -90,7 +90,7 @@ public class WebhookController {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_timing_unsafe_secret_comparison {
+class Extra_java_timing_unsafe_secret_comparison {
     boolean checks(javax.servlet.http.HttpServletRequest req, String expectedSignature, String apiKey) {
         // ruleid: java-timing-unsafe-secret-comparison
         boolean a = expectedSignature.equals(req.getHeader("X-Signature"));

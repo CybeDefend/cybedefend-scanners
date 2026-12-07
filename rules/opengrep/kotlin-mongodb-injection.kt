@@ -121,7 +121,7 @@ interface UserRepository { fun find(id: String): User? }
 
 // --- Adversarial cases ---
 @RestController
-class Round5Mongo(private val collection: MongoCollection<Document>) {
+class ExtraMongo(private val collection: MongoCollection<Document>) {
     @GetMapping("/r5/where")
     fun whereClause(@RequestParam name: String): Any =
         // ruleid: kotlin-mongodb-injection

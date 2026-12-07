@@ -81,7 +81,7 @@ public class PasswordHashing {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_weak_password_hash {
+class Extra_java_weak_password_hash {
     String hashes(String password, byte[] salt) throws Exception {
         java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
         // ruleid: java-weak-password-hash

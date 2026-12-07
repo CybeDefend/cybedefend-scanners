@@ -52,7 +52,7 @@ class Permissions {
 }
 
 // --- Adversarial cases ---
-object Round5Permissions {
+object ExtraPermissions {
     fun ownerOnly(path: Path) {
         // ok: kotlin-world-writable-file
         Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))

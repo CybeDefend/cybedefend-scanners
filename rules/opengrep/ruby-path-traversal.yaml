@@ -203,6 +203,39 @@ rules:
               metavariable: $PRED
               regex: ^(?!(exist|exists|file|directory|readable|writable|executable|symlink|absolute_path|start_with|end_with|match|present|blank|nil|empty|any|valid_encoding|ascii_only)\?$)\w+\?$
           - pattern: params[$KEY][$SUB]
+      # The same anchored-regex validation applied to params[:key] itself
+      # (return head(:bad_request) unless params[:name].match?(/\A[\w-]+\z/)):
+      # every read of that key in the method is the validated value.
+      - patterns:
+          - pattern: params[$KEY]
+          - pattern-either:
+              - pattern-inside: |
+                  def $FN(...)
+                    ...
+                    <... params[$KEY].match?($RE) ...>
+                    ...
+                  end
+              - pattern-inside: |
+                  def $FN(...)
+                    ...
+                    <... params[$KEY].match($RE) ...>
+                    ...
+                  end
+              - pattern-inside: |
+                  def $FN(...)
+                    ...
+                    <... params[$KEY] =~ $RE ...>
+                    ...
+                  end
+              - pattern-inside: |
+                  def $FN(...)
+                    ...
+                    <... params[$KEY] !~ $RE ...>
+                    ...
+                  end
+          - metavariable-regex:
+              metavariable: $RE
+              regex: ^(/|%r\{)\\A(?!.*(\.[*+]|\[\^)).*\\z(/|\})[a-z]*$
       - by-side-effect: true
         patterns:
           - pattern: $CHECKER.$VALIDATE($X, ...)

@@ -42,7 +42,7 @@ public class LoginManager {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_android_log_sensitive_data {
+class Extra_java_android_log_sensitive_data {
 
     void log(String password) {
         // ruleid: java-android-log-sensitive-data

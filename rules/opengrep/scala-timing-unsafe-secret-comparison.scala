@@ -57,7 +57,7 @@ class Webhooks(cc: ControllerComponents, apiKey: String) extends AbstractControl
 }
 
 // --- Adversarial cases ---
-object Round5Webhooks {
+object ExtraWebhooks {
   def constantTime(expectedSignature: Array[Byte], provided: Array[Byte]): Boolean =
     // ok: scala-timing-unsafe-secret-comparison
     MessageDigest.isEqual(expectedSignature, provided)

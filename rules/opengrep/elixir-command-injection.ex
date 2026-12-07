@@ -139,7 +139,7 @@ defmodule MyApp.ClausesCommandInjectionWorker do
   end
 end
 
-defmodule MyAppWeb.Round5CommandController do
+defmodule MyAppWeb.ExtraCommandController do
   use MyAppWeb, :controller
 
   def piped(conn, %{"host" => host}) do
@@ -167,9 +167,25 @@ defmodule MyAppWeb.Round5CommandController do
     text(conn, out)
   end
 
-  # Known limit: an allowlist written as a guard of the action is not seen.
+  # An allowlist written as a guard of the action.
   def guarded(conn, %{"tool" => tool}) when tool in ~w(ls df) do
-    # todook: elixir-command-injection
+    # ok: elixir-command-injection
+    {out, _} = System.cmd(tool, [])
+    text(conn, out)
+  end
+
+  def guarded_attr(conn, %{"tool" => tool, "arg" => arg}) when is_binary(arg) and tool in @tools do
+    # ok: elixir-command-injection
+    {out, _} = System.cmd(tool, [])
+    # The guard only allowlists tool: arg is still request text.
+    # ruleid: elixir-command-injection
+    {more, _} = System.cmd("sh", ["-c", "du " <> arg])
+    text(conn, out <> more)
+  end
+
+  # A guard on the type is not an allowlist.
+  def guarded_type(conn, %{"tool" => tool}) when is_binary(tool) do
+    # ruleid: elixir-command-injection
     {out, _} = System.cmd(tool, [])
     text(conn, out)
   end

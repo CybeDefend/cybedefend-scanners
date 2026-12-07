@@ -4,7 +4,7 @@ The rules the `opengrep` image bundles at `/opt/cybedefend-scanners/rules/opengr
 Every rule here is CybeDefend's own, written from the CWE it names, under
 Apache-2.0 (`metadata.license`); no third-party rule set is copied in.
 
-593 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby,
+602 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby,
 C and C++, Swift and Elixir.
 
 Rules that report a value from a request reaching a dangerous call run in
@@ -17,17 +17,16 @@ rules favour precision: each was run on real open-source applications and its
 false positives became `ok:` cases in its test file. The taint analysis stays
 within one function; a flow through another function is not reported.
 
-Some limits come from Opengrep's parsers rather than from the rules: Scala 3
-files written without braces are not parsed, the arguments of Rust macros
-(`format!`, `html!`) are not followed, C code in inactive `#if`/`#else`
-branches is analysed as if it ran, and very large Swift files can exceed the
-per-file timeout while they are parsed.
+ERB, EEx and HEEx templates are not parsed as Ruby or Elixir, so the three
+template rules (`ruby-rails-erb-*`, `elixir-phoenix-heex-raw-output`) read the
+template as text. What the rules do not see is listed under [Limits](#limits),
+and how they were measured under [How the rules were tested](#how-the-rules-were-tested).
 
 Go and Rust have no regular expression denial of service (ReDoS) rule: their
 standard regular expression engines run in linear time, so a crafted input
 cannot make a match backtrack.
 
-### Python (70)
+### Python (71)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -95,6 +94,7 @@ cannot make a match backtrack.
 | `python-flask-debug-true` | CWE-489, CWE-215 | 5.0 | pattern |
 | `python-torch-load-without-weights-only` | CWE-502 | 5.0 | pattern |
 | `python-cleartext-transport` | CWE-319, CWE-523 | 4.8 | pattern |
+| `python-yaml-full-loader` | CWE-502 | 4.5 | pattern |
 | `python-cookie-security-disabled` | CWE-614, CWE-1004 | 4.3 | pattern |
 | `python-csrf-protection-disabled` | CWE-352 | 4.3 | pattern |
 | `python-logging-sensitive-data` | CWE-532 | 4.3 | pattern |
@@ -168,7 +168,7 @@ cannot make a match backtrack.
 | `javascript-helmet-protection-disabled` | CWE-693, CWE-1021 | 3.7 | pattern |
 | `javascript-postmessage-wildcard-origin` | CWE-201 | 3.7 | pattern |
 
-### Java (64)
+### Java (65)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -198,6 +198,7 @@ cannot make a match backtrack.
 | `java-tls-hostname-verification-disabled` | CWE-297 | 7.4 | pattern |
 | `java-tls-trust-all-certificates` | CWE-295 | 7.4 | pattern |
 | `java-spring-cors-credentials-any-origin` | CWE-942, CWE-346 | 7.1 | pattern |
+| `java-android-sqlite-injection` | CWE-89 | 6.5 | taint |
 | `java-cors-origin-reflection` | CWE-942, CWE-346 | 6.5 | taint |
 | `java-host-header-link-poisoning` | CWE-640, CWE-644 | 6.5 | taint |
 | `java-jackson-unsafe-default-typing` | CWE-502 | 6.5 | pattern |
@@ -237,7 +238,7 @@ cannot make a match backtrack.
 | `java-weak-hash` | CWE-328 | 3.7 | pattern |
 | `java-weak-tls-protocol` | CWE-327 | 3.7 | pattern |
 
-### Kotlin (64)
+### Kotlin (65)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -268,6 +269,7 @@ cannot make a match backtrack.
 | `kotlin-tls-hostname-verification-disabled` | CWE-297 | 7.4 | pattern |
 | `kotlin-tls-trust-all-certificates` | CWE-295 | 7.4 | pattern |
 | `kotlin-spring-cors-credentials-any-origin` | CWE-942, CWE-346 | 7.1 | pattern |
+| `kotlin-android-sqlite-injection` | CWE-89 | 6.5 | taint |
 | `kotlin-cors-origin-reflection` | CWE-942, CWE-346 | 6.5 | taint |
 | `kotlin-host-header-link-poisoning` | CWE-640, CWE-644 | 6.5 | taint |
 | `kotlin-jackson-unsafe-default-typing` | CWE-502 | 6.5 | pattern |
@@ -348,7 +350,7 @@ cannot make a match backtrack.
 | `scala-regex-redos` | CWE-1333 | 3.7 | pattern |
 | `scala-weak-tls-protocol` | CWE-326, CWE-327 | 3.7 | pattern |
 
-### Go (43)
+### Go (44)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -358,6 +360,7 @@ cannot make a match backtrack.
 | `go-mcp-tool-command-injection` | CWE-78 | 9.0 | taint |
 | `go-mcp-tool-sql-injection` | CWE-89 | 8.8 | taint |
 | `go-sql-injection` | CWE-89 | 8.8 | taint |
+| `go-argument-injection` | CWE-88 | 8.1 | taint |
 | `go-jwt-none-algorithm` | CWE-347, CWE-327 | 8.1 | pattern |
 | `go-archive-zip-slip` | CWE-22 | 7.5 | taint |
 | `go-hardcoded-crypto-key` | CWE-321, CWE-798 | 7.5 | pattern |
@@ -540,7 +543,7 @@ cannot make a match backtrack.
 | `php-phpinfo-exposure` | CWE-200 | 3.7 | pattern |
 | `php-regex-redos` | CWE-1333 | 3.1 | pattern |
 
-### Ruby (40)
+### Ruby (42)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -560,6 +563,7 @@ cannot make a match backtrack.
 | `ruby-ssrf` | CWE-918 | 7.5 | taint |
 | `ruby-xpath-injection` | CWE-643 | 7.5 | taint |
 | `ruby-zip-slip` | CWE-22 | 7.5 | taint |
+| `ruby-rails-erb-reflected-xss` | CWE-79 | 7.1 | pattern |
 | `ruby-host-header-link-poisoning` | CWE-640, CWE-644 | 6.5 | taint |
 | `ruby-jwt-unverified-decode` | CWE-347 | 6.5 | pattern |
 | `ruby-rails-mass-assignment` | CWE-915 | 6.5 | taint |
@@ -573,6 +577,7 @@ cannot make a match backtrack.
 | `ruby-weak-password-hash` | CWE-916 | 5.9 | pattern |
 | `ruby-weak-tls-version` | CWE-326, CWE-327 | 5.9 | pattern |
 | `ruby-csv-formula-injection` | CWE-1236 | 5.4 | taint |
+| `ruby-rails-erb-unescaped-output` | CWE-79 | 5.4 | pattern |
 | `ruby-insecure-random-token` | CWE-338 | 5.3 | pattern |
 | `ruby-rails-detailed-exceptions` | CWE-209 | 5.3 | pattern |
 | `ruby-regex-injection` | CWE-1333 | 5.3 | taint |
@@ -585,7 +590,7 @@ cannot make a match backtrack.
 | `ruby-rails-force-ssl-disabled` | CWE-319 | 3.7 | pattern |
 | `ruby-regex-redos` | CWE-1333 | 2.2 | pattern |
 
-### C and C++ (29)
+### C and C++ (30)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -598,6 +603,7 @@ cannot make a match backtrack.
 | `c-path-traversal` | CWE-22 | 7.5 | taint |
 | `c-tls-verification-disabled` | CWE-295 | 7.4 | pattern |
 | `c-format-string-injection` | CWE-134 | 7.3 | taint |
+| `c-archive-extract-unsafe` | CWE-22, CWE-59 | 6.5 | taint |
 | `c-double-free` | CWE-415 | 6.5 | pattern |
 | `c-scanf-unbounded-string` | CWE-120, CWE-676 | 6.5 | pattern |
 | `c-use-after-free` | CWE-416 | 6.5 | pattern |
@@ -619,7 +625,7 @@ cannot make a match backtrack.
 | `c-memset-sensitive-dead-store` | CWE-14 | 3.7 | pattern |
 | `c-realloc-same-pointer` | CWE-401 | 3.3 | pattern |
 
-### Swift (28)
+### Swift (29)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -631,6 +637,7 @@ cannot make a match backtrack.
 | `swift-ssrf` | CWE-918 | 7.5 | taint |
 | `swift-tls-verification-disabled` | CWE-295 | 7.4 | pattern |
 | `swift-vapor-cors-credentials-any-origin` | CWE-942, CWE-346 | 7.1 | pattern |
+| `swift-archive-extract-path-traversal` | CWE-22 | 6.5 | taint |
 | `swift-weak-password-hash` | CWE-916, CWE-759 | 6.5 | pattern |
 | `swift-xml-external-entities` | CWE-611 | 6.5 | pattern |
 | `swift-open-redirect` | CWE-601 | 6.1 | taint |
@@ -652,7 +659,7 @@ cannot make a match backtrack.
 | `swift-uiwebview-usage` | CWE-477, CWE-749 | 3.7 | pattern |
 | `swift-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
 
-### Elixir (28)
+### Elixir (29)
 
 | Rule id | CWE | `security-severity` | Mode |
 |---|---|---|---|
@@ -677,6 +684,7 @@ cannot make a match backtrack.
 | `elixir-weak-cipher` | CWE-327 | 5.9 | pattern |
 | `elixir-weak-tls-version` | CWE-326, CWE-327 | 5.9 | pattern |
 | `elixir-csv-formula-injection` | CWE-1236 | 5.4 | taint |
+| `elixir-phoenix-heex-raw-output` | CWE-79 | 5.4 | pattern |
 | `elixir-insecure-random-token` | CWE-338, CWE-330 | 5.3 | pattern |
 | `elixir-regex-injection` | CWE-1333, CWE-625 | 5.3 | taint |
 | `elixir-cookie-security-disabled` | CWE-1004, CWE-614 | 4.3 | pattern |
@@ -684,6 +692,121 @@ cannot make a match backtrack.
 | `elixir-decompression-bomb` | CWE-409, CWE-400 | 3.7 | pattern |
 | `elixir-weak-hash-algorithm` | CWE-328, CWE-327 | 3.7 | pattern |
 | `elixir-regex-redos` | CWE-1333 | 3.1 | pattern |
+
+## Limits
+
+Read these before you rely on a clean scan.
+
+- **One function at a time.** The taint analysis does not leave the function
+  where the request value is read. A value handed to a helper, stored in a
+  field, returned by another method or read back from a database is not
+  followed. This is the main cause of missed vulnerabilities: on the public
+  CVEs we replayed, most misses were flows across functions or files (see the
+  table below). Opengrep's intra-file option (`--taint-intrafile`) was tried on
+  the Java and C rules and left off: it added three true findings on eight
+  Java repositories, but also two blocking false positives, one more timeout
+  and up to 25 % of scan time, and on C it changed no finding and added stack
+  overflows.
+- **Known request sources only.** A source is a request accessor of a
+  framework the rule names. A value that arrives through an application's own
+  context wrapper, a message queue, a file, an Android `Intent` (outside
+  `kotlin-command-injection` and the two `*-android-sqlite-injection` rules) or
+  an Electron IPC handler is not a source. A Symfony action's route argument
+  (`show(string $slug)`) is not one either.
+- **Logic flaws are out of reach.** Missing authorisation, broken access
+  control between tenants, business rules, race conditions and most
+  authentication mistakes have no syntactic shape a rule can match.
+- **Validation in another file.** A value checked by a model rule, a
+  middleware or a schema declared elsewhere is still reported, because the
+  check is not visible from the function.
+- **Parsers.** Scala 3 files written without braces are not parsed. The
+  arguments of Rust macros (`format!`, `html!`) are not followed. C macros are
+  not expanded, and code in inactive `#if`/`#else` branches is analysed as if
+  it ran. Very large Swift, Kotlin and TypeScript files can exceed the per-file
+  timeout, and a rule that times out on a file reports nothing for it.
+- **Templates.** ERB, EEx and HEEx are matched as text, inside one output tag.
+  HAML and Slim templates are not covered. The two non-blocking template rules
+  (`ruby-rails-erb-unescaped-output`, `elixir-phoenix-heex-raw-output`) point at
+  HTML marked as safe: on real applications most of their findings are HTML the
+  application rendered or sanitised itself, so they are a review list, not a
+  list of vulnerabilities.
+- **Rules below 7 are prompts for a review.** Rules that cannot tell from the
+  code whether the pattern is exploitable (a flag that is absent, a name
+  heuristic, a library version that is not visible, as for
+  `python-yaml-full-loader`) stay below the blocking threshold on purpose.
+- **Synthetic benchmarks overstate false positives.** Benchmarks such as the
+  OWASP Benchmark pair each vulnerable case with a safe twin that differs by a
+  dead branch or a value swapped in a collection. A rule that does not evaluate
+  that logic reports both, which does not happen at that rate on real code.
+
+## How the rules were tested
+
+Every rule has an annotated test file: about 5,200 lines the rule must report
+and 5,600 it must not, among them the false positives found on real code and
+adversarial cases (aliases, wrappers, reassignments, look-alike safe calls).
+`opengrep scan --test` passes on all of them; 77 known misses and 21 known
+false positives are kept as `todoruleid:` / `todook:` cases, so they stay
+visible.
+
+Beyond the unit cases, the rules went through five kinds of checks.
+
+**Real vulnerabilities, before and after the fix.** For 349 public CVEs across
+the thirteen languages, the rules were run on the vulnerable revision and on
+the fixed one. A rule counts only if it reports the vulnerable code and stops
+reporting once it is fixed.
+
+| Language | CVEs detected |
+|---|---|
+| Go and Rust | 40 of 69 |
+| Java | 22 of 46 |
+| PHP | 18 of 51 |
+| Ruby | 6 of 30 |
+| JavaScript and TypeScript | 5 of 60 |
+| C# | 4 of 22 |
+| C and C++ | 4 of 25 |
+| Elixir | 3 of 11 |
+| Kotlin and Scala | 3 of 27 |
+| Swift | 0 of 8 |
+
+Most of the misses are flows that cross a function or a file, or logic flaws.
+
+**Benchmarks and deliberately vulnerable applications.**
+
+| Target | Result |
+|---|---|
+| OWASP Benchmark (Java) | 86 % of the vulnerable cases reported; 50 to 67 % of the safe twins of the injection categories reported too |
+| OWASP Benchmark (Python) | command injection 84 %, cross-site scripting 70 %, open redirect 92 % |
+| Juliet C# (3,740 files) | every intraprocedural variant of the web sources reported for command, SQL, LDAP, XPath, path, redirect, XSS, reflection and code injection; no finding in a `Good` method |
+| Juliet C | each of the four taint classes reports 152 to 304 cases each |
+| OWASP Juice Shop | 11 of 17 documented code flaws |
+| DVWA and a second vulnerable PHP application | 33 of 45 |
+| Rails SQL injection reference queries | 34 of 35 |
+| RailsGoat | 15 of 22 |
+| Vulnerable Android applications | 16 of 23, plus 23 SQLite injections, all true |
+| Vulnerable Go applications | 16 of 21 |
+| play-webgoat (Scala) | 11 of 14 |
+| Vulnerable iOS applications | 6 of 11 |
+| Vulnerable Phoenix application | 2 of 5 |
+
+**False positives on real applications.** Each rule was run on large
+open-source applications of its language, and every finding at 7 or above was
+read. A false positive became an `ok:` case and a change in the rule. For the
+rules whose sink is rare in applications (argument injection, archive
+extraction, template output), the findings were read on a wider sample of
+public code instead.
+
+**Repositories the rules had never seen.** 48 repositories were set aside and
+never used to tune a rule. Each change to the rule set is scanned against them
+before and after, and every finding gained or lost is read. The last change
+set added no blocking finding on any of them; the findings it added are the
+non-blocking template rules and findings on files that previously timed out.
+
+**Performance.** The old and new rule sets are timed back to back on the
+same machine on large repositories (monorepos of several thousand files per
+language), and a change that adds timeouts or scan time is reworked or
+dropped. Rule shapes that defeat Opengrep's file pre-filter (a regular
+expression on a receiver name, a call pattern with no literal name) were
+rewritten with explicit names for that reason.
 
 ## Layout
 

@@ -27,7 +27,7 @@ object Cookies {
 }
 
 // --- Adversarial cases ---
-object Round5Cookies {
+object ExtraCookies {
   // ok: scala-cookie-missing-secure-httponly
   def secure(value: String) = Cookie("session", value, secure = true, httpOnly = true)
 

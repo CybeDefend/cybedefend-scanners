@@ -80,7 +80,7 @@ class CalculatorController < ApplicationController
 end
 
 # Adversarial cases (evasions and their safe twins).
-class Round5CodeProbeController < ApplicationController
+class ExtraCodeProbeController < ApplicationController
   HANDLERS = %w[export import].freeze
 
   def a

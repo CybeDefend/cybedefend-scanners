@@ -66,7 +66,7 @@ public class Signing {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_jwt_hardcoded_secret {
+class Extra_java_jwt_hardcoded_secret {
 
     void keys() {
         // ruleid: java-jwt-hardcoded-secret

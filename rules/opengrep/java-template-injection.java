@@ -106,7 +106,7 @@ public class TemplateController {
 }
 
 // Adversarial cases (fully qualified names, look-alikes, safe twins).
-class Round5_java_template_injection {
+class Extra_java_template_injection {
     void render(javax.servlet.http.HttpServletRequest req, freemarker.template.Configuration cfg, java.io.Writer out)
             throws Exception {
         String body = req.getParameter("body");

@@ -10,8 +10,29 @@ def read_unsafe(stream):
 
 
 def read_full(stream):
-    # ruleid: python-yaml-unsafe-load
+    # FullLoader is reported by python-yaml-full-loader, below the blocking level.
+    # ok: python-yaml-unsafe-load
     return yaml.load(stream, yaml.FullLoader)
+
+
+def read_full_keyword(stream):
+    # ok: python-yaml-unsafe-load
+    return yaml.load(stream, Loader=FullLoader)
+
+
+def read_full_helper(stream):
+    # ok: python-yaml-unsafe-load
+    return yaml.full_load(stream)
+
+
+def read_positional_unsafe(stream):
+    # ruleid: python-yaml-unsafe-load
+    return yaml.load(stream, yaml.UnsafeLoader)
+
+
+def read_c_unsafe(stream):
+    # ruleid: python-yaml-unsafe-load
+    return yaml.load(stream, Loader=yaml.CUnsafeLoader)
 
 
 def read_explicit(stream):
@@ -68,3 +89,30 @@ def read_ruamel_safe(stream):
 def dump(data):
     # ok: python-yaml-unsafe-load
     return yaml.dump(data, Dumper=yaml.Dumper)
+
+
+class StrictLoader(SafeLoader):
+    pass
+
+
+def read_with_parameter(stream, Loader=StrictLoader):
+    # A parameter that happens to be called Loader and defaults to a safe class.
+    # ok: python-yaml-unsafe-load
+    return yaml.load(stream, Loader=Loader)
+
+
+def read_subclass(stream):
+    # ok: python-yaml-unsafe-load
+    return yaml.load(stream, Loader=StrictLoader)
+
+
+try:
+    from yaml import CLoader as FastLoader
+except ImportError:
+    from yaml import Loader as FastLoader
+
+
+def read_fast(stream):
+    # The usual "C loader if available" import: both are the unsafe Loader.
+    # ruleid: python-yaml-unsafe-load
+    return yaml.load(stream, Loader=FastLoader)

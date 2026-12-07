@@ -86,7 +86,7 @@ object Routes {
 }
 
 // --- Adversarial cases ---
-class Round5SearchController @Inject() (cc: ControllerComponents, items: Seq[String]) extends AbstractController(cc) {
+class ExtraSearchController @Inject() (cc: ControllerComponents, items: Seq[String]) extends AbstractController(cc) {
   def stringOpsR(q: String) = Action { request =>
     // ruleid: scala-regex-injection
     val re = s".*$q.*".r
