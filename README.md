@@ -170,6 +170,26 @@ docker run --rm -v "$PWD:/src:ro" -v "$PWD/my-rules:/rules:ro" -e OPENGREP_CONFI
 
 Only local paths are read: a registry name (`auto`, `p/…`, `r/…`, a URL) is ignored, and the image fetches no rule over the network. A third-party rule set comes with its own licence, which may restrict how its rules can be used or redistributed: check it before you mount it, as for any rule your scans depend on. No third-party rule set is bundled in the image.
 
+### Languages the bundled rules do not cover
+
+The bundled rules cover Python, JavaScript and TypeScript, Java and Go only. For PHP, Ruby, C#, Kotlin and the other languages Opengrep parses, the community rule set [`opengrep/opengrep-rules`](https://github.com/opengrep/opengrep-rules) has one directory per language. Its licence is the LGPL-2.1 with the Commons Clause, which restricts selling a product or service built on it: that is why the image does not bundle it. Read it before you use it; you run these rules under it.
+
+Clone it next to your repository, then mount it and name one directory per language:
+
+```bash
+git clone --depth 1 https://github.com/opengrep/opengrep-rules.git ../opengrep-rules
+docker run --rm -v "$PWD:/src:ro" -v "$PWD/../opengrep-rules:/rules:ro" \
+  -e OPENGREP_CONFIG=/rules/php \
+  -e CYBEDEFEND_API_URL -e CYBEDEFEND_TOKEN -e CYBEDEFEND_PROJECT_ID -e CYBEDEFEND_BRANCH \
+  ghcr.io/cybedefend/cybedefend-scanners/opengrep:1 --upload
+```
+
+- **Name language directories, never the clone's root.** The root also holds files that are not rules; Opengrep refuses them and the scanner exits with 2. Several languages are comma-separated: `OPENGREP_CONFIG=/rules/php,/rules/ruby`. To keep the bundled rules as well, add `/opt/cybedefend-scanners/rules/opengrep` to the list.
+- **Keep the clone outside the scanned directory.** Each rule directory holds deliberately vulnerable test files, which would be reported as findings of your repository.
+- **Severity.** These rules carry no `security-severity`, so the instance reads their level: `ERROR` is high, `WARNING` medium, `INFO` low. None is critical. Under the default policy, high findings block.
+- **Rule ids** are the path below the directory you name, for example `lang.security.eval-use` for `/rules/php/lang/security/eval-use.yaml`.
+- **Pin a commit** (`git -C ../opengrep-rules checkout <commit>`) so that a change in the rule set does not change your results between two scans.
+
 ## Add a scanner
 
 A scanner is one adapter and its image. An adapter runs one tool for one import type (`sast`, `iac`, `secret`, `cicd`, `sca` or `container`). The full guide, with the checks every pull request must pass, is in [`CONTRIBUTING.md`](CONTRIBUTING.md#adding-an-adapter).
