@@ -170,9 +170,9 @@ docker run --rm -v "$PWD:/src:ro" -v "$PWD/my-rules:/rules:ro" -e OPENGREP_CONFI
 
 Only local paths are read: a registry name (`auto`, `p/…`, `r/…`, a URL) is ignored, and the image fetches no rule over the network. A third-party rule set comes with its own licence, which may restrict how its rules can be used or redistributed: check it before you mount it, as for any rule your scans depend on. No third-party rule set is bundled in the image.
 
-### Languages the bundled rules do not cover
+### Other languages and other rule sets
 
-The bundled rules cover Python, JavaScript and TypeScript, Java and Go only. For PHP, Ruby, C#, Kotlin and the other languages Opengrep parses, the community rule set [`opengrep/opengrep-rules`](https://github.com/opengrep/opengrep-rules) has one directory per language. Its licence is the LGPL-2.1 with the Commons Clause, which restricts selling a product or service built on it: that is why the image does not bundle it. Read it before you use it; you run these rules under it.
+The bundled rules cover the thirteen languages listed above. For another language Opengrep parses, or to run a second rule set beside ours on a covered language (PHP in the example below), the community rule set [`opengrep/opengrep-rules`](https://github.com/opengrep/opengrep-rules) has one directory per language. Its licence is the LGPL-2.1 with the Commons Clause, which restricts selling a product or service built on it: that is why the image does not bundle it. Read it before you use it; you run these rules under it.
 
 Clone it next to your repository, then mount it and name one directory per language:
 
