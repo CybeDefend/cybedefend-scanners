@@ -17,6 +17,8 @@ rules:
       "https", host: options.PublicHost)) or build the link from a
       configured base URL, and restrict AllowedHosts instead of "*".
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: $CTX.Request.Host

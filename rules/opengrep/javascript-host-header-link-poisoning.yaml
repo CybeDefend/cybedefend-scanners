@@ -16,6 +16,8 @@ rules:
       APP_URL or PUBLIC_URL setting), never from request headers, and only
       trust X-Forwarded-Host behind a proxy that overwrites it.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

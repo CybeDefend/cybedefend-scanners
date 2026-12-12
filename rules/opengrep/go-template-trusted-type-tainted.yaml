@@ -14,6 +14,7 @@ rules:
       sanitizer policy (for example bluemonday's UGCPolicy().Sanitize).
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

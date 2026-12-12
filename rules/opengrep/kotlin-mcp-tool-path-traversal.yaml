@@ -16,6 +16,8 @@ rules:
       File(root, value).canonicalFile), and refuse it unless it startsWith
       the root; or keep only File(value).name.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

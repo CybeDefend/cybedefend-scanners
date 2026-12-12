@@ -13,6 +13,7 @@ rules:
       library such as nelmio/cors-bundle or Laravel's config/cors.php.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - pattern-either:

@@ -12,6 +12,8 @@ rules:
       a fixed table (a Map from a name to a factory) instead of loading classes
       by name.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

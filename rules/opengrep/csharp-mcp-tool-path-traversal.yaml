@@ -16,6 +16,8 @@ rules:
       StartsWith the root followed by a directory separator; or keep only
       Path.GetFileName(value).
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

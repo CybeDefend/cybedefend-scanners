@@ -15,6 +15,7 @@ rules:
       Blade {{ }}), or return a JsonResponse.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - pattern-either:

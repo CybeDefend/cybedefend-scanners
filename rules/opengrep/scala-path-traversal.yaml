@@ -16,6 +16,8 @@ rules:
       before using it; better, map user input to identifiers of files you stored
       yourself.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

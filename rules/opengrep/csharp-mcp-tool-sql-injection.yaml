@@ -16,6 +16,8 @@ rules:
       placeholder with command.Parameters.AddWithValue, a Dapper parameter
       object, or Entity Framework FromSql with an interpolated string).
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

@@ -15,6 +15,8 @@ rules:
       weights_only=True to torch.load, pin hub downloads to a reviewed commit
       hash, and verify a checksum before loading anything pickled.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: huggingface_hub.hf_hub_download(...)

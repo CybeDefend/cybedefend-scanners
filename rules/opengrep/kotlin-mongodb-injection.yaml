@@ -16,6 +16,7 @@ rules:
       (User::name eq value), and never put request data in a where clause.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-sources:

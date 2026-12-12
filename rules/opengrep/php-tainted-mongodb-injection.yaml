@@ -16,6 +16,7 @@ rules:
       with is_string() before querying, and never build $where from input.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - label: REQUEST

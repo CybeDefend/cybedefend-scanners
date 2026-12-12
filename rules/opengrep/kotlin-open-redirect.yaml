@@ -13,6 +13,7 @@ rules:
       (refusing values that start with "//" or a scheme) before redirecting.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-sources:

@@ -16,6 +16,8 @@ rules:
       interpolation without unsafeRaw, which binds every value); map a
       user-chosen column or sort order to a fixed list of names.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

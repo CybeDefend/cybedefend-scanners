@@ -15,6 +15,8 @@ rules:
       protocol is in an allowlist (usually "https:" and "mailto:"), and never
       hand renderer input to shell.openPath.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

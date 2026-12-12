@@ -14,6 +14,8 @@ rules:
       (Seq("convert", "--", file).!), never through sh -c, and validate the
       value against an allowlist or a strict pattern first.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

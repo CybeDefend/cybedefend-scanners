@@ -13,6 +13,7 @@ rules:
       } }) with the value converted to the expected type.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - patterns:

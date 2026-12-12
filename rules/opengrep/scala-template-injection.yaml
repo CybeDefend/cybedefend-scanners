@@ -12,6 +12,8 @@ rules:
       application's files and pass user values to them as model variables; if
       users must write templates, use a logic-less engine in a sandbox.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

@@ -16,6 +16,8 @@ rules:
       Django's Sites framework, Flask SERVER_NAME), and keep ALLOWED_HOSTS
       or the proxy's host allowlist strict.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

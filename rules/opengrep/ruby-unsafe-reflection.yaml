@@ -13,6 +13,8 @@ rules:
       with an explicit Hash or case statement, or check it with
       ALLOWED.include?(value) before use.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       # `params` is the request only in a controller, a view helper, a controller
       # concern or a Sinatra/Grape route: elsewhere it is often a local Hash.

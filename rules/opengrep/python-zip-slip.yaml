@@ -15,6 +15,8 @@ rules:
       unless it stays inside the destination directory (os.path.commonpath or
       Path.is_relative_to); os.path.basename also removes the directory part.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: $ZIP.namelist()

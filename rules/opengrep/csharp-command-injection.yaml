@@ -15,6 +15,7 @@ rules:
       that it does not start with -).
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

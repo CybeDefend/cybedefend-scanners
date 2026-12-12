@@ -14,6 +14,8 @@ rules:
       with a switch or a Dictionary<string, Type> instead of resolving a name
       at run time.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

@@ -13,6 +13,7 @@ rules:
       allowlist, and never route request data through sh -c or cmd /c.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-sources:

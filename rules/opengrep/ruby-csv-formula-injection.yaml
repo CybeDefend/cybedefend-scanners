@@ -15,6 +15,8 @@ rules:
       escape_csv_cell helper), and pass escape_formulas: true to caxlsx
       add_row.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       # `params` is the request only in a controller, a view helper, a controller
       # concern or a Sinatra/Grape route: elsewhere it is often a local Hash.

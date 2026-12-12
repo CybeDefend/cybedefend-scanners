@@ -15,6 +15,7 @@ rules:
       as int or float, and use write_string with XlsxWriter.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

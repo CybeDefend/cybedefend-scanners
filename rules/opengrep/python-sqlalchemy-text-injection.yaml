@@ -13,6 +13,7 @@ rules:
       build the query with select() and column objects.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

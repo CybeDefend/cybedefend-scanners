@@ -15,6 +15,7 @@ rules:
       or look the destination up in an allowlist.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - patterns:

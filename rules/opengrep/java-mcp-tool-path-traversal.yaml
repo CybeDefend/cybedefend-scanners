@@ -16,6 +16,8 @@ rules:
       or toRealPath() to follow links), and refuse it unless
       resolved.startsWith(root); or keep only getFileName().
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

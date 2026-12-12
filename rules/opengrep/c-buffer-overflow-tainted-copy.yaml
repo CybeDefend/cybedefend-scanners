@@ -14,6 +14,8 @@ rules:
       cannot overflow: snprintf(buf, sizeof buf, "%s", value), strlcpy()
       where available, or a std::string in C++.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

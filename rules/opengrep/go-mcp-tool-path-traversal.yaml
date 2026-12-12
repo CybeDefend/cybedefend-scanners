@@ -16,6 +16,8 @@ rules:
       filepath.Abs, resolve links with filepath.EvalSymlinks and refuse it
       unless filepath.Rel to the allowed root does not start with "..".
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

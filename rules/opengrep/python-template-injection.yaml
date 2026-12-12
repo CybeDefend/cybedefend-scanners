@@ -14,6 +14,7 @@ rules:
       templates, render them with jinja2.sandbox.SandboxedEnvironment.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

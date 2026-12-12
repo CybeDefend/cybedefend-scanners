@@ -12,6 +12,8 @@ rules:
       and pass the value as one element of arguments, never through sh -c;
       check it against an allowlist when it picks the operation.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

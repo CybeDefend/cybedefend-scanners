@@ -15,6 +15,7 @@ rules:
       files through an os.Root opened on the destination directory.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

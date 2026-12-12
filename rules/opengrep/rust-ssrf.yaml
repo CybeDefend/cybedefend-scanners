@@ -16,6 +16,7 @@ rules:
       (reqwest::redirect::Policy::none or a custom policy).
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-sources:

@@ -13,6 +13,7 @@ rules:
       its fields, or copy only the allowed keys by name.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - patterns:

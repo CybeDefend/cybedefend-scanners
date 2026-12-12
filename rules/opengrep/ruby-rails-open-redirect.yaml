@@ -12,6 +12,7 @@ rules:
       "/"), or pass allow_other_host: false so Rails refuses other hosts.
     mode: taint
     options:
+      taint_interfile: true
       # Only the request value itself, a copy of it or a string built from it is
       # reported: values computed by other methods (record lookups, validators)
       # are not.

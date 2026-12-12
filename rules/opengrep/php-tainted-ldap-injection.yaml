@@ -12,6 +12,7 @@ rules:
       for filters or LDAP_ESCAPE_DN for names (Symfony: ldap->escape()).
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - pattern-either:

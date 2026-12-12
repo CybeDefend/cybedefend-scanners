@@ -12,6 +12,8 @@ rules:
       single slash (refuse // and backslash), or compare the parsed URL
       host with an allowlist before redirecting.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

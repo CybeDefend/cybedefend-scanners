@@ -14,6 +14,8 @@ rules:
       Path.safe_relative/2 before joining it to the base folder, or map an
       identifier to a stored file name.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

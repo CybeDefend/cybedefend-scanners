@@ -19,6 +19,8 @@ rules:
       generated code or SQL must run, run it in an isolated sandbox or with a
       read-only database role limited to the caller's data.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: $C.completions.create(...)

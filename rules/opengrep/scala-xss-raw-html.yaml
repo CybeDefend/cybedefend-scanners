@@ -14,6 +14,8 @@ rules:
       @Html(value)), escape it with HtmlFormat.escape, or sanitize HTML that
       must stay rich with an allowlist sanitizer such as Jsoup.clean.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

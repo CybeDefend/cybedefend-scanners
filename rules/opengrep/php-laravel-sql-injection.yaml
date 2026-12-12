@@ -15,6 +15,7 @@ rules:
       [price]); map column names through an allowlist.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - pattern-either:

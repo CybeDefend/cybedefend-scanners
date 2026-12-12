@@ -16,6 +16,8 @@ rules:
       or use contains, hasPrefix and range(of:) without the
       .regularExpression option, which do not interpret regex syntax.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

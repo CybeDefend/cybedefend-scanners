@@ -16,6 +16,7 @@ rules:
       and keep com.sun.jndi.ldap.object.trustURLCodebase disabled.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-sources:

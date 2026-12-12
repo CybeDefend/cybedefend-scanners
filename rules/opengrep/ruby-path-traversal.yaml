@@ -13,6 +13,8 @@ rules:
       check that File.expand_path(path) still starts with that directory, or
       look the file up by an id stored in the database.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       # `params` is the request only in a controller, a view helper, a controller
       # concern or a Sinatra/Grape route: elsewhere it is often a local Hash.

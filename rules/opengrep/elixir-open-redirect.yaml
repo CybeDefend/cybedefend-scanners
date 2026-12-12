@@ -13,6 +13,8 @@ rules:
       which only accepts local paths, or compare the parsed URI host with
       an allowlist before redirecting externally.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

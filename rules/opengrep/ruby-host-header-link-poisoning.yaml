@@ -15,6 +15,8 @@ rules:
       default_url_options in the mailer, or an APP_URL setting) rather than
       from the request, and restrict the accepted hosts with config.hosts.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

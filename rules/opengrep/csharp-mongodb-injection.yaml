@@ -16,6 +16,8 @@ rules:
       expression, which send the value as data, and never put input into a
       $where clause.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

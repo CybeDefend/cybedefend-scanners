@@ -15,6 +15,8 @@ rules:
       allowed atoms, keep it as a string, or decode JSON with keys:
       :atoms! (which only accepts existing atoms).
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

@@ -14,6 +14,8 @@ rules:
       Open3.capture2("git", "log", ref), which runs no shell, and check the value
       against an allowlist; use File.open instead of Kernel#open to read files.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       # `params` is the request only in a controller, a view helper, a controller
       # concern or a Sinatra/Grape route: elsewhere it is often a local Hash.

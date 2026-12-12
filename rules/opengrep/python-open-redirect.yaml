@@ -13,6 +13,7 @@ rules:
       allowed_hosts={request.get_host()}) and fall back to a fixed page.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

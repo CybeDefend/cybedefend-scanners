@@ -12,6 +12,7 @@ rules:
       with a dictionary of allowed names.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

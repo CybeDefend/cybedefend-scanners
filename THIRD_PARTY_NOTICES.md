@@ -26,7 +26,7 @@ distributions' own licence files and source.
 
 | Image | Tool | Version | Licence | Source | Release asset (sha256) |
 |---|---|---|---|---|---|
-| `cybedefend-scanners/opengrep` | Opengrep | v1.33.1 | LGPL-2.1 | https://github.com/opengrep/opengrep | `https://github.com/opengrep/opengrep/releases/download/v1.33.1/opengrep_manylinux_x86` (`46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808`), `opengrep_manylinux_aarch64` (`d1433f63a90b8bc0b6ad4b498a13b372b856ce9a754a43484ba4920fe2d76dcf`) |
+| `cybedefend-scanners/opengrep` | Opengrep | v2.1.0 | LGPL-2.1 | https://github.com/opengrep/opengrep | `https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_linux_x86` (`d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974`), `opengrep_linux_aarch64` (`3abfc87d66f208efd143a1b408d489af934cea7d9968ab1f37dca001f9886092`) |
 | `cybedefend-scanners/gitleaks` | Gitleaks | 8.30.1 | MIT | https://github.com/gitleaks/gitleaks | built from source: Go module `github.com/zricethezav/gitleaks/v8@v8.30.1` (`h1:PmEvCfVI7ti9dV3s5aMZUY7sS2GxRvG3yzih7E+cS3w=`, tag commit `83d9cd684c87d95d656c1458ef04895a7f1cbd8e`), Go 1.26.11, five dependencies raised (below) |
 | `cybedefend-scanners/trivy-config` | Trivy | v0.76.2 | Apache-2.0 | https://github.com/aquasecurity/trivy | image `aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb` (binary copied) |
 | `cybedefend-scanners/zizmor` | zizmor | 1.32.0 | MIT | https://github.com/zizmorcore/zizmor | image `ghcr.io/zizmorcore/zizmor:1.32.0@sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d` (used as the final base) |
@@ -39,7 +39,7 @@ Opengrep is licensed under the GNU Lesser General Public License v2.1, whose
 text the image ships (`/usr/share/licenses/cybedefend-scanners/opengrep/LICENSE`).
 It runs as a separate program: `cybedefend-scanner` starts it and reads its SARIF
 output, and links none of its code. Its source code is at
-https://github.com/opengrep/opengrep (tag `v1.33.1`).
+https://github.com/opengrep/opengrep (tag `v2.1.0`).
 
 **Source on request** (a written offer, as LGPL-2.1 section 6(c) allows). For at least three years after we last distribute an image
 holding Opengrep, CybeDefend will give anyone who asks the complete

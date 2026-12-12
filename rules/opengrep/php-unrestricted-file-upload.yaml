@@ -15,6 +15,8 @@ rules:
       store uploads outside the web root, and in Laravel or Symfony validate the
       file (mimes or File constraints) and use store() or hashName().
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: $_FILES[$FIELD]['name']

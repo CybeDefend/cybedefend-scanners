@@ -14,6 +14,8 @@ rules:
       or map an identifier to a stored file name; then check that the
       standardized result still starts with the base folder.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

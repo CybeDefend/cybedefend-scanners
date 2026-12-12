@@ -14,6 +14,8 @@ rules:
       unless the result still starts with the target directory
       (target.toPath.normalize.startsWith(dir)).
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

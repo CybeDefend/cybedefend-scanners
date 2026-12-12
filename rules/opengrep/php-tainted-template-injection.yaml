@@ -14,6 +14,7 @@ rules:
       ['name' => name]) or view('page', ['name' => name]).
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - pattern-either:

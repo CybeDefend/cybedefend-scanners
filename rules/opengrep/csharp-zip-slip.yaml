@@ -16,6 +16,8 @@ rules:
       entry unless it starts with the full target path followed by a
       directory separator.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: (ZipArchiveEntry $E).FullName

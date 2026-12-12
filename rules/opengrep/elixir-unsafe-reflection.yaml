@@ -13,6 +13,8 @@ rules:
       allowed modules and functions (a case or a map literal) instead of
       converting it to a module name.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

@@ -15,6 +15,8 @@ rules:
       PUBLIC_URL setting) instead of the request, and only trust
       X-Forwarded-Host behind a proxy that overwrites it.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: '($R : *http.Request).Host'

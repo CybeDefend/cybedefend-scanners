@@ -12,6 +12,8 @@ rules:
       over another user's records). List the allowed attributes explicitly with
       params.require(:user).permit(:name, :email) and pass that to the model.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

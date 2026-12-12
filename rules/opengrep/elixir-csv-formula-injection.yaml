@@ -14,6 +14,8 @@ rules:
       when it starts with one of those characters (NimbleCSV's
       escape_formula option, or a small escape_csv_cell function).
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

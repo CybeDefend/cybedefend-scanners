@@ -16,6 +16,8 @@ rules:
       on(...), a PreparedStatement with setString, or the Slick and Quill query
       DSLs; pick table or column names from a fixed map.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

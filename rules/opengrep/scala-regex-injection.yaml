@@ -13,6 +13,8 @@ rules:
       plain string methods (contains, startsWith, replace) instead of a regular
       expression.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

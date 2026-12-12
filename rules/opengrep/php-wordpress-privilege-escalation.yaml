@@ -15,6 +15,7 @@ rules:
       example promote_user or manage_options) before the change.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - pattern-either:

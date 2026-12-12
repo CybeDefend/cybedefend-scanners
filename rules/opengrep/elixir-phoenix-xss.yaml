@@ -14,6 +14,8 @@ rules:
       it with Phoenix.HTML.html_escape, or clean rich text with an HTML
       sanitizer (HtmlSanitizeEx) before raw.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

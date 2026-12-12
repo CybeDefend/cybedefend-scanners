@@ -12,6 +12,7 @@ rules:
       allowlist, or select nodes with DOM methods and compare values in PHP.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - pattern-either:

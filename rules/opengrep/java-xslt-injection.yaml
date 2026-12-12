@@ -107,6 +107,7 @@ rules:
       - pattern: (MultipartFile $FILE).getResource()
       - pattern: (Part $FILE).getInputStream()
     options:
+      taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-sanitizers:

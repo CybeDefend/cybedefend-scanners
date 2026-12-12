@@ -13,6 +13,8 @@ rules:
       of those characters, write numbers as numbers, and never pass request
       text to setCellFormula.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

@@ -20,6 +20,8 @@ rules:
       and check that the resolved output path still starts with the
       destination directory.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       # A libarchive extraction option used in a set of flags in which one
       # of the three protections is missing. Options added later with |= do

@@ -15,6 +15,8 @@ rules:
       path.resolve(target) + path.sep, or keep only path.basename(name); also
       skip symbolic link entries.
     mode: taint
+    options:
+      taint_interfile: true
     # The entry objects are the parameters of the archive libraries' callbacks; their
     # name and path fields carry the entry name. Matching the parameter (and not every
     # expression inside the callback) keeps the rule fast on large files.

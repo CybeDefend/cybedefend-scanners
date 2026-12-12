@@ -13,6 +13,7 @@ rules:
       mark request data as safe.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

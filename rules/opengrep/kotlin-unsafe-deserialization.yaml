@@ -13,6 +13,8 @@ rules:
       Jackson without default typing); if Java serialization cannot be avoided,
       install an ObjectInputFilter that allows only the expected classes.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

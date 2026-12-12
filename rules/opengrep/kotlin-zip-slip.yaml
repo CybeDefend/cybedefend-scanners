@@ -17,6 +17,8 @@ rules:
       file.canonicalPath.startsWith(destDir.canonicalPath + File.separator)
       check, before opening the output stream, copying or creating directories.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: "($E : ZipEntry).name"

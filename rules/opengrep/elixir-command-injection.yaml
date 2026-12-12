@@ -13,6 +13,8 @@ rules:
       element of the argument list, never through a shell; check it
       against an allowlist when it selects the operation.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

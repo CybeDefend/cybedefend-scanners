@@ -12,6 +12,8 @@ rules:
       XPathVariableResolver (named variables in the expression), or reject
       values that are not in an expected format.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

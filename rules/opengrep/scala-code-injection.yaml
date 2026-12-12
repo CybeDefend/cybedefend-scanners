@@ -13,6 +13,8 @@ rules:
       parameter, a configuration value, a parsed expression of a small language
       you control) and dispatch to fixed code.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

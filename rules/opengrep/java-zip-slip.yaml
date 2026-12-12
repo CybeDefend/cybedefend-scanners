@@ -14,6 +14,8 @@ rules:
       resolved.startsWith(targetDir.normalize()) (or a canonical-path check)
       before opening the output stream, copying or creating directories.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern: (ZipEntry $E).getName()
       - pattern: (java.util.zip.ZipEntry $E).getName()

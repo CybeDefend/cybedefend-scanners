@@ -17,6 +17,8 @@ rules:
       disabled and pass the resulting HTML through DOMPurify.sanitize()
       before inserting it.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: $C.completions.create(...)

@@ -11,8 +11,8 @@ func TestOpengrepCommand(t *testing.T) {
 	want := []string{
 		"opengrep", "scan",
 		"--config", "/opt/cybedefend-scanners/rules/opengrep",
+		"--enable-interfile",
 		"--sarif", "--output", "/tmp/o.sarif",
-		"--disable-version-check",
 		"/src",
 	}
 	if !reflect.DeepEqual(argv, want) {
@@ -28,8 +28,8 @@ func TestOpengrepConfigOverride(t *testing.T) {
 	want := []string{
 		"opengrep", "scan",
 		"--config", "/r1", "--config", "/r2",
+		"--enable-interfile",
 		"--sarif", "--output", "/tmp/o.sarif",
-		"--disable-version-check",
 		"/src",
 	}
 	if !reflect.DeepEqual(argv, want) {

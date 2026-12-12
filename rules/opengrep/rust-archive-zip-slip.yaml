@@ -16,6 +16,8 @@ rules:
       canonicalize the target and check it starts_with the canonical
       destination directory.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

@@ -13,6 +13,7 @@ rules:
       model files use torch.load(..., weights_only=True) or safetensors.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
       # An unknown function called with request data (a lookup by id, a
       # session or cache read) returns server-side data, not the request

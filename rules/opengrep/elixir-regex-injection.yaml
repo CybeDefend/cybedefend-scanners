@@ -13,6 +13,8 @@ rules:
       the pattern, or match it with String functions (String.contains?,
       String.starts_with?).
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:

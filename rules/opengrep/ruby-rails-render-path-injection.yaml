@@ -12,6 +12,8 @@ rules:
       for example render(ALLOWED_PAGES.fetch(params[:page], "home")), and pass
       request values to the template as locals.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       # `params` is the request only in a controller, a view helper, a controller
       # concern or a Sinatra/Grape route: elsewhere it is often a local Hash.

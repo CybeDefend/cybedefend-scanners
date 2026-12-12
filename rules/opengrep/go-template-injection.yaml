@@ -12,6 +12,7 @@ rules:
       owns, and pass request data only as the data argument of Execute.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

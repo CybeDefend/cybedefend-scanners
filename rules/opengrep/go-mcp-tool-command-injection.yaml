@@ -14,6 +14,8 @@ rules:
       separate argument (exec.Command("git", "log", "--", value)), check it
       against an allowlist first, and never build a sh -c string from it.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

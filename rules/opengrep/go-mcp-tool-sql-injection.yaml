@@ -17,6 +17,8 @@ rules:
       running model-written SQL is the feature, use a read-only role limited
       to the allowed views and a statement timeout.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

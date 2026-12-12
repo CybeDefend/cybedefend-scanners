@@ -14,6 +14,8 @@ rules:
       Filter.createEqualityFilter, and use parameterized filters ({0}
       placeholders with filter arguments) when the API offers them.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

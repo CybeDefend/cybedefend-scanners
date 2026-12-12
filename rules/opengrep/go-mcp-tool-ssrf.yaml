@@ -16,6 +16,8 @@ rules:
       value, or parse it with url.Parse and allow only the hosts and schemes
       the tool needs, refusing private, loopback and link-local addresses.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

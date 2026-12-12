@@ -38,14 +38,17 @@ func (Opengrep) ForwardedEnv() []string { return []string{OpengrepConfigEnv, "XD
 // --error is given, which this adapter never does.
 func (Opengrep) SuccessExitCodes() []int { return []int{0} }
 
-// Command implements Adapter. Opengrep has no --metrics flag (it sends no
-// metrics); --disable-version-check keeps the run off the network.
+// Command implements Adapter. Opengrep sends no metrics and, since 2.0, has
+// no version check either: nothing is needed to keep the run off the network.
+// --enable-interfile makes the taint rules that set options.taint_interfile
+// follow a value across functions and files; without it they stay within one
+// function.
 func (o Opengrep) Command(src, out string, env map[string]string) ([]string, bool) {
 	argv := []string{"opengrep", "scan"}
 	for _, c := range o.configs(env[OpengrepConfigEnv]) {
 		argv = append(argv, "--config", c)
 	}
-	argv = append(argv, "--sarif", "--output", out, "--disable-version-check", src)
+	argv = append(argv, "--enable-interfile", "--sarif", "--output", out, src)
 	return argv, false
 }
 

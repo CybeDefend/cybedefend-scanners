@@ -17,6 +17,8 @@ rules:
       when running model-written SQL is the feature, use a read-only account
       limited to the allowed views.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

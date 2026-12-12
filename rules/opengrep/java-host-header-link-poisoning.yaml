@@ -16,6 +16,8 @@ rules:
       URL (an app.base-url property), never from the request, and if a proxy
       sets X-Forwarded-Host make it overwrite the header.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: $REQ.getServerName()

@@ -14,6 +14,8 @@ rules:
       serialization cannot be avoided, set an ObjectInputFilter that allows only
       the expected classes.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

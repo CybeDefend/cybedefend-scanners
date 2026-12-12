@@ -12,6 +12,7 @@ rules:
       engine (google-re2) with a timeout.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:

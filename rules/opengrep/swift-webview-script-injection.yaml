@@ -16,6 +16,8 @@ rules:
       text, escape a value for its HTML context before loadHTMLString, and
       check deep link parameters against the expected format.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

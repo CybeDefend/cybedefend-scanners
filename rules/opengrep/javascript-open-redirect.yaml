@@ -14,6 +14,7 @@ rules:
       prefix ("/users/" + id) when only part of it varies.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
       taint_assume_safe_functions: true
     pattern-sources:

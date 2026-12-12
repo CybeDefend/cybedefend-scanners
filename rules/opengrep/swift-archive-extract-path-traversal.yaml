@@ -17,6 +17,8 @@ rules:
       ".." component and check that the standardized destination URL still
       starts with the standardized folder path followed by a slash.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       # ZIPFoundation: entries met while iterating an Archive.
       - patterns:

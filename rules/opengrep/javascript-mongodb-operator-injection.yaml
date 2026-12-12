@@ -17,6 +17,7 @@ rules:
       Mongoose's sanitizeFilter option also strips operators from filters.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - patterns:

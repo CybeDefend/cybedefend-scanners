@@ -14,6 +14,8 @@ rules:
       router (routes.Controller.action()), or to a host checked against an
       allowlist; fall back to a fixed page otherwise.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:

@@ -16,6 +16,8 @@ rules:
       int(), bson.ObjectId()) or validate the body with a schema (a Pydantic
       model, marshmallow) before querying.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - label: REQUEST
         pattern-either:
