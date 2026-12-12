@@ -73,10 +73,8 @@ func TestOpengrepIsRegisteredAsSAST(t *testing.T) {
 		t.Fatalf("type = %s, want sast", a.Type())
 	}
 	p, ok := a.(EnvForwarder)
-	// XDG_CACHE_HOME names where the image unpacked the one-file binary
-	// (images/opengrep/Dockerfile): without it, opengrep unpacks itself again
-	// under HOME at every run.
-	if !ok || !reflect.DeepEqual(p.ForwardedEnv(), []string{"OPENGREP_CONFIG", "XDG_CACHE_HOME"}) {
-		t.Fatalf("opengrep receives %v, want OPENGREP_CONFIG and XDG_CACHE_HOME", p.ForwardedEnv())
+	// Opengrep 2.x is one static binary: no cache directory to hand over.
+	if !ok || !reflect.DeepEqual(p.ForwardedEnv(), []string{"OPENGREP_CONFIG"}) {
+		t.Fatalf("opengrep receives %v, want OPENGREP_CONFIG only", p.ForwardedEnv())
 	}
 }

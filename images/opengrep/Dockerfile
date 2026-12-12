@@ -32,7 +32,8 @@ RUN set -eu; \
     echo "${sum}  /tmp/opengrep" | sha256sum -c -; \
     install -m 0755 /tmp/opengrep /out-opengrep
 
-# Opengrep's release binary is linked against glibc.
+# Opengrep's release binary is statically linked and needs no library from
+# the base.
 # debian:bookworm-slim (multi-arch index)
 FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
 COPY --from=opengrep /out-opengrep /usr/local/bin/opengrep
@@ -44,13 +45,10 @@ COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md /usr/share/licenses/cybedefend-scanne
 COPY licenses/go /usr/share/licenses/cybedefend-scanners/go/
 COPY licenses/opengrep /usr/share/licenses/cybedefend-scanners/opengrep/
 COPY rules/opengrep /opt/cybedefend-scanners/rules/opengrep
-# The release binary is a one-file bundle that unpacks itself (244 MB) under
-# XDG_CACHE_HOME, then runs from there. Unpacked once here, root-owned and
-# read-only for uid 65532: a run writes none of it, and a noexec tmpfs at
-# /tmp/cybedefend-scanner (Docker's --tmpfs default) does not stop it.
-ENV XDG_CACHE_HOME=/opt/cybedefend-scanners/opengrep-cache
-RUN XDG_CACHE_HOME=/opt/cybedefend-scanners/opengrep-cache opengrep --version > /dev/null \
-    && chmod -R a+rX,go-w /opt/cybedefend-scanners/opengrep-cache
+# Since 2.0 the release binary is one static executable: it unpacks nothing
+# and needs no cache directory. Run once here so that a binary that cannot
+# start on this base fails the build, not the first scan.
+RUN opengrep --version > /dev/null
 # The default --out (/tmp/cybedefend-scanner/results.sarif) is written by uid
 # 65532, with the tools' HOME and TMPDIR under it: those three empty
 # directories only are handed to it, nothing recursive.
