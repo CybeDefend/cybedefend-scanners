@@ -237,3 +237,20 @@ fn flow_never_called_with_request_data(v: &str) {
     // ok: rust-command-injection
     let _ = Command::new("sh").arg("-c").arg(format!("ping {}", v)).output();
 }
+
+// --- warp: the extracted value reaches the closure of the filter chain ---
+
+fn warp_routes() {
+    let by_path = warp::path!("run" / String).map(|name: String| {
+        let cmd = format!("ls {}", name);
+        // ruleid: rust-command-injection
+        Command::new("sh").arg("-c").arg(cmd).output();
+        "ok"
+    });
+    let by_number = warp::path!("run" / u32).map(|id: u32| {
+        let cmd = format!("ls /srv/{}", id);
+        // ok: rust-command-injection
+        Command::new("sh").arg("-c").arg(cmd).output();
+        "ok"
+    });
+}

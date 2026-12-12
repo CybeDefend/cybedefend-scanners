@@ -86,6 +86,14 @@ rules:
         from: $PFROM
         to: $PTO
     pattern-sanitizers:
+      # Every character outside a short list is removed
+      # (name.replaceAll("[^a-zA-Z0-9_%]", "")): no quote, space or separator
+      # is left.
+      - patterns:
+          - pattern: $V.replaceAll($CLASS, "")
+          - metavariable-regex:
+              metavariable: $CLASS
+              regex: ^"\[\^(a-z|A-Z|0-9|\\\\w|\\\\d|_|%|\.|-)+\]\+?"$
       - patterns:
           - pattern: $PARSE(...)
           - metavariable-regex:

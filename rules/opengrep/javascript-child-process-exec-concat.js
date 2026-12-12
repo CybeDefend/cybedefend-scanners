@@ -402,3 +402,100 @@ app.get("/xfQ", (req, res) => {
     cp.exec("ping -c 1 " + pv);
   });
 });
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + r.query.v);
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + v);
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + err.body);
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + job.body);
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + body.v);
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + v);
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + req.path);
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + chunk.toString());
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + it.v);
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + it);
+  });
+});
+
+// Pass 2: a message received on a socket, the request of a gRPC call.
+wss.on("connection", (ws) => {
+  ws.on("message", (data) => {
+    const m = JSON.parse(data);
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + m.v);
+  });
+  ws.on("close", (code) => {
+    // ok: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + code);
+  });
+});
+
+io.on("connection", (socket) => {
+  socket.on("join", async (room, ack) => {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + room);
+  });
+});
+
+// any emitter is not a socket
+jobs.on("message", (m) => {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + m);
+});
+
+function p2GrpcGet(call, callback) {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + call.request.name);
+}
+
+function p2Phone(call, number) {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + call.request.name);
+}

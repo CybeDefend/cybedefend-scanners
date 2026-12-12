@@ -433,3 +433,133 @@ func xfSsrfPerf(w http.ResponseWriter, r *http.Request) {
 }
 
 func xfSsrfPeer(ctx context.Context) string { return peers.Lookup(ctx) }
+
+// Pass 2: binders given a pointer, binding helpers of the application, the
+// form a Git forge binds into the handler, connect-go, streaming RPCs, hertz
+// and websocket messages.
+type p2Form struct {
+	Name string `json:"name"`
+}
+
+type p2Server struct{}
+
+func p2BindPointer(c *gin.Context) {
+	in := new(p2Form)
+	if err := c.ShouldBindJSON(in); err != nil {
+		return
+	}
+	// ruleid: go-ssrf
+	http.Get(in.Name)
+}
+
+func p2BindHelper(c *gin.Context) {
+	var in p2Form
+	if err := helper.CheckBindAndValidate(&in, c); err != nil {
+		return
+	}
+	// ruleid: go-ssrf
+	http.Get(in.Name)
+}
+
+func p2DecodeHelper(w http.ResponseWriter, r *http.Request) {
+	var in p2Form
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	// ruleid: go-ssrf
+	http.Get(in.Name)
+}
+
+func p2DecodeBody(w http.ResponseWriter, r *http.Request) {
+	var in p2Form
+	if err := render.DecodeJSON(r.Body, &in); err != nil {
+		return
+	}
+	// ruleid: go-ssrf
+	http.Get(in.Name)
+}
+
+// a helper that loads a record for the handler is not a binder
+func p2LoadHelper(c *gin.Context) {
+	var rec p2Form
+	if err := records.LoadInto(c, &rec); err != nil {
+		return
+	}
+	// ok: go-ssrf
+	http.Get(rec.Name)
+}
+
+func p2ForgeForm(ctx *context.Context, f form.NewRepo) {
+	// ruleid: go-ssrf
+	http.Get(f.Name)
+}
+
+// a service handed to the handler by the injector is not a form
+func p2ForgeService(ctx *context.Context, st store.Repos) {
+	// ok: go-ssrf
+	http.Get(st.Name)
+}
+
+func (s *p2Server) p2Connect(ctx context.Context, req *connect.Request[pb.ReadRequest]) (*connect.Response[pb.ReadResponse], error) {
+	// ruleid: go-ssrf
+	http.Get(req.Msg.Name)
+	return nil, nil
+}
+
+func (s *p2Server) p2Stream(stream pb.Files_UploadServer) error {
+	msg, err := stream.Recv()
+	if err != nil {
+		return err
+	}
+	// ruleid: go-ssrf
+	http.Get(msg.Name)
+	return nil
+}
+
+func p2Hertz(ctx context.Context, c *app.RequestContext) {
+	// ruleid: go-ssrf
+	http.Get(c.Query("name"))
+}
+
+func p2Websocket(conn *websocket.Conn) {
+	_, msg, err := conn.ReadMessage()
+	if err != nil {
+		return
+	}
+	// ruleid: go-ssrf
+	http.Get(string(msg))
+}
+
+// Pass 2, engine limit: one field set from the request taints the whole
+// record once the record is returned through a pointer.
+type p2Tenant struct {
+	Org     string
+	Webhook string
+}
+
+func p2LoadTenant(org string) *p2Tenant {
+	tenant := p2Tenant{}
+	engine.Get(&tenant)
+	tenant.Org = org
+	return &tenant
+}
+
+func p2TenantHook(c *gin.Context) {
+	tenant := p2LoadTenant(c.Query("org"))
+	// todook: go-ssrf
+	http.Get(tenant.Webhook)
+	// ruleid: go-ssrf
+	http.Get(tenant.Org)
+}
+
+// Pass 2: a format that starts with a literal path segment builds a path.
+type p2Client struct{ addr string }
+
+func (x *p2Client) p2PathOnly(c *gin.Context) {
+	// ok: go-ssrf
+	http.Get(x.addr + fmt.Sprintf("/v1/tokens/%v", c.Query("id")))
+	// ruleid: go-ssrf
+	http.Get(c.Query("host") + fmt.Sprintf("/v1/tokens/%v", c.Query("id")))
+	// ruleid: go-ssrf
+	http.Get(fmt.Sprintf("%s/v1/tokens", c.Query("host")))
+}

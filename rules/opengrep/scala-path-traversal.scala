@@ -316,3 +316,23 @@ class PathFlowService {
     new FileInputStream("/srv/data/" + v)
   }
 }
+
+// --- A project helper that builds the path from the request value ---
+object StaticFiles {
+  private def getSubPath(pathInfo: String, prefix: String): String =
+    pathInfo.substring(prefix.length)
+
+  private def getUserHome(id: String): String = "/srv/home"
+
+  def serve(request: Request, systemPath: String) = {
+    val relative = getSubPath(request.pathInfo, "/static")
+    // ruleid: scala-path-traversal
+    new FileInputStream(new File(systemPath, relative))
+  }
+
+  def home(request: Request) = {
+    val dir = getUserHome(request.pathInfo)
+    // ok: scala-path-traversal
+    new FileInputStream(new File(dir, "profile.json"))
+  }
+}

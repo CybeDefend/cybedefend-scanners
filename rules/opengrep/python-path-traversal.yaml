@@ -132,6 +132,138 @@ rules:
           - pattern: 'self.get_cookie(...)'
           # URL keyword arguments of a Django class-based view.
           - pattern: 'self.kwargs'
+          # Tornado: the URL groups of the matched route, and the JSON body a
+          # Jupyter API handler reads.
+          - pattern: 'self.path_kwargs'
+          - pattern: 'self.path_args'
+          - pattern: 'self.get_json_body(...)'
+          # Gradio: the parameters of a function registered as an event
+          # handler or as the function of an interface hold the values of the
+          # components in the browser.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      def $GRFN(...):
+                        ...
+                      ...
+                      $GRCOMP.$GREVENT($GRFN, ...)
+                  - pattern-inside: |
+                      def $GRFN(...):
+                        ...
+                      ...
+                      $GRCOMP.$GREVENT(fn=$GRFN, ...)
+                  - pattern-inside: |
+                      with $GRCTX:
+                        ...
+                        $GRCOMP.$GREVENT($GRFN, ...)
+                  - pattern-inside: |
+                      with $GRCTX:
+                        ...
+                        $GRCOMP.$GREVENT(fn=$GRFN, ...)
+              - metavariable-regex:
+                  metavariable: $GREVENT
+                  regex: ^(click|change|submit|input|select|upload|blur|release|load|Interface|ChatInterface|TabbedInterface)$
+              - pattern-inside: |
+                  import gradio
+                  ...
+              - pattern: |
+                  def $GRFN(..., $GRPARAM, ...):
+                    ...
+              - focus-metavariable: $GRPARAM
+          # The request object under any parameter name, recognised by its
+          # type annotation (Starlette, FastAPI, Sanic, Django, aiohttp, Flask).
+          - patterns:
+              - pattern-inside: |
+                  def $REQFN(..., $REQOBJ: $REQTYPE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $REQTYPE
+                  regex: ^([\w.]+\.)?(Request|HttpRequest|HTTPServerRequest|WSGIRequest|ASGIRequest|request)$
+              - pattern-either:
+                  - patterns:
+                      - pattern: $REQOBJ.$ATTR
+                      - metavariable-regex:
+                          metavariable: $ATTR
+                          regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+                  - patterns:
+                      - pattern: $REQOBJ.$METHOD(...)
+                      - metavariable-regex:
+                          metavariable: $METHOD
+                          regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+          # Flask-RESTful and Flask-RESTX: the arguments a RequestParser reads
+          # from the request.
+          - pattern: flask_restful.reqparse.RequestParser(...).parse_args(...)
+          - pattern: flask_restx.reqparse.RequestParser(...).parse_args(...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $RQPARSER = flask_restful.reqparse.RequestParser(...)
+                      ...
+                  - pattern-inside: |
+                      $RQPARSER = flask_restx.reqparse.RequestParser(...)
+                      ...
+              - pattern: $RQPARSER.parse_args(...)
+          # A URL keyword argument of a Django or Django REST framework view:
+          # a function that carries a view decorator, or the verb method of a
+          # class-based view. Identifiers (pk, id, *_id) are left out: the URL
+          # converter or the lookup that follows makes them numbers.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      @$VIEWDECO(...)
+                      def $DJVIEW(request, ..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO
+                      def $DJVIEW(request, ..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO(...)
+                      def $DJVIEW(request, ..., $PARAM=$DJDEFAULT, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO
+                      def $DJVIEW(request, ..., $PARAM=$DJDEFAULT, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO(...)
+                      def $DJVIEW(request, ..., $PARAM: str, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO
+                      def $DJVIEW(request, ..., $PARAM: str, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $VIEWDECO
+                  regex: ^([\w.]+\.)?(api_view|login_required|permission_required|user_passes_test|staff_member_required|require_http_methods|require_GET|require_POST|require_safe|csrf_exempt|csrf_protect|ensure_csrf_cookie|never_cache|cache_page|xframe_options_exempt|xframe_options_sameorigin|sensitive_post_parameters)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|args|kwargs|pk|id|uuid|format|\w+_(id|pk|uuid))$)
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $DJCLASS(...):
+                        ...
+                        def $DJVERB(self, request, ..., $PARAM, ...):
+                          ...
+                  - pattern-inside: |
+                      class $DJCLASS(...):
+                        ...
+                        def $DJVERB(self, request, ..., $PARAM=$DJDEFAULT, ...):
+                          ...
+                  - pattern-inside: |
+                      class $DJCLASS(...):
+                        ...
+                        def $DJVERB(self, request, ..., $PARAM: str, ...):
+                          ...
+              - metavariable-regex:
+                  metavariable: $DJVERB
+                  regex: ^(get|post|put|patch|delete|head|list|retrieve|create|update|partial_update|destroy)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|args|kwargs|pk|id|uuid|format|\w+_(id|pk|uuid))$)
+              - focus-metavariable: $PARAM
           # A message read from a WebSocket client (Starlette, FastAPI, aiohttp,
           # websockets, Django Channels).
           - pattern: $WS.receive_text(...)
@@ -286,13 +418,16 @@ rules:
               - pattern: $X.isidentifier()
           - focus-metavariable: $X
       # Application helpers whose name says they confine or check a path
-      # (safe_path, secure_path, resolve_within_path, *_file_manager_path).
+      # (safe_path, secure_path, resolve_within_path, *_file_manager_path),
+      # and a safe_join of any framework or of the application itself.
+      # A predicate (is_safe_path, check_safe_path) returns no path: it is
+      # one of the validators further down, which clear their arguments.
       - exact: true
         patterns:
           - pattern: $HELPER(...)
           - metavariable-regex:
               metavariable: $HELPER
-              regex: ^(\w+\.)*\w*(safe|secure|confined|checked|validated|allowed|within|file_manager|sandbox)\w*_path$
+              regex: ^(?!(\w+\.)*(is|has|check|validate|verify|assert|ensure)_)(\w+\.)*(\w*(safe|secure|confined|checked|validated|allowed|within|file_manager|sandbox)\w*_path|(safe|secure)_(path_)?join)$
       - exact: true
         pattern-either:
           - pattern: os.path.basename(...)
@@ -304,17 +439,89 @@ rules:
           - pattern: django.utils._os.safe_join(...)
           - pattern: pathlib.Path(...).name
           - pattern: hashlib.$HASH(...).hexdigest()
+          # A digest is a string of hexadecimal digits, whatever was hashed.
+          - pattern: $DIGEST.hexdigest()
           - pattern: uuid.uuid4()
+      # Django keeps only the base name of an uploaded file: the name
+      # attribute of an UploadedFile holds no directory sent by the client
+      # (werkzeug and Starlette keep the raw filename; they are not listed).
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.FILES[...].name
+              - pattern: $REQ.FILES.get(...).name
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $UP = $REQ.FILES[...]
+                          ...
+                      - pattern-inside: |
+                          $UP = $REQ.FILES.get(...)
+                          ...
+                      - pattern-inside: |
+                          for $UP in $REQ.FILES.getlist(...):
+                              ...
+                      - patterns:
+                          - pattern-inside: |
+                              def $FN(..., $UP: $UPTYPE, ...):
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $UPTYPE
+                              regex: ^([\w.]+\.)?(UploadedFile|InMemoryUploadedFile|TemporaryUploadedFile|SimpleUploadedFile)$
+                  - pattern: $UP.name
       # A function whose name says it validates or cleans a path or file name,
       # used for its result or called for its effect (it raises or aborts).
       # By side effect only: an exact sanitizer on the same call would hide
       # its argument from this one.
       - by-side-effect: true
         patterns:
-          - pattern: $VALIDATOR($P, ...)
+          # The checked path is any of the arguments (is_safe_path(base, path)).
+          - pattern: $VALIDATOR(..., $P, ...)
           - metavariable-regex:
               metavariable: $VALIDATOR
-              regex: (?i)^(\w+\.)*\w*(valid|safe|secure|sanitiz|clean|check|verify)\w*(path|file|filename|name|dir)\w*$
+              regex: (?i)^(\w+\.)*(\w*(valid|safe|secure|sanitiz|clean|check|verify)\w*(path|file|filename|name|dir)\w*|is_(in|within|inside|under|sub|child|relative)(_\w+)?|\w*(path|file|dir)\w*_(is_)?(in|within|inside|under)(_\w+)?)$
+          # A call among the arguments is the next entry: two matches on the
+          # same expression cancel each other.
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^[^()]+$
+          - focus-metavariable: $P
+      # The same validators, given the path turned into a string for the call.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VALIDATOR(..., str($P), ...)
+              - pattern: $VALIDATOR(..., $P.as_posix(), ...)
+              - pattern: $VALIDATOR(..., os.fspath($P), ...)
+          - metavariable-regex:
+              metavariable: $VALIDATOR
+              regex: (?i)^(\w+\.)*(\w*(valid|safe|secure|sanitiz|clean|check|verify)\w*(path|file|filename|name|dir)\w*|is_(in|within|inside|under|sub|child|relative)(_\w+)?|\w*(path|file|dir)\w*_(is_)?(in|within|inside|under)(_\w+)?)$
+          - focus-metavariable: $P
+      # A predicate on the format of the value: a digest, an identifier or a
+      # number holds no path separator.
+      - by-side-effect: true
+        patterns:
+          - pattern: $FORMATCHECK($P)
+          - metavariable-regex:
+              metavariable: $FORMATCHECK
+              regex: (?i)^(\w+\.)*is_?(valid_?)?(md5|sha\d*|hash|hex|uuid|guid|digest|checksum|numeric|number|integer|int|alnum|alphanumeric)\w*$
+          - focus-metavariable: $P
+      # The whole value is matched against a regular expression: fullmatch,
+      # or match with a pattern closed by $ or kept in a constant.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: re.fullmatch($RE, $P, ...)
+              - pattern: $COMPILED.fullmatch($P)
+              - patterns:
+                  - pattern: re.match("$RESTR", $P, ...)
+                  - metavariable-regex:
+                      metavariable: $RESTR
+                      regex: ^[\s\S]*(\$|\\Z)$
+              - patterns:
+                  - pattern: re.match($RECONST, $P, ...)
+                  - metavariable-regex:
+                      metavariable: $RECONST
+                      regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]*$
           - focus-metavariable: $P
       # The value is tested for a parent-directory segment before use.
       - by-side-effect: true
@@ -334,7 +541,68 @@ rules:
               - pattern: $P.relative_to(...)
               - pattern: os.path.commonpath([..., $P, ...])
               - pattern: os.path.commonprefix([..., $P, ...])
+          # A check on the result of a call is the next entry: matched here
+          # too, with the call as $P, it would cancel that entry.
+          - pattern-not: $RESOLVED(...).startswith(...)
+          - pattern-not: $RESOLVED(...).is_relative_to(...)
+          - pattern-not: $RESOLVED(...).relative_to(...)
+          - pattern-not: os.path.commonpath([..., $RESOLVED(...), ...])
+          - pattern-not: os.path.commonprefix([..., $RESOLVED(...), ...])
           - focus-metavariable: $P
+      # The same checks on the resolved form of the path, built in the
+      # expression that is tested. Each shape has its own entry: two
+      # by-side-effect matches on the same expression cancel each other.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RP.$RESOLVE(...).is_relative_to(...)
+              - pattern: $RP.$RESOLVE(...).relative_to(...)
+          - pattern-not: $INNER(...).$RESOLVE(...).$CHECK(...)
+          - focus-metavariable: $RP
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: pathlib.Path($RP, ...).$RESOLVE(...).is_relative_to(...)
+              - pattern: pathlib.Path($RP, ...).$RESOLVE(...).relative_to(...)
+              - pattern: pathlib.Path($RP, ...).is_relative_to(...)
+              - pattern: pathlib.Path($RP, ...).relative_to(...)
+              - pattern: os.path.$RESOLVE($RP).startswith(...)
+              - pattern: os.path.commonpath([..., os.path.$RESOLVE($RP), ...])
+              - pattern: os.path.commonprefix([..., os.path.$RESOLVE($RP), ...])
+          - focus-metavariable: $RP
+      # The resolved form is kept in a variable, and that variable is checked.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: os.path.$RESOLVE($RP)
+              - pattern: pathlib.Path($RP, ...).$RESOLVE(...)
+              - patterns:
+                  - pattern: $RP.$RESOLVE(...)
+                  - pattern-not: $INNER(...).$RESOLVE(...)
+          - metavariable-regex:
+              metavariable: $RESOLVE
+              regex: ^(realpath|abspath|normpath|resolve|absolute)$
+          - pattern-either:
+              - pattern-inside: |
+                  $REAL = $RESOLVEDPATH
+                  ...
+                  if <... $REAL.$CHECK(...) ...>:
+                      ...
+              - pattern-inside: |
+                  $REAL = $RESOLVEDPATH
+                  ...
+                  $REAL.$CHECK(...)
+              - pattern-inside: |
+                  $REAL = $RESOLVEDPATH
+                  ...
+                  try:
+                      $REAL.$CHECK(...)
+                  except $ERR:
+                      ...
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: ^(startswith|is_relative_to|relative_to)$
+          - focus-metavariable: $RP
     pattern-propagators:
       # taint_assume_safe_functions: a function of the application is followed
       # through its body, and a call the analysis cannot resolve returns no
@@ -345,6 +613,11 @@ rules:
           - metavariable-pattern:
               metavariable: $PASSFN
               pattern: $PASSOBJ.$PASSMETHOD
+          # A method that changes the receiver in place or writes a log line
+          # returns nothing of it: its result is not the value.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*(append|extend|insert|appendleft|add|update|remove|discard|clear|sort|reverse|write|writelines|info|debug|warning|warn|error|exception|critical|log)$)
           # request.args.get(...) and the like are sources already; marking
           # them here would taint the whole request (or self) object.
           - metavariable-regex:
@@ -367,7 +640,7 @@ rules:
               - pattern: $PASSFN($PASSITEM for $PASSLOOP in $PASSARG if $PASSCOND)
           - metavariable-regex:
               metavariable: $PASSFN
-              regex: ^(?:(?:str|repr|bytes|bytearray|format|list|tuple|dict|set|frozenset|sorted|reversed|iter|next|enumerate|zip|map|filter|getattr|deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode|Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|(?:os\.path|posixpath|ntpath|path|pathlib|urllib|urllib2|urllib\.parse|urllib\.request|parse|urlparse|json|simplejson|ujson|orjson|rapidjson|yaml|base64|binascii|codecs|zlib|gzip|bz2|lzma|re|regex|shlex|html|ast|copy|six|textwrap|unicodedata|encoding|jwt|jose\.jwt|msgpack|toml|django\.utils\.\w+|werkzeug\.\w+|markupsafe)\.(?:deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode)|[\w.]+\.(?:Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|[\s\S]*\.(?:format|format_map|join|replace))$
+              regex: ^(?:(?:str|repr|bytes|bytearray|format|list|tuple|dict|set|frozenset|sorted|reversed|iter|next|enumerate|zip|map|filter|getattr|deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode|Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|(?:os\.path|posixpath|ntpath|path|pathlib|urllib|urllib2|urllib\.parse|urllib\.request|parse|urlparse|json|simplejson|ujson|orjson|rapidjson|yaml|base64|binascii|codecs|zlib|gzip|bz2|lzma|re|regex|shlex|html|ast|copy|six|textwrap|unicodedata|encoding|jwt|jose\.jwt|msgpack|toml|django\.utils\.\w+|werkzeug\.\w+|markupsafe)\.(?:deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode|escape|unescape)|[\w.]+\.(?:Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|[\s\S]*\.(?:format|format_map|join|replace))$
         from: $PASSARG
         to: $PASSFN
       # A list keeps the taint of the values added to it.
@@ -378,6 +651,19 @@ rules:
               regex: ^(append|extend|insert|appendleft)$
         from: $ITEM
         to: $LIST
+      # A text or byte buffer keeps what is written to it (read back with
+      # getvalue()).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $BUFFER = io.StringIO(...)
+                  ...
+              - pattern-inside: |
+                  $BUFFER = io.BytesIO(...)
+                  ...
+          - pattern: $BUFFER.write($ITEM)
+        from: $ITEM
+        to: $BUFFER
       # The engine does not follow taint through a slice (value[1:], value[:n])
       # on its own: carry it from the last assignment of the sliced variable to
       # the variable that receives the slice.
@@ -405,6 +691,7 @@ rules:
       - patterns:
           - pattern-either:
               - pattern: open($PATH, ...)
+              - pattern: open(file=$PATH, ...)
               - pattern: io.open($PATH, ...)
               - pattern: codecs.open($PATH, ...)
               - pattern: os.open($PATH, ...)
@@ -432,6 +719,9 @@ rules:
               - pattern: sanic.response.file($PATH, ...)
               - pattern: sanic.response.file_stream($PATH, ...)
               - pattern: fastapi.responses.FileResponse($PATH, ...)
+              - pattern: fastapi.responses.FileResponse(..., path=$PATH, ...)
+              - pattern: starlette.responses.FileResponse(..., path=$PATH, ...)
+              - pattern: flask.send_file(path_or_file=$PATH, ...)
           # A file object in memory is not a path.
           - pattern-not: flask.send_file(io.BytesIO(...), ...)
           - pattern-not: flask.send_file(io.StringIO(...), ...)

@@ -870,3 +870,136 @@ app.get("/xfQ", (req, res) => {
     fs.readFileSync(pv);
   });
 });
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(r.query.v);
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(v);
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-path-traversal
+  fs.readFileSync(err.body);
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-path-traversal
+  fs.readFileSync(job.body);
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(body.v);
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(v);
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(req.path);
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(chunk.toString());
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(it.v);
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-path-traversal
+    fs.readFileSync(it);
+  });
+});
+
+// Pass 2: a message received on a socket, the request of a gRPC call.
+wss.on("connection", (ws) => {
+  ws.on("message", (data) => {
+    const m = JSON.parse(data);
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(m.v);
+  });
+  ws.on("close", (code) => {
+    // ok: javascript-path-traversal
+    fs.readFileSync(code);
+  });
+});
+
+io.on("connection", (socket) => {
+  socket.on("join", async (room, ack) => {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(room);
+  });
+});
+
+// any emitter is not a socket
+jobs.on("message", (m) => {
+  // ok: javascript-path-traversal
+  fs.readFileSync(m);
+});
+
+function p2GrpcGet(call, callback) {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(call.request.name);
+}
+
+function p2Phone(call, number) {
+  // ok: javascript-path-traversal
+  fs.readFileSync(call.request.name);
+}
+
+// Pass 2: the input of a Backstage scaffolder action, the parameters of a
+// NocoBase resource action.
+const p2Action = createTemplateAction({
+  id: "docs:write",
+  async handler(ctx) {
+    const { target } = ctx.input;
+    // ruleid: javascript-path-traversal
+    fs.writeFileSync(`${ctx.workspacePath}/${target}`, "x");
+    // ok: javascript-path-traversal
+    fs.writeFileSync(`${ctx.workspacePath}/index.md`, "x");
+  },
+});
+
+const p2Task = createTask({
+  async handler(ctx) {
+    // ok: javascript-path-traversal
+    fs.writeFileSync(ctx.input.target, "x");
+  },
+});
+
+async function p2ListAction(ctx, next) {
+  const { filter } = ctx.action.params;
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(filter.file);
+  await next();
+}
+
+// Pass 2: the extension of an uploaded name holds no separator.
+app.post("/p2ext", (req, res) => {
+  const ext = path.extname(req.body.name).toLowerCase();
+  // ok: javascript-path-traversal
+  fs.writeFileSync(path.join(UPLOADS, "avatar" + ext), req.body.data);
+  // ruleid: javascript-path-traversal
+  fs.writeFileSync(path.join(UPLOADS, req.body.name), "x");
+});

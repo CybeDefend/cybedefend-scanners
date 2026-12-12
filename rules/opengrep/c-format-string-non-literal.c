@@ -121,3 +121,13 @@ char *label_for(const char *pattern_text, int code) {
     char *b = my_maprintf("%" PRId64, (int64_t)code);
     return a ? a : b;
 }
+
+/* --- GLib structured logging: the value after the "MESSAGE" key is a format --- */
+void structured_log(const char *message, int tid) {
+    // ruleid: c-format-string-non-literal
+    g_log_structured("app", G_LOG_LEVEL_WARNING, "MESSAGE", message, "THREAD_ID", "%d", tid);
+    // ok: c-format-string-non-literal
+    g_log_structured("app", G_LOG_LEVEL_WARNING, "MESSAGE", "%s", message, "THREAD_ID", "%d", tid);
+    // ok: c-format-string-non-literal
+    g_log_structured("app", G_LOG_LEVEL_WARNING, "CODE_FUNC", message, "MESSAGE", "started");
+}

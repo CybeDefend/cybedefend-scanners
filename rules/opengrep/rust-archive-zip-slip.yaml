@@ -24,6 +24,18 @@ rules:
               - pattern: $A.by_index($I)
               - pattern: $A.by_index_raw($I)
               - pattern: $A.by_name($N)
+              # The raw name of an archive entry held in a variable named after
+              # it (sevenz-rust entry.name(), async_zip entry.filename()): the
+              # closure parameter of for_each_entries and similar callbacks.
+              # path() is left out: it is also what a directory entry of
+              # std::fs::read_dir gives.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $ENTRY.name()
+                      - pattern: $ENTRY.filename()
+                  - metavariable-regex:
+                      metavariable: $ENTRY
+                      regex: (?i)^\w*(archive_?entry|zip_?entry|tar_?entry|entry|file_?header)$
               - patterns:
                   - pattern: $A.entries()
                   - metavariable-regex:

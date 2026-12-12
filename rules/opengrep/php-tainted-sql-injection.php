@@ -490,3 +490,120 @@ function tainted_sql_injection_flow_function($v)
 }
 
 tainted_sql_injection_flow_function($_POST['value']);
+
+// A routed action written without argument types (Symfony annotation), and a
+// database service named after the database it fronts.
+class SqlPagesApiController
+{
+    /**
+     * @Route("/api/pages/{tag}", methods={"DELETE"})
+     */
+    public function deletePage($tag, PageManager $pages, int $revision)
+    {
+        $dbService = $this->getService(DbService::class);
+        // ruleid: php-tainted-sql-injection
+        $dbService->query("DELETE FROM links WHERE to_tag = '$tag'");
+        // ok: php-tainted-sql-injection
+        $dbService->query("DELETE FROM links WHERE to_tag = '{$dbService->escape($tag)}'");
+        // ok: php-tainted-sql-injection
+        $dbService->query("DELETE FROM revisions WHERE id = $revision");
+    }
+
+    public function purge($tag)
+    {
+        $dbService = $this->getService(DbService::class);
+        // ok: php-tainted-sql-injection
+        $dbService->query("DELETE FROM links WHERE to_tag = '$tag'");
+    }
+}
+
+// The query runs inside a cast or a counting call: its result is clean, the
+// statement it was given is not.
+class SqlStopWords
+{
+    public function sqlAddWord()
+    {
+        $word = $_POST['word'];
+        // ruleid: php-tainted-sql-injection
+        return (bool) $this->db->query("INSERT INTO stopwords VALUES('$word')");
+    }
+
+    public function sqlCountWord()
+    {
+        $word = $_POST['word'];
+        // ruleid: php-tainted-sql-injection
+        return count($this->db->query("SELECT id FROM stopwords WHERE word = '$word'"));
+    }
+
+    public function sqlWordById()
+    {
+        $id = (int) $_POST['id'];
+        // ok: php-tainted-sql-injection
+        return (bool) $this->db->query("SELECT id FROM stopwords WHERE id = $id");
+    }
+}
+
+class SqlStopWordsCount
+{
+    public function sqlCountById()
+    {
+        // ok: php-tainted-sql-injection
+        return count($this->db->query("SELECT id FROM stopwords WHERE id = " . (int) trim($_POST['id'])));
+    }
+}
+
+// Yii 2 / Craft query builder: a string given to orderBy() or where() is SQL text.
+class SqlOrdersTableController extends \yii\web\Controller
+{
+    public function actionSorted()
+    {
+        $sort = $this->request->getParam('sort');
+        $query = Order::find();
+        [$field, $direction] = explode('|', $sort);
+        // ruleid: php-tainted-sql-injection
+        $query->orderBy($field . ' ' . $direction);
+        return $query->all();
+    }
+
+    public function actionSearch()
+    {
+        $term = $this->request->getParam('term');
+        // ruleid: php-tainted-sql-injection
+        return Order::find()->where("reference LIKE '%" . $term . "%'")->all();
+    }
+
+    public function actionSortedChecked()
+    {
+        $field = $this->request->getParam('sort');
+        $query = Order::find();
+        if (!in_array($field, ['reference', 'dateOrdered', 'totalPrice'])) {
+            $field = 'dateOrdered';
+        }
+        // ok: php-tainted-sql-injection
+        $query->orderBy($field);
+        return $query->all();
+    }
+
+    public function actionFiltered()
+    {
+        $status = $this->request->getParam('status');
+        $conditions = ['status' => $status];
+        // ok: php-tainted-sql-injection
+        return Order::find()->where($conditions)->orderBy(['dateOrdered' => SORT_DESC])->all();
+    }
+
+    public function actionSortedBothChecked()
+    {
+        $field = $this->request->getParam('sort');
+        $direction = $this->request->getParam('direction');
+        $query = Order::find();
+        if (!in_array($direction, ['asc', 'desc']) || !in_array($field, ['reference', 'dateOrdered'])) {
+            $field = 'dateOrdered';
+            $direction = 'desc';
+        }
+        // Two validations in one condition: the engine keeps one of them.
+        // todook: php-tainted-sql-injection
+        $query->orderBy($field . ' ' . $direction);
+        return $query->all();
+    }
+}

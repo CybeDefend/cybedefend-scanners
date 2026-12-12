@@ -86,6 +86,18 @@ rules:
         from: $PFROM
         to: $PTO
     pattern-sanitizers:
+      # The value of a query parameter added through a URI builder
+      # (builder.queryParam("q", expr)) is encoded into the query string: the
+      # host comes from what the builder was started with, which stays
+      # followed.
+      - patterns:
+          - pattern-either:
+              - pattern: $UB.queryParam($QK, $QV)
+              - pattern: $UB.addQueryParameter($QK, $QV)
+              - pattern: $UB.addEncodedQueryParameter($QK, $QV)
+              - pattern: $UB.setQueryParameter($QK, $QV)
+              - pattern: $UB.addParameter($QK, $QV)
+          - focus-metavariable: $QV
       - patterns:
           - pattern: $PARSE(...)
           - metavariable-regex:

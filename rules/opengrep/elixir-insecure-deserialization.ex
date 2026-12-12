@@ -196,3 +196,42 @@ defmodule MyApp.InsecureDeserializationFlow do
     conn
   end
 end
+
+# A codec or serializer behaviour decodes bytes received from the network.
+defmodule MyApp.Codec.DeserErlpack do
+  @behaviour GRPC.Codec
+
+  def name() do
+    "erlpack"
+  end
+
+  def decode(binary, _module) do
+    # ruleid: elixir-insecure-deserialization
+    :erlang.binary_to_term(binary)
+  end
+end
+
+defmodule MyApp.DeserSafeCodec do
+  @behaviour GRPC.Codec
+
+  def decode(binary, _module) do
+    # ok: elixir-insecure-deserialization
+    :erlang.binary_to_term(binary, [:safe])
+  end
+end
+
+defmodule MyAppWeb.DeserTermSerializer do
+  @behaviour Phoenix.Socket.Serializer
+
+  def decode!(raw, _opts) do
+    # ruleid: elixir-insecure-deserialization
+    :erlang.binary_to_term(raw)
+  end
+end
+
+defmodule MyApp.DeserLocalCache do
+  def decode(binary) do
+    # ok: elixir-insecure-deserialization
+    :erlang.binary_to_term(binary)
+  end
+end

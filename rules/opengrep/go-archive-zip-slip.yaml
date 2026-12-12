@@ -78,10 +78,13 @@ rules:
           - pattern: $SANFN(...)
           - metavariable-regex:
               metavariable: $SANFN
-              regex: (?i)^(?!(filepath|path)\.Clean$)([\w.]*\.)?\w*(sanitiz|clean|safe|secure|valid|normaliz)\w*$
+              regex: (?i)^(?!(filepath|path)\.Clean$)(?![\w.]*bind)([\w.]*\.)?\w*(sanitiz|clean|safe|secure|valid|normaliz)\w*$
       - pattern-either:
           - pattern: filepath.Base(...)
           - pattern: path.Base(...)
+          # Pass 2: the extension of a name holds no separator
+          - pattern: filepath.Ext(...)
+          - pattern: path.Ext(...)
           - pattern: filepath.Clean("/" + $X)
           - pattern: path.Clean("/" + $X)
           - pattern: filepath.Clean(string(os.PathSeparator) + $X)

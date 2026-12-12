@@ -193,3 +193,32 @@ public static class EntryWriter
         entry.ExtractToFile(dest, true);
     }
 }
+
+// --- The full path compared in place with the target directory ---
+public class InPlaceCheckedExtractor
+{
+    public void Extract(ZipArchive archive, string destination)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var target = Path.Combine(destination, entry.FullName);
+            if (!Path.GetFullPath(target).StartsWith(Path.GetFullPath(destination) + Path.DirectorySeparatorChar))
+            {
+                throw new IOException("Entry is outside the target dir");
+            }
+            // ok: csharp-zip-slip
+            entry.ExtractToFile(target, true);
+        }
+    }
+
+    public void ExtractUnchecked(ZipArchive archive, string destination)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var target = Path.Combine(destination, entry.FullName);
+            var full = Path.GetFullPath(target);
+            // ruleid: csharp-zip-slip
+            entry.ExtractToFile(target, true);
+        }
+    }
+}

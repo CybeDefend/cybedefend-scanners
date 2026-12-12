@@ -273,3 +273,64 @@ app.get("/xfQ", (req, res) => {
     res.send("<h1>" + pv + "</h1>");
   });
 });
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-express-reflected-xss
+  res.send("<p>" + r.query.v + "</p>");
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-express-reflected-xss
+  res.send("<p>" + v + "</p>");
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-express-reflected-xss
+  res.send("<p>" + err.body + "</p>");
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-express-reflected-xss
+  res.send("<p>" + job.body + "</p>");
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-express-reflected-xss
+  res.send("<p>" + body.v + "</p>");
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-express-reflected-xss
+  res.send("<p>" + v + "</p>");
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-express-reflected-xss
+  res.send("<p>" + req.path + "</p>");
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-express-reflected-xss
+    res.send("<p>" + chunk.toString() + "</p>");
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-express-reflected-xss
+    res.send("<p>" + it.v + "</p>");
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-express-reflected-xss
+    res.send("<p>" + it + "</p>");
+  });
+});

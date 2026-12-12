@@ -17,6 +17,7 @@ rules:
     mode: taint
     options:
       taint_interfile: true
+      taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:
           - pattern: $_FILES[$FIELD]['name']
@@ -141,6 +142,11 @@ rules:
     pattern-sinks:
       - patterns:
           - pattern: move_uploaded_file($TMP, $DEST)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $DEST
+              regex: ^(?!\s*('[^']*'|"[^"$]*")\s*$)
           - focus-metavariable: $DEST
       - patterns:
           - pattern-either:
@@ -149,6 +155,11 @@ rules:
               - pattern: $DISK->putFileAs($DIR, $U, $DEST, ...)
               - pattern: Storage::putFileAs($DIR, $U, $DEST, ...)
               - pattern: $U->moveTo($DEST)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $DEST
+              regex: ^(?!\s*('[^']*'|"[^"$]*")\s*$)
           - focus-metavariable: $DEST
     metadata:
       cwe:

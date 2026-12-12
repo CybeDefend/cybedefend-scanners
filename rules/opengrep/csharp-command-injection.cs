@@ -291,3 +291,55 @@ public class ObjectInitializerController : Controller
         return Ok();
     }
 }
+
+// --- A value kept in a field by a constructor and used by another method ---
+// (jellyfin CVE-2023-48702: the path of the encoder goes into a validator
+// object, whose method starts it). The engine does not follow a field set in
+// a constructor into the other methods of the object.
+public class EncoderPathController : Controller
+{
+    public IActionResult Update(string path)
+    {
+        var validator = new EncoderValidator(path);
+        return Ok(validator.ValidateVersion());
+    }
+
+    public IActionResult ViaInterface(string path)
+    {
+        IEncoderProbe probe = new EncoderProbe();
+        return Ok(probe.Probe(path));
+    }
+}
+
+public class EncoderValidator
+{
+    private readonly string _encoderPath;
+
+    public EncoderValidator(string encoderPath)
+    {
+        _encoderPath = encoderPath;
+    }
+
+    public bool ValidateVersion()
+    {
+        // todoruleid: csharp-command-injection
+        Process.Start(_encoderPath, "-version");
+        return true;
+    }
+}
+
+public interface IEncoderProbe
+{
+    bool Probe(string path);
+}
+
+// The only implementation of the interface is followed.
+public class EncoderProbe : IEncoderProbe
+{
+    public bool Probe(string path)
+    {
+        // ruleid: csharp-command-injection
+        Process.Start(path, "-version");
+        return true;
+    }
+}

@@ -42,13 +42,35 @@ rules:
               - pattern: $REQ.getUriInfo().$GETTER(...)
               - pattern: (HttpRequest<?> $REQ).$GETTER(...)
               - pattern: (HttpRequest<$T> $REQ).$GETTER(...)
-              - pattern: (HttpRequest $REQ).$GETTER(...)
               - pattern: (HttpServerRequest $REQ).$GETTER(...)
               - pattern: (RoutingContext $REQ).$GETTER(...)
               - pattern: (RoutingContext $REQ).request().$GETTER(...)
               - pattern: (Context $REQ).$GETTER(...)
           - metavariable-regex:
               metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+      # A class named HttpRequest is a request received by the server in
+      # Micronaut and Armeria; elsewhere (java.net.http, Spring's client
+      # interceptors, a project's own HTTP client) it is a request the code
+      # sends. Without an import the name is taken as the server one.
+      - patterns:
+          - pattern: (HttpRequest $REQ).$HRGET(...)
+          - pattern-not-inside: |
+              import $HRPKG.HttpRequest;
+              ...
+          - metavariable-regex:
+              metavariable: $HRGET
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+      - patterns:
+          - pattern: (HttpRequest $REQ).$HRGET(...)
+          - pattern-inside: |
+              import $HRPKG.HttpRequest;
+              ...
+          - metavariable-regex:
+              metavariable: $HRPKG
+              regex: ^(io\.micronaut\.http|com\.linecorp\.armeria\.common|io\.helidon\.\w+(\.\w+)*)$
+          - metavariable-regex:
+              metavariable: $HRGET
               regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
       - patterns:
           - pattern-either:
@@ -100,6 +122,144 @@ rules:
               metavariable: $HTTP
               regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
           - focus-metavariable: $SRC
+      # Spring MVC binds the parameters of a handler method from the request
+      # without any annotation: a String, or a form object filled from the
+      # query string and the form fields. Parameters that carry an annotation
+      # other than those of the first pattern (@AuthenticationPrincipal,
+      # @SessionAttribute, a project's @CurrentUser) are resolved by the
+      # server and are left out, as are the types Spring supplies itself.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$MAP
+                  $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  @$MAP(...)
+                  $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^(GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping)$
+          - pattern-not: |
+              $RET $METHOD(..., @$OTHERANN $TYPE $SRC, ...) { ... }
+          - pattern-not: |
+              $RET $METHOD(..., @$OTHERANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(\w+\.)*(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale|TimeZone|ZoneId|Model|ModelMap|ModelAndView|Map|Map<.*|RedirectAttributes|BindingResult|Errors|Principal|Authentication|\w*Authentication\w*|\w*Principal\w*|\w*UserDetails\w*|HttpSession|WebSession|SessionStatus|UriComponentsBuilder|HttpMethod|\w*Request|\w*Request<.*|\w*Response|\w*Response<.*|\w*Exchange|\w*Context|MultipartFile|MultipartFile\[\]|List<MultipartFile>|InputStream|OutputStream|Reader|Writer|\w*Exception|Throwable)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(ModelAttribute|Payload|DestinationVariable|Argument|Arguments)$
+          - focus-metavariable: $SRC
+      # A message taken from a queue, a topic or a WebSocket was written by
+      # another party: the parameters of a listener method.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$LISTENER
+                  $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  @$LISTENER(...)
+                  $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $LISTENER
+              regex: ^(KafkaListener|KafkaHandler|JmsListener|RabbitListener|RabbitHandler|SqsListener|StreamListener|PulsarListener|MessageMapping|SubscribeMapping|ServiceActivator|Incoming|OnMessage|OnWebSocketMessage)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(String|byte\[\]|ConsumerRecord<.*|ConsumerRecords<.*|Message<.*|Message|TextMessage|BytesMessage|MapMessage|ObjectMessage|JsonNode|Map<.*|List<.*|\w*(Event|Message|Command|Dto|DTO|Payload|Request)\b)$
+          - focus-metavariable: $SRC
+      - pattern: (ConsumerRecord<$MK, $MV> $RECORD).value()
+      - pattern: (ConsumerRecord<$MK, $MV> $RECORD).key()
+      - pattern: (TextMessage $JMS).getText()
+      - pattern: (TextMessage $WS).getPayload()
+      - pattern: (BinaryMessage $WS).getPayload()
+      # gRPC: the request message of a service method.
+      - patterns:
+          - pattern: |
+              $RET $METHOD($REQTYPE $SRC, StreamObserver<$RESP> $OBSERVER) { ... }
+          - focus-metavariable: $SRC
+      # Spring WebFlux (functional endpoints and filters), Spring's WebRequest,
+      # multipart requests, Struts and JSF.
+      - patterns:
+          - pattern-either:
+              - pattern: (ServerRequest $REQ).$FLUXGET(...)
+              - pattern: (ServerHttpRequest $REQ).$FLUXGET(...)
+              - pattern: (ServerWebExchange $REQ).getRequest().$FLUXGET(...)
+              - pattern: (ServerWebExchange $REQ).$FLUXGET(...)
+              - pattern: (WebRequest $REQ).$FLUXGET(...)
+              - pattern: (NativeWebRequest $REQ).$FLUXGET(...)
+              - pattern: (MultipartHttpServletRequest $REQ).$FLUXGET(...)
+              - pattern: (FullHttpRequest $REQ).$FLUXGET(...)
+              - pattern: ServletActionContext.getRequest().$FLUXGET(...)
+          - metavariable-regex:
+              metavariable: $FLUXGET
+              regex: ^(queryParam|queryParams|pathVariable|pathVariables|bodyToMono|bodyToFlux|body|formData|multipartData|cookies|headers|getQueryParams|getFormData|getMultipartData|getURI|getPath|getHeaders|getCookies|getBody|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaderValues|getHeaderNames|getFile|getFiles|getFileMap|getMultiFileMap|getFileNames|getQueryString|getPathInfo|uri|getUri|content)$
+      - pattern: $FACES.getExternalContext().getRequestParameterMap()
+      - pattern: $FACES.getExternalContext().getRequestHeaderMap()
+      - pattern: $FACES.getExternalContext().getRequestParameterValuesMap()
+      - pattern: (FilePart $UPLOAD).filename()
+      # RESTEasy's own request object.
+      - pattern: $REQ.getDecodedFormParameters()
+      - pattern: $REQ.getHttpRequest().getFormParameters()
+      # Netty: the request line and the decoded query of a server handler.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import io.netty.handler.codec.http.HttpRequest;
+                  ...
+              - pattern-inside: |
+                  import io.netty.handler.codec.http.*;
+                  ...
+          - pattern-either:
+              - pattern: (HttpRequest $REQ).uri()
+              - pattern: (HttpRequest $REQ).getUri()
+              - pattern: (HttpRequest $REQ).headers()
+      - pattern: (QueryStringDecoder $QSD).parameters()
+      - pattern: (QueryStringDecoder $QSD).path()
+      - pattern: (QueryStringDecoder $QSD).rawPath()
+      - pattern: (QueryStringDecoder $QSD).rawQuery()
+      # An Apache Thrift service: the arguments of the methods of a class that
+      # implements the generated Iface come from the remote caller.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $THRIFTIMPL implements $THRIFTSVC.Iface { ... }
+              - pattern-inside: |
+                  class $THRIFTIMPL implements $THRIFTSVC.AsyncIface { ... }
+          - pattern: |
+              $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|AsyncMethodCallback<.*)$)
+          - focus-metavariable: $SRC
+      # A REST resource whose request annotations sit on the interface it
+      # implements (JAX-RS, or an interface generated from an OpenAPI
+      # document): the String parameters of the overriding methods.
+      - patterns:
+          - pattern-inside: |
+              class $RESTIMPL implements $RESTIFACE { ... }
+          - metavariable-regex:
+              metavariable: $RESTIFACE
+              regex: ^(?!(Writable|Context|Http|Abstract|InputStream|ByteArray|Path|Url|File|Class|Servlet)\w*$)\w+(Resource|Api|RestService|RestApi)$
+          - pattern: |
+              @Override
+              $RET $METHOD(..., String $SRC, ...) { ... }
+          - focus-metavariable: $SRC
+      # Spring Security hands the name typed in the login form to these
+      # methods.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET loadUserByUsername(String $SRC) { ... }
+              - pattern: |
+                  $RET retrieveUser(String $SRC, ...) { ... }
+          - focus-metavariable: $SRC
     options:
       taint_interfile: true
       taint_assume_safe_numbers: true
@@ -126,6 +286,12 @@ rules:
               - pattern-inside: |
                   $PTYPE $PFROM = $PSRC.$PGX();
                   ...
+              # An object assembled by a builder (Lombok @Builder, protobuf):
+              # the class is often generated and its accessors have no body
+              # to read.
+              - pattern-inside: |
+                  $PTYPE $PFROM = $PBUILDER.build();
+                  ...
           - metavariable-regex:
               metavariable: $PGET
               regex: ^(get|is)[A-Z]\w*$
@@ -137,9 +303,30 @@ rules:
       - pattern: $SB.insert($I, $X)
         from: $X
         to: $SB
+      # Text accumulated by a java.util.Formatter.
+      - pattern: (Formatter $FMT).format($FMTSPEC, ..., $X, ...)
+        from: $X
+        to: $FMT
       - pattern: $COLL.add($X)
         from: $X
         to: $COLL
+      # The value of an Optional handed to a lambda.
+      - pattern: |
+          $OPTIONAL.ifPresent($OPTVAL -> ...)
+        from: $OPTIONAL
+        to: $OPTVAL
+      - pattern: |
+          $OPTIONAL.ifPresentOrElse($OPTVAL -> ..., ...)
+        from: $OPTIONAL
+        to: $OPTVAL
+      # A value added to a collection held in a map
+      # (params.get(key).add(value)) is found again when the map is read.
+      - pattern: $MAPOFLISTS.get($MK).add($X)
+        from: $X
+        to: $MAPOFLISTS
+      - pattern: $MAPOFLISTS.computeIfAbsent($MK, $MF).add($X)
+        from: $X
+        to: $MAPOFLISTS
     pattern-sanitizers:
       # Only what follows the last separator is kept: a file name.
       - patterns:
@@ -163,6 +350,14 @@ rules:
               metavariable: $LOOKUP
               regex: ^(parseInt|parseLong|parseDouble|parseBoolean|fromString|getOne|getReference|getProperty|getPropertyValue|getInitParameter|getMessage|expandString|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
         exact: true
+      # A typed lookup by class and key (session.get(Plugin.class, name),
+      # entityManager.find(User.class, id), client.fetch(Theme.class, name))
+      # returns the stored record, not the key.
+      - patterns:
+          - pattern: $OBJ.$TYPEDGET($RECORDCLASS.class, $RECORDKEY, ...)
+          - metavariable-regex:
+              metavariable: $TYPEDGET
+              regex: ^(get|fetch|find|load|getReference|byId|findById|getById)$
       # A lookup by key (repository, DAO, cache) returns a stored record, not
       # the key. A sanitizer on the call itself would stop the analysis from
       # entering a lookup method of the project, so what is cleaned is the
@@ -218,6 +413,10 @@ rules:
           - pattern-not: (JsonObject $JSONBODY).$GETTER(...).$LCHAIN(...)
           - pattern-not: ($LCAST) (JsonObject $JSONBODY).$GETTER(...)
         exact: true
+      # The result of a checking or cleaning method, where it is used as a
+      # value. Where the method is called for its verdict (a condition, a
+      # statement of its own), a sanitizer below cleans the value that was
+      # checked instead.
       - patterns:
           - pattern-either:
               - pattern: $CHK.$VALIDATE(...)
@@ -225,6 +424,44 @@ rules:
           - metavariable-regex:
               metavariable: $VALIDATE
               regex: (?i)^(check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict)\w*$
+          - pattern-either:
+              - pattern-inside: $VLV = $VRHS
+              - pattern-inside: $VLT $VLV = $VRHS;
+              - pattern-inside: return $VRET;
+              - pattern-inside: $VOUTER.$VOUTERM(..., $CHK.$VALIDATE(...), ...)
+              - pattern-inside: $VOUTERM(..., $CHK.$VALIDATE(...), ...)
+              - pattern-inside: new $VOUTERC(..., $CHK.$VALIDATE(...), ...)
+              - pattern-inside: $VOUTER.$VOUTERM(..., $VALIDATE(...), ...)
+              - pattern-inside: $VOUTERM(..., $VALIDATE(...), ...)
+              - pattern-inside: new $VOUTERC(..., $VALIDATE(...), ...)
+              - pattern-inside: $CHK.$VALIDATE(...).$VCHAIN(...)
+              - pattern-inside: $VALIDATE(...).$VCHAIN(...)
+      # A checking method of the project called on the value itself
+      # (if (!FileUtils.checkAllowDownload(name)) throw ...): the value is
+      # clean where the method goes on.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHK.$VALIDATE(..., $CHECKED, ...)
+              - pattern: $VALIDATE(..., $CHECKED, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(?!\w*(null|empty|blank|exist|permission|auth|login|token|sign|size|length))(check|validate|verify|ensure|assert|sanitize|secure|confine|restrict|is(valid|safe|allowed|legal|secure|permitted))\w*$
+          - metavariable-regex:
+              metavariable: $CHECKED
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKED
+      # A variable compared with a base directory: what startsWith is called
+      # on is taken as checked from there on. A request value that was not
+      # canonicalized first (req.path().startsWith(home)) is not a variable
+      # and stays reported.
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECKEDVAR.startsWith(...)
+          - metavariable-regex:
+              metavariable: $CHECKEDVAR
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKEDVAR
       - pattern: FilenameUtils.getName(...)
       - pattern: FilenameUtils.getBaseName(...)
       - pattern: org.apache.commons.io.FilenameUtils.getName(...)
@@ -262,6 +499,18 @@ rules:
               - pattern: (java.nio.file.Path $BASE).resolve($P)
               - pattern: (java.nio.file.Path $BASE).resolveSibling($P)
               - pattern: new FileSystemResource($P)
+              # A path resolved against a base whose type is not visible (a
+              # "var", a field of another class) and turned into a File.
+              - pattern: $BASE.resolve($P).toFile()
+              # Spring resource loading: "file:", "classpath:" and "../" are
+              # all honoured in the location.
+              - pattern: (ResourceLoader $RL).getResource($P)
+              - pattern: (ApplicationContext $RL).getResource($P)
+              - pattern: (ResourcePatternResolver $RL).getResource($P)
+              - pattern: (ResourcePatternResolver $RL).getResources($P)
+              - pattern: (DefaultResourceLoader $RL).getResource($P)
+              - pattern: (ServletContext $RL).getResourceAsStream($P)
+              - pattern: (ServletContext $RL).getRealPath($P)
               - pattern: ResourceUtils.getFile($P)
               - patterns:
                   - pattern-either:
@@ -276,14 +525,170 @@ rules:
           - pattern-not-inside: new $FCLASS($X).getName()
           - pattern-not-inside: $PATHS.get($X).getFileName()
           - pattern-not-inside: $PATHS.of($X).getFileName()
+          # A path object built only to read its text or its extension
+          # (Paths.get(name).toString().endsWith(".jar")): no file is opened.
+          - pattern-not-inside: $PATHS.get($X).toString()
+          - pattern-not-inside: $PATHS.of($X).toString()
+          - pattern-not-inside: new $FCLASS($X).getName().$STRTEST(...)
+          # The method compares a canonical or normalized form of a path with
+          # its base directory. A startsWith on a plain variable is handled
+          # by a sanitizer, which cleans that variable only.
           - pattern-not-inside: |
               $RET $M(...) {
+                ...
+                if (<... $CHECKED.getCanonicalPath().startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.getCanonicalPath().startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.getCanonicalFile().toPath().startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.getCanonicalFile().toPath().startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.getCanonicalFile().startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.getCanonicalFile().startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.normalize().startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.normalize().startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.toAbsolutePath().normalize().startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.toAbsolutePath().normalize().startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.toRealPath(...).startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.toRealPath(...).startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.toPath().normalize().startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.toPath().normalize().startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.toFile().getCanonicalPath().startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (<... $CHECKED.toFile().getCanonicalPath().startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $CANONTYPE $CHECKED = <... $CANONSRC.normalize() ...>;
                 ...
                 if (<... $CHECKED.startsWith(...) ...>) $THEN;
                 ...
               }
           - pattern-not-inside: |
               $RET $M(...) {
+                ...
+                $CANONTYPE $CHECKED = <... $CANONSRC.normalize() ...>;
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $CANONTYPE $CHECKED = <... $CANONSRC.getCanonicalPath() ...>;
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $CANONTYPE $CHECKED = <... $CANONSRC.getCanonicalPath() ...>;
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $CANONTYPE $CHECKED = <... $CANONSRC.getCanonicalFile() ...>;
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $CANONTYPE $CHECKED = <... $CANONSRC.getCanonicalFile() ...>;
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN; else $ELSE;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $CANONTYPE $CHECKED = <... $CANONSRC.toRealPath(...) ...>;
+                ...
+                if (<... $CHECKED.startsWith(...) ...>) $THEN;
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $CANONTYPE $CHECKED = <... $CANONSRC.toRealPath(...) ...>;
                 ...
                 if (<... $CHECKED.startsWith(...) ...>) $THEN; else $ELSE;
                 ...

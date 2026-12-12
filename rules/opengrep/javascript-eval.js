@@ -219,3 +219,92 @@ app.get("/xfQ", (req, res) => {
     eval(pv);
   });
 });
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-eval
+  eval(r.query.v);
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-eval
+  eval(v);
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-eval
+  eval(err.body);
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-eval
+  eval(job.body);
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-eval
+  eval(body.v);
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-eval
+  eval(v);
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-eval
+  eval(req.path);
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-eval
+    eval(chunk.toString());
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-eval
+    eval(it.v);
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-eval
+    eval(it);
+  });
+});
+
+// Pass 2: a timer callback whose body builds a string is a function, not code.
+const p2Pending = {};
+
+async function p2Record(data) {
+  const term = String(data.query).trim().slice(0, 255);
+  p2Pending[data.uid] = p2Pending[data.uid] || { timer: 0, queries: [] };
+  p2Pending[data.uid].queries.push(term);
+  // ok: javascript-eval
+  p2Pending[data.uid].timer = setTimeout(async () => {
+    if (p2Pending[data.uid] && p2Pending[data.uid].queries) {
+      const kept = p2Pending[data.uid].queries.slice();
+      const day = new Date();
+      await Promise.all(kept.map(async (q) => {
+        await db.incr(`searches:${day.getTime()}`, 1, q);
+      }));
+    }
+  }, 5000);
+}
+
+app.get("/p2timer", async (req, res) => {
+  await p2Record({ query: req.query.term, uid: req.uid, qs: req.query });
+  // ok: javascript-eval
+  setInterval(function () { log("tick " + req.query.term); }, 500);
+  // ruleid: javascript-eval
+  setTimeout("run('" + req.query.term + "')", 500);
+  res.end();
+});

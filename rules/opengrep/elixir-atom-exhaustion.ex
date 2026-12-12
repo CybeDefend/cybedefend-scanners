@@ -304,3 +304,145 @@ defmodule MyAppWeb.AtomClausesLive do
     {:noreply, assign(socket, :field, String.to_atom(field))}
   end
 end
+
+# Phoenix channels: the payload of join and of handle_in is what the client sent.
+defmodule MyAppWeb.AtomRoomChannel do
+  use Phoenix.Channel
+
+  def join("room:" <> _room, payload, socket) do
+    # ruleid: elixir-atom-exhaustion
+    kind = String.to_atom(payload["kind"])
+    {:ok, assign(socket, :kind, kind)}
+  end
+
+  def handle_in("new_msg", %{"type" => type}, socket) do
+    # ruleid: elixir-atom-exhaustion
+    {:noreply, assign(socket, :type, String.to_atom(type))}
+  end
+
+  def handle_in("typed", payload, socket) when is_map(payload) do
+    # ruleid: elixir-atom-exhaustion
+    {:noreply, assign(socket, :mode, String.to_atom(payload["mode"]))}
+  end
+
+  def handle_in("ping", _payload, socket) do
+    # ok: elixir-atom-exhaustion
+    {:noreply, assign(socket, :name, String.to_atom(socket.assigns.name))}
+  end
+
+  def handle_in("known", %{"type" => type}, socket) do
+    # ok: elixir-atom-exhaustion
+    {:noreply, assign(socket, :type, String.to_existing_atom(type))}
+  end
+end
+
+# Parameters cast to atom keys (OpenApiSpex.Plug.CastAndValidate).
+defmodule MyAppWeb.AtomKeyParamsController do
+  use MyAppWeb, :controller
+
+  def create(%{body_params: body} = conn, %{name: pack_name}) do
+    # ruleid: elixir-atom-exhaustion
+    pack = String.to_atom(pack_name)
+    json(conn, %{pack: pack, size: map_size(body)})
+  end
+
+  def show(conn, %{name: pack_name}) do
+    atom_key_params_load(conn, pack_name)
+  end
+
+  def count(conn, %{page: page}) do
+    # ok: elixir-atom-exhaustion
+    json(conn, %{page: String.to_atom(Integer.to_string(String.to_integer(page)))})
+  end
+
+  defp atom_key_params_load(conn, name) do
+    # ruleid: elixir-atom-exhaustion
+    json(conn, %{pack: String.to_atom(name)})
+  end
+end
+
+# The value an Ecto or Ash type is asked to cast comes from outside; a module
+# name built from it creates atoms (Module.concat).
+defmodule MyApp.AtomCastModuleType do
+  use Ash.Type
+
+  def cast_input("Elixir." <> _ = value, _constraints) do
+    # ruleid: elixir-atom-exhaustion
+    module = Module.concat([value])
+    {:ok, module}
+  end
+
+  def cast_input(value, _constraints) when is_binary(value) do
+    # ok: elixir-atom-exhaustion
+    {:ok, String.to_existing_atom(value)}
+  end
+
+  def cast_stored(value, _constraints) do
+    # ok: elixir-atom-exhaustion
+    {:ok, Module.concat([value])}
+  end
+end
+
+defmodule MyApp.AtomCastKindType do
+  use Ecto.Type
+
+  def cast(value) when is_binary(value) do
+    # ruleid: elixir-atom-exhaustion
+    {:ok, String.to_atom(value)}
+  end
+
+  def cast(value) when is_atom(value) do
+    # ok: elixir-atom-exhaustion
+    {:ok, Module.safe_concat([MyApp.Kinds, Atom.to_string(value)])}
+  end
+
+  def load(value) do
+    # ok: elixir-atom-exhaustion
+    {:ok, String.to_atom(value)}
+  end
+end
+
+defmodule MyAppWeb.AtomModuleNameController do
+  use MyAppWeb, :controller
+
+  def show(conn, %{"type" => type}) do
+    # ruleid: elixir-atom-exhaustion
+    module = Module.concat(MyApp.Handlers, type)
+    json(conn, %{module: inspect(module)})
+  end
+
+  def index(conn, %{"type" => type}) do
+    # ok: elixir-atom-exhaustion
+    module = Module.safe_concat(MyApp.Handlers, type)
+    json(conn, %{module: inspect(module)})
+  end
+end
+
+# A cast written as several clauses, the first one on a single line.
+defmodule MyApp.AtomCastClausesType do
+  use Ash.Type
+
+  def cast_input(nil, _), do: {:ok, nil}
+
+  def cast_input("", _), do: {:ok, nil}
+
+  def cast_input("Elixir." <> _ = value, _) do
+    # ruleid: elixir-atom-exhaustion
+    module = Module.concat([value])
+    {:ok, module}
+  end
+end
+
+# A hash of the request value over a fixed number of shards: a bounded integer.
+defmodule MyAppWeb.AtomShardLive do
+  use MyAppWeb, :live_view
+
+  def handle_event("lookup", %{"external_id" => ref}, socket) do
+    shard = :erlang.phash2(ref, 16)
+    # ok: elixir-atom-exhaustion
+    scope = :"cdc_scope_#{shard}"
+    # ruleid: elixir-atom-exhaustion
+    name = :"cdc_scope_#{ref}"
+    {:noreply, assign(socket, scope: scope, name: name)}
+  end
+end

@@ -135,3 +135,22 @@ fn r5_explicit_false() -> reqwest::Client {
     // ok: rust-tls-verification-disabled
     reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap()
 }
+
+// --- A unit-test module is not shipped ---
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn r6_test_client() {
+        // ok: rust-tls-verification-disabled
+        let c = reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap();
+        drop(c);
+    }
+}
+
+mod upstream {
+    fn r6_module_client() -> reqwest::Client {
+        // ruleid: rust-tls-verification-disabled
+        reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap()
+    }
+}

@@ -30,7 +30,7 @@ rules:
                       regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
                   - metavariable-regex:
                       metavariable: $ACC
-                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|pathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
               - patterns:
                   - pattern-either:
                       - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'

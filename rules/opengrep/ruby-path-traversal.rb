@@ -412,3 +412,20 @@ class PathTraversalFlowService
     send_file @value
   end
 end
+
+# A page cache keyed by the requested path: Rack keeps the ".." segments.
+class PathStaticCacheCommand
+  attr_accessor :request, :document_root
+
+  def cache_page(data)
+    path = File.join(document_root, request.path_info.sub(/\.html$/, '') + '.html')
+    # ruleid: ruby-path-traversal
+    File.open(path, 'wb') { |f| f.write(data) }
+  end
+
+  def cache_page_checked(data)
+    path = File.join(document_root, File.basename(request.path_info) + '.html')
+    # ok: ruby-path-traversal
+    File.open(path, 'wb') { |f| f.write(data) }
+  end
+end

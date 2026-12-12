@@ -322,3 +322,23 @@ function tainted_xss_flow_function($v)
 }
 
 tainted_xss_flow_function($_POST['value']);
+
+// October CMS / Winter CMS partial: get() reads the query string.
+?>
+<!-- ruleid: php-tainted-xss -->
+<input name="search" value="<?= get('search') ?>" type="text">
+<!-- ok: php-tainted-xss -->
+<input name="search" value="<?= e(get('search')) ?>" type="text">
+<?php
+// WordPress: add_query_arg() without a URL argument returns the current request URL.
+function xss_wp_pagination_link()
+{
+    // ruleid: php-tainted-xss
+    echo '<a href="' . add_query_arg('paged', 2) . '">Next</a>';
+    // ruleid: php-tainted-xss
+    echo '<a href="' . remove_query_arg('filter') . '">Reset</a>';
+    // ok: php-tainted-xss
+    echo '<a href="' . esc_url(add_query_arg('paged', 2)) . '">Next</a>';
+    // ok: php-tainted-xss
+    echo '<a href="' . add_query_arg('paged', 2, admin_url('edit.php')) . '">Next</a>';
+}

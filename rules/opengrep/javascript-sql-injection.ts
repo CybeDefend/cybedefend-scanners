@@ -844,3 +844,99 @@ app.get("/xfQ", async (req, res) => {
     await pool.query("SELECT * FROM t WHERE n = '" + pv + "'");
   });
 });
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + r.query.v + "'");
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + v + "'");
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + err.body + "'");
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + job.body + "'");
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + body.v + "'");
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + v + "'");
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + req.path + "'");
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-sql-injection
+    pool.query("SELECT * FROM t WHERE name = '" + chunk.toString() + "'");
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-sql-injection
+    pool.query("SELECT * FROM t WHERE name = '" + it.v + "'");
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-sql-injection
+    pool.query("SELECT * FROM t WHERE name = '" + it + "'");
+  });
+});
+
+function p2Typed(httpReq: Request, out: Response, res: any) {
+  // ruleid: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + httpReq.query.v as string + "'");
+}
+
+async function p2Fastify(incoming: FastifyRequest<{ Querystring: { v: string } }>, res: any) {
+  // ruleid: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + incoming.query.v + "'");
+}
+
+// a job description is not an HTTP request
+function p2Job(job: JobRequest, done: any, res: any) {
+  // ok: javascript-sql-injection
+  pool.query("SELECT * FROM t WHERE name = '" + job.body + "'");
+}
+
+// Pass 2: the parameters of a resource action read through optional chaining.
+export function p2DefineChannels(app: any) {
+  app.resourceManager.define({
+    name: "channels",
+    actions: {
+      list: {
+        handler: async (ctx: any) => {
+          const { filter = {}, limit = 30 } = ctx.action?.params ?? {};
+          // ruleid: javascript-sql-injection
+          const cond = Sequelize.literal(`created_at < ${filter.before}`);
+          // ok: javascript-sql-injection
+          const fixed = Sequelize.literal(`created_at < now()`);
+          return [cond, fixed, limit];
+        },
+      },
+    },
+  });
+}

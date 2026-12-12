@@ -30,7 +30,7 @@ rules:
                       regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
                   - metavariable-regex:
                       metavariable: $ACC
-                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|pathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
               - patterns:
                   - pattern-either:
                       - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'
@@ -207,6 +207,9 @@ rules:
       # sanitizer on the call, or on an expression around it, would stop the
       # analysis from entering a helper of the project, so what is cleaned is
       # the value that receives the result, where it is used.
+      # A helper whose name says it returns a path (getSubPath, resolveFile)
+      # is not a lookup: what it returns is made of what it
+      # was given, and the analysis enters it when it is in the project.
       - patterns:
           - pattern-either:
               - pattern-inside: |
@@ -221,7 +224,7 @@ rules:
           - pattern: $LV
           - metavariable-regex:
               metavariable: $F
-              regex: ^(?!getFrom)(get|build|make|create|resolve|compute|find|lookup|load|fetch|read)[A-Z]\w*$
+              regex: ^(?!getFrom)(?!\w*(Path|File))(get|build|make|create|resolve|compute|find|lookup|load|fetch|read)[A-Z]\w*$
           - metavariable-regex:
               metavariable: $A
               regex: ^[\w.]+$
@@ -236,7 +239,7 @@ rules:
           - pattern-not-inside: val $LV = $F(...)
           - metavariable-regex:
               metavariable: $F
-              regex: ^(?!getFrom)(get|build|make|create|resolve|compute|find|lookup|load|fetch|read)[A-Z]\w*$
+              regex: ^(?!getFrom)(?!\w*(Path|File))(get|build|make|create|resolve|compute|find|lookup|load|fetch|read)[A-Z]\w*$
           - metavariable-regex:
               metavariable: $A
               regex: ^[\w.]+$

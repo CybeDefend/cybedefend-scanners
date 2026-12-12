@@ -281,3 +281,23 @@ def xf_caller():
     # ok: python-eval
     eval(_xf_allowed(v))
     return "done"
+
+
+# --- js2py runs the string as JavaScript that can import Python modules ---
+
+
+@app.route("/cnl/addcrypted2", methods=["POST"])
+def js2py_eval():
+    import js2py
+
+    jk = request.form["jk"]
+    # ruleid: python-eval
+    return js2py.eval_js(f"{jk} f()")
+
+
+@app.route("/cnl/fixed-script")
+def js2py_fixed_script():
+    import js2py
+
+    # ok: python-eval
+    return js2py.eval_js("function f() { return 1 } f()")

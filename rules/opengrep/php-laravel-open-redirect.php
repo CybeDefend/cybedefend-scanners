@@ -233,3 +233,32 @@ class OpenRedirectLocalPathFlowController extends Controller
         return redirect($next);
     }
 }
+
+// A middleware redirects to the path of the request through the injected
+// redirector: "//host/path" sends the browser to another host.
+class RedirectHostnameActions
+{
+    public function handle(Request $request, Closure $next)
+    {
+        if (!$request->secure()) {
+            // ruleid: php-laravel-open-redirect
+            return $this->redirect->secure($request->getRequestUri());
+        }
+        return $next($request);
+    }
+
+    public function handleTrimmed(Request $request, Closure $next)
+    {
+        if (!$request->secure()) {
+            // ok: php-laravel-open-redirect
+            return $this->redirect->secure(ltrim($request->getRequestUri(), '/'));
+        }
+        return $next($request);
+    }
+
+    public function handleNext(Request $request)
+    {
+        // ruleid: php-laravel-open-redirect
+        return $this->redirect->to($request->input('next'));
+    }
+}

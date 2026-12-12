@@ -836,3 +836,244 @@ func xfSqliFindHandler(w http.ResponseWriter, r *http.Request) {
 	xfSqliList(&xfSqliFind{ID: &id})
 	xfSqliListByName(&xfSqliFind{Name: &id})
 }
+
+// Pass 2: binders given a pointer, binding helpers of the application, the
+// form a Git forge binds into the handler, connect-go, streaming RPCs, hertz
+// and websocket messages.
+type p2Form struct {
+	Name string `json:"name"`
+}
+
+type p2Server struct{}
+
+func p2BindPointer(c *gin.Context) {
+	in := new(p2Form)
+	if err := c.ShouldBindJSON(in); err != nil {
+		return
+	}
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + in.Name + "'")
+}
+
+func p2BindHelper(c *gin.Context) {
+	var in p2Form
+	if err := helper.CheckBindAndValidate(&in, c); err != nil {
+		return
+	}
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + in.Name + "'")
+}
+
+func p2DecodeHelper(w http.ResponseWriter, r *http.Request) {
+	var in p2Form
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + in.Name + "'")
+}
+
+func p2DecodeBody(w http.ResponseWriter, r *http.Request) {
+	var in p2Form
+	if err := render.DecodeJSON(r.Body, &in); err != nil {
+		return
+	}
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + in.Name + "'")
+}
+
+// a helper that loads a record for the handler is not a binder
+func p2LoadHelper(c *gin.Context) {
+	var rec p2Form
+	if err := records.LoadInto(c, &rec); err != nil {
+		return
+	}
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + rec.Name + "'")
+}
+
+func p2ForgeForm(ctx *context.Context, f form.NewRepo) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + f.Name + "'")
+}
+
+// a service handed to the handler by the injector is not a form
+func p2ForgeService(ctx *context.Context, st store.Repos) {
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + st.Name + "'")
+}
+
+func (s *p2Server) p2Connect(ctx context.Context, req *connect.Request[pb.ReadRequest]) (*connect.Response[pb.ReadResponse], error) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + req.Msg.Name + "'")
+	return nil, nil
+}
+
+func (s *p2Server) p2Stream(stream pb.Files_UploadServer) error {
+	msg, err := stream.Recv()
+	if err != nil {
+		return err
+	}
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + msg.Name + "'")
+	return nil
+}
+
+func p2Hertz(ctx context.Context, c *app.RequestContext) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + c.Query("name") + "'")
+}
+
+func p2Websocket(conn *websocket.Conn) {
+	_, msg, err := conn.ReadMessage()
+	if err != nil {
+		return
+	}
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + string(msg) + "'")
+}
+
+// Pass 2: request data returned by a helper named after it, and the
+// arguments of a gqlgen resolver.
+func p2JSONArg(c *gin.Context) (arg map[string]any, ok bool) {
+	arg = map[string]any{}
+	if err := c.ShouldBindJSON(&arg); err != nil {
+		return
+	}
+	ok = true
+	return
+}
+
+func p2RequestID(c *gin.Context) string { return c.GetString("rid") }
+
+func p2UseJSONArg(c *gin.Context) {
+	arg, _ := p2JSONArg(c)
+	name := arg["name"].(string)
+	// todoruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + name + "'")
+	id := p2RequestID(c)
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + id + "'")
+}
+
+func p2UseNamedHelper(c *gin.Context) {
+	arg, _ := util.JsonArg(c)
+	name := arg["name"].(string)
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + name + "'")
+}
+
+type queryResolver struct{}
+
+type p2DNSResolver struct{}
+
+type p2Filter struct{ Sort string }
+
+func (r *queryResolver) FindFiles(ctx context.Context, filter *p2Filter) error {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + filter.Sort + "'")
+	return nil
+}
+
+func (r *p2DNSResolver) Resolve(ctx context.Context, filter *p2Filter) error {
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE name = '" + filter.Sort + "'")
+	return nil
+}
+
+// Pass 2: Table(record) reads the table name from the type of the record.
+type p2Account struct {
+	Owner string
+	Name  string
+}
+
+func p2TableRecord(c *gin.Context, account *p2Account) {
+	account.Name = c.Query("name")
+	// ok: go-sql-injection
+	engine.Table(account).ID(account.Owner).Update(account)
+	var other p2Account
+	other.Name = c.Query("name")
+	// ok: go-sql-injection
+	engine.Table(&other).Count()
+	// ruleid: go-sql-injection
+	engine.Table(c.Query("table")).Count()
+}
+
+// Pass 2: a condition of a query builder holds bind values.
+func p2BuilderCond(c *gin.Context) {
+	eq := builder.Eq{}
+	eq["from_id"] = c.Query("id")
+	// ok: go-sql-injection
+	engine.Or(eq).Find(&out)
+	// ruleid: go-sql-injection
+	engine.Or("from_id = " + c.Query("id")).Find(&out)
+}
+
+// Pass 2: a formatted time holds digits and separators only.
+type p2Range struct {
+	From time.Time
+	Key  string
+}
+
+func p2Window(c *gin.Context) {
+	r := &p2Range{Key: c.Query("key")}
+	// ok: go-sql-injection
+	db.Query(fmt.Sprintf("SELECT * FROM t WHERE ts >= toDateTime('%s')", r.From.UTC().Format(time.DateTime)))
+	// ruleid: go-sql-injection
+	db.Query(fmt.Sprintf("SELECT * FROM t WHERE k = '%s'", r.Key))
+}
+
+// Pass 2: comparisons of an expression builder bind their operands, and a
+// repository's Query(ctx, filter) takes a record.
+type p2FindFilter struct{ Sort string }
+
+func (r *queryResolver) p2FindScenes(ctx context.Context, filter *p2FindFilter, id string) error {
+	// ok: go-sql-injection
+	q := dialect.From(sceneTable).Where(sceneTable.Col("id").Eq(id))
+	// ok: go-sql-injection
+	q = q.Where(goqu.Or(sceneTable.Col("title").In(filter.Sort), goqu.Ex{"id": id}))
+	// ok: go-sql-injection
+	q = q.Select(sceneTable.All())
+	// ok: go-sql-injection
+	r.repository.Scene.Query(ctx, filter)
+	// ok: go-sql-injection
+	r.repository.Scene.Query(ctx, p2FindFilter{Sort: filter.Sort})
+	// ruleid: go-sql-injection
+	db.QueryContext(ctx, "SELECT * FROM scenes ORDER BY "+filter.Sort)
+	// ruleid: go-sql-injection
+	db.Query(ctx, "SELECT * FROM scenes ORDER BY "+filter.Sort)
+	return nil
+}
+
+// Pass 2: conditions of the xorm builder bind their operands.
+type p2ListOptions struct {
+	Status []string
+	Owner  string
+}
+
+func (o p2ListOptions) ToConds() builder.Cond {
+	cond := builder.NewCond()
+	cond = cond.And(builder.In("status", o.Status))
+	return cond.And(builder.Eq{"owner": o.Owner})
+}
+
+func p2Exec(sqlAndArgs ...any) {
+	// ok: go-sql-injection
+	engine.Exec(sqlAndArgs...)
+}
+
+func p2ListRuns(c *gin.Context) {
+	opts := p2ListOptions{Status: c.QueryArray("status"), Owner: c.Query("owner")}
+	cond := builder.NewCond()
+	// ok: go-sql-injection
+	cond = cond.And(builder.In("status", opts.Status))
+	// ok: go-sql-injection
+	engine.Where(cond).Find(&out)
+	// ok: go-sql-injection
+	engine.Where(opts.ToConds()).Find(&out)
+	p2Exec("UPDATE run SET owner = ? WHERE id = 1", opts.Owner)
+	// ruleid: go-sql-injection
+	engine.Where(builder.Expr("owner = '" + opts.Owner + "'")).Find(&out)
+	// ruleid: go-sql-injection
+	engine.Where("owner = '" + opts.Owner + "'").Find(&out)
+}

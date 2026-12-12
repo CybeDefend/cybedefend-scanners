@@ -99,7 +99,7 @@ rules:
                       end
                   - metavariable-regex:
                       metavariable: $PARENT
-                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base)$
+                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base|ApplicationCable::Channel|ActionCable::Channel::Base)$
               - patterns:
                   - pattern-either:
                       - pattern-inside: |
@@ -133,12 +133,30 @@ rules:
                   - metavariable-regex:
                       metavariable: $ACTION
                       regex: ^(::)?(\w+::)*Action$
+      # Action Cable: the argument of a channel action is the message the
+      # browser sent over the WebSocket.
+      - patterns:
+          - pattern-inside: |
+              class $CHANNEL < $CABLEPARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $CABLEPARENT
+              regex: ^(::)?(ApplicationCable::Channel|ActionCable::Channel::Base)$
+          - pattern: |
+              def $CABLEACTION($CABLEDATA)
+                ...
+              end
+          - focus-metavariable: $CABLEDATA
       - pattern: cookies[...]
       - patterns:
           - pattern: request.$ATTR
           - metavariable-regex:
               metavariable: $ATTR
               regex: ^(params|parameters|query_parameters|request_parameters|path_parameters|GET|POST|headers|cookies|env|body|raw_post|query_string|referer|referrer|user_agent|url|original_url|fullpath|original_fullpath)$
+      # The requested path names a file when it is joined to a directory
+      # (static caches, file servers): Rack does not remove its ".." segments.
+      - pattern: request.path_info
       # Grape endpoints read the request headers through `headers` (in a Rails
       # controller `headers` is the response, so only Grape classes count).
       - patterns:
@@ -170,11 +188,21 @@ rules:
               regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
     pattern-sanitizers:
       # Conversions, allowlist lookups, booleans and sizes carry no request text.
-      - patterns:
+      # exact: the value these return is clean, but a sink they are called on
+      # (User.where("name = '#{name}'").count) still receives its argument. Two
+      # entries, because a match nested in another match of the same entry is dropped.
+      - exact: true
+        patterns:
           - pattern: $X.$CONV(...)
           - metavariable-regex:
               metavariable: $CONV
-              regex: ^(to_i|to_f|to_r|presence_in|present\?|blank\?|nil\?|empty\?|any\?|size|length|count)$
+              regex: ^(to_i|to_f|to_r|presence_in)$
+      - exact: true
+        patterns:
+          - pattern: $X.$SIZE(...)
+          - metavariable-regex:
+              metavariable: $SIZE
+              regex: ^(present\?|blank\?|nil\?|empty\?|any\?|size|length|count)$
       - patterns:
           - pattern: "$COND ? $A : $B"
           - metavariable-pattern:
@@ -349,10 +377,14 @@ rules:
               regex: ^(/|%r\{)\\A(?!.*(\.[*+]|\[\^)).*\\z(/|\})[a-z]*$
       - by-side-effect: true
         patterns:
-          - pattern: $CHECKER.$VALIDATE($X, ...)
+          - pattern-either:
+              - pattern: $CHECKER.$VALIDATE($X, ...)
+              # The controller's own validator, which raises or renders on a bad
+              # value: ensure_enabled_provider!(provider).
+              - pattern: $VALIDATE($X, ...)
           - metavariable-regex:
               metavariable: $VALIDATE
-              regex: ^(validate|verify|ensure|check|assert)\w*$
+              regex: ^(validate|verify|ensure|check|assert)\w*[!?]?$
           - focus-metavariable: $X
       - patterns:
           - pattern-inside: |
@@ -453,30 +485,55 @@ rules:
           - metavariable-regex:
               metavariable: $M
               regex: ^(open|new|read|readlines|write|binread|binwrite|foreach|readlink|delete|unlink|rename|symlink|link|truncate|chmod|chown|lchmod|lchown|utime|mkfifo)$
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $PATH
       - patterns:
           - pattern: IO.$M($PATH, ...)
           - metavariable-regex:
               metavariable: $M
               regex: ^(read|readlines|write|binread|binwrite|foreach|copy_stream|sysopen)$
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $PATH
       - patterns:
           - pattern: FileUtils.$M($PATH, ...)
           - metavariable-regex:
               metavariable: $M
               regex: ^(rm|rm_r|rm_rf|rm_f|remove|remove_dir|remove_file|remove_entry|remove_entry_secure|rmtree|cp|cp_r|copy|copy_file|copy_entry|mv|move|ln|ln_s|ln_sf|symlink|install|touch|mkdir|mkdir_p|makedirs|chmod|chmod_R|chown|chown_R)$
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $PATH
       - patterns:
           - pattern: Dir.$M($PATH, ...)
           - metavariable-regex:
               metavariable: $M
               regex: ^(glob|entries|children|each_child|foreach|open|new|mkdir|rmdir|delete|unlink|chdir)$
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $PATH
       - patterns:
           - pattern: Pathname.new($PATH).$M(...)
           - metavariable-regex:
               metavariable: $M
               regex: ^(read|readlines|binread|write|binwrite|open|delete|unlink|rmtree|each_line|children|entries)$
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $PATH
       # Pathname built with join and used at once: Rails.root.join("docs", name).read
       - patterns:
@@ -487,11 +544,21 @@ rules:
           - metavariable-regex:
               metavariable: $M
               regex: ^(read|readlines|binread|write|binwrite|open|delete|unlink|rmtree|each_line|children|entries)$
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $PATH
       - patterns:
           - pattern-either:
               - pattern: Dir[$PATH, ...]
               - pattern: send_file($PATH, ...)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $PATH
       # FileUtils copy, move and link: the destination is the second argument.
       - patterns:
@@ -499,6 +566,11 @@ rules:
           - metavariable-regex:
               metavariable: $M
               regex: ^(cp|cp_r|copy|copy_file|copy_entry|mv|move|ln|ln_s|ln_sf|symlink|install)$
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $PATH
     # Request sources only exist in application code: test suites are not scanned
     # (their large top-level blocks are slow to analyse and hold no request handling).

@@ -490,3 +490,45 @@ class CommandInjectionFlowForm {
         this.value = value;
     }
 }
+
+// --- A command list built by a chained builder ---
+class CommandInjectionChainedBuilder {
+    public void run(@RequestParam String args) throws Exception {
+        // ruleid: java-command-injection
+        java.util.List<String> cmd = ImmutableList.<String>builder().add("bash").add("-c").add("tool " + args).build();
+        new ProcessBuilder(cmd).start();
+    }
+
+    public void fixed() throws Exception {
+        // ok: java-command-injection
+        java.util.List<String> cmd = ImmutableList.<String>builder().add("bash").add("-c").add("tool --version").build();
+        new ProcessBuilder(cmd).start();
+    }
+}
+
+// --- The value went through a filter of the project ---
+class CommandInjectionFiltered {
+    public String list(@RequestParam String filepath) throws Exception {
+        String filtered = SecurityUtil.cmdFilter(filepath);
+        if (filtered == null) {
+            return "refused";
+        }
+        // ok: java-command-injection
+        String[] cmdList = new String[]{"sh", "-c", "ls -la " + filtered};
+        return new String(new ProcessBuilder(cmdList).start().getInputStream().readAllBytes());
+    }
+
+    public String listHtmlEscaped(@RequestParam String filepath) throws Exception {
+        String escaped = HtmlUtils.htmlEscape(filepath);
+        // ruleid: java-command-injection
+        String[] cmdList = new String[]{"sh", "-c", "ls -la " + escaped};
+        return new String(new ProcessBuilder(cmdList).start().getInputStream().readAllBytes());
+    }
+
+    public String listStream(@RequestParam List<String> names) throws Exception {
+        String joined = names.stream().filter(n -> !n.isEmpty()).collect(Collectors.joining(" "));
+        // ruleid: java-command-injection
+        String[] cmdList = new String[]{"sh", "-c", "ls -la " + joined};
+        return new String(new ProcessBuilder(cmdList).start().getInputStream().readAllBytes());
+    }
+}

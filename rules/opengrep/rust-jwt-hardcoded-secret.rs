@@ -70,3 +70,24 @@ fn r5_config(claims: &Claims, cfg: &Config) -> String {
     // ok: rust-jwt-hardcoded-secret
     encode(&Header::default(), claims, &EncodingKey::from_secret(cfg.jwt_secret.as_ref())).unwrap()
 }
+
+// --- A unit-test module is not shipped ---
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn r6_test_key() {
+        // ok: rust-jwt-hardcoded-secret
+        let key = DecodingKey::from_secret(b"secret");
+        assert!(decode::<Claims>("x", &key, &Validation::default()).is_err());
+    }
+}
+
+mod handlers {
+    fn r6_module_key() -> DecodingKey {
+        // ruleid: rust-jwt-hardcoded-secret
+        DecodingKey::from_secret(b"secret")
+    }
+}

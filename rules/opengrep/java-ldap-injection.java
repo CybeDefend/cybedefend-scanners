@@ -384,3 +384,18 @@ class LdapInjectionFlowForm {
         this.value = value;
     }
 }
+
+// --- OpenDJ / ForgeRock LDAP SDK ---
+class LdapInjectionOpenDj {
+    public Object byHeader(HttpServletRequest req, Connection conn) throws Exception {
+        String number = req.getHeader("X-Msisdn");
+        // ruleid: java-ldap-injection
+        return conn.search(LDAPRequests.newSearchRequest("dc=example", SearchScope.WHOLE_SUBTREE, "(telephoneNumber=" + number + ")"));
+    }
+
+    public Object escaped(HttpServletRequest req, Connection conn) throws Exception {
+        String number = req.getHeader("X-Msisdn");
+        // ok: java-ldap-injection
+        return conn.search(LDAPRequests.newSearchRequest("dc=example", SearchScope.WHOLE_SUBTREE, Filter.equality("telephoneNumber", number).toString()));
+    }
+}

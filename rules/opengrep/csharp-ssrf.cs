@@ -378,3 +378,28 @@ public class BackupManifestController : Controller
         return Ok();
     }
 }
+
+// --- Flurl: a query value or a header on a fixed base URL ---
+public class ProviderInfoController : Controller
+{
+    private const string ApiUrl = "https://plus.example.org";
+
+    public async Task<ActionResult<string>> Info(string provider, string license)
+    {
+        // ok: csharp-ssrf
+        var info = await (ApiUrl + "/api/v3/user-info")
+            .WithHeader("x-license", license)
+            .SetQueryParam("provider", provider)
+            .GetStringAsync();
+        return Ok(info);
+    }
+
+    public async Task<ActionResult<string>> InfoFrom(string baseUrl, string provider)
+    {
+        // ruleid: csharp-ssrf
+        var info = await (baseUrl + "/api/v3/user-info")
+            .SetQueryParam("provider", provider)
+            .GetStringAsync();
+        return Ok(info);
+    }
+}

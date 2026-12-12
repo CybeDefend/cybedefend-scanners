@@ -247,3 +247,19 @@ server.tool("xf_Q", { p: z.string() }, async ({ p }) => {
   });
   return { content: [] };
 });
+
+// Pass 2: a handler declared apart from its registration, typed with the SDK's
+// callback type.
+export const p2FetchPage: ToolCallback<{ params: typeof fetchPageSchema }> = async (args) => {
+  const { pageUrl } = args.params ?? {};
+  // ruleid: javascript-mcp-tool-ssrf
+  const res = await fetch(pageUrl);
+  return { content: [{ type: "text", text: await res.text() }] };
+};
+
+// an ordinary callback type is not a tool handler
+export const p2OnTick: TickCallback<{ target: string }> = async (args) => {
+  // ok: javascript-mcp-tool-ssrf
+  const res = await fetch(args.target);
+  return res.status;
+};

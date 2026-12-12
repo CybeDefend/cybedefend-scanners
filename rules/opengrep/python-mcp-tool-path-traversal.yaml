@@ -220,6 +220,11 @@ rules:
           - metavariable-pattern:
               metavariable: $PASSFN
               pattern: $PASSOBJ.$PASSMETHOD
+          # A method that changes the receiver in place or writes a log line
+          # returns nothing of it: its result is not the value.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*(append|extend|insert|appendleft|add|update|remove|discard|clear|sort|reverse|write|writelines|info|debug|warning|warn|error|exception|critical|log)$)
           # request.args.get(...) and the like are sources already; marking
           # them here would taint the whole request (or self) object.
           - metavariable-regex:
@@ -253,6 +258,19 @@ rules:
               regex: ^(append|extend|insert|appendleft)$
         from: $ITEM
         to: $LIST
+      # A text or byte buffer keeps what is written to it (read back with
+      # getvalue()).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $BUFFER = io.StringIO(...)
+                  ...
+              - pattern-inside: |
+                  $BUFFER = io.BytesIO(...)
+                  ...
+          - pattern: $BUFFER.write($ITEM)
+        from: $ITEM
+        to: $BUFFER
       # The engine does not follow taint through a slice (value[1:], value[:n])
       # on its own: carry it from the last assignment of the sliced variable to
       # the variable that receives the slice.

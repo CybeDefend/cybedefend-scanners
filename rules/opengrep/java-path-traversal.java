@@ -469,3 +469,249 @@ class PathTraversalFlowForm {
         this.value = value;
     }
 }
+
+// --- Request values a framework binds without a request annotation, messages
+// and gRPC requests ---
+
+class PathTraversalUnannotatedController {
+    @GetMapping("/export")
+    public byte[] unannotatedString(String fileName) throws Exception {
+        // ruleid: java-path-traversal
+        return java.nio.file.Files.readAllBytes(new File("/srv/export/" + fileName).toPath());
+    }
+
+    @PostMapping("/report")
+    public byte[] formObject(PathTraversalFlowForm form) throws Exception {
+        // ruleid: java-path-traversal
+        return java.nio.file.Files.readAllBytes(new File("/srv/report/" + form.getValue()).toPath());
+    }
+
+    @PostMapping("/report2")
+    public byte[] modelAttribute(@ModelAttribute PathTraversalFlowForm form) throws Exception {
+        // ruleid: java-path-traversal
+        return java.nio.file.Files.readAllBytes(new File("/srv/report/" + form.getValue()).toPath());
+    }
+
+    @GetMapping("/mine")
+    public byte[] serverResolved(@AuthenticationPrincipal PathTraversalFlowForm current, java.security.Principal principal) throws Exception {
+        // ok: java-path-traversal
+        File a = new File("/srv/home/" + current.getValue());
+        // ok: java-path-traversal
+        return java.nio.file.Files.readAllBytes(new File("/srv/home/" + principal.getName()).toPath());
+    }
+
+    public byte[] notAHandler(String fileName) throws Exception {
+        // ok: java-path-traversal
+        return java.nio.file.Files.readAllBytes(new File("/srv/export/" + fileName).toPath());
+    }
+}
+
+class PathTraversalListeners {
+    @KafkaListener(topics = "exports")
+    public void onRecord(String fileName) throws Exception {
+        // ruleid: java-path-traversal
+        new FileInputStream("/srv/export/" + fileName).close();
+    }
+
+    @KafkaListener(topics = "exports")
+    public void onConsumerRecord(ConsumerRecord<String, String> record) throws Exception {
+        // ruleid: java-path-traversal
+        new FileInputStream("/srv/export/" + record.value()).close();
+    }
+
+    public void onJms(TextMessage message) throws Exception {
+        String name = message.getText();
+        // ruleid: java-path-traversal
+        new FileInputStream("/srv/export/" + name).close();
+    }
+}
+
+class PathTraversalGrpcService {
+    public void download(DownloadRequest request, StreamObserver<DownloadReply> responseObserver) throws Exception {
+        // ruleid: java-path-traversal
+        new FileInputStream("/srv/files/" + request.getName()).close();
+    }
+}
+
+class PathTraversalWebFlux {
+    public Object handle(ServerRequest request) throws Exception {
+        String name = request.queryParam("name").orElse("a");
+        // ruleid: java-path-traversal
+        return new FileSystemResource("/srv/files/" + name);
+    }
+
+    public Object filter(ServerWebExchange exchange) throws Exception {
+        String name = exchange.getRequest().getQueryParams().getFirst("name");
+        // ruleid: java-path-traversal
+        return new FileSystemResource("/srv/files/" + name);
+    }
+
+    public Object struts() throws Exception {
+        String name = ServletActionContext.getRequest().getParameter("name");
+        // ruleid: java-path-traversal
+        return new File("/srv/files/" + name);
+    }
+}
+
+class PathTraversalCheckedDownload {
+    @GetMapping("/common/download")
+    public void checkedByProjectMethod(String fileName, HttpServletResponse response) throws Exception {
+        if (!PathTraversalChecks.checkAllowDownload(fileName)) {
+            throw new IllegalArgumentException("file name not allowed");
+        }
+        String filePath = "/srv/download/" + fileName;
+        // ok: java-path-traversal
+        new FileInputStream(filePath).close();
+    }
+
+    @GetMapping("/common/download2")
+    public void unchecked(String fileName, HttpServletResponse response) throws Exception {
+        String filePath = "/srv/download/" + fileName;
+        // ruleid: java-path-traversal
+        new FileInputStream(filePath).close();
+    }
+}
+
+class PathTraversalChecks {
+    static boolean checkAllowDownload(String resource) {
+        return !resource.contains("..");
+    }
+}
+
+class PathTraversalCheckedVariants {
+    @GetMapping("/v1")
+    public void checkedStatement(@RequestParam String name) throws Exception {
+        PathTraversalChecks.validateFileName(name);
+        // ok: java-path-traversal
+        new FileInputStream("/srv/" + name).close();
+    }
+
+    @GetMapping("/v2")
+    public void nullCheckOnly(@RequestParam String name) throws Exception {
+        PathTraversalChecks.checkNotNull(name);
+        // ruleid: java-path-traversal
+        new FileInputStream("/srv/" + name).close();
+    }
+
+    @GetMapping("/v3")
+    public void cleanedCopy(@RequestParam String name) throws Exception {
+        String safe = PathTraversalChecks.sanitizeFileName(name);
+        // ok: java-path-traversal
+        new FileInputStream("/srv/" + safe).close();
+    }
+}
+
+// --- Thrift services, REST interfaces, Netty handlers ---
+
+class PathTraversalThriftService implements SnapshotService.Iface {
+    public void sendFragment(TSendSnapshotFragmentReq req) throws Exception {
+        // ruleid: java-path-traversal
+        new FileOutputStream(new File("/srv/snapshots", req.filePath)).close();
+    }
+}
+
+class PathTraversalResourceImpl implements ExportResource {
+    @Override
+    public byte[] export(String fileName, long timestamp) throws Exception {
+        // ruleid: java-path-traversal
+        return java.nio.file.Files.readAllBytes(new File("/srv/export/" + fileName).toPath());
+    }
+
+    public byte[] internal(String fileName) throws Exception {
+        // ok: java-path-traversal
+        return java.nio.file.Files.readAllBytes(new File("/srv/export/" + fileName).toPath());
+    }
+}
+
+class PathTraversalStartsWith {
+    public File notCanonical(HttpServletRequest request) throws Exception {
+        String path = request.getParameter("path");
+        if (request.getParameter("path").startsWith("/srv/logs")) {
+            // ruleid: java-path-traversal
+            return new File(request.getParameter("path"));
+        }
+        return null;
+    }
+
+    public File canonical(HttpServletRequest request) throws Exception {
+        // ok: java-path-traversal
+        File file = new File("/srv/logs", request.getParameter("path"));
+        if (!file.getCanonicalPath().startsWith("/srv/logs")) {
+            throw new SecurityException("outside base");
+        }
+        return file;
+    }
+
+    public File untypedBase(HttpServletRequest request, java.util.List<Path> roots) throws Exception {
+        for (var staticRoot : roots) {
+            // ruleid: java-path-traversal
+            File candidate = staticRoot.resolve(request.getParameter("path")).toFile();
+            if (candidate.exists()) return candidate;
+        }
+        return null;
+    }
+}
+
+// --- Optional handed to a lambda, object assembled by a builder ---
+class PathTraversalOptionalAndBuilder {
+    @GetMapping("/optional")
+    public void optional(@RequestParam Optional<String> name) {
+        name.ifPresent(n -> {
+            // ruleid: java-path-traversal
+            new File("/srv/files/" + n).delete();
+        });
+    }
+
+    @GetMapping("/optional-constant")
+    public void optionalConstant(@RequestParam Optional<String> name) {
+        name.ifPresent(n -> {
+            // ok: java-path-traversal
+            new File("/srv/files/latest.txt").delete();
+        });
+    }
+
+    @GetMapping("/builder")
+    public void builder(@RequestParam String name) throws IOException {
+        DownloadRequest request = DownloadRequest.builder().target(name).mode("raw").build();
+        // ruleid: java-path-traversal
+        new FileInputStream("/srv/files/" + request.getTarget()).close();
+    }
+
+    @GetMapping("/builder-constant")
+    public void builderConstant(@RequestParam String name) throws IOException {
+        DownloadRequest request = DownloadRequest.builder().target("report.pdf").mode("raw").build();
+        // ok: java-path-traversal
+        new FileInputStream("/srv/files/" + request.getTarget()).close();
+    }
+}
+
+// --- A server-side HttpRequest (Micronaut, Armeria) named without generics ---
+class PathTraversalBareHttpRequest {
+    public void download(HttpRequest request) throws IOException {
+        String name = request.getHeaders().get("X-File");
+        // ruleid: java-path-traversal
+        new FileInputStream("/srv/files/" + name).close();
+    }
+}
+
+// --- A path object built only to test its text; a record fetched by class and key ---
+class PathTraversalNameTests {
+    public void upload(FilePart file) {
+        // ok: java-path-traversal
+        if (!Paths.get(file.filename()).toString().endsWith(".jar")) {
+            throw new IllegalArgumentException("not a jar");
+        }
+    }
+
+    public void uploadOpened(FilePart file) throws IOException {
+        // ruleid: java-path-traversal
+        Files.delete(Paths.get(file.filename()));
+    }
+
+    @GetMapping("/plugins/{name}/reload")
+    public void reload(@PathVariable String name, ExtensionClient client) throws IOException {
+        Plugin plugin = client.fetch(Plugin.class, name);
+        // ok: java-path-traversal
+        Files.readAllBytes(Path.of(plugin.getLoadLocation()));
+    }
+}

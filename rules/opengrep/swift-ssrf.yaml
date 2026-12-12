@@ -34,6 +34,45 @@ rules:
                   - metavariable-regex:
                       metavariable: $IN
                       regex: ^(query|parameters|content|headers|cookies|body|url|uri)$
+              # The request under any name: a parameter typed Request, or the
+              # parameter of a route closure (routes.get("x") { r in ... }).
+              - patterns:
+                  - pattern: $REQ.$IN
+                  - pattern-either:
+                      - pattern-inside: |
+                          func $RQF(..., $REQ: Request, ...) { ... }
+                      - pattern-inside: |
+                          func $RQF(..., $REQ: Request, ...) -> $RQT { ... }
+                      - pattern-inside: |
+                          func $RQF(..., $REQ: Request, ...) throws -> $RQT { ... }
+                      - pattern-inside: |
+                          func $RQF(..., $REQ: Request, ...) async throws -> $RQT { ... }
+                      - pattern-inside: |
+                          func $RQF(..., $REQ: Request, ...) async -> $RQT { ... }
+                      - pattern-inside: |
+                          func $RQF(..., _ $REQ: Request, ...) throws -> $RQT { ... }
+                      - pattern-inside: |
+                          func $RQF(..., _ $REQ: Request, ...) async throws -> $RQT { ... }
+                      - pattern-inside: |
+                          func $RQF(..., _ $REQ: Request, ...) -> $RQT { ... }
+                      - pattern-inside: |
+                          { ($REQ: Request) -> $RQT in ... }
+                      - pattern-inside: |
+                          { ($REQ: Request) in ... }
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $RQR.$RQM(...) { $REQ in ... }
+                              - pattern-inside: |
+                                  $RQR.$RQM(...) { $REQ async throws -> $RQT in ... }
+                              - pattern-inside: |
+                                  $RQR.$RQM(...) { $REQ -> $RQT in ... }
+                          - metavariable-regex:
+                              metavariable: $RQM
+                              regex: ^(get|post|put|patch|delete|on)$
+                  - metavariable-regex:
+                      metavariable: $IN
+                      regex: ^(query|parameters|content|headers|cookies|body|url|uri)$
               - patterns:
                   - pattern: $CTX.parameters
                   - metavariable-regex:
@@ -81,6 +120,138 @@ rules:
                       metavariable: $E
                       pattern: $V0
                   - pattern: $V
+    pattern-propagators:
+      # The elements of a collection inside a closure that names them $0:
+      # tags.forEach { run($0) }.
+      - patterns:
+          - pattern-inside: $FROM.$CLOSFN { ... }
+          - metavariable-regex:
+              metavariable: $CLOSFN
+              regex: ^(forEach|map|compactMap|flatMap|filter|reduce|sorted|first|contains|allSatisfy|withCString|withUnsafeBytes|withUTF8)$
+          - pattern: $TO
+          - metavariable-regex:
+              metavariable: $TO
+              regex: ^\$0$
+        from: $FROM
+        to: $TO
+      # A helper of the same type whose body is one expression with no
+      # `return` (func full(_ p: String) -> String { base + p }): the engine
+      # follows its parameters into the body but loses the value it returns.
+      - patterns:
+          - pattern-either:
+              - pattern: $EBF(..., $FROM, ...)
+              - pattern: "$EBF(..., $EBL: $FROM, ...)"
+          - pattern-either:
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    func $EBF(..., $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    func $EBF(..., _ $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    func $EBF(..., $EBLBL $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  struct $EBC {
+                    ...
+                    func $EBF(..., $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  struct $EBC {
+                    ...
+                    func $EBF(..., _ $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  struct $EBC {
+                    ...
+                    func $EBF(..., $EBLBL $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  extension $EBC {
+                    ...
+                    func $EBF(..., $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  extension $EBC {
+                    ...
+                    func $EBF(..., _ $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  extension $EBC {
+                    ...
+                    func $EBF(..., $EBLBL $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  actor $EBC {
+                    ...
+                    func $EBF(..., $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  actor $EBC {
+                    ...
+                    func $EBF(..., _ $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  actor $EBC {
+                    ...
+                    func $EBF(..., $EBLBL $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  enum $EBC {
+                    ...
+                    func $EBF(..., $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  enum $EBC {
+                    ...
+                    func $EBF(..., _ $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+              - pattern-inside: |
+                  enum $EBC {
+                    ...
+                    func $EBF(..., $EBLBL $EBP: $EBPT, ...) -> $EBRT { $EBB }
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $EBF
+              regex: (?i)^(?!.*(sanitiz|sanitis|escap|encod|valid|clean|safe|check|verify|allow|permit|quote|hash|digest|normaliz|canonical|is[A-Z]|has[A-Z]|count|exists|parse))
+          - metavariable-regex:
+              metavariable: $EBB
+              regex: (?is)^(?!\s*return\b)(?!.*(\bInt\(|\bUUID\(|\bDouble\(|\bBool\(|\.lastPathComponent|\.count\b|\.isEmpty|\.contains\(|\.hasPrefix\(|addingPercentEncoding|escape|encode|sanitiz|==|!=))
+          - metavariable-pattern:
+              metavariable: $EBB
+              patterns:
+                # Only handed to another helper of the file: the engine follows
+                # that call itself and knows what it returns.
+                - pattern-either:
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-not-inside: $EBG(..., $EBP, ...)
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-inside: $EBO.$EBM(..., $EBP, ...)
+        from: $FROM
+        to: $EBF
     pattern-sanitizers:
       - patterns:
           - pattern-either:

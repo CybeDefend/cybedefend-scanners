@@ -99,7 +99,7 @@ rules:
                       end
                   - metavariable-regex:
                       metavariable: $PARENT
-                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base)$
+                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base|ApplicationCable::Channel|ActionCable::Channel::Base)$
               - patterns:
                   - pattern-either:
                       - pattern-inside: |
@@ -133,6 +133,21 @@ rules:
                   - metavariable-regex:
                       metavariable: $ACTION
                       regex: ^(::)?(\w+::)*Action$
+      # Action Cable: the argument of a channel action is the message the
+      # browser sent over the WebSocket.
+      - patterns:
+          - pattern-inside: |
+              class $CHANNEL < $CABLEPARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $CABLEPARENT
+              regex: ^(::)?(ApplicationCable::Channel|ActionCable::Channel::Base)$
+          - pattern: |
+              def $CABLEACTION($CABLEDATA)
+                ...
+              end
+          - focus-metavariable: $CABLEDATA
       - pattern: cookies[...]
       - patterns:
           - pattern: request.$ATTR
@@ -170,11 +185,21 @@ rules:
               regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
     pattern-sanitizers:
       # Conversions, allowlist lookups, booleans and sizes carry no request text.
-      - patterns:
+      # exact: the value these return is clean, but a sink they are called on
+      # (User.where("name = '#{name}'").count) still receives its argument. Two
+      # entries, because a match nested in another match of the same entry is dropped.
+      - exact: true
+        patterns:
           - pattern: $X.$CONV(...)
           - metavariable-regex:
               metavariable: $CONV
-              regex: ^(to_i|to_f|to_r|presence_in|present\?|blank\?|nil\?|empty\?|any\?|size|length|count|start_with\?|starts_with\?|end_with\?|ends_with\?)$
+              regex: ^(to_i|to_f|to_r|presence_in)$
+      - exact: true
+        patterns:
+          - pattern: $X.$SIZE(...)
+          - metavariable-regex:
+              metavariable: $SIZE
+              regex: ^(present\?|blank\?|nil\?|empty\?|any\?|size|length|count|start_with\?|starts_with\?|end_with\?|ends_with\?)$
       # The result of a comparison or of a regular expression match is a boolean or
       # a position, not request text (options[:selected] = request.fullpath =~ pattern).
       # (A match against a fully anchored literal is the validation handled above:
@@ -335,10 +360,14 @@ rules:
           - pattern: params[$KEY][$SUB]
       - by-side-effect: true
         patterns:
-          - pattern: $CHECKER.$VALIDATE($X, ...)
+          - pattern-either:
+              - pattern: $CHECKER.$VALIDATE($X, ...)
+              # The controller's own validator, which raises or renders on a bad
+              # value: ensure_enabled_provider!(provider).
+              - pattern: $VALIDATE($X, ...)
           - metavariable-regex:
               metavariable: $VALIDATE
-              regex: ^(validate|verify|ensure|check|assert)\w*$
+              regex: ^(validate|verify|ensure|check|assert)\w*[!?]?$
           - focus-metavariable: $X
       - patterns:
           - pattern-inside: |
@@ -415,6 +444,11 @@ rules:
     pattern-sinks:
       - patterns:
           - pattern: $HTML.html_safe
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $HTML
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $HTML
       - patterns:
           - pattern-either:
@@ -422,6 +456,11 @@ rules:
               - pattern: $BUF.safe_concat($HTML)
               - pattern: ActiveSupport::SafeBuffer.new($HTML)
               - pattern: 'render(..., text: $HTML, ...)'
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $HTML
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $HTML
       - patterns:
           - pattern: link_to($NAME, $HTML, ...)
@@ -429,6 +468,11 @@ rules:
           - metavariable-regex:
               metavariable: $HTML
               regex: ^(?!\{|:|"/[\w#]|[\w.]*\.(merge|deep_merge|except|slice|permit)\b|params$)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $HTML
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $HTML
     # Request sources only exist in application code: test suites are not scanned
     # (their large top-level blocks are slow to analyse and hold no request handling).

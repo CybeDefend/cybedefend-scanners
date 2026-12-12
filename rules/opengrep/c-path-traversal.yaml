@@ -172,6 +172,16 @@ rules:
               metavariable: $CHECK
               regex: (?i)^\w*(valid|allowed|allowlist|whitelist|is_safe|safe_name|sanitiz|escape|quote)\w*$
           - focus-metavariable: $VAL
+      # A function that rewrites the path in place without its ".." segments
+      # (remove_double_dots, remove_dot_segments, path_simplify,
+      # normalize_path...), or that tests for them.
+      - by-side-effect: true
+        patterns:
+          - pattern: $NORM(..., $VAL, ...)
+          - metavariable-regex:
+              metavariable: $NORM
+              regex: (?i)^\w*(remove_(double_)?dot|dot_?dot|dot_segment|path_simplify|simplify_path|normali[sz]e_?path|path_normali[sz]e|canonicali[sz]e_?path|path_canonicali[sz]e|clean_?path|path_clean)\w*$
+          - focus-metavariable: $VAL
       - patterns:
           - pattern: $ESC(...)
           - pattern-not-inside: $ESC(...);

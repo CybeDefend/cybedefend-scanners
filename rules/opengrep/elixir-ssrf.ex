@@ -320,3 +320,20 @@ defmodule MyApp.SsrfConcatFlow do
     Req.get!(url)
   end
 end
+
+# The host a client or a socket connects to comes from the request.
+defmodule MyAppWeb.SsrfConnectController do
+  use MyAppWeb, :controller
+
+  def probe(conn, %{"host" => host}) do
+    # ruleid: elixir-ssrf
+    {:ok, mint} = Mint.HTTP.connect(:https, host, 443)
+    # ruleid: elixir-ssrf
+    {:ok, socket} = :gen_tcp.connect(String.to_charlist(host), 80, [])
+    # ruleid: elixir-ssrf
+    req = Req.new(base_url: host)
+    # ok: elixir-ssrf
+    {:ok, fixed} = Mint.HTTP.connect(:https, "status.example.com", 443)
+    json(conn, %{ok: true})
+  end
+end

@@ -273,3 +273,52 @@ class CodeInjectionClosureFlowSet
         return array_map($callback, $values);
     }
 }
+
+// Laravel: a path segment handed to the controller action names the class
+// the container builds.
+class CodeEmbedsController extends Controller
+{
+    public function show(string $embedKey, int $page)
+    {
+        // ruleid: php-tainted-code-injection
+        $embed = app(str_replace('.', '\\', $embedKey));
+        // ok: php-tainted-code-injection
+        $pager = app(Paginator::class, ['page' => $page]);
+        return $embed->render();
+    }
+
+    public function update(string $embedKey)
+    {
+        $class = str_replace('.', '\\', $embedKey);
+        if (! in_array($class, [VideoEmbed::class, MapEmbed::class], true)) {
+            abort(404);
+        }
+        // ok: php-tainted-code-injection
+        return app($class)->save();
+    }
+
+    public function store(StoreEmbedRequest $request)
+    {
+        // ruleid: php-tainted-code-injection
+        return resolve($request->type)->save();
+    }
+
+    public function preview(string $embedKey)
+    {
+        $class = str_replace('.', '\\', $embedKey);
+        if (! is_a($class, EmbedContract::class, true)) {
+            throw new \Exception("$class is not an embed");
+        }
+        // ok: php-tainted-code-injection
+        return app($class)->render();
+    }
+}
+
+class CodeEmbedFactory
+{
+    public function build(string $embedKey)
+    {
+        // ok: php-tainted-code-injection
+        return app($embedKey);
+    }
+}

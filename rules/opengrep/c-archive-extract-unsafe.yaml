@@ -80,6 +80,21 @@ rules:
           - pattern: archive_entry_pathname_utf8(...)
           - pattern: archive_entry_pathname_w(...)
           - pattern: unzGetFilePath(...)
+          # zziplib: the name of an entry of the ZIP directory.
+          - pattern: zzip_mem_entry_to_name(...)
+          - pattern: zzip_entry_strdup_name(...)
+          - pattern: zzip_disk_entry_strdup_name(...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      ZZIP_DIRENT $ZENT;
+                      ...
+                  - pattern-inside: |
+                      ZZIP_DIRENT *$ZENT = $ZINIT;
+                      ...
+              - pattern-either:
+                  - pattern: $ZENT.d_name
+                  - pattern: $ZENT->d_name
       - label: NAME
         by-side-effect: only
         patterns:
@@ -256,9 +271,11 @@ rules:
                       - pattern: _wfopen($SINK, $MODE)
                       - pattern: g_fopen($SINK, $MODE)
                       - pattern: fopen_s($FP, $SINK, $MODE)
+                  # A write mode, or a mode held in a variable (a helper
+                  # that opens the output file for its callers).
                   - metavariable-regex:
                       metavariable: $MODE
-                      regex: ^L?"[wa]
+                      regex: ^L?"[wa]|^[A-Za-z_]\w*$
               - patterns:
                   - pattern-either:
                       - pattern: open($SINK, $OFLAGS, ...)

@@ -23,6 +23,8 @@ rules:
           - pattern: $ZIP.namelist()
           - pattern: $ZIP.infolist()
           - pattern: $ZIP.getinfo(...).filename
+          # The member names of an ar archive read with arpy.
+          - pattern: $AR.archived_files
     pattern-sanitizers:
       # The name of a module that carried a request value into one of the
       # pass-through calls listed under pattern-propagators is cleared at its
@@ -102,6 +104,15 @@ rules:
               - pattern: $P.resolve().relative_to(...)
               - pattern: pathlib.Path($P).resolve().is_relative_to(...)
           - focus-metavariable: $P
+      # A function of the application that tests the name for a traversal
+      # (is_path_traversal(name), is_safe_path(base, name)...).
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECKFN(..., $P, ...)
+          - metavariable-regex:
+              metavariable: $CHECKFN
+              regex: (?i)^([\w.]+\.)?\w*(path_?traversal|zip_?slip|tar_?slip|is_safe|safe_path|safe_name|safe_member|is_within|is_inside|is_subpath|valid)\w*$
+          - focus-metavariable: $P
     pattern-propagators:
       # taint_assume_safe_functions: a function of the application is followed
       # through its body, and a call the analysis cannot resolve returns no
@@ -112,6 +123,11 @@ rules:
           - metavariable-pattern:
               metavariable: $PASSFN
               pattern: $PASSOBJ.$PASSMETHOD
+          # A method that changes the receiver in place or writes a log line
+          # returns nothing of it: its result is not the value.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*(append|extend|insert|appendleft|add|update|remove|discard|clear|sort|reverse|write|writelines|info|debug|warning|warn|error|exception|critical|log)$)
           # request.args.get(...) and the like are sources already; marking
           # them here would taint the whole request (or self) object.
           - metavariable-regex:

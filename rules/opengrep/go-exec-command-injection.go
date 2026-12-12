@@ -266,3 +266,99 @@ func xfExecCommandInjectionForward(r *http.Request) (*http.Response, error) {
 	exec.Command(r.URL.Query().Get("v"), "--version").Run()
 	return nil, nil
 }
+
+// Pass 2: binders given a pointer, binding helpers of the application, the
+// form a Git forge binds into the handler, connect-go, streaming RPCs, hertz
+// and websocket messages.
+type p2Form struct {
+	Name string `json:"name"`
+}
+
+type p2Server struct{}
+
+func p2BindPointer(c *gin.Context) {
+	in := new(p2Form)
+	if err := c.ShouldBindJSON(in); err != nil {
+		return
+	}
+	// ruleid: go-exec-command-injection
+	exec.Command(in.Name).Run()
+}
+
+func p2BindHelper(c *gin.Context) {
+	var in p2Form
+	if err := helper.CheckBindAndValidate(&in, c); err != nil {
+		return
+	}
+	// ruleid: go-exec-command-injection
+	exec.Command(in.Name).Run()
+}
+
+func p2DecodeHelper(w http.ResponseWriter, r *http.Request) {
+	var in p2Form
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	// ruleid: go-exec-command-injection
+	exec.Command(in.Name).Run()
+}
+
+func p2DecodeBody(w http.ResponseWriter, r *http.Request) {
+	var in p2Form
+	if err := render.DecodeJSON(r.Body, &in); err != nil {
+		return
+	}
+	// ruleid: go-exec-command-injection
+	exec.Command(in.Name).Run()
+}
+
+// a helper that loads a record for the handler is not a binder
+func p2LoadHelper(c *gin.Context) {
+	var rec p2Form
+	if err := records.LoadInto(c, &rec); err != nil {
+		return
+	}
+	// ok: go-exec-command-injection
+	exec.Command(rec.Name).Run()
+}
+
+func p2ForgeForm(ctx *context.Context, f form.NewRepo) {
+	// ruleid: go-exec-command-injection
+	exec.Command(f.Name).Run()
+}
+
+// a service handed to the handler by the injector is not a form
+func p2ForgeService(ctx *context.Context, st store.Repos) {
+	// ok: go-exec-command-injection
+	exec.Command(st.Name).Run()
+}
+
+func (s *p2Server) p2Connect(ctx context.Context, req *connect.Request[pb.ReadRequest]) (*connect.Response[pb.ReadResponse], error) {
+	// ruleid: go-exec-command-injection
+	exec.Command(req.Msg.Name).Run()
+	return nil, nil
+}
+
+func (s *p2Server) p2Stream(stream pb.Files_UploadServer) error {
+	msg, err := stream.Recv()
+	if err != nil {
+		return err
+	}
+	// ruleid: go-exec-command-injection
+	exec.Command(msg.Name).Run()
+	return nil
+}
+
+func p2Hertz(ctx context.Context, c *app.RequestContext) {
+	// ruleid: go-exec-command-injection
+	exec.Command(c.Query("name")).Run()
+}
+
+func p2Websocket(conn *websocket.Conn) {
+	_, msg, err := conn.ReadMessage()
+	if err != nil {
+		return
+	}
+	// ruleid: go-exec-command-injection
+	exec.Command(string(msg)).Run()
+}

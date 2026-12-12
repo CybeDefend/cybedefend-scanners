@@ -258,6 +258,15 @@ rules:
                   $DT $DST[$DN] = $DINIT;
                   ...
           - focus-metavariable: $SRC
+    # Unit tests and fuzz harnesses read their own fixtures: a copy there is
+    # not reachable by a peer.
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/testing/**"
+        - "**/unittest/**"
+        - "**/fuzz/**"
     metadata:
       cwe:
         - "CWE-120: Buffer Copy without Checking Size of Input ('Classic Buffer Overflow')"

@@ -276,3 +276,42 @@ function tainted_ssrf_flow_function($v)
 }
 
 tainted_ssrf_flow_function($_POST['value']);
+
+// A value read from the session with a request key is the session's value,
+// not the request's (the key only selects an entry the server stored).
+function ssrf_session_lookup_by_request_key()
+{
+    $key = preg_replace('![^a-z0-9.-]!i', '', $_GET['_u']);
+    if (empty($_SESSION['modcssurls'][$key])) {
+        exit;
+    }
+    $realurl = $_SESSION['modcssurls'][$key];
+    // ok: php-tainted-ssrf
+    $ch = curl_init($realurl);
+    // ok: php-tainted-ssrf
+    $ch = curl_init($_SESSION['feeds'][$_GET['feed']]);
+    // ruleid: php-tainted-ssrf
+    $ch = curl_init($_GET['feeds'][$_GET['feed']]);
+}
+
+// The request value only lands in the path of an address whose host is fixed.
+class SsrfKeyphraseClient
+{
+    const KEYPHRASE_DELETE_URL = 'https://api.example.com/v1/sites/%s/keyphrases/%s';
+
+    public function ssrfUntrack()
+    {
+        $id = $_POST['keyphraseID'];
+        // ok: php-tainted-ssrf
+        wp_remote_get(sprintf(self::KEYPHRASE_DELETE_URL, 12, $id));
+        // ok: php-tainted-ssrf
+        wp_remote_get(sprintf('https://api.example.com/v1/keyphrases/%s', $id));
+        $path = "/openai/suggestions/$id";
+        // ok: php-tainted-ssrf
+        wp_remote_post($this->base_url . $path);
+        // ruleid: php-tainted-ssrf
+        wp_remote_get(sprintf('%s/v1/keyphrases', $id));
+        // ruleid: php-tainted-ssrf
+        wp_remote_get(sprintf($this->template, $id));
+    }
+}

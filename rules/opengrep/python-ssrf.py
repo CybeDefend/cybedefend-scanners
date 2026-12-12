@@ -287,3 +287,33 @@ def xf_caller():
     # ok: python-ssrf
     requests.get(_xf_allowed(v), timeout=5)
     return "done"
+
+
+# --- Tornado's HTTP client ---
+
+
+@app.route("/tornado-fetch")
+async def tornado_fetch():
+    import tornado.httpclient
+
+    client = tornado.httpclient.AsyncHTTPClient()
+    # ruleid: python-ssrf
+    return await client.fetch(request.args["url"])
+
+
+@app.route("/tornado-request")
+async def tornado_request():
+    import tornado.httpclient
+
+    # ruleid: python-ssrf
+    req = tornado.httpclient.HTTPRequest(request.args["url"], method="GET")
+    return await tornado.httpclient.AsyncHTTPClient().fetch(req)
+
+
+@app.route("/tornado-fixed")
+async def tornado_fixed():
+    import tornado.httpclient
+
+    client = tornado.httpclient.AsyncHTTPClient()
+    # ok: python-ssrf
+    return await client.fetch("https://status.example.com/health?probe=" + request.args["probe"])

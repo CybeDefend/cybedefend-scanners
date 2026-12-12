@@ -824,3 +824,155 @@ namespace SingletonLookupSamples
         }
     }
 }
+
+// --- A path that goes through a one-line helper of the same class ---
+public class ExpressionBodiedPathController : Controller
+{
+    private readonly string _root = "/srv/files";
+
+    public IActionResult Read(string name)
+    {
+        var path = ResolvePath(name);
+        // ruleid: csharp-path-traversal
+        return Ok(System.IO.File.ReadAllBytes(path));
+    }
+
+    public IActionResult ReadSafe(string name)
+    {
+        var path = ResolveFileName(name);
+        // ok: csharp-path-traversal
+        return Ok(System.IO.File.ReadAllBytes(path));
+    }
+
+    private string ResolvePath(string name) => Path.GetFullPath(Path.Combine(_root, name));
+
+    private string ResolveFileName(string name) => Path.Combine(_root, Path.GetFileName(name));
+}
+
+// --- A file name made of a formatted date: nothing of the request is in it ---
+public class BackupNameController : Controller
+{
+    private readonly string _folder = "/srv/backups";
+
+    public IActionResult Create([FromBody] BackupRequest request)
+    {
+        var manifest = new BackupManifest { IncludeDatabase = request.IncludeDatabase, Created = DateTime.UtcNow };
+        var path = Path.Combine(_folder, $"backup-{manifest.Created.ToLocalTime():yyyyMMddHHmmss}.zip");
+        // ok: csharp-path-traversal
+        System.IO.File.Delete(path);
+        var named = Path.Combine(_folder, request.Name);
+        // ruleid: csharp-path-traversal
+        System.IO.File.Delete(named);
+        return Ok();
+    }
+}
+
+public class BackupRequest { public bool IncludeDatabase { get; set; } public string Name { get; set; } }
+public class BackupManifest { public bool IncludeDatabase { get; set; } public DateTime Created { get; set; } }
+
+// --- A name refused unless it is its own file name (tgstation-server CVE-2020-16136 fix) ---
+public class LogDownloadController : Controller
+{
+    private readonly string _logs = "/var/log/app";
+
+    public IActionResult GetLog(string path)
+    {
+        var fullPath = Path.Combine(_logs, path);
+        // ruleid: csharp-path-traversal
+        return Ok(System.IO.File.ReadAllBytes(fullPath));
+    }
+
+    public IActionResult GetLogGuarded(string path)
+    {
+        var sanitizedPath = Path.GetFileName(path);
+        if (path != sanitizedPath)
+            return Forbid();
+
+        var fullPath = Path.Combine(_logs, path);
+        // ok: csharp-path-traversal
+        return Ok(System.IO.File.ReadAllBytes(fullPath));
+    }
+
+    public IActionResult GetLogNameOnlyComputed(string path)
+    {
+        // The file name is computed but never compared: the path is still used whole.
+        var sanitizedPath = Path.GetFileName(path);
+        var fullPath = Path.Combine(_logs, path);
+        // ruleid: csharp-path-traversal
+        return Ok(System.IO.File.ReadAllBytes(fullPath));
+    }
+}
+
+// --- A parameter typed Guid or int cannot carry a path (bitwarden server false positives) ---
+public class LicenseController : Controller
+{
+    private readonly LicenseStore _store = new LicenseStore();
+
+    public IActionResult Read([FromBody] LicenseRequest request)
+    {
+        _store.ReadById(request.OrganizationId);
+        _store.ReadByName(request.FileName);
+        return Ok();
+    }
+}
+
+public class LicenseRequest { public Guid OrganizationId { get; set; } public string FileName { get; set; } }
+
+public class LicenseStore
+{
+    public void ReadById(Guid organizationId)
+    {
+        // ok: csharp-path-traversal
+        using var fs = File.OpenRead(Path.Combine("/etc/licenses", $"{organizationId}.json"));
+    }
+
+    public void ReadByName(string fileName)
+    {
+        // ruleid: csharp-path-traversal
+        using var fs = File.OpenRead(Path.Combine("/etc/licenses", fileName));
+    }
+}
+
+// --- [BindNever]: a parameter the model binder never fills from the request ---
+public class AccountLicenseController : Controller
+{
+    public IActionResult Upload([BindNever] AccountUser user, string fileName)
+    {
+        // ok: csharp-path-traversal
+        System.IO.File.Delete(Path.Combine("/etc/licenses", user.Folder));
+        // ruleid: csharp-path-traversal
+        System.IO.File.Delete(Path.Combine("/etc/licenses", fileName));
+        return Ok();
+    }
+}
+
+public class AccountUser { public string Folder { get; set; } }
+
+// --- A containment test that leaves the action when the path is outside ---
+public class CoverUploadController : Controller
+{
+    private readonly string _tempDirectory = "/var/app/temp";
+
+    public IActionResult GetCover(string filename)
+    {
+        if (!IsPathWithinDirectory(_tempDirectory, filename)) return BadRequest();
+        var path = Path.Join(_tempDirectory, filename);
+        // ok: csharp-path-traversal
+        return PhysicalFile(path, "image/png");
+    }
+
+    public IActionResult GetCoverLogged(string filename)
+    {
+        var inside = IsPathWithinDirectory(_tempDirectory, filename);
+        Console.WriteLine(inside);
+        var path = Path.Join(_tempDirectory, filename);
+        // ruleid: csharp-path-traversal
+        return PhysicalFile(path, "image/png");
+    }
+
+    private static bool IsPathWithinDirectory(string root, string name)
+    {
+        var full = Path.GetFullPath(Path.Join(root, name));
+        return full.StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar);
+    }
+}

@@ -34,6 +34,14 @@ rules:
                   func $F(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
               - pattern: |
                   func(..., $R0 *mcp.CallToolRequest, $REQ $IN) $RET { ... }
+              # Pass 2: a typed handler registered through an adapter
+              # (mcp.AddTool(server, tool, adapt(name, func(in Args, w io.Writer) error { ... }))):
+              # the adapter decodes the arguments of the call into its first parameter.
+              - patterns:
+                  - pattern-inside: |
+                      mcp.AddTool($MSRV, $MTOOL, $MADAPT(..., func($REQ $IN, ...) $RET { ... }, ...))
+                  - pattern: |
+                      func($REQ $IN, ...) $RET { ... }
           - focus-metavariable: $REQ
     pattern-sanitizers:
       - patterns:

@@ -258,3 +258,27 @@ class Extra_java_xxe_unsafe_parser {
         return f.newDocumentBuilder().parse(in);
     }
 }
+
+// --- A JAXP implementation instantiated directly ---
+class XxeDirectImplementation {
+    public String transform(String xsl, String xml) throws Exception {
+        TransformerFactory tfactory = new net.sf.saxon.TransformerFactoryImpl();
+        // ruleid: java-xxe-unsafe-parser
+        Transformer transformer = tfactory.newTransformer(new StreamSource(new StringReader(xsl)));
+        StringWriter writer = new StringWriter();
+        transformer.transform(new StreamSource(new StringReader(xml)), new StreamResult(writer));
+        return writer.toString();
+    }
+
+    public String transformHardened(String xsl, String xml) throws Exception {
+        TransformerFactory tfactory = new net.sf.saxon.TransformerFactoryImpl();
+        tfactory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        tfactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        tfactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        // ok: java-xxe-unsafe-parser
+        Transformer transformer = tfactory.newTransformer(new StreamSource(new StringReader(xsl)));
+        StringWriter writer = new StringWriter();
+        transformer.transform(new StreamSource(new StringReader(xml)), new StreamResult(writer));
+        return writer.toString();
+    }
+}

@@ -454,3 +454,236 @@ def xf_upload_record():
     # model) does not carry the value of its fields either.
     # todoruleid: python-path-traversal
     return open(os.path.join(BASE, record.title)).read()
+
+
+# --- A safe_join of the application, a digest, a containment check ---
+
+
+def safe_join(directory, path):
+    fullpath = os.path.normpath(os.path.join(directory, path))
+    if not fullpath.startswith(str(directory)):
+        raise ValueError("outside")
+    return fullpath
+
+
+def is_in_or_equal(path_1, path_2):
+    try:
+        Path(path_1).relative_to(Path(path_2))
+        return True
+    except ValueError:
+        return False
+
+
+@api.get("/static/{path:path}")
+def own_safe_join(path: str):
+    static_file = safe_join("/srv/static", path)
+    # ok: python-path-traversal
+    return FastFileResponse(static_file)
+
+
+@api.get("/raw/{path:path}")
+def plain_join(path: str):
+    # ruleid: python-path-traversal
+    return FastFileResponse(os.path.join("/srv/static", path))
+
+
+@api.get("/raw-kw/{path:path}")
+def plain_join_keyword(path: str):
+    # ruleid: python-path-traversal
+    return FastFileResponse(path=os.path.join("/srv/static", path))
+
+
+@api.get("/file={path_or_url:path}")
+def containment_check(path_or_url: str):
+    abs_path = Path(path_or_url).resolve()
+    if not is_in_or_equal(abs_path, "/srv/uploads"):
+        raise ValueError("not allowed")
+    # ok: python-path-traversal
+    return FastFileResponse(abs_path)
+
+
+# The same check inside a generator is not seen by the engine.
+@api.get("/file-any={path_or_url:path}")
+def containment_check_any(path_or_url: str):
+    abs_path = Path(path_or_url).resolve()
+    if not any(is_in_or_equal(abs_path, allowed) for allowed in ["/srv/uploads", "/srv/cache"]):
+        raise ValueError("not allowed")
+    # todook: python-path-traversal
+    return FastFileResponse(abs_path)
+
+
+@api.post("/upload-digest")
+def digest_folder(upload_id: str):
+    folder = Path("/srv/uploads") / hashlib.sha256(upload_id.encode()).hexdigest()
+    hasher = hashlib.sha1()
+    hasher.update(upload_id.encode())
+    other = Path("/srv/uploads") / hasher.hexdigest()
+    # ok: python-path-traversal
+    os.rename("/tmp/incoming", folder)
+    # ok: python-path-traversal
+    os.rename("/tmp/incoming", other)
+
+
+# --- The resolved path is checked against the base folder ---
+
+
+@api.get("/resources/{key}/{path:path}")
+def resolved_relative_to(key: str, path: str):
+    filepath = Path("/srv/resources") / key / path
+    try:
+        filepath.resolve().relative_to(Path("/srv/resources").resolve())
+    except ValueError as e:
+        raise PermissionError("forbidden") from e
+    # ok: python-path-traversal
+    return FastFileResponse(filepath)
+
+
+@api.get("/resources-open/{path:path}")
+def not_checked(path: str):
+    filepath = Path("/srv/resources") / path
+    # ruleid: python-path-traversal
+    return FastFileResponse(filepath)
+
+
+@api.get("/realpath/{path:path}")
+def realpath_prefix(path: str):
+    full = os.path.join("/srv/data", path)
+    if not os.path.realpath(full).startswith("/srv/data/"):
+        raise PermissionError("forbidden")
+    # ok: python-path-traversal
+    return open(file=full, encoding="utf-8").read()
+
+
+@api.get("/realpath-open/{path:path}")
+def keyword_open(path: str):
+    full = os.path.join("/srv/data", path)
+    # ruleid: python-path-traversal
+    return open(file=full, encoding="utf-8").read()
+
+
+@api.get("/realpath-var/{path:path}")
+def realpath_in_variable(path: str):
+    full = os.path.join("/srv/data", path)
+    real = os.path.realpath(full)
+    if not real.startswith("/srv/data/"):
+        raise PermissionError("forbidden")
+    # ok: python-path-traversal
+    return open(full).read()
+
+
+# Resolving the path without comparing it checks nothing.
+@api.get("/realpath-logged/{path:path}")
+def realpath_only_logged(path: str):
+    full = os.path.join("/srv/data", path)
+    real = os.path.realpath(full)
+    print(real)
+    # ruleid: python-path-traversal
+    return open(full).read()
+
+
+@api.get("/pathlib-check/{path:path}")
+def pathlib_is_relative_to(path: str):
+    if not Path(path).resolve().is_relative_to("/srv/data"):
+        raise PermissionError("forbidden")
+    # ok: python-path-traversal
+    return open(path).read()
+
+
+# --- Django keeps only the base name of an uploaded file ---
+from django.core.files.uploadedfile import UploadedFile
+
+
+def dj_store_upload(request):
+    upload = request.FILES.get("file")
+    target = os.path.join("/srv/assets", upload.name)
+    # ok: python-path-traversal
+    with open(target, "wb") as out:
+        for chunk in upload.chunks():
+            out.write(chunk)
+    # The name sent in another field of the form is not cleaned.
+    renamed = os.path.join("/srv/assets", request.POST["name"])
+    # ruleid: python-path-traversal
+    with open(renamed, "wb") as out:
+        out.write(upload.read())
+
+
+def dj_write_upload(owner, upload_file: UploadedFile):
+    name, extension = os.path.splitext(upload_file.name)
+    # ok: python-path-traversal
+    with open(os.path.join("/srv/assets", name + extension), "wb") as out:
+        out.write(upload_file.read())
+
+
+def dj_upload_view(request):
+    return dj_write_upload(request.user, request.FILES["file"])
+
+
+# --- the checked path is not the first argument of the validator; format predicates ---
+MD5_REGEX = r"^[0-9a-f]{32}$"
+
+
+def dj_read_device_file(request):
+    fil = request.GET["file"]
+    md5_hash = request.GET["hash"]
+    if not is_md5(md5_hash):
+        return HttpResponseBadRequest()
+    src = Path(settings.UPLD_DIR) / md5_hash / "device"
+    sfile = src / fil
+    if not is_safe_path(src.as_posix(), sfile.as_posix(), fil):
+        return HttpResponseBadRequest()
+    # ok: python-path-traversal
+    return HttpResponse(sfile.read_text())
+
+
+def dj_read_device_file_unchecked(request):
+    fil = request.GET["file"]
+    md5_hash = request.GET["hash"]
+    if not is_md5(md5_hash):
+        return HttpResponseBadRequest()
+    sfile = Path(settings.UPLD_DIR) / md5_hash / "device" / fil
+    # The digest was checked, the file name was not.
+    # ruleid: python-path-traversal
+    return HttpResponse(sfile.read_text())
+
+
+def dj_delete_scan(request):
+    md5_hash = request.POST["md5"]
+    if not re.match(MD5_REGEX, md5_hash):
+        return HttpResponseBadRequest()
+    # ok: python-path-traversal
+    shutil.rmtree(os.path.join(settings.UPLD_DIR, md5_hash))
+    return HttpResponse("deleted")
+
+
+def dj_delete_scan_loose(request):
+    name = request.POST["name"]
+    # search() finds the pattern anywhere: the rest of the value is free.
+    if not re.search("[0-9a-f]{32}", name):
+        return HttpResponseBadRequest()
+    # ruleid: python-path-traversal
+    shutil.rmtree(os.path.join(settings.UPLD_DIR, name))
+    return HttpResponse("deleted")
+
+
+def dj_read_checked_pair(request):
+    fil = request.GET["file"]
+    src = Path(settings.UPLD_DIR)
+    sfile = src / fil
+    if not is_safe_path(src, sfile):
+        return HttpResponseBadRequest()
+    # ok: python-path-traversal
+    with open(sfile) as handle:
+        return HttpResponse(handle.read())
+
+
+def dj_read_checked_second_operand(request):
+    fil = request.GET["file"]
+    src = Path(settings.UPLD_DIR)
+    sfile = src / fil
+    # The validator is the second operand of "or": the engine takes it as
+    # run on some paths only and keeps the value marked after the test.
+    if is_pipe_or_link(sfile) or not is_safe_path(src, sfile):
+        return HttpResponseBadRequest()
+    # todook: python-path-traversal
+    with open(sfile) as handle:
+        return HttpResponse(handle.read())

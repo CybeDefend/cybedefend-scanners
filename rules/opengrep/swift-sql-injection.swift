@@ -261,3 +261,70 @@ extension String {
         sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + self + "'", nil, nil, nil)
     }
 }
+
+// --- Closures that name their element $0, and one-expression helpers ---
+import Vapor
+
+final class PropagationShapes {
+    var db: OpaquePointer?
+
+    func tags(req: Request) throws -> String {
+        let filter = try req.content.decode(TagFilter.self)
+        // ruleid: swift-sql-injection
+        filter.tags.forEach { sqlite3_exec(db, "SELECT * FROM posts WHERE tag = '\($0)'", nil, nil, nil) }
+        return ""
+    }
+
+    func helper(req: Request) throws -> String {
+        let id = req.parameters.get("id")!
+        // ruleid: swift-sql-injection
+        sqlite3_exec(db, byName(id), nil, nil, nil)
+        // ok: swift-sql-injection
+        sqlite3_exec(db, byFixedName(id), nil, nil, nil)
+        return ""
+    }
+
+    func byName(_ name: String) -> String { "SELECT * FROM users WHERE name = '" + name + "'" }
+
+    func byFixedName(_ name: String) -> String { "SELECT * FROM users WHERE name = 'admin'" }
+}
+
+struct TagFilter: Content { var tags: [String] }
+
+// --- The request under another name than req / request ---
+struct RenamedRequestRoutes: RouteCollection {
+    func boot(routes: RoutesBuilder) throws {
+        routes.get("users", ":name") { r -> String in
+            let name = r.parameters.get("name")!
+            // ruleid: swift-sql-injection
+            sqlite3_exec(nil, "SELECT * FROM users WHERE name = '" + name + "'", nil, nil, nil)
+            return ""
+        }
+    }
+
+    func show(httpRequest: Request) throws -> String {
+        let name = httpRequest.parameters.get("name")!
+        // ruleid: swift-sql-injection
+        sqlite3_exec(nil, "SELECT * FROM users WHERE name = '" + name + "'", nil, nil, nil)
+        return ""
+    }
+
+    // Not a request: a reader of the application's own settings.
+    func fromSettings(reader: SettingsReader) -> String {
+        let name = reader.parameters.get("name")!
+        // ok: swift-sql-injection
+        sqlite3_exec(nil, "SELECT * FROM users WHERE name = '" + name + "'", nil, nil, nil)
+        return ""
+    }
+}
+
+final class ClosureElementTwin {
+    var db: OpaquePointer?
+
+    func fixedTags(req: Request) throws -> String {
+        let known = ["swift", "vapor"]
+        // ok: swift-sql-injection
+        known.forEach { sqlite3_exec(db, "SELECT * FROM posts WHERE tag = '\($0)'", nil, nil, nil) }
+        return ""
+    }
+}

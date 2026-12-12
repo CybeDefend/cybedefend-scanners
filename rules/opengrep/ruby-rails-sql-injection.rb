@@ -828,3 +828,68 @@ class SqlRelationChainController < ApplicationController
     @result = User.from(params[:from]).where(admin: false)
   end
 end
+
+# A request value passed to a scope: the analysis does not follow the call
+# into the lambda that `scope` registers (engine limit), while it follows the
+# same call into a class method.
+class SqlScopeAuditVersion < ApplicationRecord
+  scope :sql_scope_with_role, lambda { |filter|
+    # todoruleid: ruby-rails-sql-injection
+    where(Arel.sql("object_changes LIKE '%roles: #{filter}%'"))
+  }
+
+  def self.sql_scope_with_state(state)
+    # ruleid: ruby-rails-sql-injection
+    where("state = '#{state}'")
+  end
+
+  def self.sql_scope_with_bound_state(state)
+    # ok: ruby-rails-sql-injection
+    where("state = ?", state)
+  end
+end
+
+class SqlScopeAuditsController < ApplicationController
+  def index
+    @by_role = SqlScopeAuditVersion.sql_scope_with_role(params[:role])
+    @by_state = SqlScopeAuditVersion.sql_scope_with_state(params[:state])
+    @bound = SqlScopeAuditVersion.sql_scope_with_bound_state(params[:state])
+  end
+end
+
+# The query is counted or tested for emptiness: the number is clean, the
+# condition it was built with is not.
+class SqlCountedReportsController < ApplicationController
+  def index
+    # ruleid: ruby-rails-sql-injection
+    @total = Report.where("owner = '#{params[:owner]}'").count
+    # ruleid: ruby-rails-sql-injection
+    @any = Report.where("owner = '#{params[:owner]}'").any?
+    # ok: ruby-rails-sql-injection
+    @mine = Report.where("owner_id = #{params[:owner_id].to_i}").count
+    # ok: ruby-rails-sql-injection
+    @named = Report.where("owner = ?", params[:owner]).count
+  end
+end
+
+# A date range parsed from the request and merged into hash conditions: Rails
+# binds the values. The same range written into the SQL text is injectable.
+class SqlLabelReportsController < ApplicationController
+  def resolved
+    filter = { name: 'conversation_resolved' }
+    filter[:created_at] = DateTime.strptime(params[:since], '%s')...DateTime.strptime(params[:until], '%s')
+    # ok: ruby-rails-sql-injection
+    @counts = ReportingEvent.where(filter.merge(taggings: { context: 'labels' })).group('tags.name').count
+  end
+
+  def by_owner
+    filter = { owner: params[:owner] }
+    # ok: ruby-rails-sql-injection
+    @counts = ReportingEvent.where(filter.merge(kind: 'label')).group('tags.name').count
+  end
+
+  def since
+    # ruleid: ruby-rails-sql-injection
+    @counts = ReportingEvent.where("created_at > '#{params[:since]}'").group('tags.name').count
+  end
+end

@@ -388,3 +388,35 @@ class ExpressionInjectionFlowForm {
         this.value = value;
     }
 }
+
+// --- Janino ---
+class ExpressionInjectionJanino {
+    public Object compile(@RequestParam String body) throws Exception {
+        ScriptEvaluator evaluator = new ScriptEvaluator();
+        // ruleid: java-expression-injection
+        evaluator.cook(body);
+        return evaluator.evaluate(new Object[0]);
+    }
+
+    public Object constant() throws Exception {
+        ScriptEvaluator evaluator = new ScriptEvaluator();
+        // ok: java-expression-injection
+        evaluator.cook("return 1 + 1;");
+        return evaluator.evaluate(new Object[0]);
+    }
+}
+
+// --- QLExpress ---
+class ExpressionInjectionQlExpress {
+    public Object run(@RequestParam String rule, ExpressRunner runner) throws Exception {
+        // ruleid: java-expression-injection
+        return runner.execute(rule, new DefaultContext<String, Object>(), null, true, false);
+    }
+
+    public Object runConstant(@RequestParam String amount, ExpressRunner runner) throws Exception {
+        DefaultContext<String, Object> context = new DefaultContext<>();
+        context.put("amount", amount);
+        // ok: java-expression-injection
+        return runner.execute("amount * 2", context, null, true, false);
+    }
+}

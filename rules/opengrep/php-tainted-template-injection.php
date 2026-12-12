@@ -203,3 +203,34 @@ function tainted_template_injection_flow_function($v)
 }
 
 tainted_template_injection_flow_function($_POST['value']);
+
+// Craft CMS: a request value compiled as a Twig template by the view.
+class TplRedirectController extends \craft\web\Controller
+{
+    public function actionSubmit()
+    {
+        $redirect = Craft::$app->getRequest()->getBodyParam('redirect');
+        // ruleid: php-tainted-template-injection
+        $url = Craft::$app->getView()->renderObjectTemplate($redirect, $this->submission);
+        // ruleid: php-tainted-template-injection
+        $title = $this->getView()->renderString($_POST['titleFormat']);
+        // ok: php-tainted-template-injection
+        $fixed = Craft::$app->getView()->renderObjectTemplate('{title} - {id}', $this->submission);
+        // ok: php-tainted-template-injection
+        $page = Craft::$app->getView()->renderTemplate('pages/thanks', ['name' => $_POST['name']]);
+        return $this->redirect($url);
+    }
+}
+
+// October CMS / Winter CMS: the Twig facade compiles the string.
+function tpl_october_mail_subject()
+{
+    // ruleid: php-tainted-template-injection
+    return Twig::parse(post('subject'), ['name' => 'x']);
+}
+
+function tpl_october_mail_subject_fixed()
+{
+    // ok: php-tainted-template-injection
+    return Twig::parse('Hello {{ name }}', ['name' => post('name')]);
+}

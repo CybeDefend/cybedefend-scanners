@@ -32,7 +32,28 @@ rules:
                           $T $X = new(...);
                           ...
                   - pattern: $X.$D(...)
-              - pattern: "($F $X).$D(...)"
+                  # A formatter given a SerializationBinder of the application
+                  # only builds the types that binder lets through.
+                  - pattern-not-inside: |
+                      $X.Binder = $BINDER;
+                      ...
+                  - pattern-not-inside: |
+                      var $X = new $F { ..., Binder = $BINDER, ... };
+                      ...
+                  - pattern-not-inside: |
+                      var $X = new $F(...) { ..., Binder = $BINDER, ... };
+                      ...
+              - patterns:
+                  - pattern: "($F $X).$D(...)"
+                  - pattern-not-inside: |
+                      $X.Binder = $BINDER;
+                      ...
+                  - pattern-not-inside: |
+                      var $X = new $F { ..., Binder = $BINDER, ... };
+                      ...
+                  - pattern-not-inside: |
+                      var $X = new $F(...) { ..., Binder = $BINDER, ... };
+                      ...
           - metavariable-regex:
               metavariable: $F
               regex: ^(System\.(Runtime\.Serialization(\.Formatters\.(Binary|Soap))?|Web\.UI)\.)?(BinaryFormatter|SoapFormatter|NetDataContractSerializer|LosFormatter|ObjectStateFormatter)$

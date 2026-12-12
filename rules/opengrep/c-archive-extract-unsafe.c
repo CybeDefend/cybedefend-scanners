@@ -286,3 +286,41 @@ int xf_unpack_by_hand(struct archive *a, const char *dest) {
     }
     return 0;
 }
+
+/* --- zziplib: entry names of the ZIP directory --- */
+static FILE *zz_create_fopen(char *name, char *mode) {
+    // ruleid: c-archive-extract-unsafe
+    return fopen(name, mode);
+}
+
+static void zz_remove_dotdotslash(char *path);
+
+void zz_extract_all(ZZIP_MEM_DISK *disk) {
+    ZZIP_MEM_ENTRY *entry = zzip_mem_disk_findfirst(disk);
+    for (; entry; entry = zzip_mem_disk_findnext(disk, entry)) {
+        char *name = zzip_mem_entry_to_name(entry);
+        FILE *out = zz_create_fopen(name, "wb");
+        if (out) fclose(out);
+    }
+}
+
+void zz_extract_cleaned(ZZIP_MEM_DISK *disk) {
+    ZZIP_MEM_ENTRY *entry = zzip_mem_disk_findfirst(disk);
+    for (; entry; entry = zzip_mem_disk_findnext(disk, entry)) {
+        char *name = zzip_mem_entry_to_name(entry);
+        zz_remove_dotdotslash(name);
+        // ok: c-archive-extract-unsafe
+        FILE *out = fopen(name, "wb");
+        if (out) fclose(out);
+    }
+}
+
+void zz_extract_dirent(ZZIP_DIR *dir) {
+    ZZIP_DIRENT entry;
+    while (zzip_dir_read(dir, &entry)) {
+        char *name = entry.d_name;
+        // ruleid: c-archive-extract-unsafe
+        FILE *out = fopen(name, "wb");
+        if (out) fclose(out);
+    }
+}

@@ -219,9 +219,104 @@ void xf_nonce(int sock) {
     char reply[512], nonce[64];
     recv(sock, reply, sizeof reply - 1, 0);
     char *end = strchr(reply + 8, '"');
-    /* The distance to the delimiter is checked through a macro: the engine
-     * does not expand macros, so it does not see the comparison. */
+    /* The length is the distance between two pointers into the same
+     * buffer, each cast to an integer type. */
     xf_require_lt((ptrdiff_t)(end) - (ptrdiff_t)(reply + 8), (ptrdiff_t)sizeof(nonce));
-    // todook: c-buffer-overflow-tainted-length
+    // ok: c-buffer-overflow-tainted-length
     memcpy(nonce, reply + 8, (size_t)((ptrdiff_t)(end) - (ptrdiff_t)(reply + 8)));
+}
+
+/* --- a length converted from network byte order comes from the peer --- */
+struct nb_hdr { uint32_t type; uint32_t len; };
+
+int nb_read_packet(int sock, unsigned char *packet) {
+    struct nb_hdr nh;
+    if (read(sock, &nh, sizeof(nh)) != sizeof(nh)) return -1;
+    int len = ntohl(nh.len);
+    // ruleid: c-buffer-overflow-tainted-length
+    return read(sock, packet, len);
+}
+
+int nb_read_packet_checked(int sock, unsigned char *packet) {
+    struct nb_hdr nh;
+    if (read(sock, &nh, sizeof(nh)) != sizeof(nh)) return -1;
+    int len = ntohl(nh.len);
+    if (len > 1024 || len < 0) return -1;
+    // ok: c-buffer-overflow-tainted-length
+    return read(sock, packet, len);
+}
+
+void nb_copy_field(unsigned char *out, const unsigned char *in, const struct nb_hdr *h) {
+    // ruleid: c-buffer-overflow-tainted-length
+    memcpy(out, in, ntohs(h->len));
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(out, in, sizeof(struct nb_hdr));
+}
+
+/* --- the destination was allocated with the very length that is copied --- */
+int nb_parse_values(const unsigned char *buffer, size_t buffer_len) {
+    uint16_t tmp16;
+    memcpy(&tmp16, buffer, sizeof(tmp16));
+    buffer += sizeof(tmp16);
+    size_t numval = ntohs(tmp16);
+    uint8_t *types = (uint8_t *) malloc(numval * sizeof(uint8_t));
+    if (types == NULL) return -1;
+    // ok: c-buffer-overflow-tainted-length
+    memcpy((void *) types, (void *) buffer, numval * sizeof(uint8_t));
+    free(types);
+    return 0;
+}
+
+int nb_parse_fixed(const unsigned char *buffer) {
+    uint16_t tmp16;
+    uint8_t types[16];
+    memcpy(&tmp16, buffer, sizeof(tmp16));
+    size_t numval = ntohs(tmp16);
+    // ruleid: c-buffer-overflow-tainted-length
+    memcpy(types, buffer + 2, numval * sizeof(uint8_t));
+    return types[0];
+}
+
+/* --- the copied length is one term of a sum that was compared with the size --- */
+#define NB_PATH_MAX 256
+void nb_upload_name(const struct nb_hdr *h, const unsigned char *in, const char *dir) {
+    if (strlen(dir) + (ntohs(h->len) - 8) + 2 > NB_PATH_MAX) {
+        return;
+    } else {
+        char fpath[NB_PATH_MAX];
+        snprintf(fpath, NB_PATH_MAX, "%s/", dir);
+        // ok: c-buffer-overflow-tainted-length
+        strncat(fpath, (const char *) in + 8, ntohs(h->len) - 8);
+    }
+}
+
+void nb_upload_name_early(const struct nb_hdr *h, const unsigned char *in, size_t used) {
+    char fpath[NB_PATH_MAX];
+    size_t n = ntohs(h->len);
+    if (used + n >= sizeof(fpath)) return;
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(fpath + used, in, n);
+}
+
+void nb_upload_name_other_sum(const struct nb_hdr *h, const unsigned char *in, const char *dir) {
+    /* The sum that is compared does not hold the copied length. */
+    if (strlen(dir) + 2 > NB_PATH_MAX) {
+        return;
+    } else {
+        char fpath[NB_PATH_MAX];
+        snprintf(fpath, NB_PATH_MAX, "%s/", dir);
+        // ruleid: c-buffer-overflow-tainted-length
+        strncat(fpath, (const char *) in + 8, ntohs(h->len) - 8);
+    }
+}
+
+/* --- the result of the read is kept: the call is still a copy, not an allocation --- */
+int nb_read_packet_kept(int sock, unsigned char *packet) {
+    struct nb_hdr nh;
+    int caplen;
+    if (read(sock, &nh, sizeof(nh)) != sizeof(nh)) return -1;
+    int len = ntohl(nh.len);
+    // ruleid: c-buffer-overflow-tainted-length
+    caplen = read(sock, packet, len);
+    return caplen == len;
 }

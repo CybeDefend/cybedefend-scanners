@@ -531,3 +531,26 @@ class CommandInjectionLimitsFlowRecord < ApplicationRecord
     all
   }
 end
+
+# Action Cable: a channel action receives the message sent by the browser.
+class CmdSpeechChannel < ApplicationCable::Channel
+  def subscribed
+    # ruleid: ruby-command-injection
+    system("notify #{params[:room]}")
+  end
+
+  def speak(data)
+    # ruleid: ruby-command-injection
+    system("say #{data['message']}")
+    # ok: ruby-command-injection
+    system("say", data['message'])
+  end
+end
+
+# The same method shape in a class that is not a channel.
+class CmdSpeechWorker
+  def speak(data)
+    # ok: ruby-command-injection
+    system("say #{data['message']}")
+  end
+end

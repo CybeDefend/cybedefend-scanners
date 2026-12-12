@@ -1,9 +1,21 @@
 # Annotated test file for python-os-command-injection. Deliberately vulnerable: do not run.
+import argparse
+import html
+import io
 import json
 import asyncio
 import os
 import shlex
 import subprocess
+
+import requests
+import sanic.request
+import starlette.requests
+import tornado.web
+from django.contrib.auth.decorators import login_required
+from django.views import View
+from flask_restful import Resource, reqparse
+from rest_framework.decorators import api_view
 
 import paramiko
 from fastapi import FastAPI
@@ -321,3 +333,136 @@ def xf_caller():
     # ok: python-os-command-injection
     os.system("ping -c 1 " + _xf_allowed(v))
     return "done"
+
+
+# --- Request sources of more frameworks ---
+
+
+# Django REST framework function view: the URL keyword argument.
+@api_view(["GET"])
+def drf_project_configure(request, project_name):
+    # ruleid: python-os-command-injection
+    os.system("gerapy generate " + project_name)
+
+
+# Django function view behind a view decorator.
+@login_required
+def dj_export(request, name=None):
+    # ruleid: python-os-command-injection
+    os.system("export " + name)
+
+
+# A numeric identifier of the URL is not followed.
+@login_required
+def dj_restart(request, pk, worker_id):
+    # ok: python-os-command-injection
+    os.system("restart " + str(pk) + " " + str(worker_id))
+
+
+# A helper that takes the request and a server-side object is not a view.
+def dj_helper(request, obj):
+    # ok: python-os-command-injection
+    os.system("touch " + obj)
+
+
+# Django class-based view: the URL keyword argument of the verb method.
+class DjSlugView(View):
+    def get(self, request, slug):
+        # ruleid: python-os-command-injection
+        os.system("render " + slug)
+
+    def render_page(self, request, slug):
+        # ok: python-os-command-injection
+        os.system("render " + slug)
+
+
+# Flask-RESTful: the arguments a RequestParser reads from the request.
+class RestfulDb(Resource):
+    def post(self):
+        parser = reqparse.RequestParser()
+        parser.add_argument("db_name", required=True, type=str)
+        args = parser.parse_args()
+        # ruleid: python-os-command-injection
+        os.system("createdb " + args["db_name"])
+
+
+# argparse reads the command line, not the request.
+def cli_main():
+    cli = argparse.ArgumentParser()
+    cli.add_argument("name")
+    options = cli.parse_args()
+    # ok: python-os-command-injection
+    os.system("createdb " + options.name)
+
+
+# Tornado: URL groups of the route, and the JSON body of a Jupyter handler.
+class TornadoBuild(tornado.web.RequestHandler):
+    def get(self):
+        # ruleid: python-os-command-injection
+        os.system("build " + self.path_kwargs["name"])
+
+    def post(self):
+        body = self.get_json_body()
+        # ruleid: python-os-command-injection
+        os.system("build " + body["target"])
+
+
+# The request object under another parameter name, known by its annotation.
+async def sanic_handler(req: sanic.request.Request):
+    # ruleid: python-os-command-injection
+    os.system("index " + req.json["kb_id"])
+
+
+async def starlette_handler(r: starlette.requests.Request):
+    payload = await r.json()
+    # ruleid: python-os-command-injection
+    os.system("index " + payload["kb_id"])
+
+
+def _typed_safe_get(req: starlette.requests.Request, attr):
+    if attr in req.form:
+        return req.form.getlist(attr)[0]
+    return None
+
+
+async def sanic_handler_helper(req: sanic.request.Request):
+    kb = _typed_safe_get(req, "kb_id")
+    # ruleid: python-os-command-injection
+    os.system("index " + kb)
+
+
+# A response of an outgoing call kept in a variable named req.
+def outgoing_response():
+    req = requests.get("https://example.com/version")
+    # ok: python-os-command-injection
+    os.system("echo " + req.text)
+
+
+# --- Values that keep their danger ---
+
+
+# HTML escaping does not remove shell metacharacters.
+@app.route("/esc")
+def html_escaped():
+    name = html.escape(request.args["name"])
+    # ruleid: python-os-command-injection
+    os.system("ls " + name)
+
+
+# A text buffer keeps what was written to it.
+@app.route("/buf")
+def string_buffer():
+    buf = io.StringIO()
+    buf.write("ls ")
+    buf.write(request.args["dir"])
+    # ruleid: python-os-command-injection
+    os.system(buf.getvalue())
+
+
+@app.route("/buf-fixed")
+def string_buffer_fixed():
+    buf = io.StringIO()
+    buf.write("ls ")
+    buf.write("/srv")
+    # ok: python-os-command-injection
+    os.system(buf.getvalue())

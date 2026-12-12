@@ -474,3 +474,53 @@ def xf_after_delete():
     # The helper keeps the target only when it is a route of the application.
     # ok: python-open-redirect
     return redirect(get_redirect_location(request.form.get("next"), "index"))
+
+
+# --- The target is parsed and its host checked under another name ---
+
+
+@app.route("/oauth-authorized")
+def oauth_state_next():
+    state = jwt.decode(request.args["state"], "k", algorithms=["HS256"])
+    try:
+        next_url = state["next"][0] or url_for("index")
+    except (KeyError, IndexError):
+        next_url = url_for("index")
+    # ruleid: python-open-redirect
+    return redirect(next_url)
+
+
+@app.route("/oauth-authorized-checked")
+def oauth_state_next_checked():
+    state = jwt.decode(request.args["state"], "k", algorithms=["HS256"])
+    next_url = url_for("index")
+    if "next" in state and len(state["next"]) > 0:
+        parsed_uri = urlparse(state["next"][0])
+        if parsed_uri.netloc != request.host:
+            app.logger.warning("Got an invalid next URL: %s", parsed_uri.netloc)
+        else:
+            next_url = state["next"][0]
+    # ok: python-open-redirect
+    return redirect(next_url)
+
+
+@app.route("/back")
+def parsed_then_copied():
+    target = request.args.get("next")
+    parsed = urlparse(target)
+    if parsed.netloc and parsed.netloc != request.host:
+        target = "/"
+    destination = target
+    # ok: python-open-redirect
+    return redirect(destination)
+
+
+# Parsing the value without looking at its host checks nothing.
+@app.route("/back-unchecked")
+def parsed_not_checked():
+    target = request.args.get("next")
+    parsed = urlparse(target)
+    app.logger.info("redirecting to %s", parsed.path)
+    destination = target
+    # ruleid: python-open-redirect
+    return redirect(destination)

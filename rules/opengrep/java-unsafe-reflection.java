@@ -349,3 +349,17 @@ class UnsafeReflectionFlowForm {
         this.value = value;
     }
 }
+
+// --- A class loader reached through a field of another object ---
+class UnsafeReflectionPluginLoader {
+    public Object describe(HttpServletRequest req, PluginHost host) throws Exception {
+        String name = req.getParameter("stapler-class");
+        // ruleid: java-unsafe-reflection
+        return host.getPluginManager().uberClassLoader.loadClass(name);
+    }
+
+    public Object fixedName(PluginHost host) throws Exception {
+        // ok: java-unsafe-reflection
+        return host.getPluginManager().uberClassLoader.loadClass("com.example.Step");
+    }
+}

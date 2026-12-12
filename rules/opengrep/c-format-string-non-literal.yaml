@@ -42,6 +42,10 @@ rules:
               - metavariable-regex:
                   metavariable: $OUT
                   regex: ^(?![^"]*")
+          # GLib structured logging: the value that follows the "MESSAGE" key
+          # is a printf format.
+          - pattern: g_log_structured($DOMAIN, $LEVEL, ..., "MESSAGE", $FMT, ...)
+          - pattern: g_log_structured_standard($DOMAIN, $LEVEL, $FILE, $LINE, $FUNC, $FMT)
       - metavariable-regex:
           metavariable: $FMT
           regex: ^(?![0-9])(?:(?![^"]*")|(?=[^"?]*\?\s*[^"?:]+:\s*"[^"]*"\s*$)|(?=[^"?]*\?\s*"[^"]*"\s*:\s*[^":]+$))(?!(_|N_|gettext|dgettext|dcgettext|ngettext|Q_|C_)\()(?![A-Z][A-Z0-9_]*$)(?!(?i)[\w.>-]*(fmt|format)\w*$)

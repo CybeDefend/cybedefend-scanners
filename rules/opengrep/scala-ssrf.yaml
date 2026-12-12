@@ -29,7 +29,7 @@ rules:
                       regex: ^(req|request|httpRequest|httpReq|rq|rh|requestHeader|servletRequest|incomingRequest|implicitRequest|ctxRequest)$
                   - metavariable-regex:
                       metavariable: $ACC
-                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
+                      regex: ^(getQueryString|queryString|rawQueryString|headers|cookies|body|uri|path|target|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getCookies|getInputStream|getReader|getPathInfo|pathInfo|getRequestURI|getRequestURL|params|multiParams|bodyText|as|attemptAs|entity|getPart|getParts|queryParam|queryParams|multiQueryParams|getHeaderString|contentAsString|asFormUrlEncoded|asJson|asText|asXml|asMultipartFormData|asRaw|asBytes)$
               - patterns:
                   - pattern-either:
                       - pattern: 'def $M(..., $P: $T, ...) = $ACT { ... }'
@@ -109,6 +109,20 @@ rules:
         from: $HOFRECV
         to: $LAMBDAPARAM
     pattern-sanitizers:
+      # What follows a path written in the code (base + "/users/" + id) lands
+      # in the path: the host is decided by what precedes, which stays
+      # followed.
+      - patterns:
+          - pattern: $BASE + $SEP + $SUFFIX
+          - metavariable-regex:
+              metavariable: $SEP
+              regex: ^"/
+          - focus-metavariable: $SUFFIX
+      # An interpolated string that starts with "/" is a path, appended later
+      # to a base URL (s"/profile/$id/comments").
+      - patterns:
+          - pattern: s"..."
+          - pattern-regex: s"/[^"]*"
       - patterns:
           - pattern-either:
               - pattern: $X.$CONV

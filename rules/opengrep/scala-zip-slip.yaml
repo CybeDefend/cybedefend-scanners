@@ -48,6 +48,21 @@ rules:
               - pattern: $X.toRealPath(...).startsWith(...)
               - pattern: $X.contains("..")
           - focus-metavariable: $X
+      # A checking function of the project called on the path
+      # (validateExtractPath(name, target)): it throws when the entry leaves
+      # the destination, so the path is clean after the call.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHK.$VALIDATE(..., $CHECKED, ...)
+              - pattern: $VALIDATE(..., $CHECKED, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict|require)\w*$
+          - metavariable-regex:
+              metavariable: $CHECKED
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKED
       - pattern: FilenameUtils.getName(...)
       # A resolver whose class or method name says it confines the path
       # (PathSafety.resolveEntry(dir, name), resolveSafely(dir, name)): its
@@ -84,6 +99,17 @@ rules:
               - pattern: Files.writeString($P, ...)
               - pattern: new RandomAccessFile($P, $MODE)
               - pattern: FileUtils.copyInputStreamToFile($S, $P)
+              # Creating the entry's directory or file is a write outside the
+              # destination as well.
+              - pattern: Files.createDirectories($P, ...)
+              - pattern: Files.createDirectory($P, ...)
+              - pattern: Files.createFile($P, ...)
+              - pattern: FileUtils.copyToFile($S, $P)
+              - pattern: FileUtils.forceMkdir($P)
+              - pattern: $P.mkdirs()
+              - pattern: $P.mkdirs
+              - pattern: $P.mkdir()
+              - pattern: $P.createNewFile()
           - focus-metavariable: $P
     metadata:
       cwe:

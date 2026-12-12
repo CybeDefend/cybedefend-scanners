@@ -503,3 +503,24 @@ fun String.ssrfExtension() {
     // todoruleid: kotlin-ssrf
     URL(this).readText()
 }
+
+// --- awaitBody: the handled request, not the answer of a WebClient chain ---
+class PaymentStatusClient(private val webClient: WebClient, private val endpointUrl: String) {
+    suspend fun status(): String {
+        // ok: kotlin-ssrf
+        return webClient.get().uri(endpointUrl).retrieve().awaitBody<String>()
+    }
+
+    suspend fun statusMono(): String? {
+        // ok: kotlin-ssrf
+        return webClient.get().uri(endpointUrl).retrieve().bodyToMono<String>().block()
+    }
+}
+
+class WebFluxProxyHandler(private val webClient: WebClient) {
+    suspend fun proxy(request: org.springframework.web.reactive.function.server.ServerRequest): String {
+        val target = request.awaitBody<String>()
+        // ruleid: kotlin-ssrf
+        return webClient.get().uri(target).retrieve().awaitBody<String>()
+    }
+}

@@ -254,3 +254,37 @@ func (a *xfMcpToolPathTraversalAPI) toolJ(ctx context.Context, request mcp.CallT
 	os.ReadFile(built)
 	return nil, nil
 }
+
+// Pass 2: a typed handler registered through an adapter.
+type p2Export struct {
+	File string
+}
+
+func (e *p2Export) save() error {
+	// ruleid: go-mcp-tool-path-traversal
+	_, err := os.Create(e.File)
+	return err
+}
+
+func p2Register(srv *mcp.Server, tool *mcp.Tool) {
+	mcp.AddTool(srv, tool, adapt.Handler("export", func(in p2Export, w *os.File) error {
+		return in.save()
+	}))
+}
+
+type p2Report struct {
+	File string
+}
+
+func (r *p2Report) save() error {
+	// ok: go-mcp-tool-path-traversal
+	_, err := os.Create(r.File)
+	return err
+}
+
+// the same adapter outside a tool registration
+func p2Schedule(jobs *scheduler) {
+	jobs.Add("report", adapt.Handler("report", func(in p2Report, w *os.File) error {
+		return in.save()
+	}))
+}

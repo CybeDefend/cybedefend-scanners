@@ -600,3 +600,26 @@ class OpenRedirectFlowForm {
         this.value = value;
     }
 }
+
+// --- A query string split into a map of lists by a helper of the project ---
+class OpenRedirectQueryMap {
+    static java.util.Map<String, java.util.List<String>> splitQuery(String query) throws Exception {
+        java.util.Map<String, java.util.List<String>> pairs = new java.util.LinkedHashMap<>();
+        for (String pair : query.split("&")) {
+            int idx = pair.indexOf("=");
+            String key = java.net.URLDecoder.decode(pair.substring(0, idx), "UTF-8");
+            if (!pairs.containsKey(key)) {
+                pairs.put(key, new java.util.LinkedList<String>());
+            }
+            String value = java.net.URLDecoder.decode(pair.substring(idx + 1), "UTF-8");
+            pairs.get(key).add(value);
+        }
+        return pairs;
+    }
+
+    public void login(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        java.util.Map<String, java.util.List<String>> qs = splitQuery(request.getQueryString());
+        // ruleid: java-open-redirect
+        response.sendRedirect(qs.get("redirectUrl").get(0));
+    }
+}

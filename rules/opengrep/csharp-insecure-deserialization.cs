@@ -125,3 +125,29 @@ public class Adv5InsecureDeserializationController : Controller
     var lf = new System.Web.UI.LosFormatter(); return Ok(lf.Deserialize(data)); }
   // code injection
 }
+
+// --- A formatter restricted by a SerializationBinder (greenshot CVE-2023-34634 fix) ---
+public class BinderRestrictedReader
+{
+    public object ReadAny(Stream stream)
+    {
+        var formatter = new BinaryFormatter();
+        // ruleid: csharp-insecure-deserialization
+        return formatter.Deserialize(stream);
+    }
+
+    public object ReadKnownTypes(Stream stream)
+    {
+        var formatter = new BinaryFormatter();
+        formatter.Binder = new KnownTypesBinder();
+        // ok: csharp-insecure-deserialization
+        return formatter.Deserialize(stream);
+    }
+
+    public object ReadKnownTypesInitializer(Stream stream)
+    {
+        var formatter = new BinaryFormatter { Binder = new KnownTypesBinder() };
+        // ok: csharp-insecure-deserialization
+        return formatter.Deserialize(stream);
+    }
+}

@@ -285,3 +285,38 @@ fn flow_never_called_with_request_data(v: &str) {
     // ok: rust-path-traversal
     let _ = fs::read_to_string(format!("/srv/data/{}", v));
 }
+
+// --- hyper, tonic and other servers whose handler receives the whole request ---
+
+async fn hyper_static(req: hyper::Request<hyper::body::Incoming>) -> std::io::Result<Vec<u8>> {
+    let requested = req.uri().path();
+    let path = format!("/srv/www{}", requested);
+    // ruleid: rust-path-traversal
+    std::fs::read(path)
+}
+
+fn afire_static(req: Request, data_dir: &str) -> std::io::Result<Vec<u8>> {
+    let requested = req.path.replace("/..", "");
+    let path = format!("{}{}", data_dir, requested);
+    // ruleid: rust-path-traversal
+    std::fs::read(&path)
+}
+
+fn afire_static_checked(req: Request, data_dir: &str) -> std::io::Result<Vec<u8>> {
+    let requested = safe_path(req.path.to_owned());
+    let path = format!("{}{}", data_dir, requested);
+    // ok: rust-path-traversal
+    std::fs::read(&path)
+}
+
+fn afire_static_inline(req: Request, data_dir: &str) -> std::io::Result<Vec<u8>> {
+    // A method call written as a format! argument is not followed by the parser.
+    let path = format!("{}{}", data_dir, req.path.replace("/..", ""));
+    // todoruleid: rust-path-traversal
+    std::fs::read(&path)
+}
+
+fn client_request(req: reqwest::Request) -> std::io::Result<Vec<u8>> {
+    // ok: rust-path-traversal
+    std::fs::read(req.url().path())
+}

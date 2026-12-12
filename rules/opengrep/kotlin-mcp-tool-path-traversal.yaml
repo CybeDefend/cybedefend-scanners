@@ -54,6 +54,132 @@ rules:
               - pattern-inside: |
                   addTool(...) { ... }
           - pattern: it.arguments
+    pattern-propagators:
+      # Scope functions on a nullable value: id?.let { ... it ... },
+      # id?.also { x -> ... }. The engine follows id.let { } but not the
+      # safe-call form.
+      - patterns:
+          - pattern-inside: $FROM?.$SCOPEFN { ... }
+          - metavariable-regex:
+              metavariable: $SCOPEFN
+              regex: ^(let|also|forEach|map|mapNotNull|flatMap|filter|onEach|takeIf|takeUnless)$
+          - pattern: $TO
+          - metavariable-regex:
+              metavariable: $TO
+              regex: ^it$
+        from: $FROM
+        to: $TO
+      - patterns:
+          - pattern: $FROM?.$SCOPEFN { $TO -> ... }
+          - metavariable-regex:
+              metavariable: $SCOPEFN
+              regex: ^(let|also|forEach|map|mapNotNull|flatMap|filter|onEach|takeIf|takeUnless)$
+        from: $FROM
+        to: $TO
+      # The receiver of run / with / apply is `this` in the block.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $FROM.$RECVFN { ... }
+              - pattern-inside: $FROM?.$RECVFN { ... }
+          - metavariable-regex:
+              metavariable: $RECVFN
+              regex: ^(run|apply)$
+          - pattern: $TO
+          - metavariable-regex:
+              metavariable: $TO
+              regex: ^this$
+        from: $FROM
+        to: $TO
+      # StringBuilder: append alone or in a chain, appendLine, insert.
+      - patterns:
+          - pattern-either:
+              - pattern: $SB.$APPEND(..., $FROM, ...)
+              - pattern: $SB. ... .$APPEND(..., $FROM, ...)
+          - metavariable-regex:
+              metavariable: $APPEND
+              regex: ^(append|appendLine|appendln|insert)$
+        from: $FROM
+        to: $SB
+      - pattern: |
+          val $OUT = buildString {
+            ...
+            append($X)
+            ...
+          }
+        from: $X
+        to: $OUT
+      - pattern: |
+          val $OUT = buildString {
+            ...
+            appendLine($X)
+            ...
+          }
+        from: $X
+        to: $OUT
+      # A helper of the same class written as an expression
+      # (fun full(p: String) = base + p): the engine follows its parameters
+      # into the body but loses the value it returns. Helpers that clean,
+      # check or convert are left out by name and by body.
+      - patterns:
+          - pattern-either:
+              - pattern: $EBF(..., $FROM, ...)
+          - pattern-either:
+              - pattern-inside: |
+                  class $EBC(...) {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC(...) {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  object $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  object $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $EBF
+              regex: (?i)^(?!.*(sanitiz|sanitis|escap|encod|valid|clean|safe|check|verify|allow|permit|quote|hash|digest|normaliz|canonical|is[A-Z]|has[A-Z]|count|size|exists|parse|to(Int|Long|Uuid|Boolean|Double)))
+          - metavariable-regex:
+              metavariable: $EBB
+              regex: (?is)^(?!.*(\.to(Int|Long|Short|Double|Float|Boolean|BigDecimal|UUID)(OrNull)?\(|UUID\.fromString|\.name\b|\.fileName\b|Regex|matches\(|escape|encode|sanitiz|\.length\b|\.size\b|\.count\(|\.contains\(|\.startsWith\(|==|!=))
+          - metavariable-pattern:
+              metavariable: $EBB
+              patterns:
+                # Only handed to another helper of the file: the engine follows
+                # that call itself and knows what it returns.
+                - pattern-either:
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-not-inside: $EBG(..., $EBP, ...)
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-inside: $EBO.$EBM(..., $EBP, ...)
+        from: $FROM
+        to: $EBF
     pattern-sanitizers:
       - patterns:
           - pattern-either:

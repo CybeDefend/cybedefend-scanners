@@ -605,3 +605,96 @@ app.get("/xfQ", async (req, res) => {
     await fetch(pv);
   });
 });
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-ssrf
+  fetch(r.query.v);
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-ssrf
+  fetch(v);
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-ssrf
+  fetch(err.body);
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-ssrf
+  fetch(job.body);
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-ssrf
+  fetch(body.v);
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-ssrf
+  fetch(v);
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-ssrf
+  fetch(req.path);
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-ssrf
+    fetch(chunk.toString());
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-ssrf
+    fetch(it.v);
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-ssrf
+    fetch(it);
+  });
+});
+
+// Pass 2: a message received on a socket, the request of a gRPC call.
+io.on("connection", (socket) => {
+  socket.on("preview", async (target, ack) => {
+    // ruleid: javascript-ssrf
+    const r = await fetch(target);
+    ack(r.status);
+  });
+  socket.on("disconnect", async (reason) => {
+    // ok: javascript-ssrf
+    await fetch(reason);
+  });
+});
+
+function p2GrpcFetch(call, callback) {
+  // ruleid: javascript-ssrf
+  axios.get(call.request.url).then((r) => callback(null, r.data));
+}
+
+// Pass 2: the parameters of a NocoBase resource action.
+async function p2SendAction(ctx, next) {
+  const { values } = ctx.action.params;
+  // ruleid: javascript-ssrf
+  ctx.body = await axios.get(values.url);
+  await next();
+}
+
+async function p2JobAction(job, next) {
+  // ok: javascript-ssrf
+  await axios.get(job.action.params.url);
+  await next();
+}

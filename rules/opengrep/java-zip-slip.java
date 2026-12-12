@@ -264,3 +264,27 @@ class HelperUnzip {
         }
     }
 }
+
+// --- Other archive libraries (junrar, zip4j, commons-compress 7z) ---
+class ZipSlipOtherArchives {
+    void rar(FileHeader fh, File destination) throws Exception {
+        File f = new File(destination, fh.getFileName());
+        // ruleid: java-zip-slip
+        f.createNewFile();
+    }
+
+    void sevenZ(SevenZArchiveEntry entry, File destination) throws Exception {
+        File f = new File(destination, entry.getName());
+        // ruleid: java-zip-slip
+        FileUtils.forceMkdir(f);
+    }
+
+    void rarChecked(FileHeader fh, File destination) throws Exception {
+        File f = new File(destination, fh.getFileName());
+        if (!f.getCanonicalPath().startsWith(destination.getCanonicalPath() + File.separator)) {
+            throw new IllegalStateException("outside destination");
+        }
+        // ok: java-zip-slip
+        f.createNewFile();
+    }
+}

@@ -127,6 +127,11 @@ rules:
           - metavariable-pattern:
               metavariable: $PASSFN
               pattern: $PASSOBJ.$PASSMETHOD
+          # A method that changes the receiver in place or writes a log line
+          # returns nothing of it: its result is not the value.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*(append|extend|insert|appendleft|add|update|remove|discard|clear|sort|reverse|write|writelines|info|debug|warning|warn|error|exception|critical|log)$)
           # request.args.get(...) and the like are sources already; marking
           # them here would taint the whole request (or self) object.
           - metavariable-regex:

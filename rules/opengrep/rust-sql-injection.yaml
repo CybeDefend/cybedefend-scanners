@@ -21,6 +21,44 @@ rules:
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-sources:
+      # warp: what a filter chain extracted from the request is handed to the
+      # closure of map / and_then / then.
+      - patterns:
+          - pattern-either:
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT, $WP2: $WT2| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT, $WP2: $WT2| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT, $WP2: $WT2| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT, $WP2: $WT2| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT, $WP2: $WT2, $WP3: $WT3| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT, $WP2: $WT2, $WP3: $WT3| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT, $WP2: $WT2, $WP3: $WT3| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT, $WP2: $WT2, $WP3: $WT3| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WX: $WT, $WP3: $WT3| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WX: $WT, $WP3: $WT3| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WX: $WT, $WP3: $WT3| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WX: $WT, $WP3: $WT3| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WP2: $WT2, $WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WP2: $WT2, $WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WP2: $WT2, $WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WP2: $WT2, $WX: $WT| async move { ... })'
+          - metavariable-regex:
+              metavariable: $WCOMB
+              regex: ^(map|and_then|then)$
+          - metavariable-regex:
+              metavariable: $WFILTER
+              regex: 'warp::'
+          - metavariable-regex:
+              metavariable: $WT
+              regex: ^(?!([ui](8|16|32|64|128|size)|f32|f64|bool|Uuid|uuid::Uuid)$)
+          - focus-metavariable: $WX
       - pattern-either:
           - patterns:
               - pattern-either:
@@ -29,7 +67,7 @@ rules:
                           fn $H(..., $P: $TY, ...) { ... }
                       - metavariable-regex:
                           metavariable: $TY
-                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(&\s*(mut\s+)?)?(?!reqwest::)(\w+::)*(Service)?Request(<.*>)?|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
                   - patterns:
                       - pattern: |
                           #[$ATTR(...)]

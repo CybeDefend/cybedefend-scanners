@@ -296,3 +296,29 @@ def xf_caller():
     # ok: python-sql-string-format
     cursor.execute("SELECT * FROM users WHERE name = '%s'" % _xf_allowed(v))
     return "done"
+
+
+# --- Prisma Client Python: raw queries ---
+
+
+@api.get("/global/spend/logs")
+async def prisma_raw(api_key: str):
+    sql_query = "SELECT * FROM spend WHERE api_key = '" + api_key + "'"
+    # ruleid: python-sql-string-format
+    return await prisma_client.db.query_raw(sql_query)
+
+
+@api.get("/global/spend/logs-bound")
+async def prisma_raw_bound(api_key: str):
+    # ok: python-sql-string-format
+    return await prisma_client.db.query_raw("SELECT * FROM spend WHERE api_key = $1", api_key)
+
+
+@api.get("/global/spend/logs-keyword")
+async def prisma_raw_keyword(api_key: str):
+    sql_query = """SELECT * FROM spend WHERE api_key = '""" + api_key + """'"""
+    # ruleid: python-sql-string-format
+    first = await prisma_client.db.query_raw(query=sql_query)
+    # ok: python-sql-string-format
+    second = await prisma_client.db.query_raw(query="SELECT * FROM spend WHERE api_key = $1", values=[api_key])
+    return first, second

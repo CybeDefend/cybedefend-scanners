@@ -301,3 +301,16 @@ defmodule MyApp.SqlInjectionFlow do
     conn
   end
 end
+
+# The query runs inside a counting call: the count is clean, the statement is not.
+defmodule MyAppWeb.SqlCountController do
+  use MyAppWeb, :controller
+
+  def index(conn, %{"owner" => owner, "id" => id}) do
+    # ruleid: elixir-sql-injection
+    total = length(Repo.query!("SELECT id FROM reports WHERE owner = '#{owner}'").rows)
+    # ok: elixir-sql-injection
+    mine = length(Repo.query!("SELECT id FROM reports WHERE owner_id = #{String.to_integer(id)}").rows)
+    json(conn, %{total: total, mine: mine})
+  end
+end

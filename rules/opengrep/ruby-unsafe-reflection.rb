@@ -104,6 +104,20 @@ class ExportsController < ApplicationController
     public_send("top_#{period}")
   end
 
+  def validated_by_own_bang_method
+    provider = params.require(:provider)
+    ensure_enabled_provider!(provider)
+    # ok: ruby-unsafe-reflection
+    current_user.public_send("#{provider}_username")
+  end
+
+  def not_validated_by_logging
+    provider = params.require(:provider)
+    log_provider(provider)
+    # ruleid: ruby-unsafe-reflection
+    current_user.public_send("#{provider}_username")
+  end
+
   def in_guard_early_return
     return unless params[:commentable_type].in?(Comment::COMMENTABLE_TYPES)
     # ok: ruby-unsafe-reflection
@@ -496,5 +510,20 @@ class ReflectionSliceFlowFetcher
   def load(type)
     # ruleid: ruby-unsafe-reflection
     type.singularize.camelcase.constantize
+  end
+end
+
+# Attribute assignment through public writers, as ActiveModel does it.
+class ReflectUserSearchController < ApplicationController
+  def index
+    search_params = params.require(:user_search).permit(:username, :email)
+    search_params.each do |k, v|
+      # ok: ruby-unsafe-reflection
+      public_send("#{k}=", v)
+      # ruleid: ruby-unsafe-reflection
+      send("#{k}=", v)
+      # ruleid: ruby-unsafe-reflection
+      public_send("#{k}_search", v)
+    end
   end
 end

@@ -207,3 +207,55 @@ def xf_caller():
     # ok: python-pickle-loads
     pickle.loads(_xf_fixed(v))
     return "done"
+
+
+# --- HTML escaping leaves the base64 text of a pickle intact ---
+
+
+@app.route("/restore-escaped")
+def html_escaped_pickle():
+    import html
+
+    blob = html.escape(request.args["state"])
+    # ruleid: python-pickle-loads
+    return str(pickle.loads(base64.urlsafe_b64decode(blob)))
+
+
+# --- Gradio: the parameters of an event handler come from the browser ---
+
+
+def gradio_cookie_to_dict(text):
+    raw = base64.b64decode(text.encode("utf-8"))
+    # ruleid: python-pickle-loads
+    return pickle.loads(raw)
+
+
+def gradio_app():
+    import gradio as gr
+
+    with gr.Blocks() as demo:
+        with gr.Row():
+            cookie_box = gr.Textbox()
+
+            def reload_cookie(persistent_cookie, state):
+                return gradio_cookie_to_dict(persistent_cookie)
+
+            # Not registered as a handler: its parameter is not known to
+            # come from the browser.
+            def read_cache(blob):
+                # ok: python-pickle-loads
+                return pickle.loads(blob)
+
+        demo.load(reload_cookie, inputs=[cookie_box], outputs=[cookie_box])
+    demo.launch()
+
+
+def gradio_interface():
+    import gradio as gr
+
+    def predict(blob):
+        # ruleid: python-pickle-loads
+        return pickle.loads(blob)
+
+    iface = gr.Interface(fn=predict, inputs="text", outputs="text")
+    iface.launch()

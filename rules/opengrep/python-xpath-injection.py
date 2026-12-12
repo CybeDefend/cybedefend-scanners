@@ -188,3 +188,33 @@ def xf_caller():
     # ok: python-xpath-injection
     TREE.xpath("//user[@name='" + _xf_allowed(v) + "']/email/text()")
     return "done"
+
+
+# --- The expression is written piece by piece into a text buffer ---
+
+
+@app.route("/employee-buffer")
+def xpath_string_buffer():
+    import io
+
+    root = etree.parse("employees.xml")
+    buf = io.StringIO()
+    buf.write("/Employees/Employee[@emplid='")
+    buf.write(request.args["id"])
+    buf.write("']")
+    query = buf.getvalue()
+    # ruleid: python-xpath-injection
+    return str(root.xpath(query))
+
+
+@app.route("/employee-buffer-fixed")
+def xpath_string_buffer_fixed():
+    import io
+
+    root = etree.parse("employees.xml")
+    buf = io.StringIO()
+    buf.write("/Employees/Employee[@emplid='")
+    buf.write("42")
+    buf.write("']")
+    # ok: python-xpath-injection
+    return str(root.xpath(buf.getvalue()))

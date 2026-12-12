@@ -54,6 +54,16 @@ rules:
                   new DynamicTool({..., func: async function ($ARGS, ...) { ... }, ...})
               - pattern: |
                   tool(async function ($ARGS, ...) { ... }, {...})
+              # A handler declared apart from its registration, typed with the
+              # SDK's callback type: const read: ToolCallback<...> = async (args) => ...
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'const $TOOLFN: $TOOLCB = async ($ARGS, ...) => $BODY'
+                      - pattern: 'const $TOOLFN: $TOOLCB = ($ARGS, ...) => $BODY'
+                      - pattern: 'const $TOOLFN: $TOOLCB = async function ($ARGS, ...) { ... }'
+                  - metavariable-regex:
+                      metavariable: $TOOLCB
+                      regex: ^ToolCallback\b
           - focus-metavariable: $ARGS
     pattern-sanitizers:
       - pattern: parseInt(...)

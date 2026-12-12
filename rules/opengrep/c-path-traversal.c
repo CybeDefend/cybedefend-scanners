@@ -238,3 +238,29 @@ void xf_pool_read(int fd, struct xf_buffer *b) {
     b->is_temp = 0;
     xf_pool_release(b);
 }
+
+/* --- the path is rewritten in place without its ".." segments --- */
+static void remove_double_dots(char *s);
+static void log_path(const char *s);
+
+static int upload_normalised(struct mg_connection *c, struct mg_http_message *hm, const char *dir) {
+    char name[200] = "", path[256];
+    mg_http_get_var(&hm->query, "name", name, sizeof(name));
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    remove_double_dots(path);
+    // ok: c-path-traversal
+    FILE *fp = fopen(path, "wb");
+    if (fp != NULL) fclose(fp);
+    return 0;
+}
+
+static int upload_only_logged(struct mg_connection *c, struct mg_http_message *hm, const char *dir) {
+    char name[200] = "", path[256];
+    mg_http_get_var(&hm->query, "name", name, sizeof(name));
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    log_path(path);
+    // ruleid: c-path-traversal
+    FILE *fp = fopen(path, "wb");
+    if (fp != NULL) fclose(fp);
+    return 0;
+}

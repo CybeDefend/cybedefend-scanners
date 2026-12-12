@@ -141,6 +141,154 @@ rules:
           - pattern: Plug.Conn.get_req_header(...)
           - pattern: read_body(...)
           - pattern: Plug.Conn.read_body(...)
+          # Phoenix channels: what a client pushes (handle_in) or joins with.
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      def $F($E, $ARG, $S) do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($E, $ARG, $S) when $G do
+                        ...
+                      end
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(handle_in|join)$
+              - metavariable-regex:
+                  metavariable: $S
+                  regex: ^_?socket$
+              - metavariable-regex:
+                  metavariable: $ARG
+                  regex: ^(?!:|%[A-Z_]|_)
+              - focus-metavariable: $ARG
+          - patterns:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F($E, $ARG, $S) do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($E, $ARG, $S) when $G do
+                            ...
+                          end
+                  - metavariable-regex:
+                      metavariable: $ARG
+                      regex: ^defp?$
+                  - focus-metavariable: $ARG
+              - pattern-regex: \bdef(?=\s+(handle_in|join)\([^\n]*,\s*_?socket\s*\))
+          # A controller action whose parameters were cast to atom keys
+          # (OpenApiSpex.Plug.CastAndValidate): def show(conn, %{name: name}).
+          - patterns:
+              - pattern-inside: |
+                  use $WEB, :controller
+                  ...
+              - pattern-either:
+                  - pattern: |
+                      def $F($C, $ARG) do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($C, $ARG) when $G do
+                        ...
+                      end
+              - pattern-not: |
+                  defp $F($C, $ARG) do
+                    ...
+                  end
+              - pattern-not: |
+                  defp $F($C, $ARG) when $G do
+                    ...
+                  end
+              - metavariable-regex:
+                  metavariable: $C
+                  regex: (?s)^(_?conn|%(Plug\.Conn)?\{.*\}\s*=\s*_?conn|_?conn\s*=\s*%(Plug\.Conn)?\{.*\})$
+              - metavariable-regex:
+                  metavariable: $ARG
+                  regex: '(?s)^%\{\s*[a-z_]\w*:\s'
+              - focus-metavariable: $ARG
+          - patterns:
+              - pattern-inside: |
+                  use $WEB, :controller
+                  ...
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F($C, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($C, $ARG) when $G do
+                            ...
+                          end
+                  - metavariable-regex:
+                      metavariable: $ARG
+                      regex: ^defp?$
+                  - focus-metavariable: $ARG
+              - pattern-regex: \bdef(?=\s+[a-z_]\w*[?!]?\(\s*(_?conn|%(Plug\.Conn)?\{[^}]*\}\s*=\s*_?conn|_?conn\s*=\s*%(Plug\.Conn)?\{[^}]*\})\s*,\s*%\{\s*[a-z_]\w*:\s)
+          # The value an Ecto or Ash type is asked to cast comes from outside.
+          - patterns:
+              - pattern-inside: |
+                  use $KIND
+                  ...
+              - metavariable-regex:
+                  metavariable: $KIND
+                  regex: ^(Ecto\.Type|Ecto\.ParameterizedType|Ash\.Type)$
+              - pattern-either:
+                  - pattern: |
+                      def $F($ARG) do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($ARG) when $G do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($ARG, $V) do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($ARG, $V) when $G do
+                        ...
+                      end
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(cast|cast_input)$
+              - metavariable-regex:
+                  metavariable: $ARG
+                  regex: ^(?!:|%[A-Z_]|_|nil$|"|defp?$)
+              - focus-metavariable: $ARG
+          - patterns:
+              - pattern-inside: |
+                  use $KIND
+                  ...
+              - metavariable-regex:
+                  metavariable: $KIND
+                  regex: ^(Ecto\.Type|Ecto\.ParameterizedType|Ash\.Type)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F($ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($ARG) when $G do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($V, $ARG) do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($V, $ARG) when $G do
+                            ...
+                          end
+                  - metavariable-regex:
+                      metavariable: $ARG
+                      regex: ^defp?$
+                  - focus-metavariable: $ARG
+              - pattern-regex: \bdef(?=\s+(cast|cast_input)\()
     # With taint_assume_safe_functions the result of a call is clean unless the
     # function is followed (the application's own functions, across modules and
     # files) or listed here: string concatenation and the standard library
@@ -252,11 +400,21 @@ rules:
           - metavariable-regex:
               metavariable: $TABLE
               regex: ^@[a-z_]\w*$
-      - patterns:
+      # exact: the value these return is clean, but a query run inside them
+      # (length(Repo.query!(...).rows)) still receives its argument.
+      - exact: true
+        patterns:
           - pattern: $FN(...)
           - metavariable-regex:
               metavariable: $FN
-              regex: ^(String\.to_integer|String\.to_float|Integer\.parse|Float\.parse|Ecto\.UUID\.cast!?|Ecto\.UUID\.dump|UUID\.info!?|String\.length|byte_size|length|Enum\.count|is_binary|is_integer|Map\.has_key\?)$
+              regex: ^(String\.to_integer|String\.to_float|Integer\.parse|Float\.parse|:erlang\.phash2|:erlang\.phash|:erlang\.crc32|:erlang\.adler32|Ecto\.UUID\.cast!?|Ecto\.UUID\.dump|UUID\.info!?)$
+      # (a second entry: a match nested in another match of the same entry is dropped)
+      - exact: true
+        patterns:
+          - pattern: $SIZEFN(...)
+          - metavariable-regex:
+              metavariable: $SIZEFN
+              regex: ^(String\.length|byte_size|length|Enum\.count|is_binary|is_integer|Map\.has_key\?)$
       # The host of the parsed URL is checked before the URL is used
       # (if URI.parse(url).host in @allowed, uri = URI.parse(url) ... if uri.host == ...).
       - patterns:

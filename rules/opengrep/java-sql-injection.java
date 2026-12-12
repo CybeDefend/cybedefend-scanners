@@ -513,3 +513,67 @@ class SqlInjectionFlowForm {
         this.value = value;
     }
 }
+
+// --- Login name handed over by Spring Security, PostgreSQL COPY ---
+class SqlInjectionUserDetailsService {
+    private java.sql.Connection connection;
+
+    public Object loadUserByUsername(String username) throws Exception {
+        java.sql.Statement st = connection.createStatement();
+        // ruleid: java-sql-injection
+        return st.executeQuery("select * from users where name = '" + username + "'");
+    }
+
+    public Object loadUserByUsernameBound(String username) throws Exception {
+        // ok: java-sql-injection
+        java.sql.PreparedStatement ps = connection.prepareStatement("select * from users where name = ?");
+        ps.setString(1, username);
+        return ps.executeQuery();
+    }
+
+    public void export(@RequestParam String columns, CopyManager copyManager, java.io.OutputStream out) throws Exception {
+        // ruleid: java-sql-injection
+        copyManager.copyOut("COPY (select " + columns + " from datapoint) TO STDOUT", out);
+    }
+}
+
+// --- Query manager with a language argument, text built by a Formatter ---
+class SqlInjectionQueryManager {
+    public Object search(@RequestParam String orderField, QueryManager queryManager) throws Exception {
+        Formatter f = new Formatter();
+        f.format("select doc.name from Doc doc order by doc.%s", orderField);
+        // ruleid: java-sql-injection
+        return queryManager.createQuery(f.toString(), Query.HQL).execute();
+    }
+
+    public Object searchFixed(@RequestParam String name, QueryManager queryManager) throws Exception {
+        // ok: java-sql-injection
+        return queryManager.createQuery("select doc.name from Doc doc where doc.name = :name", Query.HQL)
+                .bindValue("name", name).execute();
+    }
+
+    public Object cypher(@RequestParam String label, TransactionContext tx) {
+        // ruleid: java-sql-injection
+        return tx.run("MATCH (n:" + label + ") RETURN n").list();
+    }
+
+    public Object cypherFixed(@RequestParam String name, TransactionContext tx) {
+        // ok: java-sql-injection
+        return tx.run("MATCH (n:Person {name: $name}) RETURN n", Map.of("name", name)).list();
+    }
+}
+
+// --- Every character outside a short list is removed ---
+class SqlInjectionAllowListStrip {
+    public Object status(@RequestParam String pattern, Statement stmt) throws SQLException {
+        String safePattern = pattern.replaceAll("[^a-zA-Z0-9_%]", "");
+        // ok: java-sql-injection
+        return stmt.executeQuery("SHOW GLOBAL STATUS LIKE '" + safePattern + "'");
+    }
+
+    public Object statusQuoteKept(@RequestParam String pattern, Statement stmt) throws SQLException {
+        String trimmed = pattern.replaceAll("[^a-zA-Z0-9_%' ]", "");
+        // ruleid: java-sql-injection
+        return stmt.executeQuery("SHOW GLOBAL STATUS LIKE '" + trimmed + "'");
+    }
+}

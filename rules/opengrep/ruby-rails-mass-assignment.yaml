@@ -49,6 +49,11 @@ rules:
           - metavariable-regex:
               metavariable: $ATTRS
               regex: ^(?!\{|:)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $ATTRS
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $ATTRS
       # new / build: only on a model class or an association, not on a service object.
       - patterns:
@@ -62,9 +67,19 @@ rules:
           - metavariable-regex:
               metavariable: $ATTRS
               regex: ^(?!\{|:)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $ATTRS
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $ATTRS
       - patterns:
           - pattern: $RECORD.attributes = $ATTRS
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $ATTRS
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $ATTRS
     # Request sources only exist in application code: test suites are not scanned
     # (their large top-level blocks are slow to analyse and hold no request handling).

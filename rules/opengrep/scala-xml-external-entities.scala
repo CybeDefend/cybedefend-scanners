@@ -126,3 +126,35 @@ object ExtraReaders {
     reader.parse(input)
   }
 }
+
+// --- A factory kept in a member and used from other methods ---
+
+trait XmlDecoding {
+  protected def saxFactory: javax.xml.parsers.SAXParserFactory
+
+  def decode(source: org.xml.sax.InputSource): scala.xml.Elem = {
+    val saxParser = saxFactory.newSAXParser()
+    scala.xml.XML.loadXML(source, saxParser)
+  }
+}
+
+object UnconfiguredFactoryMember extends XmlDecoding {
+  // ruleid: scala-xml-external-entities
+  override val saxFactory = javax.xml.parsers.SAXParserFactory.newInstance
+}
+
+object ConfiguredFactoryMember extends XmlDecoding {
+  override val saxFactory = {
+    // ok: scala-xml-external-entities
+    val parserFactory = javax.xml.parsers.SAXParserFactory.newInstance
+    parserFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    parserFactory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+    parserFactory
+  }
+}
+
+class ConfiguredInConstructor extends XmlDecoding {
+  // ok: scala-xml-external-entities
+  override val saxFactory = javax.xml.parsers.SAXParserFactory.newInstance()
+  saxFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+}

@@ -100,6 +100,11 @@ rules:
               - pattern: FileUtils.cp($SRC, $P, ...)
               - pattern: FileUtils.mv($SRC, $P, ...)
               - pattern: FileUtils.ln_s($T, $P, ...)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $P
     # Test suites extract archives they built themselves.
     paths:

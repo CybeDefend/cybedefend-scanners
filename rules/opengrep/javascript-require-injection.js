@@ -154,3 +154,15 @@ app.get("/xfQ", (req, res) => {
     require(pv);
   });
 });
+
+// Pass 2: the messages of a gRPC stream (call.on('data', ...)).
+function p2StreamHandler(call) {
+  call.on("data", (request) => {
+    // ruleid: javascript-require-injection
+    import(request.moduleName);
+  });
+  call.on("end", () => {
+    // ok: javascript-require-injection
+    import("./cleanup.js");
+  });
+}

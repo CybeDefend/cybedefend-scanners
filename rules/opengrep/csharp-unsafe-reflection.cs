@@ -281,3 +281,16 @@ namespace CrossMethodSamples
         }
     }
 }
+
+// --- AssemblyLoadContext: the assembly is chosen by the request (CSLA CVE-2024-28698) ---
+public class AssemblyLoadContextController : Controller
+{
+    public IActionResult Load(string assemblyName)
+    {
+        // ruleid: csharp-unsafe-reflection
+        var asm = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(AppContext.BaseDirectory + assemblyName + ".dll");
+        // ok: csharp-unsafe-reflection
+        var known = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(AppContext.BaseDirectory + "Plugins.Core.dll");
+        return Ok(asm.FullName + known.FullName);
+    }
+}

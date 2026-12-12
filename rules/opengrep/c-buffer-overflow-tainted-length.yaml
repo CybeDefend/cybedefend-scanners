@@ -32,6 +32,13 @@ rules:
               - metavariable-regex:
                   metavariable: $WEBGET
                   regex: ^(MHD_lookup_connection_value|evhttp_find_header|evhttp_request_get_uri|evhttp_uri_get_query|evhttp_uri_get_path|mg_get_header|mg_http_get_header)$
+          # A value converted from network byte order was written by the
+          # peer: the length field of a packet or of a protocol header.
+          - patterns:
+              - pattern: $NTOH(...)
+              - metavariable-regex:
+                  metavariable: $NTOH
+                  regex: ^(ntohl|ntohs|ntohll|ntohq|be16toh|be32toh|be64toh|betoh16|betoh32|betoh64|g_ntohl|g_ntohs|GUINT16_FROM_BE|GUINT32_FROM_BE|GUINT64_FROM_BE|be16_to_cpu|be32_to_cpu|be64_to_cpu|__be16_to_cpu|__be32_to_cpu|__be64_to_cpu)$
           - patterns:
               - pattern: mg_get_request_info($CONN)->$FIELD
               - metavariable-regex:
@@ -146,6 +153,8 @@ rules:
               - pattern: $LEN >= $LIM
               - pattern: $LIM >= $LEN
           - focus-metavariable: $LEN
+      # The same difference of two pointers, each cast to an integer type.
+      - pattern: ($PTRINT)$ENDPTR - ($PTRINT)$STARTPTR
       - patterns:
           - pattern: $END - $START
           - metavariable-regex:
@@ -166,7 +175,55 @@ rules:
               - pattern: read($FD, $DST, $LEN)
               - pattern: recv($FD, $DST, $LEN, $FLAGS)
               - pattern: fread($DST, $SIZE, $LEN, $FILE)
+          # A block was allocated with exactly this length just before: the
+          # copy fills what was sized for it.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        $SIZED = $ALLOC(..., $LEN, ...);
+                        ...
+                    - pattern: |
+                        $SIZED = ($ALLOCT) $ALLOC(..., $LEN, ...);
+                        ...
+                    - pattern: |
+                        $DECLT $SIZED = $ALLOC(..., $LEN, ...);
+                        ...
+                    - pattern: |
+                        $DECLT $SIZED = ($ALLOCT) $ALLOC(..., $LEN, ...);
+                        ...
+                # An allocator only: "n = read(fd, buf, len)" is a copy.
+                - metavariable-regex:
+                    metavariable: $ALLOC
+                    regex: (?i)^(\w*alloc\w*|g_new0?|(g_)?memdup\d*)$
+          # The copied length, as written, was compared with a limit as one
+          # term of a sum: the copy stands in the branch where the sum fits.
+          - pattern-not-inside: |
+              if (<... $LEN ...> > $LIMIT) { ... } else { ... }
+          - pattern-not-inside: |
+              if (<... $LEN ...> >= $LIMIT) { ... } else { ... }
+          - pattern-not-inside: |
+              if (<... $LEN ...> > $LIMIT) { ... return ...; }
+              ...
+          - pattern-not-inside: |
+              if (<... $LEN ...> >= $LIMIT) { ... return ...; }
+              ...
+          - pattern-not-inside: |
+              if (<... $LEN ...> > $LIMIT) return ...;
+              ...
+          - pattern-not-inside: |
+              if (<... $LEN ...> >= $LIMIT) return ...;
+              ...
           - focus-metavariable: $LEN
+    # Unit tests and fuzz harnesses read their own fixtures: a copy there is
+    # not reachable by a peer.
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/testing/**"
+        - "**/unittest/**"
+        - "**/fuzz/**"
     metadata:
       cwe:
         - "CWE-805: Buffer Access with Incorrect Length Value"

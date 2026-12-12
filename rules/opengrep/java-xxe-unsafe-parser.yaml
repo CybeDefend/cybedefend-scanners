@@ -337,6 +337,50 @@ rules:
           - metavariable-regex:
               metavariable: $CREATE
               regex: ^(newTransformer|newTemplates)$
+      # A JAXP implementation instantiated directly
+      # (new net.sf.saxon.TransformerFactoryImpl()) is no safer than the one
+      # TransformerFactory.newInstance() returns.
+      - patterns:
+          - pattern-inside: |
+              $F = new $IMPL(...);
+              ...
+          - pattern: $F.$CREATE($SOURCE, ...)
+          - pattern-not-inside: |
+              $F = new $IMPL(...);
+              ...
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+              ...
+          - pattern-not-inside: |
+              $F = new $IMPL(...);
+              ...
+              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
+              ...
+          - pattern-not-inside: |
+              $F = new $IMPL(...);
+              ...
+              $F.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+              ...
+          - pattern-not-inside: |
+              $F = new $IMPL(...);
+              ...
+              $F.setFeature($FEATURE, $VALUE);
+              ...
+          - pattern-not-inside: |
+              $F = new $IMPL(...);
+              ...
+              $HELPER(..., $F, ...);
+              ...
+          - pattern-not-inside: |
+              $F = new $IMPL(...);
+              ...
+              $OBJ.$HELPER(..., $F, ...);
+              ...
+          - metavariable-regex:
+              metavariable: $IMPL
+              regex: ^([\w.]+\.)?(TransformerFactoryImpl|SAXTransformerFactoryImpl|BasicTransformerFactory)$
+          - metavariable-regex:
+              metavariable: $CREATE
+              regex: ^(newTransformer|newTemplates)$
       - patterns:
           - pattern-either:
               - pattern: new SAXReader(...).read(...)

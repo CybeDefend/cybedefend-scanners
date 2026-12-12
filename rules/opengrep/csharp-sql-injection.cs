@@ -607,3 +607,109 @@ public class ObjectInitializerController : Controller
         return Ok();
     }
 }
+
+// --- Values that travel through a builder, a collection or a one-line helper ---
+public class PropagationShapesController : Controller
+{
+    private readonly SqlConnection _connection;
+
+    public IActionResult AppendLine(string name)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("SELECT * FROM Users WHERE Name = '" + name + "'");
+        // ruleid: csharp-sql-injection
+        new SqlCommand(sb.ToString(), _connection).ExecuteReader();
+        var fixedSb = new StringBuilder();
+        fixedSb.AppendLine("SELECT * FROM Users WHERE Name = @name");
+        // ok: csharp-sql-injection
+        new SqlCommand(fixedSb.ToString(), _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult AppendChain(string name)
+    {
+        var sb = new StringBuilder();
+        sb.Append("SELECT * FROM Users WHERE Name = '").Append(name).Append("'");
+        // ruleid: csharp-sql-injection
+        new SqlCommand(sb.ToString(), _connection).ExecuteReader();
+        var fixedSb = new StringBuilder();
+        fixedSb.Append("SELECT * FROM Users ").Append("WHERE Name = @name");
+        // ok: csharp-sql-injection
+        new SqlCommand(fixedSb.ToString(), _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult LinkedListAndQueue(string name)
+    {
+        var list = new LinkedList<string>();
+        list.AddLast(name);
+        // ruleid: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Name = '" + list.Last.Value + "'", _connection).ExecuteReader();
+        var constants = new LinkedList<string>();
+        constants.AddLast("admin");
+        // ok: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Name = '" + constants.Last.Value + "'", _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult DictionaryTryGetValue(string name)
+    {
+        var values = new Dictionary<string, string>();
+        values.TryAdd("name", name);
+        values.TryGetValue("name", out var found);
+        // ruleid: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Name = '" + found + "'", _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult ExpressionBodiedHelper(string name)
+    {
+        // ruleid: csharp-sql-injection
+        new SqlCommand(ByName(name), _connection).ExecuteReader();
+        // ok: csharp-sql-injection
+        new SqlCommand(ByFixedName(name), _connection).ExecuteReader();
+        // ok: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Id = " + ParseId(name), _connection).ExecuteReader();
+        // ok: csharp-sql-injection
+        new SqlCommand(BlockConstant(name), _connection).ExecuteReader();
+        return Ok();
+    }
+
+    private string ByName(string name) => "SELECT * FROM Users WHERE Name = '" + name + "'";
+
+    private string ByFixedName(string name) => "SELECT * FROM Users WHERE Name = @name";
+
+    private int ParseId(string id) => int.Parse(id);
+
+    private string BlockConstant(string name)
+    {
+        return "SELECT * FROM Users WHERE Name = @name";
+    }
+}
+
+public class QueueAndJoinController : Controller
+{
+    private readonly SqlConnection _connection;
+
+    public IActionResult Queue(string name)
+    {
+        var pending = new Queue<string>();
+        pending.Enqueue(name);
+        // ruleid: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Name = '" + pending.Dequeue() + "'", _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult Join(string[] names)
+    {
+        var sb = new StringBuilder("SELECT * FROM Users WHERE Name IN (");
+        sb.AppendJoin(",", names);
+        // ruleid: csharp-sql-injection
+        new SqlCommand(sb.ToString() + ")", _connection).ExecuteReader();
+        var fixedSb = new StringBuilder("SELECT * FROM Users WHERE Name IN (");
+        fixedSb.AppendJoin(",", new[] { "@a", "@b" });
+        // ok: csharp-sql-injection
+        new SqlCommand(fixedSb.ToString() + ")", _connection).ExecuteReader();
+        return Ok();
+    }
+}

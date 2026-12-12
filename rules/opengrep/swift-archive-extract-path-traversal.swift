@@ -235,3 +235,37 @@ func flowExtract(_ archive: Archive, _ entry: Entry, _ path: String, _ destinati
     // ruleid: swift-archive-extract-path-traversal
     _ = try archive.extract(entry, to: destination.appendingPathComponent(path))
 }
+
+// --- A reader of the application's own, iterated as (entry, data) pairs ---
+final class TarReader: Sequence {
+    func extractContents(to directory: URL) throws {
+        let fm = FileManager.default
+        for (entry, data) in self {
+            guard let p = entry.path else { continue }
+            let target = directory.appending(path: p)
+            // ruleid: swift-archive-extract-path-traversal
+            try data.write(to: target, options: .atomic)
+        }
+    }
+
+    func extractChecked(to directory: URL) throws {
+        for (entry, data) in self {
+            guard let p = entry.path else { continue }
+            let target = directory.appending(path: p).standardizedFileURL
+            guard target.path.hasPrefix(directory.standardizedFileURL.path + "/") else { continue }
+            // ok: swift-archive-extract-path-traversal
+            try data.write(to: target, options: .atomic)
+        }
+    }
+
+    // Not an extraction: the entries of a listing, written under fixed names.
+    func exportListing(to directory: URL) throws {
+        var index = 0
+        for (entry, data) in self {
+            index += 1
+            let target = directory.appending(path: "entry-\(index).bin")
+            // ok: swift-archive-extract-path-traversal
+            try data.write(to: target, options: .atomic)
+        }
+    }
+}

@@ -291,3 +291,29 @@ class SsrfFlowService {
     Source.fromURL(v).mkString
   }
 }
+
+// --- The request value lands in the path of a URL whose host the code chose ---
+class SsrfPathPartController @Inject() (cc: ControllerComponents, ws: WSClient, apiRoot: String)
+    extends AbstractController(cc) {
+  def comments(userId: String) = Action.async {
+    val path = s"/profile/$userId/comments"
+    // ok: scala-ssrf
+    ws.url(apiRoot + path).get().map(r => Ok(r.body))
+  }
+
+  def task(id: String) = Action.async {
+    // ok: scala-ssrf
+    ws.url(apiRoot + "/tasks/" + id).get().map(r => Ok(r.body))
+  }
+
+  def anywhere(target: String) = Action.async {
+    // ruleid: scala-ssrf
+    ws.url(target + "/tasks/" + "1").get().map(r => Ok(r.body))
+  }
+
+  def hostSuffix(domain: String) = Action.async {
+    val url = s"https://api.$domain/status"
+    // ruleid: scala-ssrf
+    ws.url(url).get().map(r => Ok(r.body))
+  }
+}

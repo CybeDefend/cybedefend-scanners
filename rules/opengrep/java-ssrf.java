@@ -528,3 +528,29 @@ class TaskStatusController {
             .build();
     }
 }
+
+// --- A request the code sends, not one it receives ---
+class SsrfOutgoingRequestModel {
+    // This file imports java.net.http.HttpRequest: the object describes a
+    // call the code makes, its fields are not what a client sent.
+    public void send(HttpRequest request) throws Exception {
+        java.net.URL target = new java.net.URL(request.getHeaders().toString());
+        // ok: java-ssrf
+        target.openConnection();
+    }
+}
+
+// --- The request value is only a query parameter of a URI the code built ---
+class SsrfQueryParameterOnly {
+    public Object query(@RequestParam String expr, RestTemplate restTemplate, String datasourceUrl) {
+        URI uri = UriComponentsBuilder.fromUriString(datasourceUrl).queryParam("query", expr).build().toUri();
+        // ok: java-ssrf
+        return restTemplate.exchange(uri, HttpMethod.GET, null, String.class);
+    }
+
+    public Object anywhere(@RequestParam String target, RestTemplate restTemplate) {
+        URI uri = UriComponentsBuilder.fromUriString(target).queryParam("query", "up").build().toUri();
+        // ruleid: java-ssrf
+        return restTemplate.exchange(uri, HttpMethod.GET, null, String.class);
+    }
+}

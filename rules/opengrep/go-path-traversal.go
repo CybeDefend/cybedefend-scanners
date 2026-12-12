@@ -551,3 +551,254 @@ func xfPathStdContext(ctx context.Context, name string) {
 	// ok: go-path-traversal
 	os.ReadFile(filepath.Join("/srv/data", name))
 }
+
+// Pass 2: binders given a pointer, binding helpers of the application, the
+// form a Git forge binds into the handler, connect-go, streaming RPCs, hertz
+// and websocket messages.
+type p2Form struct {
+	Name string `json:"name"`
+}
+
+type p2Server struct{}
+
+func p2BindPointer(c *gin.Context) {
+	in := new(p2Form)
+	if err := c.ShouldBindJSON(in); err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.Remove(in.Name)
+}
+
+func p2BindHelper(c *gin.Context) {
+	var in p2Form
+	if err := helper.CheckBindAndValidate(&in, c); err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.Remove(in.Name)
+}
+
+func p2DecodeHelper(w http.ResponseWriter, r *http.Request) {
+	var in p2Form
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.Remove(in.Name)
+}
+
+func p2DecodeBody(w http.ResponseWriter, r *http.Request) {
+	var in p2Form
+	if err := render.DecodeJSON(r.Body, &in); err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.Remove(in.Name)
+}
+
+// a helper that loads a record for the handler is not a binder
+func p2LoadHelper(c *gin.Context) {
+	var rec p2Form
+	if err := records.LoadInto(c, &rec); err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	os.Remove(rec.Name)
+}
+
+func p2ForgeForm(ctx *context.Context, f form.NewRepo) {
+	// ruleid: go-path-traversal
+	os.Remove(f.Name)
+}
+
+// a service handed to the handler by the injector is not a form
+func p2ForgeService(ctx *context.Context, st store.Repos) {
+	// ok: go-path-traversal
+	os.Remove(st.Name)
+}
+
+func (s *p2Server) p2Connect(ctx context.Context, req *connect.Request[pb.ReadRequest]) (*connect.Response[pb.ReadResponse], error) {
+	// ruleid: go-path-traversal
+	os.Remove(req.Msg.Name)
+	return nil, nil
+}
+
+func (s *p2Server) p2Stream(stream pb.Files_UploadServer) error {
+	msg, err := stream.Recv()
+	if err != nil {
+		return err
+	}
+	// ruleid: go-path-traversal
+	os.Remove(msg.Name)
+	return nil
+}
+
+func p2Hertz(ctx context.Context, c *app.RequestContext) {
+	// ruleid: go-path-traversal
+	os.Remove(c.Query("name"))
+}
+
+func p2Websocket(conn *websocket.Conn) {
+	_, msg, err := conn.ReadMessage()
+	if err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.Remove(string(msg))
+}
+
+// Pass 2: a helper that reads the request under another name than r.
+func p2Paging(req *http.Request) (int, string) {
+	q := req.URL.Query()
+	return 0, q.Get("order")
+}
+
+func p2PagingUse(w http.ResponseWriter, r *http.Request) {
+	_, name := p2Paging(r)
+	// ruleid: go-path-traversal
+	os.Remove(name)
+}
+
+// an outgoing request being built is not read as an incoming one
+func p2Outgoing(req *http.Request) string {
+	// ok: go-path-traversal
+	os.Remove(req.URL.Host)
+	return req.Header.Get("X-Trace")
+}
+
+// Engine limit: named results returned by a bare "return" are not followed
+// back into the caller.
+func p2Named(req *http.Request) (page int, name string) {
+	q := req.URL.Query()
+	name = q.Get("name")
+	return
+}
+
+func p2NamedUse(w http.ResponseWriter, r *http.Request) {
+	_, name := p2Named(r)
+	// todoruleid: go-path-traversal
+	os.Remove(name)
+}
+
+// Pass 2: request data returned by a helper named after it, and the
+// arguments of a gqlgen resolver.
+func p2JSONArg(c *gin.Context) (arg map[string]any, ok bool) {
+	arg = map[string]any{}
+	if err := c.ShouldBindJSON(&arg); err != nil {
+		return
+	}
+	ok = true
+	return
+}
+
+func p2RequestID(c *gin.Context) string { return c.GetString("rid") }
+
+func p2UseJSONArg(c *gin.Context) {
+	arg, _ := p2JSONArg(c)
+	name := arg["name"].(string)
+	// todoruleid: go-path-traversal
+	os.Remove(name)
+	id := p2RequestID(c)
+	// ok: go-path-traversal
+	os.Remove(id)
+}
+
+func p2UseNamedHelper(c *gin.Context) {
+	arg, _ := util.JsonArg(c)
+	name := arg["name"].(string)
+	// ruleid: go-path-traversal
+	os.Remove(name)
+}
+
+type queryResolver struct{}
+
+type p2DNSResolver struct{}
+
+type p2Filter struct{ Sort string }
+
+func (r *queryResolver) FindFiles(ctx context.Context, filter *p2Filter) error {
+	// ruleid: go-path-traversal
+	os.Remove(filter.Sort)
+	return nil
+}
+
+func (r *p2DNSResolver) Resolve(ctx context.Context, filter *p2Filter) error {
+	// ok: go-path-traversal
+	os.Remove(filter.Sort)
+	return nil
+}
+
+// Pass 2: what a replacement callback returns ends up in the result.
+func p2FillTemplate(tpl, name string) string {
+	return p2KeyPattern.ReplaceAllStringFunc(tpl, func(key string) string {
+		if key == "{filename}" {
+			return name
+		}
+		return key
+	})
+}
+
+func p2Template(c *gin.Context) {
+	target := p2KeyPattern.ReplaceAllStringFunc("assets/{filename}", func(key string) string {
+		return c.Query("name")
+	})
+	// ruleid: go-path-traversal
+	os.Create(target)
+	fixed := p2KeyPattern.ReplaceAllStringFunc("assets/{filename}", func(key string) string {
+		return "report"
+	})
+	// ok: go-path-traversal
+	os.Create(fixed)
+}
+
+// Pass 2: a validation helper used as a guard.
+func p2Guard(c *gin.Context) {
+	name := c.Query("name")
+	if !validateFilename(name) {
+		return
+	}
+	// ok: go-path-traversal
+	os.Create(name)
+	other := c.Query("other")
+	if err := checkPath(uploadDir, other); err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	os.Create(other)
+	third := c.Query("third")
+	if !hasQuota(third) {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.Create(third)
+}
+
+// Pass 2: the extension of an uploaded name holds no separator.
+func p2Extension(c *gin.Context) {
+	ext := strings.ToLower(filepath.Ext(c.Query("name")))
+	// ok: go-path-traversal
+	os.Create(filepath.Join(uploadDir, "avatar"+ext))
+	// ruleid: go-path-traversal
+	os.Create(filepath.Join(uploadDir, c.Query("name")))
+}
+
+// Pass 2, engine limit: a containment check made inside a helper does not
+// clean the path the helper returns.
+func p2LocalPath(root, name string) (string, bool) {
+	p := filepath.Join(root, name)
+	rel, err := filepath.Rel(root, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+		return "", false
+	}
+	return p, true
+}
+
+func p2ServeLocal(c *gin.Context) {
+	p, ok := p2LocalPath(uploadDir, c.Param("filepath"))
+	if !ok {
+		return
+	}
+	// todook: go-path-traversal
+	os.Open(p)
+}

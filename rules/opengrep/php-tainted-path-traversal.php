@@ -292,3 +292,188 @@ function tainted_path_traversal_flow_function($v)
 }
 
 tainted_path_traversal_flow_function($_POST['value']);
+
+// WordPress REST API callback with the request named freely.
+function path_wp_rest_download(\WP_REST_Request $req_data)
+{
+    // ruleid: php-tainted-path-traversal
+    readfile(WP_CONTENT_DIR . '/exports/' . $req_data['file']);
+    // ok: php-tainted-path-traversal
+    readfile(WP_CONTENT_DIR . '/exports/' . basename($req_data['file']));
+}
+
+// Symfony routed action: the path segment selects the file.
+class PathRouteArgumentController
+{
+    #[Route('/files/{path}', name: 'file', requirements: ['path' => '.+'])]
+    public function show(string $path): Response
+    {
+        // ruleid: php-tainted-path-traversal
+        return new Response(file_get_contents('/srv/files/' . $path));
+    }
+
+    #[Route('/files/{name}/meta', name: 'file_meta')]
+    public function meta(string $name): Response
+    {
+        // ok: php-tainted-path-traversal
+        return new Response(file_get_contents('/srv/files/' . basename($name) . '.json'));
+    }
+}
+
+// An object built from a request value is tainted as a whole: the analysis does
+// not tell the field the constructor fills from the request (source) from the
+// one it fills itself (tmpfile). Engine limit: fields are not tracked through
+// a constructor.
+class PathResendMessage
+{
+    private $source;
+    private $tmpfile;
+
+    public function __construct($args)
+    {
+        $this->source = $args['source'];
+        $this->tmpfile = tempnam(sys_get_temp_dir(), 'msg');
+    }
+
+    public function pathResendSave($target)
+    {
+        // todook: php-tainted-path-traversal
+        rename($this->tmpfile, $target);
+    }
+
+    public function pathResendRead()
+    {
+        // ruleid: php-tainted-path-traversal
+        return file_get_contents($this->source);
+    }
+}
+
+function path_resend_action()
+{
+    $message = new PathResendMessage(['source' => $_GET['source']]);
+    $message->pathResendSave('/var/spool/out.eml');
+    return $message->pathResendRead();
+}
+
+// A session save handler: the id is the value of the session cookie.
+final class PathFileSessionHandler extends PathBaseHandler implements \SessionHandlerInterface
+{
+    private $directory;
+
+    public function read(string $id): string
+    {
+        // ruleid: php-tainted-path-traversal
+        return file_get_contents($this->pathSessionFilename($id));
+    }
+
+    public function write($id, $data): bool
+    {
+        // ruleid: php-tainted-path-traversal
+        return file_put_contents($this->directory . '/' . $id, $data) !== false;
+    }
+
+    public function destroy($id): bool
+    {
+        // ok: php-tainted-path-traversal
+        return unlink($this->directory . '/' . basename($id));
+    }
+
+    public function open($path, $name): bool
+    {
+        // ok: php-tainted-path-traversal
+        return is_dir($path) || mkdir($path);
+    }
+
+    private function pathSessionFilename($id)
+    {
+        return sprintf('%s/%s', $this->directory, $id);
+    }
+}
+
+// The same method names in a class that is not a session handler.
+class PathReportStore
+{
+    public function read($id)
+    {
+        // ok: php-tainted-path-traversal
+        return file_get_contents('/srv/reports/' . $id);
+    }
+}
+
+// Laravel's Filesystem, injected as $files, works on raw paths.
+class PathThemeController
+{
+    private $files;
+
+    public function show(Request $request)
+    {
+        // ruleid: php-tainted-path-traversal
+        return $this->files->get(resource_path('themes/' . $request->input('theme') . '.json'));
+    }
+
+    public function remove(Request $request, Filesystem $files)
+    {
+        // ruleid: php-tainted-path-traversal
+        $files->delete(storage_path('exports/' . $request->input('name')));
+        // ok: php-tainted-path-traversal
+        $files->delete(storage_path('exports/' . basename($request->input('name'))));
+        // ok: php-tainted-path-traversal
+        $upload = $request->files->get($request->input('field'));
+    }
+}
+
+// A pattern with a wildcard checks the extension, not the directory.
+function path_import_checked_by_suffix()
+{
+    if (!preg_match("/.*\\.mp4$/i", $_POST['fileURI'])) {
+        return false;
+    }
+    $info = pathinfo($_POST['fileURI']);
+    // ruleid: php-tainted-path-traversal
+    return file_get_contents($info['dirname'] . '/' . $info['filename'] . '.txt');
+}
+
+function path_import_checked_by_name()
+{
+    $name = $_POST['name'];
+    if (!preg_match('/^[\w-]+\.mp4$/', $name)) {
+        return false;
+    }
+    // ok: php-tainted-path-traversal
+    return file_get_contents('/srv/import/' . $name);
+}
+
+function path_import_unanchored_prefix()
+{
+    $name = $_POST['name'];
+    if (!preg_match('/^[a-z]+/', $name)) {
+        return false;
+    }
+    // ruleid: php-tainted-path-traversal
+    return file_get_contents('/srv/import/' . $name);
+}
+
+// pathinfo() keeps the directory of the request value in 'dirname'; its
+// name parts hold no directory.
+function path_pathinfo_parts()
+{
+    $info = pathinfo($_GET['file']);
+    // ruleid: php-tainted-path-traversal
+    readfile($info['dirname'] . '/notes.txt');
+    // ok: php-tainted-path-traversal
+    readfile('/srv/docs/' . $info['basename']);
+    // ok: php-tainted-path-traversal
+    readfile('/srv/docs/' . $info['filename'] . '.' . $info['extension']);
+}
+
+// The uploaded file is read as a property of a form request.
+class PathUploadSongController extends Controller
+{
+    public function __invoke(PathUploadSongRequest $request)
+    {
+        // ok: php-tainted-path-traversal
+        $request->file->move(storage_path('tmp'), $request->file->getClientOriginalName());
+        // ruleid: php-tainted-path-traversal
+        $request->file->move(storage_path('tmp'), $request->target_name);
+    }
+}

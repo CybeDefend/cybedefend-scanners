@@ -256,3 +256,19 @@ class OpenRedirectLocalPathSymfonyController extends AbstractController
         return new RedirectResponse('/reset/' . $token);
     }
 }
+
+// Redirecting to the path of the request: "//host/path" names another host.
+class RedirectTrailingSlashController extends AbstractController
+{
+    public function removeTrailingSlash(Request $request)
+    {
+        // ruleid: php-symfony-open-redirect
+        return new RedirectResponse(rtrim($request->getRequestUri(), ' '));
+    }
+
+    public function removeTrailingSlashSafe(Request $request)
+    {
+        // ok: php-symfony-open-redirect
+        return new RedirectResponse('/' . ltrim($request->getRequestUri(), '/'));
+    }
+}
