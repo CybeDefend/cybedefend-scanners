@@ -141,3 +141,111 @@ class ExtraCodeProbeController < ApplicationController
     render json: current_user.public_send(attr)
   end
 end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class CodeInjectionFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-code-injection
+    eval(@loaded)
+  end
+
+  def record_set_by_filter
+    # ok: ruby-code-injection
+    eval(@record.name)
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-code-injection
+    eval(v)
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-code-injection
+    eval(v)
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-code-injection
+    eval(v)
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-code-injection
+    eval(v)
+  end
+
+  def sink_in_service_object
+    CodeInjectionFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    CodeInjectionFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    CodeInjectionFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-code-injection
+    eval(v)
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class CodeInjectionFlowService
+  def self.run(v)
+    # ruleid: ruby-code-injection
+    eval(v)
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-code-injection
+    eval(v)
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-code-injection
+    eval(@value)
+  end
+end

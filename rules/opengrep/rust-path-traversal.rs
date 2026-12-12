@@ -154,16 +154,21 @@ async fn config_file(state: web::Data<AppState>) -> String {
     fs::read_to_string(&state.config.template_path).unwrap()
 }
 
-// helper without request input
+// helper that a handler calls with request input (through_helper below): the
+// finding is reported here, where the file is opened
 fn read_local(name: &str) -> String {
-    // ok: rust-path-traversal
+    // ruleid: rust-path-traversal
     fs::read_to_string(name).unwrap()
 }
 
-// Known limit: a flow through another function is not followed.
 async fn through_helper(Query(d): Query<Download>) -> String {
-    // todoruleid: rust-path-traversal
     read_local(&d.file)
+}
+
+// helper that no handler calls with request input
+fn read_fixture(name: &str) -> String {
+    // ok: rust-path-traversal
+    fs::read_to_string(name).unwrap()
 }
 
 // ---- Adversarial cases ----
@@ -209,4 +214,74 @@ async fn r5_open_options(Path(name): Path<String>) -> String {
 async fn r5_uuid(Path(id): Path<uuid::Uuid>) -> Vec<u8> {
     // ok: rust-path-traversal
     std::fs::read(format!("/srv/data/{}.bin", id)).unwrap_or_default()
+}
+
+// --- Flows across functions (inter-procedural analysis) ---
+
+// the finding is reported in the helper, where the value is used
+async fn flow_via_helper(Query(q): Query<Download>) -> String {
+    flow_run(&q.file);
+    String::new()
+}
+
+fn flow_run(v: &str) {
+    // ruleid: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", v));
+}
+
+async fn flow_via_method(Query(q): Query<Download>) -> String {
+    let store = FlowStore::new();
+    store.run(&q.file);
+    String::new()
+}
+
+struct FlowStore;
+
+impl FlowStore {
+    fn new() -> FlowStore {
+        FlowStore
+    }
+
+    fn run(&self, v: &str) {
+        // ruleid: rust-path-traversal
+        let _ = fs::read_to_string(format!("/srv/data/{}", v));
+    }
+}
+
+async fn flow_built_by_helper(Query(q): Query<Download>) -> String {
+    let built = flow_decorate(&q.file);
+    // ruleid: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", built));
+    String::new()
+}
+
+fn flow_decorate(v: &str) -> String {
+    format!("{}-suffix", v)
+}
+
+async fn flow_constant_from_helper(Query(q): Query<Download>) -> String {
+    let fixed = flow_fixed(&q.file);
+    // ok: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", fixed));
+    String::new()
+}
+
+fn flow_fixed(_v: &str) -> String {
+    "fixed".to_string()
+}
+
+async fn flow_number_from_helper(Query(q): Query<Download>) -> String {
+    let n = flow_number_of(&q.file);
+    // ok: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", n));
+    String::new()
+}
+
+fn flow_number_of(v: &str) -> u32 {
+    v.parse::<u32>().unwrap_or(0)
+}
+
+fn flow_never_called_with_request_data(v: &str) {
+    // ok: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", v));
 }

@@ -1,3 +1,4 @@
+using Flurl.Http;
 // Annotated test file for csharp-ssrf. Deliberately vulnerable: do not run.
 using System;
 using System.Net;
@@ -179,4 +180,201 @@ public class Adv5SsrfController : Controller
   [HttpGet] public IActionResult Adv5Ssrf9(string url) {
     // ruleid: csharp-ssrf
     using var wc = new System.Net.WebClient(); return Ok(wc.DownloadString(url)); }
+}
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class SsrfFlowController : Controller
+    {
+        private readonly ISsrfService _ssrfService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-ssrf
+            var body = _httpClient.GetStringAsync(value).Result;
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _ssrfService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _ssrfService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-ssrf
+            var body = _httpClient.GetStringAsync(same).Result;
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-ssrf
+            var body = _httpClient.GetStringAsync(constant).Result;
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-ssrf
+            var body = _httpClient.GetStringAsync(number).Result;
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _ssrfService.FindRecord(input);
+            // ok: csharp-ssrf
+            var body = _httpClient.GetStringAsync(record.Name).Result;
+            return Ok();
+        }
+    }
+
+    public interface ISsrfService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class SsrfService : ISsrfService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-ssrf
+            var body = _httpClient.GetStringAsync(value).Result;
+        }
+
+        public void Forward(string value)
+        {
+            SsrfHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-ssrf
+            var body = _httpClient.GetStringAsync(key).Result;
+            return new Record();
+        }
+    }
+
+    public static class SsrfHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-ssrf
+            var body = _httpClient.GetStringAsync(value).Result;
+        }
+    }
+}
+
+// --- Sinks written with an object initializer: new T(args) { Property = value } ---
+public class ObjectInitializerController : Controller
+{
+    private readonly HttpClient _http;
+
+    public async Task<IActionResult> Fetch(string url)
+    {
+        // ruleid: csharp-ssrf
+        var request = new HttpRequestMessage(HttpMethod.Get, url) { Version = HttpVersion.Version20 };
+        // ok: csharp-ssrf
+        var fixedRequest = new HttpRequestMessage(HttpMethod.Get, "https://api.example.com/status") { Version = HttpVersion.Version20 };
+        return Ok(await _http.SendAsync(fixedRequest));
+    }
+}
+
+// --- Flurl: the request starts from the URL string ---
+public class CoverUploadController : Controller
+{
+    private readonly IDirectoryService _directoryService;
+
+    public async Task<ActionResult<string>> GetImageFromUrl(UploadUrlDto dto)
+    {
+        // ruleid: csharp-ssrf
+        var path = await dto.Url
+            .DownloadFileAsync(_directoryService.TempDirectory, "coverupload.png");
+        return Ok(path);
+    }
+
+    public async Task<ActionResult<string>> Probe(string host)
+    {
+        // ruleid: csharp-ssrf
+        var body = await ("https://" + host + "/status").WithTimeout(5).GetStringAsync();
+        // ok: csharp-ssrf
+        var version = await "https://api.example.com/version".GetStringAsync();
+        return Ok(body + version);
+    }
+}
+
+// A class that implements an interface named I...Controller is not an MVC
+// controller: its parameters do not come from the request.
+internal class InstallControllerImpl : IInstallController
+{
+    public bool IsAvailableLanguagePack(string cultureCode)
+    {
+        string downloadUrl = UpdateChecker.GetLanguageDownloadUrl(cultureCode);
+        return !string.IsNullOrEmpty(downloadUrl);
+    }
+}
+
+public static class UpdateChecker
+{
+    public static string GetLanguageDownloadUrl(string cultureCode)
+    {
+        string url = Settings.UpgradeUrl + "/languages.aspx";
+        url += "&culture=" + cultureCode;
+        // ok: csharp-ssrf
+        var webReq = (HttpWebRequest)WebRequest.Create(url);
+        return webReq.ToString();
+    }
+}
+
+// File.OpenRead opens a local file: not a request sent by the server.
+public class BackupManifestController : Controller
+{
+    public IActionResult Manifest(string path)
+    {
+        // ok: csharp-ssrf
+        using var archiveStream = File.OpenRead(path);
+        return Ok();
+    }
 }

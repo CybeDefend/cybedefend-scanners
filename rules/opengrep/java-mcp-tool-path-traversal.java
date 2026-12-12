@@ -110,3 +110,54 @@ class Extra_java_mcp_tool_path_traversal {
         return new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path)));
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+class FileFlowTools {
+    private final FileFlowRunner runner = new FileFlowRunner();
+
+    // the finding is reported in the helper class, where the value is used
+    @Tool(description = "Runs the helper")
+    public String viaHelper(String value) throws Exception {
+        return runner.run(value);
+    }
+
+    @Tool(description = "Uses a value built by the helper")
+    public String valueBuiltByHelper(String value) throws Exception {
+        String built = runner.decorate(value);
+        // ruleid: java-mcp-tool-path-traversal
+        java.nio.file.Files.readString(java.nio.file.Paths.get("/srv/workspace/" + built));
+        return "";
+    }
+
+    @Tool(description = "Uses a constant returned by the helper")
+    public String constantFromHelper(String value) throws Exception {
+        String fixed = runner.fixedValue(value);
+        // ok: java-mcp-tool-path-traversal
+        java.nio.file.Files.readString(java.nio.file.Paths.get("/srv/workspace/" + fixed));
+        return "";
+    }
+}
+
+class FileFlowRunner {
+
+    String run(String v) throws Exception {
+        // ruleid: java-mcp-tool-path-traversal
+        java.nio.file.Files.readString(java.nio.file.Paths.get("/srv/workspace/" + v));
+        return "";
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedValue(String v) {
+        return "fixed";
+    }
+
+    String neverCalledWithToolInput(String v) throws Exception {
+        // ok: java-mcp-tool-path-traversal
+        java.nio.file.Files.readString(java.nio.file.Paths.get("/srv/workspace/" + v));
+        return "";
+    }
+}

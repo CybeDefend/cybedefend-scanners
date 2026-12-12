@@ -158,7 +158,10 @@ object Routes {
 class LegacyServlet(conn: Connection) extends ScalatraServlet {
   get("/repos/:owner") {
     val owner = params("owner")
-    // ruleid: scala-sql-injection
+    // Known limit: the inter-file analysis skips a statement written directly
+    // in a class body, which is where a Scalatra route lives. Found without
+    // --enable-interfile.
+    // todoruleid: scala-sql-injection
     conn.createStatement().executeQuery(s"SELECT * FROM repos WHERE owner = '$owner'")
   }
 
@@ -308,5 +311,67 @@ class ExtraSqlController @Inject() (cc: ControllerComponents, conn: Connection, 
     // ok: scala-sql-injection
     searchIndex.execute(s"title:$q")
     Ok("done")
+  }
+}
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+class SqlFlowController @Inject() (cc: ControllerComponents, service: SqlFlowService, conn: Connection)
+    extends AbstractController(cc) {
+
+  // the sink is in a class of another file in a real project; the finding is
+  // reported where the value is used (SqlFlowService.run)
+  def viaService(value: String) = Action {
+    service.run(value)
+    Ok("")
+  }
+
+  def viaPrivateMethod(value: String) = Action {
+    runLocal(decorate(value))
+    Ok("")
+  }
+
+  def valueBuiltByHelper(value: String) = Action {
+    val built = decorate(value)
+    // ruleid: scala-sql-injection
+    conn.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + built + "'")
+    Ok("")
+  }
+
+  def constantFromHelper(value: String) = Action {
+    val fixed = fixedValue(value)
+    // ok: scala-sql-injection
+    conn.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + fixed + "'")
+    Ok("")
+  }
+
+  def numberFromHelper(value: String) = Action {
+    val n = service.toNumber(value)
+    // ok: scala-sql-injection
+    conn.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + n.toString + "'")
+    Ok("")
+  }
+
+  private def decorate(v: String): String = v + "-suffix"
+
+  private def fixedValue(v: String): String = "fixed"
+
+  private def runLocal(v: String): Unit = {
+    // ruleid: scala-sql-injection
+    conn.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + v + "'")
+  }
+}
+
+class SqlFlowService(conn: Connection) {
+  def run(v: String): Unit = {
+    // ruleid: scala-sql-injection
+    conn.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + v + "'")
+  }
+
+  def toNumber(v: String): Int = v.toInt
+
+  def neverCalledWithRequestData(v: String): Unit = {
+    // ok: scala-sql-injection
+    conn.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + v + "'")
   }
 }

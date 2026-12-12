@@ -234,3 +234,56 @@ def gateway_proxy():
     other = request.json.get("other_path")
     # ruleid: python-ssrf
     return checked + requests.request(request.method, f"{target_uri}/{other}", json={}).text
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-ssrf
+    return requests.get(value, timeout=5)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-ssrf
+    return requests.get(value, timeout=5)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "https://api.example.com/status"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("https://api.example.com/status")
+    # The helper returns its argument.
+    # ruleid: python-ssrf
+    requests.get(_xf_same(v), timeout=5)
+    # The helper returns a fixed value.
+    # ok: python-ssrf
+    requests.get(_xf_fixed(v), timeout=5)
+    # The helper converts the value to a number.
+    # ok: python-ssrf
+    requests.get(_xf_number(v), timeout=5)
+    # The helper refuses a value outside a fixed list.
+    # ok: python-ssrf
+    requests.get(_xf_allowed(v), timeout=5)
+    return "done"

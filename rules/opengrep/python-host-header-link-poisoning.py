@@ -67,3 +67,56 @@ def oauth_callback(request):
     data = requests.post("https://oauth2.example.com/token", data={"redirect_uri": redirect_uri}).json()
     # ok: python-host-header-link-poisoning
     send_welcome_email(data["name"], data["email"])
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-host-header-link-poisoning
+    return send_mail("Reset your password", "Click https://" + value + "/reset/", None, ["a@example.com"])
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-host-header-link-poisoning
+    return send_mail("Reset your password", "Click https://" + value + "/reset/", None, ["a@example.com"])
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def xf_caller(request):
+    v = request.get_host()
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-host-header-link-poisoning
+    send_mail("Reset your password", "Click https://" + _xf_same(v) + "/reset/", None, ["a@example.com"])
+    # The helper returns a fixed value.
+    # ok: python-host-header-link-poisoning
+    send_mail("Reset your password", "Click https://" + _xf_fixed(v) + "/reset/", None, ["a@example.com"])
+    return "done"
+
+
+def _xf_fill(template, **values):
+    import re
+    return re.sub(r"\{(\w+)\}", lambda found: values.get(found.group(1), found.group(0)), template)
+
+
+def xf_alert(request):
+    body = _xf_fill("Reset your password: https://{host}/reset/", host=request.get_host())
+    # The value reaches the text through a callback handed to re.sub: the
+    # analysis does not follow a function passed as an argument.
+    # todoruleid: python-host-header-link-poisoning
+    send_mail("Reset your password", body, None, ["a@example.com"])
+    fixed = _xf_fill("Welcome to {site}", site="example.com")
+    # ok: python-host-header-link-poisoning
+    send_mail("Welcome", fixed, None, ["a@example.com"])
+    return "done"

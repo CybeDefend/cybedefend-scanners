@@ -257,3 +257,38 @@ fun extraPrefixWithSeparator(zipFile: ZipFile, targetDir: File) {
         out.outputStream().use { zipFile.getInputStream(entry).copyTo(it) }
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+class CrossFunctionExtractor {
+    // The entry name is handed to another method and to a top-level function.
+    fun extractAll(zip: File, dest: File) {
+        ZipInputStream(zip.inputStream()).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                writeEntry(zis, dest, entry.name)
+                writeEntryTopLevel(zis, dest, entry.name)
+                writeFlat(zis, dest, entry.name)
+                entry = zis.nextEntry
+            }
+        }
+    }
+
+    private fun writeEntry(input: InputStream, dest: File, name: String) {
+        val file = File(dest, name)
+        // ruleid: kotlin-zip-slip
+        file.outputStream().use { input.copyTo(it) }
+    }
+
+    // The called function keeps the file name only.
+    private fun writeFlat(input: InputStream, dest: File, name: String) {
+        val file = File(dest, File(name).name)
+        // ok: kotlin-zip-slip
+        file.outputStream().use { input.copyTo(it) }
+    }
+}
+
+fun writeEntryTopLevel(input: InputStream, dest: File, name: String) {
+    val file = File(dest, name)
+    // ruleid: kotlin-zip-slip
+    file.outputStream().use { input.copyTo(it) }
+}

@@ -76,6 +76,15 @@ rules:
               - pattern-inside: |
                   if (<... $LEFT && $LIST.Contains($X, ...) ...>) { ... }
           - pattern: $X
+      # A helper named like a file-name cleaner (GetValidFilename,
+      # MakeSafeFileName, SanitizeFileName) replaces the path separators.
+      - patterns:
+          - pattern-either:
+              - pattern: $FS.$CLEAN(...)
+              - pattern: $CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^((get|make|to|create|ensure)?(valid|safe|sanitized|cleaned|clean)(file|path)(name|segment|component)|sanitize(file|path)(name|segment|component)?)$
       - pattern: Path.GetFileName(...)
       - pattern: Path.GetFileNameWithoutExtension(...)
       - by-side-effect: true
@@ -126,8 +135,11 @@ rules:
                       metavariable: $M
                       regex: ^(Copy|Move|Replace)$
               - pattern: new FileStream($P, ...)
+              - pattern: 'new FileStream($P, ...) { ... }'
               - pattern: new StreamReader($P, ...)
+              - pattern: 'new StreamReader($P, ...) { ... }'
               - pattern: new StreamWriter($P, ...)
+              - pattern: 'new StreamWriter($P, ...) { ... }'
           - pattern-not: new StreamReader((Stream $S), ...)
           - pattern-not: new StreamWriter((Stream $S), ...)
           - pattern-not-inside: |

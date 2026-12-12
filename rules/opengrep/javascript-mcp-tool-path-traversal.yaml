@@ -99,6 +99,15 @@ rules:
               metavariable: $HELPER
               regex: (?i)^(this\.)?(\w+\.)*_*(validate|verify|check|ensure|assert|isAllowed|isSafe|isWithin|isInside|isSubpath)\w*$
           - focus-metavariable: $VAL
+    pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
     pattern-sinks:
       - patterns:
           - pattern-either:

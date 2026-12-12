@@ -97,3 +97,54 @@ public class Adv5McpToolSqlInjectionController : Controller
     // ok: csharp-mcp-tool-sql-injection
     return new SqlCommand("SELECT * FROM users WHERE id = " + id, _conn).ExecuteScalar(); }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+[McpServerToolType]
+public static class McpToolSqlInjectionFlowTools
+{
+    // The tool argument is handed to another method of the class.
+    [McpServerTool, Description("Cross-method flow")]
+    public static string ViaMethod(string input)
+    {
+        return Inner(input);
+    }
+
+    private static string Inner(string value)
+    {
+        // ruleid: csharp-mcp-tool-sql-injection
+        var rows = connection.Query(value);
+        return "done";
+    }
+
+    // The tool argument is handed to another class.
+    [McpServerTool, Description("Cross-class flow")]
+    public static string ViaClass(string input)
+    {
+        return McpToolSqlInjectionWorker.Run(input);
+    }
+
+    // A helper that returns a constant drops the tool argument.
+    [McpServerTool, Description("Constant helper")]
+    public static string ViaConstant(string input)
+    {
+        var constant = Constant(input);
+        // ok: csharp-mcp-tool-sql-injection
+        var rows = connection.Query(constant);
+        return "done";
+    }
+
+    private static string Constant(string s)
+    {
+        return "fixed";
+    }
+}
+
+public static class McpToolSqlInjectionWorker
+{
+    public static string Run(string value)
+    {
+        // ruleid: csharp-mcp-tool-sql-injection
+        var rows = connection.Query(value);
+        return "done";
+    }
+}

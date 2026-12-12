@@ -111,7 +111,7 @@ function lookalikes(\Symfony\Component\HttpFoundation\Request $request, $wpQuery
 
 function runQuery(PDO $pdo, $where)
 {
-    // todoruleid: php-tainted-sql-injection
+    // ruleid: php-tainted-sql-injection
     return $pdo->query('SELECT * FROM t WHERE ' . $where);
 }
 
@@ -365,3 +365,128 @@ function adv5_rejected_then_used_in_else($conn) {
     $result = mysqli_query($conn, "SELECT user_id FROM users WHERE user_id = '$id'");
   }
 }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedSqlInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-sql-injection
+        $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+    }
+}
+
+class TaintedSqlInjectionFlowController
+{
+    use TaintedSqlInjectionFlowTrait;
+
+    private TaintedSqlInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-sql-injection
+        $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-sql-injection
+        $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-sql-injection
+        $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-sql-injection
+        $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedSqlInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-sql-injection
+        $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedSqlInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-sql-injection
+        $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-sql-injection
+        $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-sql-injection
+        $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+    }
+}
+
+function tainted_sql_injection_flow_function($v)
+{
+    // ruleid: php-tainted-sql-injection
+    $this->pdo->query("SELECT * FROM users WHERE name = '$v'");
+}
+
+tainted_sql_injection_flow_function($_POST['value']);

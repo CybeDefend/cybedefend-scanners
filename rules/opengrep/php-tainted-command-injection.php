@@ -95,7 +95,7 @@ function sessionValue(Request $request)
 
 function helper($arg)
 {
-    // todoruleid: php-tainted-command-injection
+    // ruleid: php-tainted-command-injection
     exec('echo ' . $arg);
 }
 
@@ -215,3 +215,128 @@ function adv5_cj10() {
 function adv5_cj11() {
   // ok: php-tainted-command-injection
   if (preg_match('/^[a-z0-9]+$/', $_GET['host'])) { shell_exec('ping ' . $_GET['host']); } }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedCommandInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+}
+
+class TaintedCommandInjectionFlowController
+{
+    use TaintedCommandInjectionFlowTrait;
+
+    private TaintedCommandInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedCommandInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedCommandInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-command-injection
+        system("nslookup $v");
+    }
+}
+
+function tainted_command_injection_flow_function($v)
+{
+    // ruleid: php-tainted-command-injection
+    system("nslookup $v");
+}
+
+tainted_command_injection_flow_function($_POST['value']);

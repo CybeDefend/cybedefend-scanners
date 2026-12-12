@@ -20,7 +20,11 @@ rules:
       - pattern: (RSACryptoServiceProvider $RSA).Encrypt($DATA, false)
       - pattern: (RSACryptoServiceProvider $RSA).Decrypt($DATA, false)
       - pattern: new RSAPKCS1KeyExchangeFormatter(...)
+      - pattern: 'new RSAPKCS1KeyExchangeFormatter(...) { ... }'
+      - pattern: 'new RSAPKCS1KeyExchangeFormatter { ... }'
       - pattern: new RSAPKCS1KeyExchangeDeformatter(...)
+      - pattern: 'new RSAPKCS1KeyExchangeDeformatter(...) { ... }'
+      - pattern: 'new RSAPKCS1KeyExchangeDeformatter { ... }'
     metadata:
       cwe:
         - "CWE-780: Use of RSA Algorithm without OAEP"

@@ -197,3 +197,128 @@ function adv5_html_response(Request $request) {
   // ruleid: php-tainted-xss
   return Response::make('<p>Unknown user ' . $request->get('username') . '</p>');
 }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedXssFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+}
+
+class TaintedXssFlowController
+{
+    use TaintedXssFlowTrait;
+
+    private TaintedXssFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedXssFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedXssFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+}
+
+function tainted_xss_flow_function($v)
+{
+    // ruleid: php-tainted-xss
+    echo 'Hello ' . $v;
+}
+
+tainted_xss_flow_function($_POST['value']);

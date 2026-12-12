@@ -104,6 +104,32 @@ rules:
               regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
           - focus-metavariable: $SRC
     pattern-propagators:
+      # An accessor of a request object (form.getName()). When the class is in
+      # the project the analysis reads the accessor's body, where a field read
+      # without "this." is not tied to the object, and the value is lost. The
+      # accessor result is tied back to the object, for an object received as
+      # a parameter, a loop variable or the result of another accessor. An object
+      # built in the method is left to the engine, which tracks each field
+      # set on it.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: $PFROM.$PGET()
+              - pattern: $PFROM.$PGA().$PGET()
+              - pattern: $PFROM.$PGA().$PGB().$PGET()
+          - pattern-either:
+              - pattern-inside: |
+                  $PRET $PMETH(..., $PTYPE $PFROM, ...) { ... }
+              - pattern-inside: |
+                  for ($PTYPE $PFROM : $PCOLL) ...
+              - pattern-inside: |
+                  $PTYPE $PFROM = $PSRC.$PGX();
+                  ...
+          - metavariable-regex:
+              metavariable: $PGET
+              regex: ^(get|is)[A-Z]\w*$
+        from: $PFROM
+        to: $PTO
       - pattern: $SB.append($X)
         from: $X
         to: $SB
@@ -141,12 +167,41 @@ rules:
               regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
       - pattern: |
           "'" + $X
-      - exact: true
-        patterns:
+      # Tests, conversions and library lookups: the result is not the request
+      # value.
+      - patterns:
           - pattern: $OBJ.$LOOKUP(...)
           - metavariable-regex:
               metavariable: $LOOKUP
-              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|toInt|toLong|toDouble|toIntOrNull|toLongOrNull|toBoolean|valueOf|fromString|find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|queryFor\w*|query|getSingleResult|getResultList|uniqueResult|list|fetch\w*|select\w*|contains\w*|equals\w*|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
+              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|toInt|toLong|toDouble|toIntOrNull|toLongOrNull|toBoolean|valueOf|fromString|getOne|getReference|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
+        exact: true
+      # A lookup by key (repository, DAO, cache) returns a stored record, not
+      # the key. A sanitizer on the call itself would stop the analysis from
+      # entering a lookup method of the project, so what is cleaned is the
+      # statement or expression that receives the record.
+      - patterns:
+          - pattern-either:
+              - pattern: $LV = $OBJ.$LOOKUP(...)
+              - pattern: $LT $LV = $OBJ.$LOOKUP(...);
+              - pattern: $OBJ.$LOOKUP(...).$LCHAIN(...)
+              - pattern: ($LCAST) $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|queryFor\w*|query|list|fetch\w*|select\w*)$
+        exact: true
+      # Passed directly as an argument (save(repository.findByName(name))),
+      # there is no variable to clean: the call itself is, and a lookup
+      # method of the project is then not entered.
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - pattern-either:
+              - pattern-inside: $LOUTER.$LOUTERM(..., $OBJ.$LOOKUP(...), ...)
+              - pattern-inside: $LOUTERM(..., $OBJ.$LOOKUP(...), ...)
+              - pattern-inside: new $LOUTERC(..., $OBJ.$LOOKUP(...), ...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|queryFor\w*|query|list|fetch\w*|select\w*)$
+        exact: true
       - by-side-effect: true
         patterns:
           - pattern: $X.startsWith($C)

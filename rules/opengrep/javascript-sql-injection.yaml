@@ -255,6 +255,14 @@ rules:
           - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?|Args|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
           - focus-metavariable: $1
     pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
       # a value stored in a collection and read back (parts.push(x);
       # parts.join(" "), m.set(k, x); m.get(k))
       - pattern: $COLL.push(..., $ITEM, ...)

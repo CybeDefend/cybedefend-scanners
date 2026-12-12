@@ -261,3 +261,566 @@ public class Adv5PathTraversalController : Controller
     // ok: csharp-path-traversal
     return Ok(System.IO.File.ReadAllText(Path.Combine("/data", name))); }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class PathTraversalFlowController : Controller
+    {
+        private readonly IPathTraversalService _pathTraversalService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-path-traversal
+            var bytes = System.IO.File.ReadAllBytes(Path.Combine("/srv/uploads", value));
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _pathTraversalService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _pathTraversalService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-path-traversal
+            var bytes = System.IO.File.ReadAllBytes(Path.Combine("/srv/uploads", same));
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-path-traversal
+            var bytes = System.IO.File.ReadAllBytes(Path.Combine("/srv/uploads", constant));
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-path-traversal
+            var bytes = System.IO.File.ReadAllBytes(Path.Combine("/srv/uploads", number));
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _pathTraversalService.FindRecord(input);
+            // ok: csharp-path-traversal
+            var bytes = System.IO.File.ReadAllBytes(Path.Combine("/srv/uploads", record.Name));
+            return Ok();
+        }
+    }
+
+    public interface IPathTraversalService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class PathTraversalService : IPathTraversalService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-path-traversal
+            var bytes = System.IO.File.ReadAllBytes(Path.Combine("/srv/uploads", value));
+        }
+
+        public void Forward(string value)
+        {
+            PathTraversalHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-path-traversal
+            var bytes = System.IO.File.ReadAllBytes(Path.Combine("/srv/uploads", key));
+            return new Record();
+        }
+    }
+
+    public static class PathTraversalHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-path-traversal
+            var bytes = System.IO.File.ReadAllBytes(Path.Combine("/srv/uploads", value));
+        }
+    }
+}
+
+// --- Sinks written with an object initializer: new T(args) { Property = value } ---
+namespace ObjectInitializerSamples
+{
+    public class SegmentController : ControllerBase
+    {
+        private readonly IServerConfigurationManager _config;
+
+        // The path goes to a static helper that returns the file result.
+        [HttpGet("hls/{segmentId}/stream.mp3")]
+        public ActionResult GetSegment([FromRoute, Required] string itemId, [FromRoute, Required] string segmentId)
+        {
+            var file = segmentId + Path.GetExtension(Request.Path);
+            file = Path.Combine(_config.GetTranscodePath(), file);
+            return SegmentFiles.GetStaticFileResult(file, "audio/mpeg", false, HttpContext);
+        }
+
+        // The folder of the full path is compared with the root before the call.
+        [HttpGet("hls/{segmentId}/checked.mp3")]
+        public ActionResult GetSegmentChecked([FromRoute, Required] string segmentId)
+        {
+            var file = segmentId + Path.GetExtension(Request.Path);
+            var transcodePath = _config.GetTranscodePath();
+            file = Path.GetFullPath(Path.Combine(transcodePath, file));
+            var fileDir = Path.GetDirectoryName(file);
+            if (string.IsNullOrEmpty(fileDir) || !fileDir.StartsWith(transcodePath))
+            {
+                return BadRequest("Invalid segment.");
+            }
+
+            return SegmentFiles.GetCheckedFileResult(file, "audio/mpeg");
+        }
+
+        [HttpGet("raw")]
+        public ActionResult Raw(string name)
+        {
+            // ruleid: csharp-path-traversal
+            var stream = new FileStream(Path.Combine(_config.GetTranscodePath(), name), FileMode.Open) { Position = 0 };
+            return File(stream, "application/octet-stream");
+        }
+
+        [HttpGet("fixed")]
+        public ActionResult Fixed()
+        {
+            // ok: csharp-path-traversal
+            return new PhysicalFileResult(Path.Combine(_config.GetTranscodePath(), "index.m3u8"), "text/plain") { EnableRangeProcessing = true };
+        }
+    }
+
+    public static class SegmentFiles
+    {
+        public static ActionResult GetCheckedFileResult(string path, string contentType)
+        {
+            // ok: csharp-path-traversal
+            return new PhysicalFileResult(path, contentType) { EnableRangeProcessing = true };
+        }
+
+        public static ActionResult GetStaticFileResult(string path, string contentType, bool isHeadRequest, HttpContext httpContext)
+        {
+            httpContext.Response.ContentType = contentType;
+            if (isHeadRequest)
+            {
+                return new NoContentResult();
+            }
+
+            // ruleid: csharp-path-traversal
+            return new PhysicalFileResult(path, contentType) { EnableRangeProcessing = true };
+        }
+    }
+}
+
+// Known limit (Opengrep 2.1.0): a request value captured by a LINQ lambda
+// does not taint the result of the query.
+namespace LinqCaptureSamples
+{
+    public class ImageByNameController : ControllerBase
+    {
+        private readonly IServerApplicationPaths _paths;
+
+        [HttpGet("General/{name}/{type}")]
+        public ActionResult GetGeneralImage([FromRoute] string name, [FromRoute] string type)
+        {
+            var path = SupportedImageExtensions
+                .Select(i => Path.Combine(_paths.GeneralPath, name, type + i))
+                .FirstOrDefault(System.IO.File.Exists);
+            if (path == null)
+            {
+                return NotFound();
+            }
+
+            // todoruleid: csharp-path-traversal
+            return File(System.IO.File.OpenRead(path), "image/png");
+        }
+    }
+}
+
+// --- The called method cleans the value before it builds the path ---
+namespace CleanedInCalleeSamples
+{
+    public class CollectionController : ControllerBase
+    {
+        private readonly CollectionStore _collections;
+        private readonly PinStore _pins;
+
+        [HttpPost("Collections")]
+        public ActionResult Create([FromQuery] string name, [FromQuery] string user)
+        {
+            _collections.Create(name);
+            _pins.Start(user);
+            return NoContent();
+        }
+    }
+
+    public class CollectionStore
+    {
+        private readonly IFileSystem _fileSystem;
+        private readonly string _root;
+
+        public void Create(string name)
+        {
+            var folderName = _fileSystem.GetValidFilename(name) + " [boxset]";
+            var path = Path.Combine(_root, folderName);
+            // ok: csharp-path-traversal
+            Directory.CreateDirectory(path);
+        }
+    }
+
+    public class PinStore
+    {
+        private readonly string _fileBase;
+
+        public void Start(string enteredUsername)
+        {
+            var usernameHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(enteredUsername)));
+            var pinFile = _fileBase + usernameHash + ".json";
+            // ok: csharp-path-traversal
+            using var stream = new FileStream(pinFile, FileMode.Create);
+        }
+    }
+}
+
+// Known false positive (Opengrep 2.1.0): the analysis taints the whole object
+// built from a request DTO, so a field that holds a date is tainted too.
+namespace WholeObjectSamples
+{
+    public class BackupController : ControllerBase
+    {
+        private readonly BackupService _backupService;
+
+        [HttpPost("Create")]
+        public ActionResult Create([FromBody] BackupOptionsDto backupOptions)
+        {
+            _backupService.CreateBackup(backupOptions);
+            return NoContent();
+        }
+    }
+
+    public class BackupService
+    {
+        private readonly string _backupFolder;
+
+        public void CreateBackup(BackupOptionsDto backupOptions)
+        {
+            var manifest = new BackupManifest
+            {
+                DateCreated = DateTime.UtcNow,
+                Options = Map(backupOptions)
+            };
+            var backupPath = Path.Combine(_backupFolder, $"backup-{manifest.DateCreated:yyyyMMddHHmmss}.zip");
+            // todook: csharp-path-traversal
+            var fileStream = File.OpenWrite(backupPath);
+        }
+
+        private static BackupOptions Map(BackupOptionsDto options)
+        {
+            return new BackupOptions { Database = options.Database };
+        }
+    }
+}
+
+// --- Uploads: the file name goes through a helper of the storage service ---
+namespace UploadSamples
+{
+    public class AssetsController : ControllerBase
+    {
+        private readonly IAssetStore _store;
+
+        [HttpPost("upload")]
+        public async Task<IActionResult> Upload(ICollection<IFormFile> files)
+        {
+            foreach (var file in files)
+            {
+                await _store.UploadFormFile(file, "assets");
+                await _store.UploadCleaned(file, "assets");
+            }
+
+            return Ok("Created");
+        }
+    }
+
+    public interface IAssetStore
+    {
+        Task UploadFormFile(IFormFile file, string path);
+
+        Task UploadCleaned(IFormFile file, string path);
+    }
+
+    public class AssetStore : IAssetStore
+    {
+        private readonly string _location;
+
+        public async Task UploadFormFile(IFormFile file, string path)
+        {
+            var fileName = GetFileName(file.FileName);
+            var filePath = Path.Combine(_location, path, fileName);
+            // ruleid: csharp-path-traversal
+            using (var fileStream = new FileStream(filePath, FileMode.Create))
+            {
+                await file.CopyToAsync(fileStream);
+            }
+        }
+
+        public async Task UploadCleaned(IFormFile file, string path)
+        {
+            var fileName = GetCleanedName(file.FileName);
+            var filePath = Path.Combine(_location, path, fileName);
+            // ok: csharp-path-traversal
+            using (var fileStream = new FileStream(filePath, FileMode.Create))
+            {
+                await file.CopyToAsync(fileStream);
+            }
+        }
+
+        // The helper is named like Path.GetFileName but keeps the folders.
+        private string GetFileName(string fileName)
+        {
+            if (fileName.StartsWith("mceclip0"))
+            {
+                fileName = fileName.Replace("mceclip0", "clip");
+            }
+
+            return fileName;
+        }
+
+        private string GetCleanedName(string fileName)
+        {
+            return fileName.SanitizeFileName();
+        }
+    }
+}
+
+// --- The path goes through the application's own I/O layer ---
+namespace IoManagerSamples
+{
+    public sealed class LogsController : ApiController
+    {
+        private readonly IoManager _io;
+
+        [HttpGet("logs/{path}")]
+        public IActionResult GetLog(string path)
+        {
+            return Ok(_io.ReadAll(path));
+        }
+
+        [HttpGet("logs2/{path}")]
+        public IActionResult GetLogResolved(string path)
+        {
+            return Ok(_io.ReadResolved(path));
+        }
+    }
+
+    public class IoManager
+    {
+        public byte[] ReadAll(string path)
+        {
+            path = ResolvePath(path);
+            // ruleid: csharp-path-traversal
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read);
+            return new byte[file.Length];
+        }
+
+        // Known limit (Opengrep 2.1.0): the value returned by an
+        // expression-bodied method (=>) is not followed.
+        public byte[] ReadResolved(string path)
+        {
+            path = ResolveFullPath(path);
+            // todoruleid: csharp-path-traversal
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read);
+            return new byte[file.Length];
+        }
+
+        public string ResolvePath(string path)
+        {
+            return Path.GetFullPath(path);
+        }
+
+        public string ResolveFullPath(string path) => Path.GetFullPath(path);
+    }
+}
+
+// --- The service validates the identifier before it builds the path ---
+namespace ValidatedInCalleeSamples
+{
+    public class PluginsController : ControllerBase
+    {
+        private readonly PluginManagement _plugins;
+
+        [HttpPost("plugins/{pluginId}/install")]
+        public IActionResult Install(string pluginId)
+        {
+            _plugins.Install(pluginId);
+            _plugins.InstallUnchecked(pluginId);
+            _plugins.ValidateCachePath(pluginId);
+            return NoContent();
+        }
+    }
+
+    public class PluginManagement
+    {
+        private readonly string _pluginDir;
+
+        public void Install(string identifier)
+        {
+            identifier = ValidateIdentifier(identifier);
+            // ok: csharp-path-traversal
+            File.Delete(Path.Combine(_pluginDir, identifier + ".json"));
+        }
+
+        public void InstallUnchecked(string identifier)
+        {
+            // ruleid: csharp-path-traversal
+            File.Delete(Path.Combine(_pluginDir, identifier + ".json"));
+        }
+
+        // A validator called as a statement: the flow into it is followed.
+        public void ValidateCachePath(string newPath)
+        {
+            var file = Path.Combine(newPath, Guid.NewGuid().ToString());
+            // ruleid: csharp-path-traversal
+            File.WriteAllText(file, string.Empty);
+        }
+
+        private string ValidateIdentifier(string identifier)
+        {
+            if (!IsValidIdentifier(identifier))
+            {
+                throw new ArgumentException("Invalid plugin identifier.");
+            }
+
+            return identifier;
+        }
+    }
+}
+
+// --- Uploads filtered on their file name before the service stores them ---
+namespace FilteredUploadSamples
+{
+    public class PluginUploadController : Controller
+    {
+        private readonly PluginStore _store;
+
+        [HttpPost("upload")]
+        public async Task<IActionResult> UploadPlugin(List<IFormFile> files)
+        {
+            foreach (var formFile in files.Where(file => file.Length > 0).Where(file => file.FileName.IsValidFileName()))
+            {
+                await _store.Save(formFile);
+            }
+
+            foreach (var formFile in files.Where(file => file.Length > 0))
+            {
+                await _store.SaveRaw(formFile);
+            }
+
+            _store.Remove(Request.Form["plugin"]);
+            _store.RemoveRaw(Request.Form["plugin"]);
+
+            return Ok();
+        }
+    }
+
+    public class PluginStore
+    {
+        private readonly string _pluginDir;
+
+        public async Task Save(IFormFile plugin)
+        {
+            var filedest = Path.Combine(_pluginDir, plugin.FileName);
+            // ok: csharp-path-traversal
+            await using var stream = new FileStream(filedest, FileMode.Create);
+            await plugin.CopyToAsync(stream);
+        }
+
+        // The name goes through a guard that throws when it is not a plain name.
+        public void Remove(string pluginName)
+        {
+            AssertSafeName(_pluginDir, pluginName);
+            var pluginFile = Path.Join(_pluginDir, pluginName + ".plugin");
+            // ok: csharp-path-traversal
+            File.Delete(pluginFile);
+        }
+
+        public void RemoveRaw(string pluginName)
+        {
+            var pluginFile = Path.Join(_pluginDir, pluginName + ".plugin");
+            // ruleid: csharp-path-traversal
+            File.Delete(pluginFile);
+        }
+
+        public async Task SaveRaw(IFormFile plugin)
+        {
+            var filedest = Path.Combine(_pluginDir, plugin.FileName);
+            // ruleid: csharp-path-traversal
+            await using var stream = new FileStream(filedest, FileMode.Create);
+            await plugin.CopyToAsync(stream);
+        }
+    }
+}
+
+// --- The record comes from a singleton looked up by key ---
+namespace SingletonLookupSamples
+{
+    public class CssEditorController : ApiController
+    {
+        [HttpPost]
+        public HttpResponseMessage UpdateStyleSheet(UpdateCssRequest request)
+        {
+            PortalInfo objPortal = PortalController.Instance.GetPortal(request.PortalId);
+            var uploadDirectory = objPortal.HomeDirectoryMapPath;
+            // ok: csharp-path-traversal
+            File.SetAttributes(uploadDirectory + "portal.css", FileAttributes.Normal);
+
+            // ruleid: csharp-path-traversal
+            File.SetAttributes(request.Folder + "portal.css", FileAttributes.Normal);
+            return this.Request.CreateResponse(HttpStatusCode.OK);
+        }
+    }
+}

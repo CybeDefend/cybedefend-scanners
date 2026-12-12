@@ -146,3 +146,89 @@ void library_printf(struct mg_connection *c, int sock) {
     // ok: c-format-string-injection
     mg_printf(c, "%s", data);
 }
+
+/* --- Flows across functions (Opengrep 2.1.0, --enable-interfile) --- */
+
+static void xf_sink(const char *value) {
+    char buf[512];
+    snprintf(buf, sizeof buf, "%s", value);
+    /* Called by the function below with the request value: reported here, on the sink. */
+    // ruleid: c-format-string-injection
+    printf(buf);
+}
+
+static void xf_sink_fixed_callers(const char *value) {
+    char buf[512];
+    snprintf(buf, sizeof buf, "%s", value);
+    /* Every caller passes a fixed string. */
+    // ok: c-format-string-injection
+    printf(buf);
+}
+
+static const char *xf_same(const char *value) {
+    return value;
+}
+
+static const char *xf_fixed(const char *value) {
+    return "hello";
+}
+
+static const char *xf_request_value(void) {
+    return getenv("QUERY_STRING");
+}
+
+static void xf_build(char *out, size_t size, const char *value) {
+    snprintf(out, size, "%s", value);
+}
+
+void xf_cgi(void) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    xf_sink(value);
+    xf_sink_fixed_callers("hello");
+    /* The helper returns its argument. */
+    snprintf(buf, sizeof buf, "%s", xf_same(value));
+    // ruleid: c-format-string-injection
+    printf(buf);
+}
+
+void xf_cgi_fixed(void) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    /* The helper returns a fixed string. */
+    snprintf(buf, sizeof buf, "%s", xf_fixed(value));
+    // ok: c-format-string-injection
+    printf(buf);
+}
+
+void xf_cgi_returned(void) {
+    char buf[512];
+    /* The request value is read in a helper and returned. */
+    snprintf(buf, sizeof buf, "%s", xf_request_value());
+    // ruleid: c-format-string-injection
+    printf(buf);
+}
+
+void xf_cgi_built(void) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    /* The helper writes the request value into the buffer it is given. */
+    xf_build(buf, sizeof buf, value);
+    // ruleid: c-format-string-injection
+    printf(buf);
+}
+
+static void xf_usage(int count, char **args) {
+    if (count < 2) return;
+    /* main() hands its argument vector to this function. */
+    // ruleid: c-format-string-injection
+    printf(args[1]);
+    // ok: c-format-string-injection
+    printf("%s\n", args[1]);
+}
+
+/* A second program (test files are not compiled). */
+int main(int argc, char **argv) {
+    xf_usage(argc, argv);
+    return 0;
+}

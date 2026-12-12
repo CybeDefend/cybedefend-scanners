@@ -150,3 +150,107 @@ app.post("/z", (req, res) => {
     entry.pipe(fs2.createWriteStream(path.join(DEST, name)));
   });
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, target, entry) {
+  // ruleid: javascript-zip-slip
+  fs.writeFileSync(path.join(target, v), entry.getData());
+}
+
+export function xfUnzipA(file: string, target: string) {
+  const zip = new AdmZip(file);
+  for (const entry of zip.getEntries()) {
+  xfSink(entry.entryName, target, entry);
+  }
+}
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+export function xfUnzipB(file: string, target: string) {
+  const zip = new AdmZip(file);
+  for (const entry of zip.getEntries()) {
+  // ruleid: javascript-zip-slip
+  fs.writeFileSync(path.join(target, xfIdent(entry.entryName)), entry.getData());
+  }
+}
+
+export function xfUnzipC(file: string, target: string) {
+  const zip = new AdmZip(file);
+  for (const entry of zip.getEntries()) {
+  // ok: javascript-zip-slip
+  fs.writeFileSync(path.join(target, xfConst(entry.entryName)), entry.getData());
+  }
+}
+
+function xfClean(v, target, entry) {
+  const safe = path.basename(v);
+  // ok: javascript-zip-slip
+  fs.writeFileSync(path.join(target, safe), entry.getData());
+}
+
+export function xfUnzipD(file: string, target: string) {
+  const zip = new AdmZip(file);
+  for (const entry of zip.getEntries()) {
+  xfClean(entry.entryName, target, entry);
+  }
+}
+
+class XfRunner {
+  run(v, target, entry) {
+    // ruleid: javascript-zip-slip
+    fs.writeFileSync(path.join(target, v), entry.getData());
+  }
+}
+const xfRunner = new XfRunner();
+
+export function xfUnzipE(file: string, target: string) {
+  const zip = new AdmZip(file);
+  for (const entry of zip.getEntries()) {
+  xfRunner.run(entry.entryName, target, entry);
+  }
+}
+
+function xfInner(v, target, entry) {
+  // ruleid: javascript-zip-slip
+  fs.writeFileSync(path.join(target, v), entry.getData());
+}
+function xfOuter(v, target, entry) {
+  return xfInner(v, target, entry);
+}
+
+export function xfUnzipF(file: string, target: string) {
+  const zip = new AdmZip(file);
+  for (const entry of zip.getEntries()) {
+  xfOuter(entry.entryName, target, entry);
+  }
+}
+
+async function xfLoad(v) {
+  return v;
+}
+
+export function xfUnzipP(file: string, target: string) {
+  const zip = new AdmZip(file);
+  for (const entry of zip.getEntries()) {
+  xfLoad(entry.entryName).then((pv) => {
+    // ruleid: javascript-zip-slip
+    fs.writeFileSync(path.join(target, pv), entry.getData());
+  });
+  }
+}
+
+export function xfUnzipQ(file: string, target: string) {
+  const zip = new AdmZip(file);
+  for (const entry of zip.getEntries()) {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-zip-slip
+    fs.writeFileSync(path.join(target, pv), entry.getData());
+  });
+  }
+}

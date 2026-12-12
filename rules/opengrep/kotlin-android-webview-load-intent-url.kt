@@ -85,3 +85,41 @@ class ExtraBrowserActivity : AppCompatActivity() {
         }
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+class AndroidWebviewLoadIntentUrlFlowActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val input = intent.getStringExtra("input")!!
+        // The Intent extra is handed to a method of the activity, to another
+        // class and to a top-level function.
+        openPrivate(input)
+        AndroidWebviewLoadIntentUrlFlowWorker().open(input)
+        androidWebviewLoadIntentUrlTopLevel(input)
+        val constant = constantValue(input)
+        // ok: kotlin-android-webview-load-intent-url
+        webView.loadUrl(constant)
+    }
+
+    private fun openPrivate(value: String) {
+        // ruleid: kotlin-android-webview-load-intent-url
+        webView.loadUrl(value)
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+}
+
+class AndroidWebviewLoadIntentUrlFlowWorker {
+    fun open(value: String) {
+        // ruleid: kotlin-android-webview-load-intent-url
+        webView.loadUrl(value)
+    }
+}
+
+fun androidWebviewLoadIntentUrlTopLevel(value: String) {
+    // ruleid: kotlin-android-webview-load-intent-url
+    webView.loadUrl(value)
+}

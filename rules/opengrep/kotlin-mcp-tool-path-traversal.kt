@@ -72,3 +72,33 @@ class FileTools {
 
     private fun validatePath(name: String): File = File("/srv/workspace")
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+fun Server.registerMcpToolPathTraversalFlowTools() {
+    addTool(name = "flow", description = "Cross-function flow") { request ->
+        val input = request.arguments?.get("input")?.jsonPrimitive?.content ?: ""
+        // The tool argument is handed to a top-level function and to another class.
+        mcpToolPathTraversalInner(input)
+        McpToolPathTraversalFlowWorker.run(input)
+        val constant = mcpToolPathTraversalConstant(input)
+        // ok: kotlin-mcp-tool-path-traversal
+        File(constant).readText()
+        CallToolResult(content = listOf(TextContent("done")))
+    }
+}
+
+fun mcpToolPathTraversalInner(value: String) {
+    // ruleid: kotlin-mcp-tool-path-traversal
+    File(value).readText()
+}
+
+fun mcpToolPathTraversalConstant(s: String): String {
+    return "fixed"
+}
+
+object McpToolPathTraversalFlowWorker {
+    fun run(value: String) {
+        // ruleid: kotlin-mcp-tool-path-traversal
+        File(value).readText()
+    }
+}

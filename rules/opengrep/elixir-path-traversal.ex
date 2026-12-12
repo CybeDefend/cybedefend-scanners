@@ -255,3 +255,86 @@ defmodule MyAppWeb.GuardedPathTraversalController do
     send_resp(conn, 204, "")
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.PathTraversalFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.PathTraversalFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    PathTraversalFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> PathTraversalFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    PathTraversalFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.PathTraversalFlow do
+  def run(conn, v) do
+    # ruleid: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    conn
+  end
+end
+
+# The context is followed: the path is a stored record.
+defmodule MyApp.Attachments do
+  def stored_path!(id) do
+    MyApp.Repo.get!(MyApp.Attachment, id).path
+  end
+end

@@ -219,6 +219,14 @@ rules:
           - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?|Args|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
           - focus-metavariable: $1
     pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
       # a value stored in a collection and read back (parts.push(x);
       # parts.join(" "), m.set(k, x); m.get(k))
       - pattern: $COLL.push(..., $ITEM, ...)
@@ -359,6 +367,15 @@ rules:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
           - focus-metavariable: $VAL
+      # A containment check that takes the base first and the candidate
+      # second: isPathInsideBase(baseDir, resolved), isWithin(root, target).
+      - by-side-effect: true
+        patterns:
+          - pattern: $INSIDE($BASEDIR, $CANDIDATE)
+          - metavariable-regex:
+              metavariable: $INSIDE
+              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*(inside|within|under|contain|subpath|subdir|child|descendant|traversal|escap)\w*$
+          - focus-metavariable: $CANDIDATE
       - by-side-effect: true
         patterns:
           - pattern: $CHECK($VAL, ...)

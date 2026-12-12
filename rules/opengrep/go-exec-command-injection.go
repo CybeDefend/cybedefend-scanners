@@ -139,3 +139,130 @@ func r5FromConfig(cfg *Config) {
 	// ok: go-exec-command-injection
 	exec.Command(cfg.GitPath, "status").Run()
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfExecCommandInjectionAllowed = []string{"a", "b"}
+
+const xfExecCommandInjectionPublicHost = "www.example.com"
+
+func xfExecCommandInjectionSink(v string, w http.ResponseWriter) {
+	// ruleid: go-exec-command-injection
+	exec.Command(v, "--version").Run()
+}
+
+func xfExecCommandInjectionHandlerA(w http.ResponseWriter, r *http.Request) {
+	xfExecCommandInjectionSink(r.URL.Query().Get("v"), w)
+}
+
+func xfExecCommandInjectionIdent(v string) string { return v }
+
+func xfExecCommandInjectionConst(v string) string { return "fixed" }
+
+func xfExecCommandInjectionHandlerB(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-exec-command-injection
+	exec.Command(xfExecCommandInjectionIdent(r.URL.Query().Get("v")), "--version").Run()
+}
+
+func xfExecCommandInjectionHandlerC(w http.ResponseWriter, r *http.Request) {
+	// ok: go-exec-command-injection
+	exec.Command(xfExecCommandInjectionConst(r.URL.Query().Get("v")), "--version").Run()
+}
+
+func xfExecCommandInjectionClean(v string, w http.ResponseWriter) {
+	if !slices.Contains(xfExecCommandInjectionAllowed, v) {
+		return
+	}
+	// ok: go-exec-command-injection
+	exec.Command(v, "--version").Run()
+}
+
+func xfExecCommandInjectionHandlerD(w http.ResponseWriter, r *http.Request) {
+	xfExecCommandInjectionClean(r.URL.Query().Get("v"), w)
+}
+
+type xfExecCommandInjectionService struct{}
+
+func (s *xfExecCommandInjectionService) Run(v string, w http.ResponseWriter) {
+	// ruleid: go-exec-command-injection
+	exec.Command(v, "--version").Run()
+}
+
+func (s *xfExecCommandInjectionService) Build(v string) string { return "x" + v }
+
+type xfExecCommandInjectionRunner interface {
+	Do(v string, w http.ResponseWriter)
+}
+
+type xfExecCommandInjectionImpl struct{}
+
+func (xfExecCommandInjectionImpl) Do(v string, w http.ResponseWriter) {
+	// ruleid: go-exec-command-injection
+	exec.Command(v, "--version").Run()
+}
+
+type xfExecCommandInjectionAPI struct {
+	svc    *xfExecCommandInjectionService
+	runner xfExecCommandInjectionRunner
+	store  xfExecCommandInjectionStore
+}
+
+func (a *xfExecCommandInjectionAPI) handleE(w http.ResponseWriter, r *http.Request) {
+	a.svc.Run(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfExecCommandInjectionAPI) handleH(w http.ResponseWriter, r *http.Request) {
+	a.runner.Do(r.URL.Query().Get("v"), w)
+}
+
+func xfExecCommandInjectionInner(v string, w http.ResponseWriter) {
+	// ruleid: go-exec-command-injection
+	exec.Command(v, "--version").Run()
+}
+
+func xfExecCommandInjectionOuter(v string, w http.ResponseWriter) { xfExecCommandInjectionInner(v, w) }
+
+func xfExecCommandInjectionHandlerF(w http.ResponseWriter, r *http.Request) {
+	xfExecCommandInjectionOuter(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfExecCommandInjectionAPI) handleI(w http.ResponseWriter, r *http.Request) {
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(r.URL.Query().Get("v"))
+	if err != nil {
+		return
+	}
+	// ok: go-exec-command-injection
+	exec.Command(row.Name, "--version").Run()
+}
+
+func (a *xfExecCommandInjectionAPI) handleJ(w http.ResponseWriter, r *http.Request) {
+	built := a.svc.Build(r.URL.Query().Get("v"))
+	// ruleid: go-exec-command-injection
+	exec.Command(built, "--version").Run()
+}
+
+// A helper that reads the request for the handlers.
+func xfExecCommandInjectionParam(r *http.Request) string { return r.URL.Query().Get("v") }
+
+func (a *xfExecCommandInjectionAPI) param(r *http.Request) (string, error) {
+	return r.URL.Query().Get("v"), nil
+}
+
+func xfExecCommandInjectionHandlerG(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-exec-command-injection
+	exec.Command(xfExecCommandInjectionParam(r), "--version").Run()
+}
+
+func (a *xfExecCommandInjectionAPI) handleK(w http.ResponseWriter, r *http.Request) {
+	v, _ := a.param(r)
+	// ruleid: go-exec-command-injection
+	exec.Command(v, "--version").Run()
+}
+
+// A function that returns an *http.Response works on an outgoing request.
+func xfExecCommandInjectionForward(r *http.Request) (*http.Response, error) {
+	// ok: go-exec-command-injection
+	exec.Command(r.URL.Query().Get("v"), "--version").Run()
+	return nil, nil
+}

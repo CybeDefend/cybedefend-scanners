@@ -98,11 +98,17 @@ rules:
               - pattern: filepath.Match($PATTERN, $X)
               - pattern: $RE.MatchString($X)
           - focus-metavariable: $X
+      # What a helper returned is taken as the application's own safe join
+      # (filesystem.JoinPaths(dest, hdr.Name), getArchiveTarget(dest, name)).
+      # A function of the same package that does the writing itself, called
+      # by its bare name (writeFile(name, dest), extractEntry(...)), is not
+      # cleaned here: its body is analysed and the entry name is followed
+      # into it.
       - patterns:
           - pattern: $APPFN(...)
           - metavariable-regex:
               metavariable: $APPFN
-              regex: ^(?!((filepath|path)\.(Join|Clean|FromSlash|ToSlash|Abs|Dir)|os\.\w+|ioutil\.\w+|fmt\.Sprint\w*|strings\.\w+|string|\[\]byte)$).*$
+              regex: ^(?!((filepath|path)\.(Join|Clean|FromSlash|ToSlash|Abs|Dir)|os\.\w+|ioutil\.\w+|fmt\.Sprint\w*|strings\.\w+|string|\[\]byte|(?i:[A-Za-z_]\w*(write|extract|save|copy|create|unpack|unzip|untar|restore|install|mkdir|decompress|expand)\w*|(write|extract|save|copy|create|unpack|unzip|untar|restore|install|mkdir|decompress|expand)\w*))$).*$
     pattern-sinks:
       - patterns:
           - pattern-either:

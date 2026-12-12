@@ -117,3 +117,50 @@ public class Tokens {
         String label = "delay-" + delay;
     }
 }
+
+// --- Flows across methods (inter-procedural analysis) ---
+
+class RememberMeTokens {
+    // a helper typed java.util.Random, given a SecureRandom by its caller
+    void secureThroughHelper(javax.servlet.http.HttpServletResponse response) throws Exception {
+        java.util.Random numGen = java.security.SecureRandom.getInstance("SHA1PRNG");
+        byte[] randomBytes = new byte[40];
+        fill(numGen, randomBytes);
+        String key = java.util.Base64.getEncoder().encodeToString(randomBytes);
+        // ok: java-insecure-random
+        javax.servlet.http.Cookie rememberMe = new javax.servlet.http.Cookie("rememberMe", key);
+        response.addCookie(rememberMe);
+    }
+
+    void weakThroughHelper(javax.servlet.http.HttpServletResponse response) throws Exception {
+        java.util.Random numGen = new java.util.Random();
+        byte[] randomBytes = new byte[40];
+        fill(numGen, randomBytes);
+        String key = java.util.Base64.getEncoder().encodeToString(randomBytes);
+        // ruleid: java-insecure-random
+        javax.servlet.http.Cookie rememberMe = new javax.servlet.http.Cookie("rememberMe", key);
+        response.addCookie(rememberMe);
+    }
+
+    void weakValueFromHelper(javax.servlet.http.HttpServletResponse response) throws Exception {
+        String key = Long.toHexString(nextValue());
+        // ruleid: java-insecure-random
+        javax.servlet.http.Cookie rememberMe = new javax.servlet.http.Cookie("rememberMe", key);
+        response.addCookie(rememberMe);
+    }
+
+    private void fill(java.util.Random generator, byte[] barray) {
+        generator.nextBytes(barray);
+    }
+
+    private long nextValue() {
+        return new java.util.Random().nextLong();
+    }
+}
+
+// a secret drawn at class initialisation, in a class with no other use of Random
+class SigningKeys {
+    public static final String[] SECRETS = {"victory", "business", "available"};
+    // ruleid: java-insecure-random
+    public static final String JWT_SECRET = SECRETS[new java.util.Random().nextInt(SECRETS.length)];
+}

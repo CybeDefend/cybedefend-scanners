@@ -80,7 +80,9 @@ rules:
       - patterns:
           - pattern-either:
               - patterns:
-                  - pattern: new $CMD($Q, ...)
+                  - pattern-either:
+                      - pattern: new $CMD($Q, ...)
+                      - pattern: 'new $CMD($Q, ...) { ... }'
                   - metavariable-regex:
                       metavariable: $CMD
                       regex: ^(System\.Data\.\w+\.)?(SqlCommand|SqliteCommand|SQLiteCommand|NpgsqlCommand|MySqlCommand|OracleCommand|OleDbCommand|OdbcCommand|SqlDataAdapter|NpgsqlDataAdapter|MySqlDataAdapter|SqliteDataAdapter)$

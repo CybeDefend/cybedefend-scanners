@@ -91,8 +91,8 @@ function fromConfig(config) {
   return new Function("x", config.formula);
 }
 
-// todoruleid: javascript-eval
-function helper(code) { return eval(code); } // the caller passes req.query.code: cross-function flow is not followed
+// ruleid: javascript-eval
+function helper(code) { return eval(code); } // the caller passes req.query.code: followed with --enable-interfile
 app.get("/helper", (req) => helper(req.query.code));
 
 // ---- Adversarial cases (evasions and their safe twins)
@@ -129,4 +129,93 @@ app.post("/w11", (req, res) => {
 server.tool("calc", { expr: z.string() }, async ({ expr }) => {
   // ruleid: javascript-eval
   return { content: [{ type: "text", text: String(eval(expr)) }] };
+});
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-eval
+  eval(v);
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-eval
+  eval(xfIdent(req.query.v));
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-eval
+  eval(xfConst(req.query.v));
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-eval
+  eval(safe);
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-eval
+    eval(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-eval
+  eval(v);
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-eval
+  eval(xfRead(req));
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-eval
+    eval(pv);
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-eval
+    eval(pv);
+  });
 });

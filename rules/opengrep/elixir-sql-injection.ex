@@ -225,3 +225,79 @@ defmodule MyAppWeb.GuardedSqlInjectionController do
     send_resp(conn, 204, "")
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.SqlInjectionFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.SqlInjectionFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    SqlInjectionFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> SqlInjectionFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    SqlInjectionFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.SqlInjectionFlow do
+  def run(conn, v) do
+    # ruleid: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    conn
+  end
+end

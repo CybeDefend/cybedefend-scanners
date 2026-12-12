@@ -242,6 +242,14 @@ rules:
                   $FD = await $RQ.formData();
                   ...
     pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
       - patterns:
           - pattern: $TO = $WRAP($FROM)
           - metavariable-regex:
@@ -365,6 +373,22 @@ rules:
           - metavariable-regex:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - focus-metavariable: $VAL
+      # A parsed URL whose origin or host is compared with a known one before
+      # the redirect (if (target.origin !== OWN_ORIGIN) return ...).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VAL.$FIELD !== $OWN
+              - pattern: $VAL.$FIELD === $OWN
+              - pattern: $VAL.$FIELD != $OWN
+              - pattern: $VAL.$FIELD == $OWN
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(host|hostname|origin)$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[A-Za-z_$][\w$]*$
           - focus-metavariable: $VAL
       - by-side-effect: true
         patterns:

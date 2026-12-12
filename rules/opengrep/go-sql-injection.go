@@ -156,8 +156,8 @@ func lookalike(w http.ResponseWriter, r *http.Request) {
 }
 
 func crossFunction(w http.ResponseWriter, r *http.Request) {
-	// Taint is tracked inside one function: the concatenation happens in buildQuery.
-	// todoruleid: go-sql-injection
+	// The concatenation happens in buildQuery: with --enable-interfile its body is analysed.
+	// ruleid: go-sql-injection
 	db.Query(buildQuery(r.FormValue("q")))
 }
 
@@ -505,4 +505,334 @@ func r5Prepared(w http.ResponseWriter, r *http.Request) {
 	stmt.QueryRow(r.FormValue("name"), r.FormValue("pass"))
 	// ok: go-sql-injection
 	stmt.Exec(r.FormValue("name"))
+}
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfSqlInjectionAllowed = []string{"a", "b"}
+
+const xfSqlInjectionPublicHost = "www.example.com"
+
+func xfSqlInjectionSink(v string, w http.ResponseWriter) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + v + "'")
+}
+
+func xfSqlInjectionHandlerA(w http.ResponseWriter, r *http.Request) {
+	xfSqlInjectionSink(r.URL.Query().Get("v"), w)
+}
+
+func xfSqlInjectionIdent(v string) string { return v }
+
+func xfSqlInjectionConst(v string) string { return "fixed" }
+
+func xfSqlInjectionHandlerB(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + xfSqlInjectionIdent(r.URL.Query().Get("v")) + "'")
+}
+
+func xfSqlInjectionHandlerC(w http.ResponseWriter, r *http.Request) {
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + xfSqlInjectionConst(r.URL.Query().Get("v")) + "'")
+}
+
+func xfSqlInjectionClean(v string, w http.ResponseWriter) {
+	if !slices.Contains(xfSqlInjectionAllowed, v) {
+		return
+	}
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + v + "'")
+}
+
+func xfSqlInjectionHandlerD(w http.ResponseWriter, r *http.Request) {
+	xfSqlInjectionClean(r.URL.Query().Get("v"), w)
+}
+
+type xfSqlInjectionService struct{}
+
+func (s *xfSqlInjectionService) Run(v string, w http.ResponseWriter) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + v + "'")
+}
+
+func (s *xfSqlInjectionService) Build(v string) string { return "x" + v }
+
+type xfSqlInjectionRunner interface {
+	Do(v string, w http.ResponseWriter)
+}
+
+type xfSqlInjectionImpl struct{}
+
+func (xfSqlInjectionImpl) Do(v string, w http.ResponseWriter) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + v + "'")
+}
+
+type xfSqlInjectionAPI struct {
+	svc    *xfSqlInjectionService
+	runner xfSqlInjectionRunner
+	store  xfSqlInjectionStore
+}
+
+func (a *xfSqlInjectionAPI) handleE(w http.ResponseWriter, r *http.Request) {
+	a.svc.Run(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfSqlInjectionAPI) handleH(w http.ResponseWriter, r *http.Request) {
+	a.runner.Do(r.URL.Query().Get("v"), w)
+}
+
+func xfSqlInjectionInner(v string, w http.ResponseWriter) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + v + "'")
+}
+
+func xfSqlInjectionOuter(v string, w http.ResponseWriter) { xfSqlInjectionInner(v, w) }
+
+func xfSqlInjectionHandlerF(w http.ResponseWriter, r *http.Request) {
+	xfSqlInjectionOuter(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfSqlInjectionAPI) handleI(w http.ResponseWriter, r *http.Request) {
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(r.URL.Query().Get("v"))
+	if err != nil {
+		return
+	}
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + row.Name + "'")
+}
+
+func (a *xfSqlInjectionAPI) handleJ(w http.ResponseWriter, r *http.Request) {
+	built := a.svc.Build(r.URL.Query().Get("v"))
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + built + "'")
+}
+
+// A helper that reads the request for the handlers.
+func xfSqlInjectionParam(r *http.Request) string { return r.URL.Query().Get("v") }
+
+func (a *xfSqlInjectionAPI) param(r *http.Request) (string, error) {
+	return r.URL.Query().Get("v"), nil
+}
+
+func xfSqlInjectionHandlerG(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + xfSqlInjectionParam(r) + "'")
+}
+
+func (a *xfSqlInjectionAPI) handleK(w http.ResponseWriter, r *http.Request) {
+	v, _ := a.param(r)
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + v + "'")
+}
+
+// A function that returns an *http.Response works on an outgoing request.
+func xfSqlInjectionForward(r *http.Request) (*http.Response, error) {
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + r.URL.Query().Get("v") + "'")
+	return nil, nil
+}
+
+// A record loaded from the database by a key of the request holds what the
+// application stored, not the key (real case: an identity server's
+// GetApplication(id) followed by the application's configured table or URL).
+type xfSqliApp struct {
+	Owner, Name, Target string
+}
+
+type xfSqliEngine struct{}
+
+func (e *xfSqliEngine) Get(rec interface{}) (bool, error) { return true, nil }
+
+var xfSqliOrmer = &xfSqliEngine{}
+
+func xfSqliGetApp(owner, name string) (*xfSqliApp, error) {
+	app := xfSqliApp{Owner: owner, Name: name}
+	if _, err := xfSqliOrmer.Get(&app); err != nil {
+		return nil, err
+	}
+	return &app, nil
+}
+
+func xfSqliLoadedRecord(w http.ResponseWriter, r *http.Request) {
+	app, _ := xfSqliGetApp("org", r.URL.Query().Get("id"))
+	// ok: go-sql-injection
+	db.Query("SELECT COUNT(*) FROM " + app.Target)
+}
+
+func xfSqliBuiltRecord(w http.ResponseWriter, r *http.Request) {
+	app := xfSqliApp{Target: r.URL.Query().Get("t")}
+	// ruleid: go-sql-injection
+	db.Query("SELECT COUNT(*) FROM " + app.Target)
+}
+
+// The request context an application wraps around the request (macaron,
+// flamego, a Git forge's *context.Context).
+func xfSqliAppContext(c *context.Context) {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + c.Query("ref") + "'")
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + c.Params(":name") + "'")
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + c.Req.URL.Query().Get("x") + "'")
+	// What the middleware loaded for the route is not the request value.
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + c.Repo.Name + "'")
+}
+
+// The standard library's context carries no request value.
+func xfSqliStdContext(ctx context.Context, name string) {
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM t WHERE n = '" + name + "'")
+}
+
+// A query builder's expression literals and the arguments after a constant
+// fragment are bind values (real case: a music server's repositories built
+// on squirrel, reached from its REST handlers).
+type xfSqliPlaylistRepo struct{}
+
+func (r *xfSqliPlaylistRepo) findBy(cond squirrel.Sqlizer) {
+	// ok: go-sql-injection
+	sel := squirrel.Select("*").From("playlist").Where(cond)
+	xfSqliRun(sel)
+}
+
+func xfSqliBuilderBinds(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	repo := &xfSqliPlaylistRepo{}
+	repo.findBy(squirrel.Eq{"path": id})
+
+	sub := squirrel.Select("id").From("media_file")
+	sub = sub.Where("id = ?", id)
+	// ok: go-sql-injection
+	ins := squirrel.Insert("playlist_tracks").Columns("id").Select(sub)
+	xfSqliRun(ins)
+
+	inner := squirrel.Select("id").From("media_file").Where(squirrel.Eq{"id": id})
+	oidSql, args, _ := inner.ToSql()
+	// ok: go-sql-injection
+	outer := squirrel.Select("x").From("y").Where("oid not in ("+oidSql+")", args...)
+	xfSqliRun(outer)
+}
+
+func xfSqliBuilderText(w http.ResponseWriter, r *http.Request) {
+	order := r.URL.Query().Get("sort")
+	// ruleid: go-sql-injection
+	q := squirrel.Select("x").From("y").OrderBy(order)
+	xfSqliRun(q)
+	// ruleid: go-sql-injection
+	sub := squirrel.Select("id").From("media_file").Where("id = " + order)
+	// ruleid: go-sql-injection
+	xfSqliRun(squirrel.Insert("t").Select(sub))
+}
+
+// The sort direction is checked against asc and desc in a helper before it
+// is appended (real case: a smart playlist's criteria).
+type xfSqliCriteria struct {
+	Sort, Order string
+}
+
+func (c xfSqliCriteria) orderBy() string {
+	mapped := "title"
+	if c.Order != "" {
+		if strings.EqualFold(c.Order, "asc") || strings.EqualFold(c.Order, "desc") {
+			mapped = mapped + " " + c.Order
+		}
+	}
+	return mapped
+}
+
+func (c xfSqliCriteria) rawOrderBy() string {
+	return c.Sort + " " + c.Order
+}
+
+func xfSqliSortDirection(w http.ResponseWriter, r *http.Request) {
+	c := xfSqliCriteria{Sort: r.URL.Query().Get("sort"), Order: r.URL.Query().Get("order")}
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM media_file ORDER BY " + c.orderBy())
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM media_file ORDER BY " + c.rawOrderBy())
+}
+
+// A helper that reads the pagination parameters for every handler.
+func xfSqliPaging(r *http.Request) (int, string, string) {
+	values := r.URL.Query()
+	return 0, values.Get("search"), values.Get("order")
+}
+
+func xfSqliPaged(w http.ResponseWriter, r *http.Request) {
+	_, _, order := xfSqliPaging(r)
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM t ORDER BY " + order)
+}
+
+// Named results returned by a bare return are not followed by the engine.
+func xfSqliPagingNamed(r *http.Request) (page int, search, order string) {
+	order = r.URL.Query().Get("order")
+	return
+}
+
+func xfSqliPagedNamed(w http.ResponseWriter, r *http.Request) {
+	_, _, order := xfSqliPagingNamed(r)
+	// todoruleid: go-sql-injection
+	db.Query("SELECT * FROM t ORDER BY " + order)
+}
+
+// A function that sends the request it was given works on an outgoing one.
+type xfSqliUpstream struct{ hc *http.Client }
+
+func (c *xfSqliUpstream) send(req *http.Request) (string, error) {
+	target := req.URL.String()
+	_, err := c.hc.Do(req)
+	// ok: go-sql-injection
+	db.Exec("INSERT INTO calls (url) VALUES ('" + target + "')")
+	return target, err
+}
+
+// An authorizer that completes an outgoing request: req is the request the
+// application is about to send (real case: a registry client).
+type xfSqliAuthorizer struct{}
+
+func (a *xfSqliAuthorizer) Modify(req *http.Request) error {
+	// ok: go-sql-injection
+	_, err := db.Exec("INSERT INTO upstream_calls (host) VALUES ('" + req.URL.Host + "')")
+	return err
+}
+
+// A store method that receives a filter struct: the clauses are constants
+// with placeholders, the limit is a number (real case: a note-taking
+// server's ListAttachments(ctx, find)).
+type xfSqliFind struct {
+	ID    *string
+	Name  *string
+	Limit *int
+}
+
+func xfSqliList(find *xfSqliFind) {
+	where, args := []string{"1 = 1"}, []any{}
+	if v := find.ID; v != nil {
+		where, args = append(where, "id = ?"), append(args, *v)
+	}
+	query := "SELECT * FROM attachment WHERE " + strings.Join(where, " AND ")
+	if find.Limit != nil {
+		query = fmt.Sprintf("%s LIMIT %d", query, *find.Limit)
+	}
+	// ok: go-sql-injection
+	db.Query(query, args...)
+}
+
+func xfSqliListByName(find *xfSqliFind) {
+	query := "SELECT * FROM attachment"
+	if find.Name != nil {
+		query = fmt.Sprintf("%s ORDER BY %s LIMIT %d", query, *find.Name, 10)
+	}
+	// ruleid: go-sql-injection
+	db.Query(query)
+}
+
+func xfSqliFindHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	xfSqliList(&xfSqliFind{ID: &id})
+	xfSqliListByName(&xfSqliFind{Name: &id})
 }

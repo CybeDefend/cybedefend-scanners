@@ -109,3 +109,92 @@ app.post("/pp8", (req, res) => {
   // ok: javascript-prototype-pollution
   cache[key] = value;
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-prototype-pollution
+  settings[v][v] = v;
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.body.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-prototype-pollution
+  settings[xfIdent(req.body.v)][xfIdent(req.body.v)] = xfIdent(req.body.v);
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-prototype-pollution
+  settings[xfConst(req.body.v)][xfConst(req.body.v)] = xfConst(req.body.v);
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-prototype-pollution
+  settings[safe][safe] = safe;
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.body.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-prototype-pollution
+    settings[v][v] = v;
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.body.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-prototype-pollution
+  settings[v][v] = v;
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.body.v, res);
+});
+
+function xfRead(req) {
+  return req.body.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-prototype-pollution
+  settings[xfRead(req)][xfRead(req)] = xfRead(req);
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.body.v).then((pv) => {
+    // ruleid: javascript-prototype-pollution
+    settings[pv][pv] = pv;
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-prototype-pollution
+    settings[pv][pv] = pv;
+  });
+});

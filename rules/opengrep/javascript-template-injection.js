@@ -100,3 +100,92 @@ app.post("/w3", (req, res) => {
   // ok: javascript-template-injection
   res.send(Handlebars.compile(TEMPLATES.welcome)({ name: req.body.name }));
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-template-injection
+  ejs.render(v, {});
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-template-injection
+  ejs.render(xfIdent(req.query.v), {});
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-template-injection
+  ejs.render(xfConst(req.query.v), {});
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-template-injection
+  ejs.render(safe, {});
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-template-injection
+    ejs.render(v, {});
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-template-injection
+  ejs.render(v, {});
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-template-injection
+  ejs.render(xfRead(req), {});
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-template-injection
+    ejs.render(pv, {});
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-template-injection
+    ejs.render(pv, {});
+  });
+});

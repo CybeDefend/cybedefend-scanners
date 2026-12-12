@@ -191,3 +191,177 @@ class FullyQualified_java_xpath_injection {
         String a = xp.evaluate("/Employees/Employee[@emplid=$id]", xml);
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class XpathInjectionFlowController {
+    private XpathInjectionFlowService service;
+    private XPath xpath; private org.w3c.dom.Document doc;
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        XpathInjectionFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody XpathInjectionFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        XpathInjectionFlowForm form = new XpathInjectionFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-xpath-injection
+        xpath.evaluate("//item[title='" + form.getValue() + "']", doc);
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-xpath-injection
+        xpath.evaluate("//item[title='" + built + "']", doc);
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-xpath-injection
+        xpath.evaluate("//item[title='" + fixed + "']", doc);
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        XpathInjectionFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-xpath-injection
+        xpath.evaluate("//item[title='" + record.getLabel() + "']", doc);
+    }
+}
+
+class XpathInjectionFlowService {
+    private XpathInjectionFlowDao dao;
+    private XpathInjectionFlowRepository repository;
+    private XPath xpath; private org.w3c.dom.Document doc;
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        XpathInjectionFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-xpath-injection
+        xpath.evaluate("//item[title='" + labelOf(record) + "']", doc);
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(XpathInjectionFlowRecord record) throws Exception {
+        // ok: java-xpath-injection
+        xpath.evaluate("//item[title='" + record.getLabel() + "']", doc);
+    }
+
+    private String labelOf(XpathInjectionFlowRecord record) {
+        return record.getLabel();
+    }
+
+    XpathInjectionFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-xpath-injection
+        xpath.evaluate("//item[title='" + key + "']", doc);
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-xpath-injection
+        xpath.evaluate("//item[title='" + key + "']", doc);
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(XpathInjectionFlowForm form) throws Exception {
+        // ruleid: java-xpath-injection
+        xpath.evaluate("//item[title='" + form.getValue() + "']", doc);
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-xpath-injection
+        xpath.evaluate("//item[title='" + String.valueOf(n) + "']", doc);
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-xpath-injection
+        xpath.evaluate("//item[title='" + v + "']", doc);
+    }
+}
+
+class XpathInjectionFlowDao {
+    private XPath xpath; private org.w3c.dom.Document doc;
+
+    void exec(String v) throws Exception {
+        // ruleid: java-xpath-injection
+        xpath.evaluate("//item[title='" + v + "']", doc);
+    }
+}
+
+interface XpathInjectionFlowRepository {
+    XpathInjectionFlowRecord findByKey(String key);
+}
+
+class XpathInjectionFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class XpathInjectionFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}

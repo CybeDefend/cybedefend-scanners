@@ -96,3 +96,54 @@ public class Adv5McpToolSsrfController : Controller
     // ruleid: csharp-mcp-tool-ssrf
     return await _http.GetStringAsync($"http://{host}/health"); }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+[McpServerToolType]
+public static class McpToolSsrfFlowTools
+{
+    // The tool argument is handed to another method of the class.
+    [McpServerTool, Description("Cross-method flow")]
+    public static string ViaMethod(string input)
+    {
+        return Inner(input);
+    }
+
+    private static string Inner(string value)
+    {
+        // ruleid: csharp-mcp-tool-ssrf
+        var body = httpClient.GetStringAsync(value).Result;
+        return "done";
+    }
+
+    // The tool argument is handed to another class.
+    [McpServerTool, Description("Cross-class flow")]
+    public static string ViaClass(string input)
+    {
+        return McpToolSsrfWorker.Run(input);
+    }
+
+    // A helper that returns a constant drops the tool argument.
+    [McpServerTool, Description("Constant helper")]
+    public static string ViaConstant(string input)
+    {
+        var constant = Constant(input);
+        // ok: csharp-mcp-tool-ssrf
+        var body = httpClient.GetStringAsync(constant).Result;
+        return "done";
+    }
+
+    private static string Constant(string s)
+    {
+        return "fixed";
+    }
+}
+
+public static class McpToolSsrfWorker
+{
+    public static string Run(string value)
+    {
+        // ruleid: csharp-mcp-tool-ssrf
+        var body = httpClient.GetStringAsync(value).Result;
+        return "done";
+    }
+}

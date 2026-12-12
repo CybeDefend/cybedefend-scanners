@@ -14,6 +14,7 @@ rules:
     mode: taint
     options:
       taint_interfile: true
+      taint_assume_safe_functions: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:
@@ -177,6 +178,59 @@ rules:
                   regex: ^(?!(self|request|args|kwargs)$)
               - focus-metavariable: $PARAM
     pattern-sanitizers:
+      # The name of a module that carried a request value into one of the
+      # pass-through calls listed under pattern-propagators is cleared at its
+      # next use, so that os.path.join(BASE, "fixed") stays clean after
+      # os.path.join(BASE, value).
+      - by-side-effect: true
+        pattern-either:
+          - patterns:
+              - pattern: os
+              - pattern-either:
+                  - pattern-inside: os.path.$PASSATTR
+                  - pattern-inside: os.fspath(...)
+                  - pattern-inside: os.fsdecode(...)
+                  - pattern-inside: os.fsencode(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: posixpath
+                  - pattern: ntpath
+                  - pattern: pathlib
+                  - pattern: urllib
+                  - pattern: simplejson
+                  - pattern: ujson
+                  - pattern: orjson
+                  - pattern: base64
+                  - pattern: binascii
+                  - pattern: codecs
+                  - pattern: zlib
+                  - pattern: gzip
+                  - pattern: bz2
+                  - pattern: lzma
+                  - pattern: shlex
+                  - pattern: textwrap
+                  - pattern: werkzeug
+                  - pattern: markupsafe
+                  - pattern: numpy
+                  - pattern: np
+                  - pattern: pandas
+                  - pattern: pd
+              - pattern-inside: $PASSMODULE.$PASSATTR
+      # The same for a function called by its bare name (str, Path, unquote):
+      # with fixed arguments its result is a constant.
+      - patterns:
+          - pattern-either:
+              - pattern: $PASSNAME("...")
+              - pattern: $PASSNAME("...", "...")
+              - pattern: $PASSNAME("...", "...", "...")
+              - patterns:
+                  - pattern: $PASSNAME($PASSNUMBER)
+                  - metavariable-regex:
+                      metavariable: $PASSNUMBER
+                      regex: ^-?\d+$
+          - metavariable-regex:
+              metavariable: $PASSNAME
+              regex: ^(?:str|repr|bytes|bytearray|format|list|tuple|dict|set|frozenset|sorted|reversed|iter|next|enumerate|zip|map|filter|getattr|deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode|Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)$
       - exact: true
         pattern-either:
           - pattern: int(...)
@@ -252,6 +306,40 @@ rules:
               metavariable: $CLEAN
               regex: (?i)^(.*\.)?\w*(sanitiz|clean_html|escape|bleach|strip_tags)\w*$
     pattern-propagators:
+      # taint_assume_safe_functions: a function of the application is followed
+      # through its body, and a call the analysis cannot resolve returns no
+      # request data. The calls below pass the request value on.
+      # A method of the value itself (strip, get, decode...).
+      - patterns:
+          - pattern: $PASSFN(...)
+          - metavariable-pattern:
+              metavariable: $PASSFN
+              pattern: $PASSOBJ.$PASSMETHOD
+          # request.args.get(...) and the like are sources already; marking
+          # them here would taint the whole request (or self) object.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+        from: $PASSOBJ
+        to: $PASSFN
+      # A builtin, a standard-library function or a library constructor that
+      # returns its argument in another form (a class of the application is
+      # followed through its own __init__), and a string built from the value
+      # (format, join, replace). The engine marks the result of a call it
+      # cannot resolve through the name of the function.
+      - patterns:
+          - pattern-either:
+              - pattern: $PASSFN(..., $PASSARG, ...)
+              - pattern: $PASSFN(..., $PASSKEY=$PASSARG, ...)
+              - pattern: $PASSFN(..., **$PASSARG, ...)
+              - pattern: $PASSFN(..., *$PASSARG, ...)
+              - pattern: $PASSFN($PASSITEM for $PASSLOOP in $PASSARG)
+              - pattern: $PASSFN($PASSITEM for $PASSLOOP in $PASSARG if $PASSCOND)
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?:(?:str|repr|bytes|bytearray|format|list|tuple|dict|set|frozenset|sorted|reversed|iter|next|enumerate|zip|map|filter|getattr|deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode|Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|(?:os\.path|posixpath|ntpath|path|pathlib|urllib|urllib2|urllib\.parse|urllib\.request|parse|urlparse|json|simplejson|ujson|orjson|rapidjson|yaml|base64|binascii|codecs|zlib|gzip|bz2|lzma|re|regex|shlex|html|ast|copy|six|textwrap|unicodedata|encoding|jwt|jose\.jwt|msgpack|toml|django\.utils\.\w+|werkzeug\.\w+|markupsafe)\.(?:deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode)|[\w.]+\.(?:Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|[\s\S]*\.(?:format|format_map|join|replace))$
+        from: $PASSARG
+        to: $PASSFN
       # A list keeps the taint of the values added to it.
       - patterns:
           - pattern: $LIST.$ADD(..., $ITEM)

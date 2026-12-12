@@ -105,6 +105,33 @@ rules:
       taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
+    pattern-propagators:
+      # An accessor of a request object (form.getName()). When the class is in
+      # the project the analysis reads the accessor's body, where a field read
+      # without "this." is not tied to the object, and the value is lost. The
+      # accessor result is tied back to the object, for an object received as
+      # a parameter, a loop variable or the result of another accessor. An object
+      # built in the method is left to the engine, which tracks each field
+      # set on it.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: $PFROM.$PGET()
+              - pattern: $PFROM.$PGA().$PGET()
+              - pattern: $PFROM.$PGA().$PGB().$PGET()
+          - pattern-either:
+              - pattern-inside: |
+                  $PRET $PMETH(..., $PTYPE $PFROM, ...) { ... }
+              - pattern-inside: |
+                  for ($PTYPE $PFROM : $PCOLL) ...
+              - pattern-inside: |
+                  $PTYPE $PFROM = $PSRC.$PGX();
+                  ...
+          - metavariable-regex:
+              metavariable: $PGET
+              regex: ^(get|is)[A-Z]\w*$
+        from: $PFROM
+        to: $PTO
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -137,6 +164,9 @@ rules:
                   - pattern-not-inside: |
                       $Y = new Yaml(new SafeConstructor(...));
                       ...
+                  # The safe loader built in the call itself.
+                  - pattern-not: new $YAMLCLASS(new SafeConstructor(...), ...).$LOAD(...)
+                  - pattern-not: new $YAMLCLASS(new org.yaml.snakeyaml.constructor.SafeConstructor(...), ...).$LOAD(...)
           - focus-metavariable: $IN
     metadata:
       cwe:

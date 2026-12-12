@@ -56,3 +56,33 @@ class WebTools {
         return URL(url).readText()
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+fun Server.registerMcpToolSsrfFlowTools() {
+    addTool(name = "flow", description = "Cross-function flow") { request ->
+        val input = request.arguments?.get("input")?.jsonPrimitive?.content ?: ""
+        // The tool argument is handed to a top-level function and to another class.
+        mcpToolSsrfInner(input)
+        McpToolSsrfFlowWorker.run(input)
+        val constant = mcpToolSsrfConstant(input)
+        // ok: kotlin-mcp-tool-ssrf
+        URL(constant).readText()
+        CallToolResult(content = listOf(TextContent("done")))
+    }
+}
+
+fun mcpToolSsrfInner(value: String) {
+    // ruleid: kotlin-mcp-tool-ssrf
+    URL(value).readText()
+}
+
+fun mcpToolSsrfConstant(s: String): String {
+    return "fixed"
+}
+
+object McpToolSsrfFlowWorker {
+    fun run(value: String) {
+        // ruleid: kotlin-mcp-tool-ssrf
+        URL(value).readText()
+    }
+}

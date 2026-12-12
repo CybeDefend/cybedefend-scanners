@@ -99,3 +99,128 @@ public class Adv5CsvFormulaInjectionController : Controller
     // ok: csharp-csv-formula-injection
     csv.WriteField(CsvSafe.EscapeFormula(note)); return Ok(); }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class CsvFormulaInjectionFlowController : Controller
+    {
+        private readonly ICsvFormulaInjectionService _csvFormulaInjectionService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-csv-formula-injection
+            csv.WriteField(value);
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _csvFormulaInjectionService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _csvFormulaInjectionService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-csv-formula-injection
+            csv.WriteField(same);
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-csv-formula-injection
+            csv.WriteField(constant);
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-csv-formula-injection
+            csv.WriteField(number);
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _csvFormulaInjectionService.FindRecord(input);
+            // ok: csharp-csv-formula-injection
+            csv.WriteField(record.Name);
+            return Ok();
+        }
+    }
+
+    public interface ICsvFormulaInjectionService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class CsvFormulaInjectionService : ICsvFormulaInjectionService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-csv-formula-injection
+            csv.WriteField(value);
+        }
+
+        public void Forward(string value)
+        {
+            CsvFormulaInjectionHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-csv-formula-injection
+            csv.WriteField(key);
+            return new Record();
+        }
+    }
+
+    public static class CsvFormulaInjectionHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-csv-formula-injection
+            csv.WriteField(value);
+        }
+    }
+}

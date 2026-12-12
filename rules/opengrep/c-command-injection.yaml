@@ -172,6 +172,15 @@ rules:
               metavariable: $CHECK
               regex: (?i)^\w*(valid|allowed|allowlist|whitelist|is_safe|safe_name|sanitiz|escape|quote)\w*$
           - focus-metavariable: $VAL
+      # A test of the value against a fixed set of characters (the shell
+      # metacharacters, or the characters a name may hold).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strpbrk($VAL, "...")
+              - pattern: strspn($VAL, "...")
+              - pattern: strcspn($VAL, "...")
+          - focus-metavariable: $VAL
       - patterns:
           - pattern: $ESC(...)
           - pattern-not-inside: $ESC(...);

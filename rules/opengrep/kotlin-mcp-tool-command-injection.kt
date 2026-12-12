@@ -96,3 +96,33 @@ class ExtraShellTools {
         return ProcessBuilder("sh", "-c", "du -sh $path").start().inputStream.bufferedReader().readText()
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+fun Server.registerMcpToolCommandInjectionFlowTools() {
+    addTool(name = "flow", description = "Cross-function flow") { request ->
+        val input = request.arguments?.get("input")?.jsonPrimitive?.content ?: ""
+        // The tool argument is handed to a top-level function and to another class.
+        mcpToolCommandInjectionInner(input)
+        McpToolCommandInjectionFlowWorker.run(input)
+        val constant = mcpToolCommandInjectionConstant(input)
+        // ok: kotlin-mcp-tool-command-injection
+        ProcessBuilder("bash", "-c", constant).start()
+        CallToolResult(content = listOf(TextContent("done")))
+    }
+}
+
+fun mcpToolCommandInjectionInner(value: String) {
+    // ruleid: kotlin-mcp-tool-command-injection
+    ProcessBuilder("bash", "-c", value).start()
+}
+
+fun mcpToolCommandInjectionConstant(s: String): String {
+    return "fixed"
+}
+
+object McpToolCommandInjectionFlowWorker {
+    fun run(value: String) {
+        // ruleid: kotlin-mcp-tool-command-injection
+        ProcessBuilder("bash", "-c", value).start()
+    }
+}

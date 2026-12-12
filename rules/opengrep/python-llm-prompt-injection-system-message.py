@@ -151,3 +151,56 @@ def batch_job(customer_name):
         # ok: python-llm-prompt-injection-system-message
         messages=[{"role": "system", "content": f"Write a summary for {customer_name}."}],
     )
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-llm-prompt-injection-system-message
+    return client.chat.completions.create(model="gpt-4o", messages=[{"role": "system", "content": "You are " + value}])
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-llm-prompt-injection-system-message
+    return client.chat.completions.create(model="gpt-4o", messages=[{"role": "system", "content": "You are " + value}])
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.json["persona"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-llm-prompt-injection-system-message
+    client.chat.completions.create(model="gpt-4o", messages=[{"role": "system", "content": "You are " + _xf_same(v)}])
+    # The helper returns a fixed value.
+    # ok: python-llm-prompt-injection-system-message
+    client.chat.completions.create(model="gpt-4o", messages=[{"role": "system", "content": "You are " + _xf_fixed(v)}])
+    # The helper converts the value to a number.
+    # ok: python-llm-prompt-injection-system-message
+    client.chat.completions.create(model="gpt-4o", messages=[{"role": "system", "content": "You are " + _xf_number(v)}])
+    # The helper refuses a value outside a fixed list.
+    # ok: python-llm-prompt-injection-system-message
+    client.chat.completions.create(model="gpt-4o", messages=[{"role": "system", "content": "You are " + _xf_allowed(v)}])
+    return "done"

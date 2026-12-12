@@ -226,3 +226,210 @@ func r5HTTPCache(s *Server, w http.ResponseWriter, r *http.Request) {
 	entry := s.httpCache.Get(r.URL.String())
 	_ = entry
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfSsrfAllowed = []string{"a", "b"}
+
+const xfSsrfPublicHost = "www.example.com"
+
+func xfSsrfSink(v string, w http.ResponseWriter) {
+	// ruleid: go-ssrf
+	http.Get(v)
+}
+
+func xfSsrfHandlerA(w http.ResponseWriter, r *http.Request) {
+	xfSsrfSink(r.URL.Query().Get("v"), w)
+}
+
+func xfSsrfIdent(v string) string { return v }
+
+func xfSsrfConst(v string) string { return "fixed" }
+
+func xfSsrfHandlerB(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-ssrf
+	http.Get(xfSsrfIdent(r.URL.Query().Get("v")))
+}
+
+func xfSsrfHandlerC(w http.ResponseWriter, r *http.Request) {
+	// ok: go-ssrf
+	http.Get(xfSsrfConst(r.URL.Query().Get("v")))
+}
+
+func xfSsrfClean(v string, w http.ResponseWriter) {
+	if !slices.Contains(xfSsrfAllowed, v) {
+		return
+	}
+	// ok: go-ssrf
+	http.Get(v)
+}
+
+func xfSsrfHandlerD(w http.ResponseWriter, r *http.Request) {
+	xfSsrfClean(r.URL.Query().Get("v"), w)
+}
+
+type xfSsrfService struct{}
+
+func (s *xfSsrfService) Run(v string, w http.ResponseWriter) {
+	// ruleid: go-ssrf
+	http.Get(v)
+}
+
+func (s *xfSsrfService) Build(v string) string { return "x" + v }
+
+type xfSsrfRunner interface {
+	Do(v string, w http.ResponseWriter)
+}
+
+type xfSsrfImpl struct{}
+
+func (xfSsrfImpl) Do(v string, w http.ResponseWriter) {
+	// ruleid: go-ssrf
+	http.Get(v)
+}
+
+type xfSsrfAPI struct {
+	svc    *xfSsrfService
+	runner xfSsrfRunner
+	store  xfSsrfStore
+}
+
+func (a *xfSsrfAPI) handleE(w http.ResponseWriter, r *http.Request) {
+	a.svc.Run(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfSsrfAPI) handleH(w http.ResponseWriter, r *http.Request) {
+	a.runner.Do(r.URL.Query().Get("v"), w)
+}
+
+func xfSsrfInner(v string, w http.ResponseWriter) {
+	// ruleid: go-ssrf
+	http.Get(v)
+}
+
+func xfSsrfOuter(v string, w http.ResponseWriter) { xfSsrfInner(v, w) }
+
+func xfSsrfHandlerF(w http.ResponseWriter, r *http.Request) {
+	xfSsrfOuter(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfSsrfAPI) handleI(w http.ResponseWriter, r *http.Request) {
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(r.URL.Query().Get("v"))
+	if err != nil {
+		return
+	}
+	// ok: go-ssrf
+	http.Get(row.Name)
+}
+
+func (a *xfSsrfAPI) handleJ(w http.ResponseWriter, r *http.Request) {
+	built := a.svc.Build(r.URL.Query().Get("v"))
+	// ruleid: go-ssrf
+	http.Get(built)
+}
+
+// A helper that reads the request for the handlers.
+func xfSsrfParam(r *http.Request) string { return r.URL.Query().Get("v") }
+
+func (a *xfSsrfAPI) param(r *http.Request) (string, error) { return r.URL.Query().Get("v"), nil }
+
+func xfSsrfHandlerG(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-ssrf
+	http.Get(xfSsrfParam(r))
+}
+
+func (a *xfSsrfAPI) handleK(w http.ResponseWriter, r *http.Request) {
+	v, _ := a.param(r)
+	// ruleid: go-ssrf
+	http.Get(v)
+}
+
+// A function that returns an *http.Response works on an outgoing request.
+func xfSsrfForward(r *http.Request) (*http.Response, error) {
+	// ok: go-ssrf
+	http.Get(r.URL.Query().Get("v"))
+	return nil, nil
+}
+
+// A record loaded from the database by a key of the request holds what the
+// application stored, not the key (real case: an identity server's
+// GetApplication(id) followed by the application's configured table or URL).
+type xfSsrfApp struct {
+	Owner, Name, Target string
+}
+
+type xfSsrfEngine struct{}
+
+func (e *xfSsrfEngine) Get(rec interface{}) (bool, error) { return true, nil }
+
+var xfSsrfOrmer = &xfSsrfEngine{}
+
+func xfSsrfGetApp(owner, name string) (*xfSsrfApp, error) {
+	app := xfSsrfApp{Owner: owner, Name: name}
+	if _, err := xfSsrfOrmer.Get(&app); err != nil {
+		return nil, err
+	}
+	return &app, nil
+}
+
+func xfSsrfLoadedRecord(w http.ResponseWriter, r *http.Request) {
+	app, _ := xfSsrfGetApp("org", r.URL.Query().Get("id"))
+	// ok: go-ssrf
+	http.Get(app.Target)
+}
+
+func xfSsrfBuiltRecord(w http.ResponseWriter, r *http.Request) {
+	app := xfSsrfApp{Target: r.URL.Query().Get("t")}
+	// ruleid: go-ssrf
+	http.Get(app.Target)
+}
+
+// The request context an application wraps around the request (macaron,
+// flamego, a Git forge's *context.Context).
+func xfSsrfAppContext(c *context.Context) {
+	// ruleid: go-ssrf
+	http.Get(c.Query("ref"))
+	// ruleid: go-ssrf
+	http.Get(c.Params(":name"))
+	// ruleid: go-ssrf
+	http.Get(c.Req.URL.Query().Get("x"))
+	// What the middleware loaded for the route is not the request value.
+	// ok: go-ssrf
+	http.Get(c.Repo.Name)
+}
+
+// The standard library's context carries no request value.
+func xfSsrfStdContext(ctx context.Context, name string) {
+	// ok: go-ssrf
+	http.Get(name)
+}
+
+// The hash an authentication helper computes over the body, and a timeout
+// read from a parameter, carry no text of the request (real case: an object
+// store's signature check and its network performance test).
+func xfSsrfBodySum(r *http.Request) string {
+	payload, _ := io.ReadAll(r.Body)
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
+}
+
+func xfSsrfSigned(w http.ResponseWriter, r *http.Request) {
+	sum := xfSsrfBodySum(r)
+	// ok: go-ssrf
+	http.Get(upstreamURL + "?sum=" + sum)
+	_ = sum
+	// ok: go-ssrf
+	http.Get(sum)
+}
+
+func xfSsrfPerf(w http.ResponseWriter, r *http.Request) {
+	duration, _ := time.ParseDuration(r.Form.Get("duration"))
+	ctx, cancel := context.WithTimeout(r.Context(), duration)
+	defer cancel()
+	target := xfSsrfPeer(ctx)
+	// ok: go-ssrf
+	http.NewRequestWithContext(ctx, http.MethodPost, target, nil)
+}
+
+func xfSsrfPeer(ctx context.Context) string { return peers.Lookup(ctx) }

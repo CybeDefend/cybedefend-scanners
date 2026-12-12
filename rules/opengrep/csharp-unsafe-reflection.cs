@@ -156,3 +156,128 @@ public class LegacyPluginHandler
     var handle = Activator.CreateInstance(null, "Samples.Plugins.Default");
   }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class UnsafeReflectionFlowController : Controller
+    {
+        private readonly IUnsafeReflectionService _unsafeReflectionService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-unsafe-reflection
+            var type = Type.GetType("MyApp.Exporters." + value + "Exporter");
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _unsafeReflectionService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _unsafeReflectionService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-unsafe-reflection
+            var type = Type.GetType("MyApp.Exporters." + same + "Exporter");
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-unsafe-reflection
+            var type = Type.GetType("MyApp.Exporters." + constant + "Exporter");
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-unsafe-reflection
+            var type = Type.GetType("MyApp.Exporters." + number + "Exporter");
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _unsafeReflectionService.FindRecord(input);
+            // ok: csharp-unsafe-reflection
+            var type = Type.GetType("MyApp.Exporters." + record.Name + "Exporter");
+            return Ok();
+        }
+    }
+
+    public interface IUnsafeReflectionService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class UnsafeReflectionService : IUnsafeReflectionService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-unsafe-reflection
+            var type = Type.GetType("MyApp.Exporters." + value + "Exporter");
+        }
+
+        public void Forward(string value)
+        {
+            UnsafeReflectionHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-unsafe-reflection
+            var type = Type.GetType("MyApp.Exporters." + key + "Exporter");
+            return new Record();
+        }
+    }
+
+    public static class UnsafeReflectionHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-unsafe-reflection
+            var type = Type.GetType("MyApp.Exporters." + value + "Exporter");
+        }
+    }
+}

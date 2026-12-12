@@ -74,3 +74,39 @@ def status_only(url):
 
 def cache_blob(code):
     return b""
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-untrusted-model-deserialization
+    return joblib.load(value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-untrusted-model-deserialization
+    return joblib.load(value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "models/local.joblib"
+
+
+def xf_caller(repo_id):
+    v = hf_hub_download(repo_id=repo_id, filename="model.joblib")
+    _xf_sink(v)
+    _xf_sink_fixed_callers("models/local.joblib")
+    # The helper returns its argument.
+    # ruleid: python-untrusted-model-deserialization
+    joblib.load(_xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-untrusted-model-deserialization
+    joblib.load(_xf_fixed(v))
+    return "done"

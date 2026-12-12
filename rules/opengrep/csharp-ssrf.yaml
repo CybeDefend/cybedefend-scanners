@@ -29,7 +29,9 @@ rules:
                       class $CLS : $BASE, $I, $J { ... }
               - metavariable-regex:
                   metavariable: $BASE
-                  regex: ^\w*(Controller|ControllerBase|ApiController|PageModel)$
+                  # Not an interface (IInstallController): a class that only
+                  # implements one is a service, not an MVC controller.
+                  regex: ^(?!I[A-Z])\w*(Controller|ControllerBase|ApiController|PageModel)$
               - pattern-inside: |
                   public $R $M(..., $T $P, ...) { ... }
               - pattern-not-inside: |
@@ -38,7 +40,7 @@ rules:
                   public static $R $M(...) { ... }
               - metavariable-regex:
                   metavariable: $T
-                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form|Enumerable<|List<|Collection<|ReadOnlyList<|ReadOnlyCollection<|Dictionary<|ReadOnlyDictionary<|Set<|AsyncEnumerable<)[A-Z]\w*(<.*>)?)$)'
               - focus-metavariable: $P
           - patterns:
               - pattern-either:
@@ -55,7 +57,7 @@ rules:
                   regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
               - metavariable-regex:
                   metavariable: $T
-                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form|Enumerable<|List<|Collection<|ReadOnlyList<|ReadOnlyCollection<|Dictionary<|ReadOnlyDictionary<|Set<|AsyncEnumerable<)[A-Z]\w*(<.*>)?)$)'
               - focus-metavariable: $P
           - patterns:
               - pattern-either:
@@ -97,11 +99,25 @@ rules:
                   regex: ^(FromQuery|FromRoute|FromBody|FromForm|FromHeader)$
               - metavariable-regex:
                   metavariable: $T
-                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form|Enumerable<|List<|Collection<|ReadOnlyList<|ReadOnlyCollection<|Dictionary<|ReadOnlyDictionary<|Set<|AsyncEnumerable<)[A-Z]\w*(<.*>)?)$)'
               - focus-metavariable: $P
           - patterns:
               - pattern-inside: |
                   $R $M(..., [HttpTrigger(...)] $RT $REQ, ..., string $P, ...) { ... }
+              - focus-metavariable: $P
+          # Classic ASMX web services (.asmx): every parameter of a [WebMethod]
+          # is read from the SOAP or HTTP request.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      [WebMethod]
+                      $R $M(..., $T $P, ...) { ... }
+                  - pattern-inside: |
+                      [WebMethod(...)]
+                      $R $M(..., $T $P, ...) { ... }
+              - metavariable-regex:
+                  metavariable: $T
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form|Enumerable<|List<|Collection<|ReadOnlyList<|ReadOnlyCollection<|Dictionary<|ReadOnlyDictionary<|Set<|AsyncEnumerable<)[A-Z]\w*(<.*>)?)$)'
               - focus-metavariable: $P
           - patterns:
               - pattern-either:
@@ -138,7 +154,7 @@ rules:
                   regex: ^(BindProperty|FromQuery|FromRoute|FromForm|FromHeader|SupplyParameterFromQuery|SupplyParameterFromForm)$
               - metavariable-regex:
                   metavariable: $PT
-                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form)[A-Z]\w*(<.*>)?)$)'
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form|Enumerable<|List<|Collection<|ReadOnlyList<|ReadOnlyCollection<|Dictionary<|ReadOnlyDictionary<|Set<|AsyncEnumerable<)[A-Z]\w*(<.*>)?)$)'
               - pattern-either:
                   - pattern: $PROP
                   - pattern: this.$PROP
@@ -150,8 +166,30 @@ rules:
         from: $FROM
         to: $SB
     pattern-sanitizers:
+      # The application's own validator returns the value once it is
+      # checked: identifier = ValidateIdentifier(identifier). A validator
+      # called as a statement returns nothing, and the flow into it is kept.
+      - patterns:
+          - pattern-either:
+              - pattern: $VALFN(...)
+              - pattern: $VALOBJ.$VALFN(...)
+          - pattern-either:
+              - pattern-inside: $VALLHS = $VALCALL
+              - pattern-inside: $VALT $VALLHS = $VALCALL;
+              - pattern-inside: return $VALCALL;
+          - metavariable-regex:
+              metavariable: $VALFN
+              regex: ^(Validate|Validated|Sanitize|Sanitise|EnsureValid|EnsureSafe)\w*$
       - pattern-either:
           - pattern: int.Parse(...)
+          # A digest holds no character chosen by the caller.
+          - patterns:
+              - pattern-either:
+                  - pattern: $HX.$HASHFN(...)
+                  - pattern: $HASHFN(...)
+              - metavariable-regex:
+                  metavariable: $HASHFN
+                  regex: (?i)^(compute|get|to)?(md5|sha1|sha256|sha384|sha512|hash)(hash|data|string|hex)?$
           - pattern: long.Parse(...)
           - pattern: short.Parse(...)
           - pattern: decimal.Parse(...)
@@ -174,7 +212,35 @@ rules:
       # A record looked up by key, or read through an EF context, is stored
       # data: not the request value that selected it.
       - patterns:
-          - pattern: $OBJ.$LOOKUPBY(...)
+          - pattern-either:
+              - pattern-inside: |
+                  var $LOOKEDUP = $OBJ.$LOOKUPBY(...);
+                  ...
+              - pattern-inside: |
+                  var $LOOKEDUP = await $OBJ.$LOOKUPBY(...);
+                  ...
+              - pattern-inside: |
+                  $LKTYPE $LOOKEDUP = $OBJ.$LOOKUPBY(...);
+                  ...
+              - pattern-inside: |
+                  $LKTYPE $LOOKEDUP = await $OBJ.$LOOKUPBY(...);
+                  ...
+              - pattern-inside: |
+                  $LOOKEDUP = $OBJ.$LOOKUPBY(...);
+                  ...
+              - pattern-inside: |
+                  $LOOKEDUP = await $OBJ.$LOOKUPBY(...);
+                  ...
+          - metavariable-regex:
+              metavariable: $LOOKUPBY
+              regex: ^(Get|Find|Fetch|Load|Lookup|Retrieve|Read)\w*By[A-Z]\w*$
+          - pattern: $LOOKEDUP
+        by-side-effect: true
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $OBJ.$LOOKUPBY(...).$LKFIELD
+              - pattern: (await $OBJ.$LOOKUPBY(...)).$LKFIELD
           - metavariable-regex:
               metavariable: $LOOKUPBY
               regex: ^(Get|Find|Fetch|Load|Lookup|Retrieve|Read)\w*By[A-Z]\w*$
@@ -227,15 +293,77 @@ rules:
               regex: (?i)^(?!.*(block|deny|denied|black|forbid|banned|disallow|invalid|reserved|bad|unsafe|danger))[\w.]+$
           - pattern: $X
       - patterns:
-          - pattern: $LOOKUP(...)
+          - pattern-either:
+              - pattern-inside: |
+                  var $LOOKEDUP = $LOOKUP(...);
+                  ...
+              - pattern-inside: |
+                  var $LOOKEDUP = await $LOOKUP(...);
+                  ...
+              - pattern-inside: |
+                  $LKTYPE $LOOKEDUP = $LOOKUP(...);
+                  ...
+              - pattern-inside: |
+                  $LKTYPE $LOOKEDUP = await $LOOKUP(...);
+                  ...
+              - pattern-inside: |
+                  $LOOKEDUP = $LOOKUP(...);
+                  ...
+              - pattern-inside: |
+                  $LOOKEDUP = await $LOOKUP(...);
+                  ...
           - metavariable-regex:
               metavariable: $LOOKUP
-              regex: ^(?!\w*(Request|Read|Form|Body|Query|Header|Cookie|Combine|Format|Concat|Join|Replace|Trim|Substring|String|Lower|Upper|Encode|Decode|Escape|Normalize|DisplayUrl|EncodedUrl|Sql|Command))(Get|Find|Load|Resolve|Lookup|Fetch|Process|Handle|Build|Compute|Prepare)\w*$
+              regex: ^(?!\w*(Request|Read|Form|Body|Query|Header|Cookie|Combine|Format|Concat|Join|Replace|Trim|Substring|String|Lower|Upper|Encode|Decode|Escape|Normalize|DisplayUrl|EncodedUrl|Sql|Command|Url|Uri|Endpoint|Address|Host|Link))(Get|Find|Load|Resolve|Lookup|Fetch|Process|Handle|Build|Compute|Prepare)\w*$
+          - pattern: $LOOKEDUP
+        by-side-effect: true
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $LOOKUP(...).$LKFIELD
+              - pattern: (await $LOOKUP(...)).$LKFIELD
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(?!\w*(Request|Read|Form|Body|Query|Header|Cookie|Combine|Format|Concat|Join|Replace|Trim|Substring|String|Lower|Upper|Encode|Decode|Escape|Normalize|DisplayUrl|EncodedUrl|Sql|Command|Url|Uri|Endpoint|Address|Host|Link))(Get|Find|Load|Resolve|Lookup|Fetch|Process|Handle|Build|Compute|Prepare)\w*$
       - patterns:
-          - pattern: $SVC.$SVCMETHOD(...)
+          - pattern-either:
+              - pattern-inside: |
+                  var $LOOKEDUP = $SVC.$SVCMETHOD(...);
+                  ...
+              - pattern-inside: |
+                  var $LOOKEDUP = await $SVC.$SVCMETHOD(...);
+                  ...
+              - pattern-inside: |
+                  $LKTYPE $LOOKEDUP = $SVC.$SVCMETHOD(...);
+                  ...
+              - pattern-inside: |
+                  $LKTYPE $LOOKEDUP = await $SVC.$SVCMETHOD(...);
+                  ...
+              - pattern-inside: |
+                  $LOOKEDUP = $SVC.$SVCMETHOD(...);
+                  ...
+              - pattern-inside: |
+                  $LOOKEDUP = await $SVC.$SVCMETHOD(...);
+                  ...
           - metavariable-regex:
               metavariable: $SVC
-              regex: (?i)^(this\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext)$
+              regex: (?i)^(this\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext|controller\.instance)(\.(instance|current|default))?$
+          - metavariable-regex:
+              metavariable: $SVCMETHOD
+              regex: ^(?!(Build|Format|Compose|Combine|Concat|Join|Normalize|Trim|Decode|Replace|Render|Append|Prepare|Generate|Make|Convert|To[A-Z])\w*$)\w+$
+          - pattern: $LOOKEDUP
+        by-side-effect: true
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $SVC.$SVCMETHOD(...).$LKFIELD
+              - pattern: (await $SVC.$SVCMETHOD(...)).$LKFIELD
+          - metavariable-regex:
+              metavariable: $SVC
+              regex: (?i)^(this\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext|controller\.instance)(\.(instance|current|default))?$
+          - metavariable-regex:
+              metavariable: $SVCMETHOD
+              regex: ^(?!(Build|Format|Compose|Combine|Concat|Join|Normalize|Trim|Decode|Replace|Render|Append|Prepare|Generate|Make|Convert|To[A-Z])\w*$)\w+$
       - patterns:
           - pattern: $A + $B
           - metavariable-regex:
@@ -305,6 +433,7 @@ rules:
                       metavariable: $M
                       regex: ^(GetAsync|GetStringAsync|GetStreamAsync|GetByteArrayAsync|PostAsync|PutAsync|PatchAsync|DeleteAsync|GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync|PatchAsJsonAsync|DeleteFromJsonAsync)$
               - pattern: new HttpRequestMessage($METHOD, $U)
+              - pattern: 'new HttpRequestMessage($METHOD, $U) { ... }'
               - pattern: new HttpRequestMessage { ..., RequestUri = $U, ... }
               - pattern: new HttpRequestMessage(...) { ..., RequestUri = $U, ... }
               - pattern: $CLIENT.BaseAddress = $U
@@ -314,9 +443,27 @@ rules:
               - pattern: WebRequest.CreateHttp($U)
               - pattern: HttpWebRequest.Create($U)
               - pattern: new RestClient($U, ...)
+              - pattern: 'new RestClient($U, ...) { ... }'
               - pattern: new TcpClient($U, ...)
+              - pattern: 'new TcpClient($U, ...) { ... }'
+              # Flurl: the request is sent by an extension method called on
+              # the URL string itself ("https://..." + x).GetJsonAsync().
+              - patterns:
+                  - pattern-inside: |
+                      using Flurl.Http;
+                      ...
+                  - pattern-either:
+                      - pattern: $U.$FLURL(...)
+                      - pattern: $U.$FLURL<$T>(...)
+                  - metavariable-regex:
+                      metavariable: $FLURL
+                      regex: ^(GetAsync|GetJsonAsync|GetJsonListAsync|GetStringAsync|GetStreamAsync|GetBytesAsync|PostAsync|PostJsonAsync|PostStringAsync|PostUrlEncodedAsync|PostMultipartAsync|PutAsync|PutJsonAsync|PutStringAsync|PatchAsync|PatchJsonAsync|PatchStringAsync|DeleteAsync|HeadAsync|OptionsAsync|SendAsync|SendJsonAsync|SendStringAsync|DownloadFileAsync|WithHeader|WithHeaders|WithBasicAuth|WithOAuthBearerToken|WithTimeout|WithCookie|WithCookies|WithClient|AllowAnyHttpStatus|AllowHttpStatus|WithAutoRedirect|ConfigureRequest|WithSettings)$
               - patterns:
                   - pattern: $WC.$M($U, ...)
+                  # File.OpenRead and ZipFile.OpenRead open a local file.
+                  - metavariable-regex:
+                      metavariable: $WC
+                      regex: ^(?!(System\.IO\.(Compression\.)?)?\w*File$)
                   - metavariable-regex:
                       metavariable: $M
                       regex: ^(DownloadString|DownloadStringTaskAsync|DownloadData|DownloadDataTaskAsync|DownloadFile|DownloadFileTaskAsync|OpenRead|OpenReadTaskAsync|UploadString|UploadStringTaskAsync|UploadData|UploadValues)$

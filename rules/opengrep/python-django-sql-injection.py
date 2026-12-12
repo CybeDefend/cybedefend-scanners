@@ -94,3 +94,55 @@ def more_raw(request):
     # ok: python-django-sql-injection
     filtered = User.objects.filter(name=term)
     return JsonResponse({"n": len(list(bound)) + len(list(spliced)) + len(list(sliced)) + filtered.count()})
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-django-sql-injection
+    return User.objects.raw("SELECT * FROM app_user WHERE name = '%s'" % value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-django-sql-injection
+    return User.objects.raw("SELECT * FROM app_user WHERE name = '%s'" % value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+def xf_caller(request):
+    v = request.GET["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-django-sql-injection
+    User.objects.raw("SELECT * FROM app_user WHERE name = '%s'" % _xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-django-sql-injection
+    User.objects.raw("SELECT * FROM app_user WHERE name = '%s'" % _xf_fixed(v))
+    # The helper converts the value to a number.
+    # ok: python-django-sql-injection
+    User.objects.raw("SELECT * FROM app_user WHERE name = '%s'" % _xf_number(v))
+    # The helper refuses a value outside a fixed list.
+    # ok: python-django-sql-injection
+    User.objects.raw("SELECT * FROM app_user WHERE name = '%s'" % _xf_allowed(v))
+    return "done"

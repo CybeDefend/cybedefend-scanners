@@ -25,8 +25,11 @@ rules:
               - pattern: $ALG.CreateEncryptor($K, $IV)
               - pattern: $ALG.CreateDecryptor($K, $IV)
               - pattern: new AesGcm($K, ...)
+              - pattern: 'new AesGcm($K, ...) { ... }'
               - pattern: new AesCcm($K)
+              - pattern: 'new AesCcm($K) { ... }'
               - pattern: new ChaCha20Poly1305($K)
+              - pattern: 'new ChaCha20Poly1305($K) { ... }'
           - metavariable-regex:
               metavariable: $K
               regex: ^(System\.Text\.)?Encoding\.\w+\.GetBytes\(@?"[^"]+"\)$|^Convert\.From(Base64|Hex)String\("[^"]+"\)$|^new byte\[\d*\]\s*\{[^}]+\}$|^"[^"]+"u8\.ToArray\(\)$
@@ -70,6 +73,7 @@ rules:
               - pattern: $ALG.CreateEncryptor($KEY, $IV)
               - pattern: $ALG.CreateDecryptor($KEY, $IV)
               - pattern: new AesGcm($KEY, ...)
+              - pattern: 'new AesGcm($KEY, ...) { ... }'
     paths:
       exclude:
         - "**/*Test/**"

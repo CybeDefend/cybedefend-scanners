@@ -113,6 +113,7 @@ rules:
                       metavariable: $M
                       regex: ^(GetAsync|GetStringAsync|GetStreamAsync|GetByteArrayAsync|PostAsync|PutAsync|PatchAsync|DeleteAsync|GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync|DeleteFromJsonAsync)$
               - pattern: new HttpRequestMessage($METHOD, $U)
+              - pattern: 'new HttpRequestMessage($METHOD, $U) { ... }'
               - pattern: new HttpRequestMessage { ..., RequestUri = $U, ... }
               - pattern: WebRequest.Create($U)
           - focus-metavariable: $U

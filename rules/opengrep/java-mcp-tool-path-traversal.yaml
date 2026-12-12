@@ -57,7 +57,48 @@ rules:
                       metavariable: $T
                       regex: ^(?!(int|long|short|byte|double|float|boolean|char|Integer|Long|Short|Byte|Double|Float|Boolean|BigDecimal|BigInteger|UUID|Instant|LocalDate|LocalDateTime|Duration|ToolContext|McpSyncServerExchange|McpAsyncServerExchange|McpTransportContext|McpSyncRequestContext|McpAsyncRequestContext|McpMeta|McpProgressToken)$)
           - focus-metavariable: $P
+    pattern-propagators:
+      # An accessor of a request object (form.getName()). When the class is in
+      # the project the analysis reads the accessor's body, where a field read
+      # without "this." is not tied to the object, and the value is lost. The
+      # accessor result is tied back to the object, for an object received as
+      # a parameter, a loop variable or the result of another accessor. An object
+      # built in the method is left to the engine, which tracks each field
+      # set on it.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: $PFROM.$PGET()
+              - pattern: $PFROM.$PGA().$PGET()
+              - pattern: $PFROM.$PGA().$PGB().$PGET()
+          - pattern-either:
+              - pattern-inside: |
+                  $PRET $PMETH(..., $PTYPE $PFROM, ...) { ... }
+              - pattern-inside: |
+                  for ($PTYPE $PFROM : $PCOLL) ...
+              - pattern-inside: |
+                  $PTYPE $PFROM = $PSRC.$PGX();
+                  ...
+          - metavariable-regex:
+              metavariable: $PGET
+              regex: ^(get|is)[A-Z]\w*$
+        from: $PFROM
+        to: $PTO
+      # The analysis reads x.get(key) as a read of the container x and drops
+      # the key, which loses Paths.get(name). Tying the result to the argument
+      # also marks the receiver, hence the sanitizer on the class name below.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: Paths.get($PFROM)
+              - pattern: java.nio.file.Paths.get($PFROM)
+        from: $PFROM
+        to: $PTO
     pattern-sanitizers:
+      - pattern: Paths
+        exact: true
+      - pattern: java.nio.file.Paths
+        exact: true
       - patterns:
           - pattern: $PARSE(...)
           - metavariable-regex:

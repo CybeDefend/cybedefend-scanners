@@ -62,7 +62,9 @@ struct ContentView: View {
     var body: some View {
         Text("Hello")
             .onOpenURL { url in
-                // ruleid: swift-webview-script-injection
+                // Known limit: with the cross-file analysis on, Opengrep 2.1.0 does
+                // not analyse the body of a computed property (here `body`).
+                // todoruleid: swift-webview-script-injection
                 webView.loadHTMLString("<h1>\(url.path)</h1>", baseURL: nil)
             }
     }
@@ -82,5 +84,57 @@ final class NoteBridge: NSObject, WKScriptMessageHandler {
         let count = Int(text) ?? 0
         // ok: swift-webview-script-injection
         webView.evaluateJavaScript("setBadge(\(count))")
+    }
+}
+
+// --- Flows that cross a function or a type (cross-file analysis) ---
+class FlowSceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var webView: WKWebView!
+
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        // The deep link is handed to a method of the delegate, to a
+        // top-level function and to another type.
+        show(url.absoluteString)
+        flowRender(webView, url.absoluteString)
+        let presenter = FlowPresenter()
+        presenter.present(webView, url.absoluteString)
+        let constant = flowTitle(url.absoluteString)
+        // ok: swift-webview-script-injection
+        webView.evaluateJavaScript("setTitle('" + constant + "')")
+        return true
+    }
+
+    func show(_ text: String) {
+        // ruleid: swift-webview-script-injection
+        webView.evaluateJavaScript("show('" + text + "')")
+    }
+}
+
+final class FlowPresenter {
+    func present(_ webView: WKWebView, _ text: String) {
+        // ruleid: swift-webview-script-injection
+        webView.loadHTMLString("<p>" + text + "</p>", baseURL: nil)
+    }
+}
+
+func flowRender(_ webView: WKWebView, _ text: String) {
+    // ruleid: swift-webview-script-injection
+    webView.evaluateJavaScript("render('" + text + "')")
+}
+
+func flowTitle(_ text: String) -> String {
+    return "fixed"
+}
+
+struct FlowContentView: View {
+    let webView = WKWebView()
+
+    // The same modifier inside a function is analysed.
+    func content() -> some View {
+        Text("Hello")
+            .onOpenURL { url in
+                // ruleid: swift-webview-script-injection
+                webView.loadHTMLString("<h1>\(url.path)</h1>", baseURL: nil)
+            }
     }
 }

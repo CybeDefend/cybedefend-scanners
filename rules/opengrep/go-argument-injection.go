@@ -307,3 +307,130 @@ func emptyCheckOnly(w http.ResponseWriter, r *http.Request) {
 	// ruleid: go-argument-injection
 	exec.Command("git", "checkout", ref).Run()
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfArgumentInjectionAllowed = []string{"a", "b"}
+
+const xfArgumentInjectionPublicHost = "www.example.com"
+
+func xfArgumentInjectionSink(v string, w http.ResponseWriter) {
+	// ruleid: go-argument-injection
+	exec.Command("git", "clone", v, "/srv/work/checkout").Run()
+}
+
+func xfArgumentInjectionHandlerA(w http.ResponseWriter, r *http.Request) {
+	xfArgumentInjectionSink(r.URL.Query().Get("v"), w)
+}
+
+func xfArgumentInjectionIdent(v string) string { return v }
+
+func xfArgumentInjectionConst(v string) string { return "fixed" }
+
+func xfArgumentInjectionHandlerB(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-argument-injection
+	exec.Command("git", "clone", xfArgumentInjectionIdent(r.URL.Query().Get("v")), "/srv/work/checkout").Run()
+}
+
+func xfArgumentInjectionHandlerC(w http.ResponseWriter, r *http.Request) {
+	// ok: go-argument-injection
+	exec.Command("git", "clone", xfArgumentInjectionConst(r.URL.Query().Get("v")), "/srv/work/checkout").Run()
+}
+
+func xfArgumentInjectionClean(v string, w http.ResponseWriter) {
+	if !slices.Contains(xfArgumentInjectionAllowed, v) {
+		return
+	}
+	// ok: go-argument-injection
+	exec.Command("git", "clone", v, "/srv/work/checkout").Run()
+}
+
+func xfArgumentInjectionHandlerD(w http.ResponseWriter, r *http.Request) {
+	xfArgumentInjectionClean(r.URL.Query().Get("v"), w)
+}
+
+type xfArgumentInjectionService struct{}
+
+func (s *xfArgumentInjectionService) Run(v string, w http.ResponseWriter) {
+	// ruleid: go-argument-injection
+	exec.Command("git", "clone", v, "/srv/work/checkout").Run()
+}
+
+func (s *xfArgumentInjectionService) Build(v string) string { return strings.TrimSpace(v) }
+
+type xfArgumentInjectionRunner interface {
+	Do(v string, w http.ResponseWriter)
+}
+
+type xfArgumentInjectionImpl struct{}
+
+func (xfArgumentInjectionImpl) Do(v string, w http.ResponseWriter) {
+	// ruleid: go-argument-injection
+	exec.Command("git", "clone", v, "/srv/work/checkout").Run()
+}
+
+type xfArgumentInjectionAPI struct {
+	svc    *xfArgumentInjectionService
+	runner xfArgumentInjectionRunner
+	store  xfArgumentInjectionStore
+}
+
+func (a *xfArgumentInjectionAPI) handleE(w http.ResponseWriter, r *http.Request) {
+	a.svc.Run(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfArgumentInjectionAPI) handleH(w http.ResponseWriter, r *http.Request) {
+	a.runner.Do(r.URL.Query().Get("v"), w)
+}
+
+func xfArgumentInjectionInner(v string, w http.ResponseWriter) {
+	// ruleid: go-argument-injection
+	exec.Command("git", "clone", v, "/srv/work/checkout").Run()
+}
+
+func xfArgumentInjectionOuter(v string, w http.ResponseWriter) { xfArgumentInjectionInner(v, w) }
+
+func xfArgumentInjectionHandlerF(w http.ResponseWriter, r *http.Request) {
+	xfArgumentInjectionOuter(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfArgumentInjectionAPI) handleI(w http.ResponseWriter, r *http.Request) {
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(r.URL.Query().Get("v"))
+	if err != nil {
+		return
+	}
+	// ok: go-argument-injection
+	exec.Command("git", "clone", row.Name, "/srv/work/checkout").Run()
+}
+
+func (a *xfArgumentInjectionAPI) handleJ(w http.ResponseWriter, r *http.Request) {
+	built := a.svc.Build(r.URL.Query().Get("v"))
+	// ruleid: go-argument-injection
+	exec.Command("git", "clone", built, "/srv/work/checkout").Run()
+}
+
+// A helper that reads the request for the handlers.
+func xfArgumentInjectionParam(r *http.Request) string { return r.URL.Query().Get("v") }
+
+func (a *xfArgumentInjectionAPI) param(r *http.Request) (string, error) {
+	return r.URL.Query().Get("v"), nil
+}
+
+func xfArgumentInjectionHandlerG(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-argument-injection
+	exec.Command("git", "clone", xfArgumentInjectionParam(r), "/srv/work/checkout").Run()
+}
+
+func (a *xfArgumentInjectionAPI) handleK(w http.ResponseWriter, r *http.Request) {
+	v, _ := a.param(r)
+	// ruleid: go-argument-injection
+	exec.Command("git", "clone", v, "/srv/work/checkout").Run()
+}
+
+// A function that returns an *http.Response works on an outgoing request.
+func xfArgumentInjectionForward(r *http.Request) (*http.Response, error) {
+	// ok: go-argument-injection
+	exec.Command("git", "clone", r.URL.Query().Get("v"), "/srv/work/checkout").Run()
+	return nil, nil
+}

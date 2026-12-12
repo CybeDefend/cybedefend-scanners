@@ -24,6 +24,18 @@ rules:
           - metavariable-regex:
               metavariable: $E
               regex: (?i)^\w*(entry|ze|je|tarEntry|zipEntry|jarEntry|archiveEntry)$
+    pattern-propagators:
+      # The analysis reads x.get(key) as a read of the container x and drops
+      # the key, which loses Paths.get(name): the result is tied back to the
+      # argument. Side effect: a variable joined to the entry name inside the
+      # call (dir in Paths.get(dir + name)) is marked as well.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: Paths.get($PFROM)
+              - pattern: java.nio.file.Paths.get($PFROM)
+        from: $PFROM
+        to: $PTO
     pattern-sanitizers:
       - by-side-effect: true
         patterns:

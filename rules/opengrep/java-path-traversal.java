@@ -295,3 +295,177 @@ class ExtraUploads_java_path_traversal {
         }
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class PathTraversalFlowController {
+    private PathTraversalFlowService service;
+    
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        PathTraversalFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody PathTraversalFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        PathTraversalFlowForm form = new PathTraversalFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + form.getValue()).close();
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + built).close();
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + fixed).close();
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        PathTraversalFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + record.getLabel()).close();
+    }
+}
+
+class PathTraversalFlowService {
+    private PathTraversalFlowDao dao;
+    private PathTraversalFlowRepository repository;
+    
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        PathTraversalFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + labelOf(record)).close();
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(PathTraversalFlowRecord record) throws Exception {
+        // ok: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + record.getLabel()).close();
+    }
+
+    private String labelOf(PathTraversalFlowRecord record) {
+        return record.getLabel();
+    }
+
+    PathTraversalFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + key).close();
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + key).close();
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(PathTraversalFlowForm form) throws Exception {
+        // ruleid: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + form.getValue()).close();
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + String.valueOf(n)).close();
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + v).close();
+    }
+}
+
+class PathTraversalFlowDao {
+    
+
+    void exec(String v) throws Exception {
+        // ruleid: java-path-traversal
+        new java.io.FileInputStream("/srv/data/" + v).close();
+    }
+}
+
+interface PathTraversalFlowRepository {
+    PathTraversalFlowRecord findByKey(String key);
+}
+
+class PathTraversalFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class PathTraversalFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}

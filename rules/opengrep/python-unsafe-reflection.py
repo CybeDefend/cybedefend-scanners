@@ -80,3 +80,56 @@ def dispatch():
     # ok: python-unsafe-reflection
     fifth = getattr(settings_object, "theme", request.args.get("theme"))
     return str([first, second, third, fifth])
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-unsafe-reflection
+    return importlib.import_module("app.exporters." + value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-unsafe-reflection
+    return importlib.import_module("app.exporters." + value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "csv"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("csv")
+    # The helper returns its argument.
+    # ruleid: python-unsafe-reflection
+    importlib.import_module("app.exporters." + _xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-unsafe-reflection
+    importlib.import_module("app.exporters." + _xf_fixed(v))
+    # The helper converts the value to a number.
+    # ok: python-unsafe-reflection
+    importlib.import_module("app.exporters." + _xf_number(v))
+    # The helper refuses a value outside a fixed list.
+    # ok: python-unsafe-reflection
+    importlib.import_module("app.exporters." + _xf_allowed(v))
+    return "done"

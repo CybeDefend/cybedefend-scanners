@@ -118,3 +118,25 @@ object ExtraUnzip {
       fos.close()
     }
 }
+
+// --- Flows across methods (inter-procedural analysis) ---
+
+object HelperUnzip {
+  def extract(zis: ZipInputStream, dest: File): Unit = {
+    val entry = zis.getNextEntry
+    write(zis, new File(dest, entry.getName))
+    writeFlat(zis, new File(dest, new File(entry.getName).getName))
+  }
+
+  private def write(zis: ZipInputStream, target: File): Unit = {
+    // ruleid: scala-zip-slip
+    val out = new FileOutputStream(target)
+    out.close()
+  }
+
+  private def writeFlat(zis: ZipInputStream, target: File): Unit = {
+    // ok: scala-zip-slip
+    val out = new FileOutputStream(target)
+    out.close()
+  }
+}

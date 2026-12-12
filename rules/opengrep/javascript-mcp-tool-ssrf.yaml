@@ -151,6 +151,15 @@ rules:
           - metavariable-regex:
               metavariable: $OBJ
               regex: (^[A-Z][A-Z0-9_]*$|^this$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Oo]ptions))
+    pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
     pattern-sinks:
       - patterns:
           - pattern-either:

@@ -92,3 +92,101 @@ app2.get("/shot2", async (req, res) => {
   // ok: javascript-headless-browser-injection
   await page.goto(`${config.appUrl}/reports/${encodeURIComponent(req.query.id)}`);
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+async function xfSink(v, page) {
+  // ruleid: javascript-headless-browser-injection
+  await page.goto(v);
+}
+
+app.get("/xfA", async (req, res) => {
+  const page = await browser.newPage();
+  await xfSink(req.query.v, page);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", async (req, res) => {
+  const page = await browser.newPage();
+  // ruleid: javascript-headless-browser-injection
+  await page.goto(xfIdent(req.query.v));
+});
+
+app.get("/xfC", async (req, res) => {
+  const page = await browser.newPage();
+  // ok: javascript-headless-browser-injection
+  await page.goto(xfConst(req.query.v));
+});
+
+async function xfClean(v, page) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-headless-browser-injection
+  await page.goto(safe);
+}
+
+app.get("/xfD", async (req, res) => {
+  const page = await browser.newPage();
+  await xfClean(req.query.v, page);
+});
+
+class XfRunner {
+  async run(v, page) {
+    // ruleid: javascript-headless-browser-injection
+    await page.goto(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", async (req, res) => {
+  const page = await browser.newPage();
+  await xfRunner.run(req.query.v, page);
+});
+
+async function xfInner(v, page) {
+  // ruleid: javascript-headless-browser-injection
+  await page.goto(v);
+}
+async function xfOuter(v, page) {
+  return xfInner(v, page);
+}
+
+app.get("/xfF", async (req, res) => {
+  const page = await browser.newPage();
+  await xfOuter(req.query.v, page);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", async (req, res) => {
+  const page = await browser.newPage();
+  // ruleid: javascript-headless-browser-injection
+  await page.goto(xfRead(req));
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", async (req, res) => {
+  const page = await browser.newPage();
+  xfLoad(req.query.v).then(async (pv) => {
+    // ruleid: javascript-headless-browser-injection
+    await page.goto(pv);
+  });
+});
+
+app.get("/xfQ", async (req, res) => {
+  const page = await browser.newPage();
+  Promise.resolve("fixed").then(async (pv) => {
+    // ok: javascript-headless-browser-injection
+    await page.goto(pv);
+  });
+});

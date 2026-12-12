@@ -442,3 +442,135 @@ class ExtraSqlAllowlist(private val jdbcTemplate: JdbcTemplate) {
 
     private val allowedSorts = setOf("name", "created_at")
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class SqlInjectionFlowController(private val sqlInjectionService: SqlInjectionFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + value + "'")
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        sqlInjectionService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        sqlInjectionTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        sqlInjectionService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + same + "'")
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + constant + "'")
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + number.toString() + "'")
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = sqlInjectionService.findRecord(input)
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + record.name + "'")
+    }
+
+    // Known limits of the cross-function analysis: an extension function called
+    // on the request value, and the value returned by an expression-bodied function.
+    @GetMapping("/flow/extension")
+    fun viaExtension(@RequestParam input: String) {
+        input.sqlInjectionExtension()
+    }
+
+    @GetMapping("/flow/expression-body")
+    fun viaExpressionBody(@RequestParam input: String) {
+        val wrapped = wrap(input)
+        // todoruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + wrapped + "'")
+    }
+
+    private fun wrap(s: String): String = s + "/"
+}
+
+@Service
+class SqlInjectionFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + value + "'")
+    }
+
+    suspend fun forward(value: String) {
+        SqlInjectionFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + key + "'")
+        return FlowRecord("stored")
+    }
+}
+
+object SqlInjectionFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + value + "'")
+    }
+}
+
+fun sqlInjectionTopLevel(value: String) {
+    // ruleid: kotlin-sql-injection
+    jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + value + "'")
+}
+
+class FlowRecord(val name: String)
+
+fun String.sqlInjectionExtension() {
+    // todoruleid: kotlin-sql-injection
+    jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + this + "'")
+}

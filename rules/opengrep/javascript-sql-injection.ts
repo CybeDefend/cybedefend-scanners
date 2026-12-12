@@ -640,7 +640,7 @@ app.get("/f10", (req, res) => {
 });
 app.get("/f11", (req, res) => {
   Promise.resolve(req.query.a).then((a) => {
-    // todoruleid: javascript-sql-injection
+    // ruleid: javascript-sql-injection
     db.query("SELECT * FROM t WHERE a = '" + a + "'");
   });
 });
@@ -664,7 +664,7 @@ class Repo {
     this.filter = req.query.filter;
   }
   run() {
-    // todoruleid: javascript-sql-injection
+    // ruleid: javascript-sql-injection
     return db.query("SELECT * FROM t WHERE " + this.filter);
   }
 }
@@ -755,3 +755,92 @@ async function internalHelper(table: string) {
   // ok: javascript-sql-injection
   return db.query("SELECT count(*) FROM " + table);
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+async function xfSink(v, res) {
+  // ruleid: javascript-sql-injection
+  await pool.query("SELECT * FROM t WHERE n = '" + v + "'");
+}
+
+app.get("/xfA", async (req, res) => {
+  await xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", async (req, res) => {
+  // ruleid: javascript-sql-injection
+  await pool.query("SELECT * FROM t WHERE n = '" + xfIdent(req.query.v) + "'");
+});
+
+app.get("/xfC", async (req, res) => {
+  // ok: javascript-sql-injection
+  await pool.query("SELECT * FROM t WHERE n = '" + xfConst(req.query.v) + "'");
+});
+
+async function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-sql-injection
+  await pool.query("SELECT * FROM t WHERE n = '" + safe + "'");
+}
+
+app.get("/xfD", async (req, res) => {
+  await xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  async run(v, res) {
+    // ruleid: javascript-sql-injection
+    await pool.query("SELECT * FROM t WHERE n = '" + v + "'");
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", async (req, res) => {
+  await xfRunner.run(req.query.v, res);
+});
+
+async function xfInner(v, res) {
+  // ruleid: javascript-sql-injection
+  await pool.query("SELECT * FROM t WHERE n = '" + v + "'");
+}
+async function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", async (req, res) => {
+  await xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", async (req, res) => {
+  // ruleid: javascript-sql-injection
+  await pool.query("SELECT * FROM t WHERE n = '" + xfRead(req) + "'");
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", async (req, res) => {
+  xfLoad(req.query.v).then(async (pv) => {
+    // ruleid: javascript-sql-injection
+    await pool.query("SELECT * FROM t WHERE n = '" + pv + "'");
+  });
+});
+
+app.get("/xfQ", async (req, res) => {
+  Promise.resolve("fixed").then(async (pv) => {
+    // ok: javascript-sql-injection
+    await pool.query("SELECT * FROM t WHERE n = '" + pv + "'");
+  });
+});

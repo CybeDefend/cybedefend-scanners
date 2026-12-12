@@ -24,7 +24,22 @@ rules:
       - pattern: (ArchiveEntry $E).getName()
       - pattern: (ZipArchiveEntry $E).getName()
       - pattern: (TarArchiveEntry $E).getName()
+    pattern-propagators:
+      # The analysis reads x.get(key) as a read of the container x and drops
+      # the key, which loses Paths.get(name). Tying the result to the argument
+      # also marks the receiver, hence the sanitizer on the class name below.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: Paths.get($PFROM)
+              - pattern: java.nio.file.Paths.get($PFROM)
+        from: $PFROM
+        to: $PTO
     pattern-sanitizers:
+      - pattern: Paths
+        exact: true
+      - pattern: java.nio.file.Paths
+        exact: true
       # A resolver whose class or method name says it confines the path
       # (PathSafety.resolveEntry(dir, name), resolveSafely(dir, name)): its
       # result is trusted.

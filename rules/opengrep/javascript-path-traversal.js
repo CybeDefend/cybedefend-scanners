@@ -761,3 +761,112 @@ async function destructuredUploadBodyBad(req, res) {
   const stream = fs.createReadStream(body.path);
   res.send(await consume(stream));
 }
+
+// The resolved path is checked against the base directory by a helper that
+// takes the base first (real case: a mock server's templated file path).
+const isPathInsideBase = (basePath, candidatePath) => {
+  const rel = path.relative(basePath, candidatePath);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+};
+app.get("/files/contained", (req, res) => {
+  const resolved = path.resolve(BASE_DIR, req.query.file);
+  if (!isPathInsideBase(BASE_DIR, resolved)) {
+    throw new Error("outside of the base directory");
+  }
+  // ok: javascript-path-traversal
+  fs.createReadStream(resolved).pipe(res);
+});
+app.get("/files/uncontained", (req, res) => {
+  const resolved = path.resolve(BASE_DIR, req.query.file);
+  // ruleid: javascript-path-traversal
+  fs.createReadStream(resolved).pipe(res);
+});
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(v);
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(xfIdent(req.query.v));
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-path-traversal
+  fs.readFileSync(xfConst(req.query.v));
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-path-traversal
+  fs.readFileSync(safe);
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(v);
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(xfRead(req));
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(pv);
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-path-traversal
+    fs.readFileSync(pv);
+  });
+});

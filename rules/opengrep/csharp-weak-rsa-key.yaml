@@ -13,11 +13,15 @@ rules:
     patterns:
       - pattern-either:
           - pattern: new RSACryptoServiceProvider($BITS, ...)
+          - pattern: 'new RSACryptoServiceProvider($BITS, ...) { ... }'
           - pattern: RSA.Create($BITS)
           - pattern: new RSACng($BITS)
+          - pattern: 'new RSACng($BITS) { ... }'
           - pattern: new RSAOpenSsl($BITS)
+          - pattern: 'new RSAOpenSsl($BITS) { ... }'
           - pattern: $X.KeySize = $BITS
           - pattern: new DSACryptoServiceProvider($BITS, ...)
+          - pattern: 'new DSACryptoServiceProvider($BITS, ...) { ... }'
       - metavariable-comparison:
           metavariable: $BITS
           comparison: $BITS < 2048

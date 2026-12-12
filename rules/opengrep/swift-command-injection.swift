@@ -115,3 +115,73 @@ func resizeBy(req: Request) throws {
     task.arguments = ["-c", "mogrify -resize \(width) /srv/in/a.png"]
     try task.run()
 }
+
+// --- Flows that cross a function or a type (cross-file analysis) ---
+func commandInjectionFlowRoutes(_ app: Application) throws {
+    app.get("flow") { req -> String in
+        let input = req.query["input"] ?? ""
+        // The request value is handed to a top-level function, to a method of
+        // a value created here and to a static method.
+        commandInjectionTopLevel(input)
+        let local = CommandInjectionFlowWorker()
+        local.run(input)
+        CommandInjectionFlowWorker.runStatic(input)
+        // A helper that returns its argument keeps the taint.
+        let same = commandInjectionUnchanged(input)
+        // ruleid: swift-command-injection
+        system("ping -c 1 " + same)
+        // A helper that returns a constant, whatever it was given, drops it.
+        let constant = commandInjectionConstant(input)
+        // ok: swift-command-injection
+        system("ping -c 1 " + constant)
+        return "done"
+    }
+}
+
+struct CommandInjectionFlowController {
+    let worker: CommandInjectionFlowWorker
+
+    func handle(req: Request) throws -> String {
+        let input = req.query["input"] ?? ""
+        // A method of the same type, and a method of a stored property
+        // reached through self.
+        inner(input)
+        self.worker.viaSelf(input)
+        return "done"
+    }
+
+    func inner(_ value: String) {
+        // ruleid: swift-command-injection
+        system("ping -c 1 " + value)
+    }
+}
+
+final class CommandInjectionFlowWorker {
+    func run(_ value: String) {
+        // ruleid: swift-command-injection
+        system("ping -c 1 " + value)
+    }
+
+    static func runStatic(_ value: String) {
+        // ruleid: swift-command-injection
+        system("ping -c 1 " + value)
+    }
+
+    func viaSelf(_ value: String) {
+        // ruleid: swift-command-injection
+        system("ping -c 1 " + value)
+    }
+}
+
+func commandInjectionTopLevel(_ value: String) {
+    // ruleid: swift-command-injection
+    system("ping -c 1 " + value)
+}
+
+func commandInjectionUnchanged(_ value: String) -> String {
+    return value
+}
+
+func commandInjectionConstant(_ value: String) -> String {
+    return "fixed"
+}

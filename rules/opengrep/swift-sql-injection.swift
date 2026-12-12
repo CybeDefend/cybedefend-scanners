@@ -163,3 +163,101 @@ func articleSorted(req: Request, db: OpaquePointer?) throws -> Int32 {
     // todook: swift-sql-injection
     return sqlite3_prepare_v2(db, "SELECT title FROM article ORDER BY \(column)", -1, &stmt, nil)
 }
+
+// --- Flows that cross a function or a type (cross-file analysis) ---
+func sqlInjectionFlowRoutes(_ app: Application) throws {
+    app.get("flow") { req -> String in
+        let input = req.query["input"] ?? ""
+        // The request value is handed to a top-level function, to a method of
+        // a value created here and to a static method.
+        sqlInjectionTopLevel(input)
+        let local = SqlInjectionFlowWorker()
+        local.run(input)
+        SqlInjectionFlowWorker.runStatic(input)
+        // A helper that returns its argument keeps the taint.
+        let same = sqlInjectionUnchanged(input)
+        // ruleid: swift-sql-injection
+        sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + same + "'", nil, nil, nil)
+        // A helper that returns a constant, whatever it was given, drops it.
+        let constant = sqlInjectionConstant(input)
+        // ok: swift-sql-injection
+        sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + constant + "'", nil, nil, nil)
+        return "done"
+    }
+}
+
+struct SqlInjectionFlowController {
+    let worker: SqlInjectionFlowWorker
+
+    func handle(req: Request) throws -> String {
+        let input = req.query["input"] ?? ""
+        // A method of the same type, and a method of a stored property
+        // reached through self.
+        inner(input)
+        self.worker.viaSelf(input)
+        return "done"
+    }
+
+    func inner(_ value: String) {
+        // ruleid: swift-sql-injection
+        sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + value + "'", nil, nil, nil)
+    }
+
+    // Known limits of the cross-function analysis in Swift: a stored property
+    // called without self, an argument label that differs from the parameter
+    // name, and an extension method.
+    func limits(req: Request) throws -> String {
+        let input = req.query["input"] ?? ""
+        worker.viaImplicitSelf(input)
+        sqlInjectionLabelled(with: input)
+        input.sqlInjectionExtension()
+        return "done"
+    }
+}
+
+final class SqlInjectionFlowWorker {
+    func run(_ value: String) {
+        // ruleid: swift-sql-injection
+        sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + value + "'", nil, nil, nil)
+    }
+
+    static func runStatic(_ value: String) {
+        // ruleid: swift-sql-injection
+        sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + value + "'", nil, nil, nil)
+    }
+
+    func viaSelf(_ value: String) {
+        // ruleid: swift-sql-injection
+        sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + value + "'", nil, nil, nil)
+    }
+
+    func viaImplicitSelf(_ value: String) {
+        // todoruleid: swift-sql-injection
+        sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + value + "'", nil, nil, nil)
+    }
+}
+
+func sqlInjectionTopLevel(_ value: String) {
+    // ruleid: swift-sql-injection
+    sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + value + "'", nil, nil, nil)
+}
+
+func sqlInjectionUnchanged(_ value: String) -> String {
+    return value
+}
+
+func sqlInjectionConstant(_ value: String) -> String {
+    return "fixed"
+}
+
+func sqlInjectionLabelled(with value: String) {
+    // todoruleid: swift-sql-injection
+    sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + value + "'", nil, nil, nil)
+}
+
+extension String {
+    func sqlInjectionExtension() {
+        // todoruleid: swift-sql-injection
+        sqlite3_exec(db, "SELECT * FROM users WHERE name = '" + self + "'", nil, nil, nil)
+    }
+}

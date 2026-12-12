@@ -151,3 +151,128 @@ function adv5_scheme_test_in_place() {
 function adv5_host_pattern_in_place() {
   // ok: php-tainted-ssrf
   if (preg_match('/^[a-z0-9.]+\z/', $_GET['u'])) { $c = curl_init('http://' . $_GET['u']); } }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedSsrfFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+}
+
+class TaintedSsrfFlowController
+{
+    use TaintedSsrfFlowTrait;
+
+    private TaintedSsrfFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedSsrfFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedSsrfFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-ssrf
+        curl_init($v);
+    }
+}
+
+function tainted_ssrf_flow_function($v)
+{
+    // ruleid: php-tainted-ssrf
+    curl_init($v);
+}
+
+tainted_ssrf_flow_function($_POST['value']);

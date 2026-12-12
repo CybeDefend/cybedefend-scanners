@@ -64,3 +64,128 @@ function adv5_ve4() {
 function adv5_ve5() {
   // ok: php-tainted-variable-extraction
   foreach ($_POST as $key => $value) { if (isset($defaults[$key])) { $$key = $value; } } }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedVariableExtractionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-variable-extraction
+        extract($v);
+    }
+}
+
+class TaintedVariableExtractionFlowController
+{
+    use TaintedVariableExtractionFlowTrait;
+
+    private TaintedVariableExtractionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-variable-extraction
+        extract($v);
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-variable-extraction
+        extract($v);
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-variable-extraction
+        extract($v);
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-variable-extraction
+        extract($v);
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedVariableExtractionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-variable-extraction
+        extract($v);
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedVariableExtractionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-variable-extraction
+        extract($v);
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-variable-extraction
+        extract($v);
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-variable-extraction
+        extract($v);
+    }
+}
+
+function tainted_variable_extraction_flow_function($v)
+{
+    // ruleid: php-tainted-variable-extraction
+    extract($v);
+}
+
+tainted_variable_extraction_flow_function($_POST['value']);

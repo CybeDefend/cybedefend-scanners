@@ -126,3 +126,83 @@ ipcMain.handle("open-link-checked", (event, url) => {
 });
 // ok: javascript-electron-open-external-untrusted
 shell.openExternal("https://example.com/docs");
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+async function xfSink(v, win) {
+  // ruleid: javascript-electron-open-external-untrusted
+  await shell.openExternal(v);
+}
+
+ipcMain.handle("xf-A", async (_event, url: string) => {
+  await xfSink(url, win);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+ipcMain.handle("xf-B", async (_event, url: string) => {
+  // ruleid: javascript-electron-open-external-untrusted
+  await shell.openExternal(xfIdent(url));
+});
+
+ipcMain.handle("xf-C", async (_event, url: string) => {
+  // ok: javascript-electron-open-external-untrusted
+  await shell.openExternal(xfConst(url));
+});
+
+async function xfClean(v, win) {
+  if (!ALLOWED_PROTOCOLS.has(v)) return;
+  // ok: javascript-electron-open-external-untrusted
+  await shell.openExternal(v);
+}
+
+ipcMain.handle("xf-D", async (_event, url: string) => {
+  await xfClean(url, win);
+});
+
+class XfRunner {
+  async run(v, win) {
+    // ruleid: javascript-electron-open-external-untrusted
+    await shell.openExternal(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+ipcMain.handle("xf-E", async (_event, url: string) => {
+  await xfRunner.run(url, win);
+});
+
+async function xfInner(v, win) {
+  // ruleid: javascript-electron-open-external-untrusted
+  await shell.openExternal(v);
+}
+async function xfOuter(v, win) {
+  return xfInner(v, win);
+}
+
+ipcMain.handle("xf-F", async (_event, url: string) => {
+  await xfOuter(url, win);
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+ipcMain.handle("xf-P", async (_event, url: string) => {
+  xfLoad(url).then(async (pv) => {
+    // ruleid: javascript-electron-open-external-untrusted
+    await shell.openExternal(pv);
+  });
+});
+
+ipcMain.handle("xf-Q", async (_event, url: string) => {
+  Promise.resolve("fixed").then(async (pv) => {
+    // ok: javascript-electron-open-external-untrusted
+    await shell.openExternal(pv);
+  });
+});

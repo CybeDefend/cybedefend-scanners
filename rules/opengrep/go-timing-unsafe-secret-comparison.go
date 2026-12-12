@@ -147,6 +147,6 @@ func r5ObjectNamedSecret(secret *corev1.Secret) bool {
 
 func r5MaskedDestination(mfa *MfaProps, dest string) bool {
 	// A masked e-mail address shown to the user is compared, not the secret.
-	// todook: go-timing-unsafe-secret-comparison
+	// ok: go-timing-unsafe-secret-comparison
 	return maskEmail(mfa.Secret) == dest
 }

@@ -57,6 +57,8 @@ rules:
                     - pattern: return $INIT;
                     - pattern: archive_read_extract($AR, $ENT, $INIT)
                     - pattern: archive_write_disk_set_options($WD, $INIT)
+                    # A complete set handed to a function that extracts.
+                    - pattern: $CALLEE(..., $INIT, ...)
                 - metavariable-regex:
                     metavariable: $INIT
                     regex: (?=[\s\S]*SECURE_NODOTDOT)(?=[\s\S]*SECURE_SYMLINKS)(?=[\s\S]*SECURE_NOABSOLUTEPATHS)

@@ -166,3 +166,74 @@ void lookup_strcat(PGconn *conn, int sock) {
     // ruleid: c-sql-injection
     PQexec(conn, sql);
 }
+
+/* --- Flows across functions (Opengrep 2.1.0, --enable-interfile) --- */
+
+static void xf_sink(sqlite3 *db, const char *value) {
+    char buf[512];
+    snprintf(buf, sizeof buf, "SELECT * FROM users WHERE name = '%s'", value);
+    /* Called by the function below with the request value: reported here, on the sink. */
+    // ruleid: c-sql-injection
+    sqlite3_exec(db, buf, NULL, NULL, NULL);
+}
+
+static void xf_sink_fixed_callers(sqlite3 *db, const char *value) {
+    char buf[512];
+    snprintf(buf, sizeof buf, "SELECT * FROM users WHERE name = '%s'", value);
+    /* Every caller passes a fixed string. */
+    // ok: c-sql-injection
+    sqlite3_exec(db, buf, NULL, NULL, NULL);
+}
+
+static const char *xf_same(const char *value) {
+    return value;
+}
+
+static const char *xf_fixed(const char *value) {
+    return "admin";
+}
+
+static const char *xf_request_value(void) {
+    return getenv("QUERY_STRING");
+}
+
+static void xf_build(char *out, size_t size, const char *value) {
+    snprintf(out, size, "SELECT * FROM users WHERE name = '%s'", value);
+}
+
+void xf_cgi(sqlite3 *db) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    xf_sink(db, value);
+    xf_sink_fixed_callers(db, "admin");
+    /* The helper returns its argument. */
+    snprintf(buf, sizeof buf, "SELECT * FROM users WHERE name = '%s'", xf_same(value));
+    // ruleid: c-sql-injection
+    sqlite3_exec(db, buf, NULL, NULL, NULL);
+}
+
+void xf_cgi_fixed(sqlite3 *db) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    /* The helper returns a fixed string. */
+    snprintf(buf, sizeof buf, "SELECT * FROM users WHERE name = '%s'", xf_fixed(value));
+    // ok: c-sql-injection
+    sqlite3_exec(db, buf, NULL, NULL, NULL);
+}
+
+void xf_cgi_returned(sqlite3 *db) {
+    char buf[512];
+    /* The request value is read in a helper and returned. */
+    snprintf(buf, sizeof buf, "SELECT * FROM users WHERE name = '%s'", xf_request_value());
+    // ruleid: c-sql-injection
+    sqlite3_exec(db, buf, NULL, NULL, NULL);
+}
+
+void xf_cgi_built(sqlite3 *db) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    /* The helper writes the request value into the buffer it is given. */
+    xf_build(buf, sizeof buf, value);
+    // ruleid: c-sql-injection
+    sqlite3_exec(db, buf, NULL, NULL, NULL);
+}

@@ -87,3 +87,15 @@ public class Adv5WeakCipherController : Controller
     // ruleid: csharp-weak-cipher
     var d = System.Security.Cryptography.DES.Create(); }
 }
+
+// --- Sinks written with an object initializer: new T(args) { Property = value } ---
+public class ObjectInitializerCiphers
+{
+    public void Run()
+    {
+        // ruleid: csharp-weak-cipher
+        var des = new DESCryptoServiceProvider() { Mode = CipherMode.CBC };
+        // ruleid: csharp-weak-cipher
+        var tdes = new TripleDESCryptoServiceProvider { Mode = CipherMode.CBC };
+    }
+}

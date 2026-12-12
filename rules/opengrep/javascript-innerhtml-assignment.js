@@ -135,3 +135,91 @@ function render(el, data) {
   // (other rule) postmessage-wildcard-origin
   parent.postMessage({ token: data.token }, "https://app.example.com");
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, el) {
+  // ruleid: javascript-innerhtml-assignment
+  el.innerHTML = "<b>" + v + "</b>";
+}
+
+function xfEntryA() {
+  const el = document.getElementById("out");
+  xfSink(new URLSearchParams(location.search).get("name"), el);
+}
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+function xfEntryB() {
+  const el = document.getElementById("out");
+  // ruleid: javascript-innerhtml-assignment
+  el.innerHTML = "<b>" + xfIdent(new URLSearchParams(location.search).get("name")) + "</b>";
+}
+
+function xfEntryC() {
+  const el = document.getElementById("out");
+  // ok: javascript-innerhtml-assignment
+  el.innerHTML = "<b>" + xfConst(new URLSearchParams(location.search).get("name")) + "</b>";
+}
+
+function xfClean(v, el) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-innerhtml-assignment
+  el.innerHTML = "<b>" + safe + "</b>";
+}
+
+function xfEntryD() {
+  const el = document.getElementById("out");
+  xfClean(new URLSearchParams(location.search).get("name"), el);
+}
+
+class XfRunner {
+  run(v, el) {
+    // ruleid: javascript-innerhtml-assignment
+    el.innerHTML = "<b>" + v + "</b>";
+  }
+}
+const xfRunner = new XfRunner();
+
+function xfEntryE() {
+  const el = document.getElementById("out");
+  xfRunner.run(new URLSearchParams(location.search).get("name"), el);
+}
+
+function xfInner(v, el) {
+  // ruleid: javascript-innerhtml-assignment
+  el.innerHTML = "<b>" + v + "</b>";
+}
+function xfOuter(v, el) {
+  return xfInner(v, el);
+}
+
+function xfEntryF() {
+  const el = document.getElementById("out");
+  xfOuter(new URLSearchParams(location.search).get("name"), el);
+}
+
+async function xfLoad(v) {
+  return v;
+}
+
+function xfEntryP() {
+  const el = document.getElementById("out");
+  xfLoad(new URLSearchParams(location.search).get("name")).then((pv) => {
+    // ruleid: javascript-innerhtml-assignment
+    el.innerHTML = "<b>" + pv + "</b>";
+  });
+}
+
+function xfEntryQ() {
+  const el = document.getElementById("out");
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-innerhtml-assignment
+    el.innerHTML = "<b>" + pv + "</b>";
+  });
+}

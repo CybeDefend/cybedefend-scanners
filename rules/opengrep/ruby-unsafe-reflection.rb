@@ -80,6 +80,11 @@ class ExportsController < ApplicationController
     public_send(method_name)
   end
 
+  # The helper is followed: it returns one of two fixed names.
+  def url_method(opts)
+    opts[:category] ? :category_url : :tag_url
+  end
+
   def allowlist_checked_in_method
     raise ActionController::BadRequest unless %w[posts crawlers].include?(params[:embedding][:type])
     # ok: ruby-unsafe-reflection
@@ -269,5 +274,227 @@ class ExtraEventsController < ApplicationController
   def fire_unchecked
     # ruleid: ruby-unsafe-reflection
     @order.send("#{params[:e]}!")
+  end
+end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class UnsafeReflectionFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-unsafe-reflection
+    @loaded.constantize
+  end
+
+  def record_set_by_filter
+    # ok: ruby-unsafe-reflection
+    @record.name.constantize
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-unsafe-reflection
+    v.constantize
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-unsafe-reflection
+    v.constantize
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-unsafe-reflection
+    v.constantize
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-unsafe-reflection
+    v.constantize
+  end
+
+  def sink_in_service_object
+    UnsafeReflectionFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    UnsafeReflectionFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    UnsafeReflectionFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-unsafe-reflection
+    v.constantize
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class UnsafeReflectionFlowService
+  def self.run(v)
+    # ruleid: ruby-unsafe-reflection
+    v.constantize
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-unsafe-reflection
+    v.constantize
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-unsafe-reflection
+    @value.constantize
+  end
+end
+
+# Values that an allowlist stands behind, checked in the method that receives them.
+class ReflectionAllowlistFlowController < ApplicationController
+  def report
+    @report = ReflectionAllowlistFlowReport.new(params[:criteria])
+  end
+
+  def update
+    ReflectionAllowlistFlowSetting.set_all(params[:settings])
+  end
+
+  def update_unchecked
+    ReflectionAllowlistFlowSetting.set_unchecked(params[:settings])
+  end
+
+  def create
+    @query = ReflectionAllowlistFlowQuery.build(params[:type])
+    # ok: ruby-unsafe-reflection
+    send "redirect_to_#{@query.class.name.underscore}", {}
+  end
+
+  def lookup
+    handlers = { "a" => :first, "b" => :last }
+    key = params[:key]
+    # ok: ruby-unsafe-reflection
+    send handlers[key]
+  end
+
+  def direct
+    key = params[:key]
+    # ruleid: ruby-unsafe-reflection
+    send key
+  end
+end
+
+class ReflectionAllowlistFlowReport
+  def initialize(criteria)
+    @criteria = criteria || []
+    @criteria = @criteria.select { |c| available.has_key? c }
+    run
+  end
+
+  def available
+    @available ||= { "project" => { handler: :by_project } }
+  end
+
+  def run
+    handlers = @criteria.collect { |c| @available[c][:handler] }
+    # ok: ruby-unsafe-reflection
+    handlers.each { |h| send h }
+  end
+end
+
+class ReflectionAllowlistFlowSetting
+  def self.set_all(settings)
+    settings.each do |name, value|
+      next unless available_settings[name.to_s]
+
+      set_one name, value
+    end
+  end
+
+  def self.set_one(name, value)
+    m = "#{name}_from_params"
+    # ok: ruby-unsafe-reflection
+    send m, value
+  end
+
+  def self.set_unchecked(settings)
+    settings.each do |name, value|
+      # ruleid: ruby-unsafe-reflection
+      send "#{name}_from_params", value
+    end
+  end
+end
+
+class ReflectionAllowlistFlowQuery
+  def self.build(type)
+    KINDS.fetch(type.to_s, ReflectionAllowlistFlowQuery).new
+  end
+end
+
+# A page of the application's own list, cut at an offset the request chose.
+class ReflectionSliceFlowController < ApplicationController
+  TYPES = %w[issues news documents].freeze
+
+  def index
+    fetcher = ReflectionSliceFlowFetcher.new(TYPES)
+    @results = fetcher.results(params[:offset], params[:limit])
+    @direct = fetcher.load(params[:type])
+  end
+end
+
+class ReflectionSliceFlowFetcher
+  def initialize(scope)
+    @scope = scope
+  end
+
+  def result_ids
+    @scope.map { |s| [s, 1] }
+  end
+
+  def results(offset, limit)
+    result_ids[offset, limit].each do |scope, _id|
+      # ok: ruby-unsafe-reflection
+      scope.singularize.camelcase.constantize
+    end
+  end
+
+  def load(type)
+    # ruleid: ruby-unsafe-reflection
+    type.singularize.camelcase.constantize
   end
 end

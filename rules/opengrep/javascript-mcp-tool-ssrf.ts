@@ -160,3 +160,90 @@ server.tool("fetch_allowed", { url: z.string().url() }, async ({ url }) => {
   return { content: [{ type: "text", text: await r.text() }] };
 });
 
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+async function xfSink(v, srv) {
+  // ruleid: javascript-mcp-tool-ssrf
+  await fetch(v);
+}
+
+server.tool("xf_A", { p: z.string() }, async ({ p }) => {
+  await xfSink(p, srv);
+  return { content: [] };
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+server.tool("xf_B", { p: z.string() }, async ({ p }) => {
+  // ruleid: javascript-mcp-tool-ssrf
+  await fetch(xfIdent(p));
+  return { content: [] };
+});
+
+server.tool("xf_C", { p: z.string() }, async ({ p }) => {
+  // ok: javascript-mcp-tool-ssrf
+  await fetch(xfConst(p));
+  return { content: [] };
+});
+
+async function xfClean(v, srv) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-mcp-tool-ssrf
+  await fetch(safe);
+}
+
+server.tool("xf_D", { p: z.string() }, async ({ p }) => {
+  await xfClean(p, srv);
+  return { content: [] };
+});
+
+class XfRunner {
+  async run(v, srv) {
+    // ruleid: javascript-mcp-tool-ssrf
+    await fetch(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+server.tool("xf_E", { p: z.string() }, async ({ p }) => {
+  await xfRunner.run(p, srv);
+  return { content: [] };
+});
+
+async function xfInner(v, srv) {
+  // ruleid: javascript-mcp-tool-ssrf
+  await fetch(v);
+}
+async function xfOuter(v, srv) {
+  return xfInner(v, srv);
+}
+
+server.tool("xf_F", { p: z.string() }, async ({ p }) => {
+  await xfOuter(p, srv);
+  return { content: [] };
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+server.tool("xf_P", { p: z.string() }, async ({ p }) => {
+  xfLoad(p).then(async (pv) => {
+    // ruleid: javascript-mcp-tool-ssrf
+    await fetch(pv);
+  });
+  return { content: [] };
+});
+
+server.tool("xf_Q", { p: z.string() }, async ({ p }) => {
+  Promise.resolve("fixed").then(async (pv) => {
+    // ok: javascript-mcp-tool-ssrf
+    await fetch(pv);
+  });
+  return { content: [] };
+});

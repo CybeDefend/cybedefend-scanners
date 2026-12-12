@@ -134,3 +134,114 @@ class ExtraCors {
         response.setHeader("Access-Control-Allow-Origin", "https://app.example.org")
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class CorsOriginReflectionFlowController(private val corsOriginReflectionService: CorsOriginReflectionFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestHeader("Origin") input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", value)
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestHeader("Origin") input: String) {
+        corsOriginReflectionService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestHeader("Origin") input: String) {
+        corsOriginReflectionTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestHeader("Origin") input: String) {
+        corsOriginReflectionService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestHeader("Origin") input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", same)
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestHeader("Origin") input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", constant)
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestHeader("Origin") input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", number.toString())
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestHeader("Origin") input: String) {
+        val record = corsOriginReflectionService.findRecord(input)
+        // ok: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", record.name)
+    }
+}
+
+@Service
+class CorsOriginReflectionFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", value)
+    }
+
+    suspend fun forward(value: String) {
+        CorsOriginReflectionFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", key)
+        return FlowRecord("stored")
+    }
+}
+
+object CorsOriginReflectionFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-cors-origin-reflection
+        response.setHeader("Access-Control-Allow-Origin", value)
+    }
+}
+
+fun corsOriginReflectionTopLevel(value: String) {
+    // ruleid: kotlin-cors-origin-reflection
+    response.setHeader("Access-Control-Allow-Origin", value)
+}
+
+class FlowRecord(val name: String)

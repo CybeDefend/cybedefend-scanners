@@ -14,14 +14,17 @@ import (
 
 // TestOpengrepRulesPassTheirOwnTests runs Opengrep's own rule test mode on
 // the bundled rules inside the image: every `ruleid:` line must be reported
-// and no `ok:` line may be.
+// and no `ok:` line may be. Opengrep builds its cross-file graph from its
+// working directory and leaves out the files outside it, so the test runs
+// from the rules' directory.
 func TestOpengrepRulesPassTheirOwnTests(t *testing.T) {
 	image := buildImage(t, "opengrep")
 	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "--network", "none",
+		"--workdir", "/opt/cybedefend-scanners/rules/opengrep",
 		"--entrypoint", "opengrep", image,
-		"scan", "--test", "--enable-interfile", "/opt/cybedefend-scanners/rules/opengrep")
+		"scan", "--test", "--enable-interfile", ".")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		var exitErr *exec.ExitError

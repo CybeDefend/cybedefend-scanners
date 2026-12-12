@@ -368,7 +368,9 @@ rules:
               - pattern: header($H, ...)
           - metavariable-regex:
               metavariable: $H
-              regex: (?i)^["']\s*location\s*:.*
+              # "Location: /account/" . $id starts with a literal local path and
+              # stays on the site; "Location: " . $url and "Location: //..." do not.
+              regex: (?i)^["']\s*location\s*:(?!\s*/[\w-]).*
       - patterns:
           - pattern-either:
               - pattern: wp_redirect($URL, ...)
@@ -376,6 +378,9 @@ rules:
               - pattern: new TrustedRedirectResponse($URL, ...)
               - pattern: Yii::$app->response->redirect($URL, ...)
               - pattern: Yii::$app->getResponse()->redirect($URL, ...)
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?!["']/[\w-])
           - focus-metavariable: $URL
       - patterns:
           - pattern: $RESP->withHeader($H, $URL)

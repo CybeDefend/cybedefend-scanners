@@ -24,8 +24,8 @@ app.post("/script", (req, res) => {
   // ruleid: javascript-node-vm-code-injection
   const script = new vm.Script(source, { filename: "user.js" });
   const { body } = req;
-  // todoruleid: javascript-node-vm-code-injection
-  new vm.Script(body.source); // destructuring the whole body out of req is not tracked as a source
+  // ruleid: javascript-node-vm-code-injection
+  new vm.Script(body.source); // the whole body destructured out of req
   res.json(script.runInNewContext({}));
 });
 
@@ -78,4 +78,93 @@ app.post("/v6", (req, res) => {
 app.post("/w10", (req, res) => {
   // ok: javascript-node-vm-code-injection
   res.json(vm.runInNewContext("a + b", { a: req.body.a, b: req.body.b }));
+});
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-node-vm-code-injection
+  vm.runInNewContext(v, {});
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-node-vm-code-injection
+  vm.runInNewContext(xfIdent(req.query.v), {});
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-node-vm-code-injection
+  vm.runInNewContext(xfConst(req.query.v), {});
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-node-vm-code-injection
+  vm.runInNewContext(safe, {});
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-node-vm-code-injection
+    vm.runInNewContext(v, {});
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-node-vm-code-injection
+  vm.runInNewContext(v, {});
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-node-vm-code-injection
+  vm.runInNewContext(xfRead(req), {});
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-node-vm-code-injection
+    vm.runInNewContext(pv, {});
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-node-vm-code-injection
+    vm.runInNewContext(pv, {});
+  });
 });

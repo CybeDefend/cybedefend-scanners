@@ -14,8 +14,11 @@ rules:
     patterns:
       - pattern-either:
           - pattern: new AesGcm($KEY, $SIZE)
+          - pattern: 'new AesGcm($KEY, $SIZE) { ... }'
           - pattern: 'new AesGcm($KEY, tagSizeInBytes: $SIZE)'
+          - pattern: 'new AesGcm($KEY, tagSizeInBytes: $SIZE) { ... }'
           - pattern: new System.Security.Cryptography.AesGcm($KEY, $SIZE)
+          - pattern: 'new System.Security.Cryptography.AesGcm($KEY, $SIZE) { ... }'
       - metavariable-comparison:
           metavariable: $SIZE
           comparison: $SIZE < 16

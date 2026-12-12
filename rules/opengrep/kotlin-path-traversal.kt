@@ -420,3 +420,148 @@ class ExtraUploadService(private val uploadDir: File) {
         file.transferTo(File(uploadDir, leaf))
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class PathTraversalFlowController(private val pathTraversalService: PathTraversalFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-path-traversal
+        File("/var/app/files/" + value).readBytes()
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        pathTraversalService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        pathTraversalTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        pathTraversalService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-path-traversal
+        File("/var/app/files/" + same).readBytes()
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-path-traversal
+        File("/var/app/files/" + constant).readBytes()
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-path-traversal
+        File("/var/app/files/" + number.toString()).readBytes()
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = pathTraversalService.findRecord(input)
+        // ok: kotlin-path-traversal
+        File("/var/app/files/" + record.name).readBytes()
+    }
+}
+
+@Service
+class PathTraversalFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-path-traversal
+        File("/var/app/files/" + value).readBytes()
+    }
+
+    suspend fun forward(value: String) {
+        PathTraversalFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-path-traversal
+        File("/var/app/files/" + key).readBytes()
+        return FlowRecord("stored")
+    }
+}
+
+object PathTraversalFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-path-traversal
+        File("/var/app/files/" + value).readBytes()
+    }
+}
+
+fun pathTraversalTopLevel(value: String) {
+    // ruleid: kotlin-path-traversal
+    File("/var/app/files/" + value).readBytes()
+}
+
+class FlowRecord(val name: String)
+
+// --- The storage resolves the key and only returns a file under its root ---
+@RestController
+class BucketController(private val storage: DiskStore, private val rawStorage: RawDiskStore) {
+
+    @DeleteMapping("/buckets/{bucket}/{key}")
+    fun deleteKey(@PathVariable bucket: String, @PathVariable key: String) {
+        storage.remove(key)
+        rawStorage.remove(key)
+    }
+}
+
+class DiskStore(private val dir: File) {
+    private val dirRoot = dir.canonicalFile
+    private val dirRootPrefix = dirRoot.path + File.separator
+
+    private fun resolveKey(key: String): File? {
+        // ok: kotlin-path-traversal
+        val resolved = runCatching { File(dir, key).canonicalFile }.getOrNull() ?: return null
+        return resolved.takeIf { it == dirRoot || it.path.startsWith(dirRootPrefix) }
+    }
+
+    fun remove(key: String) = resolveKey(key)?.delete() == true
+}
+
+class RawDiskStore(private val dir: File) {
+    private fun resolveKey(key: String): File? {
+        // ruleid: kotlin-path-traversal
+        val resolved = runCatching { File(dir, key).canonicalFile }.getOrNull() ?: return null
+        return resolved.takeIf { it.exists() }
+    }
+
+    fun remove(key: String) = resolveKey(key)?.delete() == true
+}

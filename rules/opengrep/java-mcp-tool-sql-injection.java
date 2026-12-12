@@ -88,3 +88,56 @@ class Extra_java_mcp_tool_sql_injection {
         return rows;
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+class QueryFlowTools {
+    private final QueryFlowRunner runner = new QueryFlowRunner();
+    private java.sql.Connection connection;
+
+    // the finding is reported in the helper class, where the value is used
+    @Tool(description = "Runs the helper")
+    public String viaHelper(String value) throws Exception {
+        return runner.run(value);
+    }
+
+    @Tool(description = "Uses a value built by the helper")
+    public String valueBuiltByHelper(String value) throws Exception {
+        String built = runner.decorate(value);
+        // ruleid: java-mcp-tool-sql-injection
+        connection.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + built + "'");
+        return "";
+    }
+
+    @Tool(description = "Uses a constant returned by the helper")
+    public String constantFromHelper(String value) throws Exception {
+        String fixed = runner.fixedValue(value);
+        // ok: java-mcp-tool-sql-injection
+        connection.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + fixed + "'");
+        return "";
+    }
+}
+
+class QueryFlowRunner {
+    private java.sql.Connection connection;
+
+    String run(String v) throws Exception {
+        // ruleid: java-mcp-tool-sql-injection
+        connection.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + v + "'");
+        return "";
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedValue(String v) {
+        return "fixed";
+    }
+
+    String neverCalledWithToolInput(String v) throws Exception {
+        // ok: java-mcp-tool-sql-injection
+        connection.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + v + "'");
+        return "";
+    }
+}

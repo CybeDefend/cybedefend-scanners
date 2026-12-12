@@ -40,6 +40,15 @@ rules:
                   - pattern: $E.Name
                   - pattern: $E.LinkName
     pattern-sanitizers:
+      # A helper named like a file-name cleaner (GetValidFilename,
+      # MakeSafeFileName, SanitizeFileName) replaces the path separators.
+      - patterns:
+          - pattern-either:
+              - pattern: $FS.$CLEAN(...)
+              - pattern: $CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^((get|make|to|create|ensure)?(valid|safe|sanitized|cleaned|clean)(file|path)(name|segment|component)|sanitize(file|path)(name|segment|component)?)$
       - pattern: Path.GetFileName(...)
       - pattern: System.IO.Path.GetFileName(...)
       - patterns:
@@ -83,7 +92,9 @@ rules:
               - pattern: File.CreateSymbolicLink($P, ...)
               - pattern: File.CreateSymbolicLink($LINK, $P)
               - pattern: new FileStream($P, ...)
+              - pattern: 'new FileStream($P, ...) { ... }'
               - pattern: new StreamWriter($P, ...)
+              - pattern: 'new StreamWriter($P, ...) { ... }'
               - pattern: new FileInfo($P).Create()
               - pattern: Directory.CreateDirectory(Path.GetDirectoryName($P))
               - pattern: Directory.CreateDirectory(Path.GetDirectoryName($P)!)

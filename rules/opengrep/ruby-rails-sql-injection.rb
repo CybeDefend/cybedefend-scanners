@@ -630,3 +630,201 @@ class LegacyFinderOptionsController < ApplicationController
     render json: [a, b, c, d, e]
   end
 end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class RailsSqlInjectionFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{@loaded}'")
+  end
+
+  def record_set_by_filter
+    # ok: ruby-rails-sql-injection
+    User.where("name = '#{@record.name}'")
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def sink_in_service_object
+    RailsSqlInjectionFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    RailsSqlInjectionFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    RailsSqlInjectionFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class RailsSqlInjectionFlowService
+  def self.run(v)
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{@value}'")
+  end
+end
+
+# Request values that only choose among SQL fragments the application wrote.
+class SqlAllowlistFlowController < ApplicationController
+  def report
+    @report = SqlAllowlistFlowReport.new(TimeEntry.all, params[:criteria])
+  end
+
+  def raw_report
+    @report = SqlAllowlistFlowReport.new(TimeEntry.all, params[:criteria]).unchecked(params[:group])
+  end
+end
+
+class SqlAllowlistFlowReport
+  def initialize(scope, criteria)
+    @scope = scope
+    @criteria = criteria || []
+    @criteria = @criteria.select { |c| available_criteria.has_key? c }
+    run
+  end
+
+  def available_criteria
+    @available_criteria ||= { "project" => { sql: "time_entries.project_id" } }
+  end
+
+  def run
+    # ok: ruby-rails-sql-injection
+    @scope.group(@criteria.collect { |c| @available_criteria[c][:sql] }).sum(:hours)
+  end
+
+  def unchecked(column)
+    # ruleid: ruby-rails-sql-injection
+    @scope.group(column).sum(:hours)
+  end
+end
+
+# Arel predicates bind the value they are given.
+class SqlArelFlowController < ApplicationController
+  def show
+    @tags = SqlArelFlowTag.matching_name(params[:tags])
+    @raw = SqlArelFlowTag.matching_raw(params[:tags])
+  end
+end
+
+class SqlArelFlowTag < ApplicationRecord
+  def self.matching_name(names)
+    names = Array(names).map { |name| name.downcase }
+    if names.size == 1
+      # ok: ruby-rails-sql-injection
+      where(arel_table[:name].lower.eq(names.first))
+    else
+      # ok: ruby-rails-sql-injection
+      where(arel_table[:name].lower.in(names))
+    end
+  end
+
+  def self.matching_raw(names)
+    # ruleid: ruby-rails-sql-injection
+    where("lower(name) = '#{names}'")
+  end
+end
+
+# A relation built from records that a request value selected is not SQL text.
+class SqlRelationFlowController < ApplicationController
+  def index
+    articles = Article.where(user_id: params[:user_id]).to_a
+    @notes = notes_for(articles)
+    @raw = notes_ordered(params[:order])
+  end
+
+  private
+
+  def notes_for(articles)
+    users = articles.filter_map(&:user).uniq(&:id)
+    ranked = Note.where(noteable_id: users.map(&:id)).select(:id, "ROW_NUMBER() OVER (ORDER BY id DESC) AS rn")
+    # ok: ruby-rails-sql-injection
+    Note.from(ranked, :notes).where("rn <= ?", 3)
+  end
+
+  def notes_ordered(order)
+    # ruleid: ruby-rails-sql-injection
+    Note.order(order)
+  end
+end
+
+class SqlRelationChainController < ApplicationController
+  def index
+    # ruleid: ruby-rails-sql-injection
+    @result = User.from(params[:from]).where(admin: false)
+  end
+end

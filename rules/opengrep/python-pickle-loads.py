@@ -170,3 +170,40 @@ def sliced_cookie():
     payload = raw[len("v1:"):]
     # ruleid: python-pickle-loads
     return str(pickle.loads(base64.b64decode(payload)))
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-pickle-loads
+    return pickle.loads(value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-pickle-loads
+    return pickle.loads(value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return b"\x80\x04N."
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.data
+    _xf_sink(v)
+    _xf_sink_fixed_callers(b"\x80\x04N.")
+    # The helper returns its argument.
+    # ruleid: python-pickle-loads
+    pickle.loads(_xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-pickle-loads
+    pickle.loads(_xf_fixed(v))
+    return "done"

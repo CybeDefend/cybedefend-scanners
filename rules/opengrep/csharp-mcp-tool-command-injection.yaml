@@ -82,8 +82,11 @@ rules:
               - pattern: Process.Start($PROG, $X)
               - pattern: System.Diagnostics.Process.Start($X, ...)
               - pattern: new ProcessStartInfo($X)
+              - pattern: 'new ProcessStartInfo($X) { ... }'
               - pattern: new ProcessStartInfo($X, ...)
+              - pattern: 'new ProcessStartInfo($X, ...) { ... }'
               - pattern: new ProcessStartInfo($PROG, $X)
+              - pattern: 'new ProcessStartInfo($PROG, $X) { ... }'
               - pattern: new ProcessStartInfo { ..., FileName = $X, ... }
               - pattern: new ProcessStartInfo(...) { ..., FileName = $X, ... }
               - pattern: new ProcessStartInfo { ..., Arguments = $X, ... }

@@ -104,3 +104,73 @@ func downloadDecodedAfterCheck(req: Request) throws -> Response {
     // todoruleid: swift-path-traversal
     return req.fileio.streamFile(at: "/srv/public/" + (raw.removingPercentEncoding ?? raw))
 }
+
+// --- Flows that cross a function or a type (cross-file analysis) ---
+func pathTraversalFlowRoutes(_ app: Application) throws {
+    app.get("flow") { req -> String in
+        let input = req.query["input"] ?? ""
+        // The request value is handed to a top-level function, to a method of
+        // a value created here and to a static method.
+        pathTraversalTopLevel(input)
+        let local = PathTraversalFlowWorker()
+        local.run(input)
+        PathTraversalFlowWorker.runStatic(input)
+        // A helper that returns its argument keeps the taint.
+        let same = pathTraversalUnchanged(input)
+        // ruleid: swift-path-traversal
+        _ = FileManager.default.contents(atPath: "/var/app/uploads/" + same)
+        // A helper that returns a constant, whatever it was given, drops it.
+        let constant = pathTraversalConstant(input)
+        // ok: swift-path-traversal
+        _ = FileManager.default.contents(atPath: "/var/app/uploads/" + constant)
+        return "done"
+    }
+}
+
+struct PathTraversalFlowController {
+    let worker: PathTraversalFlowWorker
+
+    func handle(req: Request) throws -> String {
+        let input = req.query["input"] ?? ""
+        // A method of the same type, and a method of a stored property
+        // reached through self.
+        inner(input)
+        self.worker.viaSelf(input)
+        return "done"
+    }
+
+    func inner(_ value: String) {
+        // ruleid: swift-path-traversal
+        _ = FileManager.default.contents(atPath: "/var/app/uploads/" + value)
+    }
+}
+
+final class PathTraversalFlowWorker {
+    func run(_ value: String) {
+        // ruleid: swift-path-traversal
+        _ = FileManager.default.contents(atPath: "/var/app/uploads/" + value)
+    }
+
+    static func runStatic(_ value: String) {
+        // ruleid: swift-path-traversal
+        _ = FileManager.default.contents(atPath: "/var/app/uploads/" + value)
+    }
+
+    func viaSelf(_ value: String) {
+        // ruleid: swift-path-traversal
+        _ = FileManager.default.contents(atPath: "/var/app/uploads/" + value)
+    }
+}
+
+func pathTraversalTopLevel(_ value: String) {
+    // ruleid: swift-path-traversal
+    _ = FileManager.default.contents(atPath: "/var/app/uploads/" + value)
+}
+
+func pathTraversalUnchanged(_ value: String) -> String {
+    return value
+}
+
+func pathTraversalConstant(_ value: String) -> String {
+    return "fixed"
+}

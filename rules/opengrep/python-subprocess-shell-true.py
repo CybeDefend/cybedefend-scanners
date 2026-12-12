@@ -118,3 +118,56 @@ def more_shell():
     # ok: python-subprocess-shell-true
     subprocess.run(["ping", "-c", "1", host])
     return "ok"
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-subprocess-shell-true
+    return subprocess.run("ping -c 1 " + value, shell=True)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-subprocess-shell-true
+    return subprocess.run("ping -c 1 " + value, shell=True)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-subprocess-shell-true
+    subprocess.run("ping -c 1 " + _xf_same(v), shell=True)
+    # The helper returns a fixed value.
+    # ok: python-subprocess-shell-true
+    subprocess.run("ping -c 1 " + _xf_fixed(v), shell=True)
+    # The helper converts the value to a number.
+    # ok: python-subprocess-shell-true
+    subprocess.run("ping -c 1 " + _xf_number(v), shell=True)
+    # The helper refuses a value outside a fixed list.
+    # ok: python-subprocess-shell-true
+    subprocess.run("ping -c 1 " + _xf_allowed(v), shell=True)
+    return "done"

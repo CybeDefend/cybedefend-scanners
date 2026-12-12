@@ -152,3 +152,44 @@ public class Adv5ZipSlipController : Controller
       // ok: csharp-zip-slip
       entry.ExtractToFile(file, true); } }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+public class CrossMethodExtractor
+{
+    // The entry name is handed to another method, and to another class.
+    public void ExtractAll(string zipPath, string target)
+    {
+        using var archive = ZipFile.OpenRead(zipPath);
+        foreach (var entry in archive.Entries)
+        {
+            WriteEntry(entry, target, entry.FullName);
+            EntryWriter.Write(entry, target, entry.FullName);
+            WriteFlat(entry, target, entry.FullName);
+        }
+    }
+
+    private void WriteEntry(ZipArchiveEntry entry, string target, string name)
+    {
+        var dest = Path.Combine(target, name);
+        // ruleid: csharp-zip-slip
+        entry.ExtractToFile(dest, true);
+    }
+
+    // The called method keeps the file name only.
+    private void WriteFlat(ZipArchiveEntry entry, string target, string name)
+    {
+        var dest = Path.Combine(target, Path.GetFileName(name));
+        // ok: csharp-zip-slip
+        entry.ExtractToFile(dest, true);
+    }
+}
+
+public static class EntryWriter
+{
+    public static void Write(ZipArchiveEntry entry, string target, string name)
+    {
+        var dest = Path.Combine(target, name);
+        // ruleid: csharp-zip-slip
+        entry.ExtractToFile(dest, true);
+    }
+}

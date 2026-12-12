@@ -379,6 +379,11 @@ rules:
               - pattern: Redirect::away($URL, ...)
               - pattern: Redirect::intended($URL, ...)
               - pattern: response()->redirectTo($URL, ...)
+          # A URL that starts with a literal local path ("/password/reset/{$token}",
+          # '/users/' . $id) stays on the site, whatever is appended to it.
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?!["']/[\w-])
           - focus-metavariable: $URL
     metadata:
       cwe:

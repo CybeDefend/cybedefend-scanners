@@ -516,3 +516,92 @@ app.post("/fixed/destination", async (req, res) => {
   const r = await axios({ url: API_BASE + "/items", method: req.body.method, data: req.body.item });
   res.json(r.data);
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+async function xfSink(v, res) {
+  // ruleid: javascript-ssrf
+  await fetch(v);
+}
+
+app.get("/xfA", async (req, res) => {
+  await xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", async (req, res) => {
+  // ruleid: javascript-ssrf
+  await fetch(xfIdent(req.query.v));
+});
+
+app.get("/xfC", async (req, res) => {
+  // ok: javascript-ssrf
+  await fetch(xfConst(req.query.v));
+});
+
+async function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-ssrf
+  await fetch(safe);
+}
+
+app.get("/xfD", async (req, res) => {
+  await xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  async run(v, res) {
+    // ruleid: javascript-ssrf
+    await fetch(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", async (req, res) => {
+  await xfRunner.run(req.query.v, res);
+});
+
+async function xfInner(v, res) {
+  // ruleid: javascript-ssrf
+  await fetch(v);
+}
+async function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", async (req, res) => {
+  await xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", async (req, res) => {
+  // ruleid: javascript-ssrf
+  await fetch(xfRead(req));
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", async (req, res) => {
+  xfLoad(req.query.v).then(async (pv) => {
+    // ruleid: javascript-ssrf
+    await fetch(pv);
+  });
+});
+
+app.get("/xfQ", async (req, res) => {
+  Promise.resolve("fixed").then(async (pv) => {
+    // ok: javascript-ssrf
+    await fetch(pv);
+  });
+});

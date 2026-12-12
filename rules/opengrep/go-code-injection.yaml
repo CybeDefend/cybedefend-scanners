@@ -24,6 +24,38 @@ rules:
                       func $HFN(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
                   - pattern-inside: |
                       func(..., $W http.ResponseWriter, $C *http.Request, ...) { ... }
+                  # A helper that reads the request for the handlers and returns what it
+                  # read (func queryParam(r *http.Request, key string) string): its result
+                  # is followed back into the handler that called it. The parameter
+                  # is named r or request there; req is left out, it is the usual
+                  # name of an outgoing request (an authorizer's Modify(req), a
+                  # transport's RoundTrip(req)), like the one of a function that
+                  # returns an *http.Response or sends it with Do.
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              func $HFN(..., $C *http.Request, ...) $HRET { ... }
+                          - pattern-inside: |
+                              func ($HRCV $HRCVT) $HFN(..., $C *http.Request, ...) $HRET { ... }
+                      - metavariable-regex:
+                          metavariable: $C
+                          regex: ^(r|request)$
+                      - pattern-not-inside: |
+                          func $HFN(...) (*http.Response, error) { ... }
+                      - pattern-not-inside: |
+                          func ($HRCV $HRCVT) $HFN(...) (*http.Response, error) { ... }
+                      - pattern-not-inside: |
+                          func $HFN(...) $HRET {
+                            ...
+                            $HCLIENT.Do($C)
+                            ...
+                          }
+                      - pattern-not-inside: |
+                          func ($HRCV $HRCVT) $HFN(...) $HRET {
+                            ...
+                            $HCLIENT.Do($C)
+                            ...
+                          }
               - pattern-either:
                   - patterns:
                       - pattern: "$C.$F"
@@ -175,6 +207,46 @@ rules:
                           metavariable: $F
                           regex: ^(Param|Query|Header|Cookie|URI|URL|Referer|Refer|UserAgent)$
                   - pattern: $C.Ctx.Input.RequestBody
+          # The request context an application wraps around the request
+          # (macaron, flamego, the *context.Context of a Git forge): a pointer
+          # to a type named Context or APIContext of a package called context
+          # is never the standard library's context.Context, an interface.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      func $HFN(..., $C *$CTXPKG.$CTXT, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *$CTXPKG.$CTXT, ...) { ... }
+                  - pattern-inside: |
+                      func $HFN(..., $C flamego.Context, ...) { ... }
+              - metavariable-regex:
+                  metavariable: $CTXPKG
+                  regex: ^(context|macaron|web|ctx)$
+              - metavariable-regex:
+                  metavariable: $CTXT
+                  regex: ^(Context|APIContext|PrivateContext|Base)$
+              - pattern-either:
+                  - patterns:
+                      - pattern: "$C.$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(Query|QueryTrim|QueryEscape|QueryStrings|Params|ParamsEscape|Param|PathParam|PathParamRaw|FormString|FormTrim|FormStrings|GetCookie|GetSiteCookie|GetHeader)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern: "$C.Req.$F"
+                          - pattern: "$C.Req.Request.$F"
+                          - pattern: "$C.Request().$F"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|Host|RequestURI)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern: "$C.Req.$F(...)"
+                          - pattern: "$C.Req.Request.$F(...)"
+                          - pattern: "$C.Request().$F(...)"
+                      - metavariable-regex:
+                          metavariable: $F
+                          regex: ^(FormValue|PostFormValue|PathValue|Cookie|Referer|UserAgent|FormFile)$
           - patterns:
               - pattern-either:
                   - pattern-inside: |
@@ -338,6 +410,43 @@ rules:
           - metavariable-regex:
               metavariable: $CLEANFN
               regex: ^(strconv\.(Atoi|ParseInt|ParseUint|ParseFloat|ParseBool|Itoa|FormatInt|FormatUint|FormatFloat|FormatBool)|strconv\.Quote|json\.Marshal|len)$
+      # A record loaded from the database into a struct (engine.Get(&app),
+      # db.First(&user, id)) holds what the application stored, not the key it
+      # was looked up with: with the callee's body known, the key would
+      # otherwise follow the record into every later use of its fields.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $ORM.$LOAD(&$REC, ...)
+              - pattern: $ORM.$LOAD($LCTX, &$REC, ...)
+          - metavariable-regex:
+              metavariable: $LOAD
+              regex: ^(Get|First|Take|Last|Find|Scan|One|FindOne|GetContext|SelectContext|Select)$
+          - focus-metavariable: $REC
+      # A digest, its hex form, a parsed duration or time and a derived
+      # context carry no text of the request: with callees followed, the hash
+      # an authentication helper computes over the body, or a timeout read
+      # from a parameter, would otherwise reach every later call.
+      - patterns:
+          - pattern: $SAFEFN(...)
+          - metavariable-regex:
+              metavariable: $SAFEFN
+              regex: ^((sha256|sha512|sha1|md5|crc32|crc64|adler32|fnv|xxhash|xxh3|blake2b|blake2s|blake3|hmac)\.\w+|hex\.EncodeToString|time\.(ParseDuration|Parse|ParseInLocation|Duration|Unix|UnixMilli)|context\.With\w+)$
+      # The argument a %d verb formats is a number
+      # (fmt.Sprintf("%s LIMIT %d", query, *find.Limit)): it carries no text,
+      # even when it is a field of a struct that also holds request text.
+      - patterns:
+          - pattern: fmt.Sprintf("$NFMT", ..., $NUM)
+          - metavariable-regex:
+              metavariable: $NFMT
+              regex: '^.*%[-+# 0]*[0-9]*d[^%]*$'
+          - focus-metavariable: $NUM
+      - patterns:
+          - pattern: fmt.Sprintf("$NFMT", $NUM, ...)
+          - metavariable-regex:
+              metavariable: $NFMT
+              regex: '^[^%]*%[-+# 0]*[0-9]*d'
+          - focus-metavariable: $NUM
     pattern-sinks:
       - patterns:
           - pattern-either:

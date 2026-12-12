@@ -85,6 +85,11 @@ class DownloadsController < ApplicationController
     send_file resolve_download(params[:name])
   end
 
+  # The helper is followed: it returns the path of a stored record.
+  def resolve_download(name)
+    Download.find_by!(name: name).path
+  end
+
   def existence_is_not_validation
     if File.exist?(params[:path])
       # ruleid: ruby-path-traversal
@@ -297,5 +302,113 @@ class ExtraPathProbeController < ApplicationController
     return head(:bad_request) unless name.match?(/\A.+\.pdf\z/)
     # ruleid: ruby-path-traversal
     send_file File.join(ROOT, name)
+  end
+end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class PathTraversalFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-path-traversal
+    send_file @loaded
+  end
+
+  def record_set_by_filter
+    # ok: ruby-path-traversal
+    send_file @record.name
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-path-traversal
+    send_file v
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-path-traversal
+    send_file v
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-path-traversal
+    send_file v
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-path-traversal
+    send_file v
+  end
+
+  def sink_in_service_object
+    PathTraversalFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    PathTraversalFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    PathTraversalFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-path-traversal
+    send_file v
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class PathTraversalFlowService
+  def self.run(v)
+    # ruleid: ruby-path-traversal
+    send_file v
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-path-traversal
+    send_file v
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-path-traversal
+    send_file @value
   end
 end

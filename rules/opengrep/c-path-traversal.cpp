@@ -51,7 +51,9 @@ void stream_opened_later_using(int sock) {
     ofstream out;
     // ruleid: c-path-traversal
     out.open((char *)name);
-    // ruleid: c-path-traversal
+    // Known limit: Opengrep 2.1.0 parses "ifstream again(name);" as a function
+    // declaration (the name is read as a parameter type), so no taint reaches it.
+    // todoruleid: c-path-traversal
     ifstream again(name);
 }
 

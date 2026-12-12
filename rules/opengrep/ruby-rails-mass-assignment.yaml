@@ -30,6 +30,9 @@ rules:
           - pattern-not: params.slice(...).permit!
           - pattern-not: params.slice(...).to_unsafe_h
     pattern-sanitizers:
+      # A hash written key by key assigns only the attributes it names, also when
+      # another method builds it and one of its values is a permit! sub-hash.
+      - pattern: "{..., $NAME => $ATTR, ...}"
       - pattern: $H.slice(...)
       - pattern: $H.permit(...)
       - pattern: $H[$KEY]

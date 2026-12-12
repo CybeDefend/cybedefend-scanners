@@ -239,3 +239,114 @@ class ExtraServlet : HttpServlet() {
         response.writer.write("<p>Page $page</p>")
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class ReflectedXssFlowController(private val reflectedXssService: ReflectedXssFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-reflected-xss
+        response.writer.write("<h1>Hello " + value + "</h1>")
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        reflectedXssService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        reflectedXssTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        reflectedXssService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-reflected-xss
+        response.writer.write("<h1>Hello " + same + "</h1>")
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-reflected-xss
+        response.writer.write("<h1>Hello " + constant + "</h1>")
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-reflected-xss
+        response.writer.write("<h1>Hello " + number.toString() + "</h1>")
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = reflectedXssService.findRecord(input)
+        // ok: kotlin-reflected-xss
+        response.writer.write("<h1>Hello " + record.name + "</h1>")
+    }
+}
+
+@Service
+class ReflectedXssFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-reflected-xss
+        response.writer.write("<h1>Hello " + value + "</h1>")
+    }
+
+    suspend fun forward(value: String) {
+        ReflectedXssFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-reflected-xss
+        response.writer.write("<h1>Hello " + key + "</h1>")
+        return FlowRecord("stored")
+    }
+}
+
+object ReflectedXssFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-reflected-xss
+        response.writer.write("<h1>Hello " + value + "</h1>")
+    }
+}
+
+fun reflectedXssTopLevel(value: String) {
+    // ruleid: kotlin-reflected-xss
+    response.writer.write("<h1>Hello " + value + "</h1>")
+}
+
+class FlowRecord(val name: String)

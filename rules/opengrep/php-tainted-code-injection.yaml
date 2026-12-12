@@ -363,6 +363,15 @@ rules:
               - pattern: new ReflectionFunction($F)
           - pattern-not: $CUF("..." . $Y, ...)
           - pattern-not: $CUF('...' . $Y, ...)
+          # A closure written in place is the application's code, whatever data
+          # it is applied to: array_map(fn ($v) => new Option($v), $values).
+          - metavariable-pattern:
+              metavariable: $F
+              patterns:
+                - pattern-not: fn(...) => $BODY
+                - pattern-not: static fn(...) => $BODY
+                - pattern-not: function(...) { ... }
+                - pattern-not: static function(...) { ... }
           - focus-metavariable: $F
       - patterns:
           - pattern-either:

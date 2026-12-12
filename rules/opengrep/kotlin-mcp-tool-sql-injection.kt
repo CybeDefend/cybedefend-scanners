@@ -59,3 +59,33 @@ class DbTools(private val jdbcTemplate: JdbcTemplate) {
         return jdbcTemplate.queryForList(sql)
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+fun Server.registerMcpToolSqlInjectionFlowTools() {
+    addTool(name = "flow", description = "Cross-function flow") { request ->
+        val input = request.arguments?.get("input")?.jsonPrimitive?.content ?: ""
+        // The tool argument is handed to a top-level function and to another class.
+        mcpToolSqlInjectionInner(input)
+        McpToolSqlInjectionFlowWorker.run(input)
+        val constant = mcpToolSqlInjectionConstant(input)
+        // ok: kotlin-mcp-tool-sql-injection
+        connection.createStatement().executeQuery(constant)
+        CallToolResult(content = listOf(TextContent("done")))
+    }
+}
+
+fun mcpToolSqlInjectionInner(value: String) {
+    // ruleid: kotlin-mcp-tool-sql-injection
+    connection.createStatement().executeQuery(value)
+}
+
+fun mcpToolSqlInjectionConstant(s: String): String {
+    return "fixed"
+}
+
+object McpToolSqlInjectionFlowWorker {
+    fun run(value: String) {
+        // ruleid: kotlin-mcp-tool-sql-injection
+        connection.createStatement().executeQuery(value)
+    }
+}

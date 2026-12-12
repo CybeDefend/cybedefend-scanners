@@ -167,3 +167,128 @@ function adv5_pattern_result_ignored() {
   // ruleid: php-tainted-path-traversal
   readfile(FAVICONS_DIR . $id . '.ico');
 }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedPathTraversalFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-path-traversal
+        readfile('/var/app/exports/' . $v);
+    }
+}
+
+class TaintedPathTraversalFlowController
+{
+    use TaintedPathTraversalFlowTrait;
+
+    private TaintedPathTraversalFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-path-traversal
+        readfile('/var/app/exports/' . $v);
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-path-traversal
+        readfile('/var/app/exports/' . $v);
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-path-traversal
+        readfile('/var/app/exports/' . $v);
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-path-traversal
+        readfile('/var/app/exports/' . $v);
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedPathTraversalFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-path-traversal
+        readfile('/var/app/exports/' . $v);
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedPathTraversalFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-path-traversal
+        readfile('/var/app/exports/' . $v);
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-path-traversal
+        readfile('/var/app/exports/' . $v);
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-path-traversal
+        readfile('/var/app/exports/' . $v);
+    }
+}
+
+function tainted_path_traversal_flow_function($v)
+{
+    // ruleid: php-tainted-path-traversal
+    readfile('/var/app/exports/' . $v);
+}
+
+tainted_path_traversal_flow_function($_POST['value']);

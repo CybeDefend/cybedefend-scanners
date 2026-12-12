@@ -313,3 +313,92 @@ app.post("/r5/ping-fixed", (req, res) => {
   // ok: javascript-child-process-exec-concat
   runShell("ping -c 2 127.0.0.1", (err, stdout) => res.send(stdout));
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + v);
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + xfIdent(req.query.v));
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + xfConst(req.query.v));
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + safe);
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + v);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + v);
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + xfRead(req));
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + pv);
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + pv);
+  });
+});

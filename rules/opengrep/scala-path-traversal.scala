@@ -135,7 +135,10 @@ object StaticRoutes {
 class FileServlet extends ScalatraServlet {
   get("/raw") {
     val path = params("path")
-    // ruleid: scala-path-traversal
+    // Known limit: the inter-file analysis skips a statement written directly
+    // in a class body, which is where a Scalatra route lives. Found without
+    // --enable-interfile.
+    // todoruleid: scala-path-traversal
     new FileInputStream(path)
   }
 
@@ -233,5 +236,83 @@ class ExtraFileController @Inject() (cc: ControllerComponents) extends AbstractC
     val n = id.toLong
     // ok: scala-path-traversal
     Ok.sendFile(new File(baseDir, s"$n.pdf"))
+  }
+}
+
+class UploadController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  // the uploaded file is read from the temporary path chosen by the server
+  def importFile = Action(parse.multipartFormData) { request =>
+    val file = request.body.file("file").get
+    parseUpload(file)
+    Ok("")
+  }
+
+  private def parseUpload(file: MultipartFormData.FilePart[Files.TemporaryFile]): Unit = {
+    // ok: scala-path-traversal
+    val in = new FileInputStream(file.ref.path.toString)
+    // ruleid: scala-path-traversal
+    val copy = new FileOutputStream("/srv/uploads/" + file.filename)
+  }
+}
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+class PathFlowController @Inject() (cc: ControllerComponents, service: PathFlowService)
+    extends AbstractController(cc) {
+
+  // the sink is in a class of another file in a real project; the finding is
+  // reported where the value is used (PathFlowService.run)
+  def viaService(value: String) = Action {
+    service.run(value)
+    Ok("")
+  }
+
+  def viaPrivateMethod(value: String) = Action {
+    runLocal(decorate(value))
+    Ok("")
+  }
+
+  def valueBuiltByHelper(value: String) = Action {
+    val built = decorate(value)
+    // ruleid: scala-path-traversal
+    new FileInputStream("/srv/data/" + built)
+    Ok("")
+  }
+
+  def constantFromHelper(value: String) = Action {
+    val fixed = fixedValue(value)
+    // ok: scala-path-traversal
+    new FileInputStream("/srv/data/" + fixed)
+    Ok("")
+  }
+
+  def numberFromHelper(value: String) = Action {
+    val n = service.toNumber(value)
+    // ok: scala-path-traversal
+    new FileInputStream("/srv/data/" + n.toString)
+    Ok("")
+  }
+
+  private def decorate(v: String): String = v + "-suffix"
+
+  private def fixedValue(v: String): String = "fixed"
+
+  private def runLocal(v: String): Unit = {
+    // ruleid: scala-path-traversal
+    new FileInputStream("/srv/data/" + v)
+  }
+}
+
+class PathFlowService {
+  def run(v: String): Unit = {
+    // ruleid: scala-path-traversal
+    new FileInputStream("/srv/data/" + v)
+  }
+
+  def toNumber(v: String): Int = v.toInt
+
+  def neverCalledWithRequestData(v: String): Unit = {
+    // ok: scala-path-traversal
+    new FileInputStream("/srv/data/" + v)
   }
 }

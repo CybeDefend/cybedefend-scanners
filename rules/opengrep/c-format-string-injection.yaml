@@ -172,6 +172,16 @@ rules:
                   - pattern-inside: |
                       $MT main(int $AC, char *$AV[], ...) { ... }
               - pattern: $AV[$I]
+          # main hands the whole argument vector to another function, which
+          # reads the arguments itself.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $MT main(int $AC, char **$AV, ...) { ... }
+                  - pattern-inside: |
+                      $MT main(int $AC, char *$AV[], ...) { ... }
+              - pattern: $PARSE(..., $AV, ...)
+              - focus-metavariable: $AV
           - pattern: optarg
           - pattern: getenv(...)
           - pattern: secure_getenv(...)

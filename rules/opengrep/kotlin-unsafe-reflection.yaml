@@ -207,12 +207,42 @@ rules:
           - pattern: $OBJ.$LOOKUP(...)
           - metavariable-regex:
               metavariable: $LOOKUP
-              regex: ^(find\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
+              regex: ^(getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
           # The regular-expression test cleans its operand by side effect
           # (below); a value sanitizer on the same call would switch that off.
           - pattern-not: $OBJ.matches(...)
           - pattern-not-regex: (?i)\b[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted)\w*\.contains\b
         exact: true
+      # A record looked up by key is stored data, not the request value that
+      # selected it. The call itself is left alone so that the flow into the
+      # looked-up function is still followed; only its result is cleaned.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $LOOKEDUP = $OBJ.$LOOKUP(...)
+                  ...
+              - pattern-inside: |
+                  val $LOOKEDUP = $OBJ.$LOOKUP(...) ?: $LKELSE
+                  ...
+              - pattern-inside: |
+                  val $LOOKEDUP = $OBJ.$LOOKUP(...).$LKUNWRAP(...)
+                  ...
+              - pattern-inside: |
+                  val $LOOKEDUP = $OBJ.$LOOKUP(...)!!
+                  ...
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference)$
+          - pattern: $LOOKEDUP
+        by-side-effect: true
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $OBJ.$LOOKUP(...).$LKFIELD
+              - pattern: $OBJ.$LOOKUP(...)?.$LKFIELD
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference)$
       # Membership in an allowlist: the code after the test only sees a listed value.
       - patterns:
           - pattern-either:

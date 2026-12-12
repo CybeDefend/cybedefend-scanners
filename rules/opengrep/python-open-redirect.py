@@ -146,7 +146,7 @@ def django_urljoin(request):
 
 
 def get_realm(name):
-    return name
+    return Realm.objects.get(string_id=name)
 
 
 @app.route("/login-reread")
@@ -407,3 +407,70 @@ def external_log(task_id):
     # A getter that hands back the request parameter.
     # ruleid: python-open-redirect
     return redirect(helper.get_callback_url(request.args.get("callback")))
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-open-redirect
+    return redirect(value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-open-redirect
+    return redirect(value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "/home"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("/home")
+    # The helper returns its argument.
+    # ruleid: python-open-redirect
+    redirect(_xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-open-redirect
+    redirect(_xf_fixed(v))
+    # The helper converts the value to a number.
+    # ok: python-open-redirect
+    redirect(_xf_number(v))
+    # The helper refuses a value outside a fixed list.
+    # ok: python-open-redirect
+    redirect(_xf_allowed(v))
+    return "done"
+
+
+def get_redirect_location(target, endpoint):
+    adapter = app.url_map.bind("www.example.com")
+    if not target or not adapter.allowed_methods(target):
+        target = url_for(endpoint)
+    return target
+
+
+@app.route("/xf/deleted", methods=["POST"])
+def xf_after_delete():
+    # The helper keeps the target only when it is a route of the application.
+    # ok: python-open-redirect
+    return redirect(get_redirect_location(request.form.get("next"), "index"))

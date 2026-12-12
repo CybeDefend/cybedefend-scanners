@@ -119,8 +119,8 @@ fun topLevel(): IvParameterSpec {
 private val ZERO_IV = ByteArray(12)
 
 fun zeroProperty(): GCMParameterSpec {
-    // A property created with ByteArray(n) may be filled elsewhere (see scratchProperty), so it is not reported.
-    // todoruleid: kotlin-crypto-static-iv
+    // A top-level property created with ByteArray(n) and never written to in the file stays all zeroes.
+    // ruleid: kotlin-crypto-static-iv
     return GCMParameterSpec(128, ZERO_IV)
 }
 

@@ -114,3 +114,162 @@ function adv5_c7() {
 function adv5_c8() {
   // ruleid: php-tainted-code-injection
   $o = new $_GET['class'](); }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedCodeInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+}
+
+class TaintedCodeInjectionFlowController
+{
+    use TaintedCodeInjectionFlowTrait;
+
+    private TaintedCodeInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedCodeInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedCodeInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+}
+
+function tainted_code_injection_flow_function($v)
+{
+    // ruleid: php-tainted-code-injection
+    call_user_func($v, 'arg');
+}
+
+tainted_code_injection_flow_function($_POST['value']);
+
+// A closure written in place is applied to request data: the data does not
+// choose the code.
+class CodeInjectionClosureFlowController
+{
+    public function search(Request $request)
+    {
+        $tags = CodeInjectionClosureFlowSet::fromValues($request->input('tags'), CodeInjectionTagOption::class);
+        $ops = CodeInjectionClosureFlowSet::fromSequence($request->input('sequence'));
+        return CodeInjectionClosureFlowSet::apply($request->input('callback'), $request->input('tags'));
+    }
+}
+
+class CodeInjectionClosureFlowSet
+{
+    public static function fromValues(array $values, string $class): array
+    {
+        // ok: php-tainted-code-injection
+        return array_map(fn($val) => new $class($val), $values);
+    }
+
+    public static function fromSequence(string $sequence): array
+    {
+        $parts = explode(',', $sequence);
+        // ok: php-tainted-code-injection
+        return array_filter(array_map(function ($val) { return trim($val); }, $parts));
+    }
+
+    public static function apply($callback, array $values): array
+    {
+        // ruleid: php-tainted-code-injection
+        return array_map($callback, $values);
+    }
+}

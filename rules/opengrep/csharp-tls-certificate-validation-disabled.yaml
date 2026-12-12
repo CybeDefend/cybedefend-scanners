@@ -22,6 +22,7 @@ rules:
               - pattern: new $T { ..., $CB = $LAMBDA, ... }
               - pattern: new $T(...) { ..., $CB = $LAMBDA, ... }
               - pattern: new RemoteCertificateValidationCallback($LAMBDA)
+              - pattern: 'new RemoteCertificateValidationCallback($LAMBDA) { ... }'
           - metavariable-pattern:
               metavariable: $LAMBDA
               pattern-either:

@@ -43,3 +43,128 @@ function adv5_xp1($xp) {
 function adv5_xp2($xml) {
   // ruleid: php-tainted-xpath-injection
   $xml->xpath("//user[@id='{$_GET['id']}']"); }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedXpathInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-xpath-injection
+        $this->xpath->query("//user[name='$v']");
+    }
+}
+
+class TaintedXpathInjectionFlowController
+{
+    use TaintedXpathInjectionFlowTrait;
+
+    private TaintedXpathInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-xpath-injection
+        $this->xpath->query("//user[name='$v']");
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-xpath-injection
+        $this->xpath->query("//user[name='$v']");
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-xpath-injection
+        $this->xpath->query("//user[name='$v']");
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-xpath-injection
+        $this->xpath->query("//user[name='$v']");
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedXpathInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-xpath-injection
+        $this->xpath->query("//user[name='$v']");
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedXpathInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-xpath-injection
+        $this->xpath->query("//user[name='$v']");
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-xpath-injection
+        $this->xpath->query("//user[name='$v']");
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-xpath-injection
+        $this->xpath->query("//user[name='$v']");
+    }
+}
+
+function tainted_xpath_injection_flow_function($v)
+{
+    // ruleid: php-tainted-xpath-injection
+    $this->xpath->query("//user[name='$v']");
+}
+
+tainted_xpath_injection_flow_function($_POST['value']);

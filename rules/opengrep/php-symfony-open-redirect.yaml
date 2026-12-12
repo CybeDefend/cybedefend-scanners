@@ -372,6 +372,11 @@ rules:
               - pattern: RedirectResponse::create($URL, ...)
           # Yii, CakePHP and Laminas controllers take an array route: an internal URL.
           - pattern-not: $this->redirect([...], ...)
+          # A URL that starts with a literal local path ("/reset/{$token}",
+          # '/users/' . $id) stays on the site, whatever is appended to it.
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?!["']/[\w-])
           - focus-metavariable: $URL
     metadata:
       cwe:

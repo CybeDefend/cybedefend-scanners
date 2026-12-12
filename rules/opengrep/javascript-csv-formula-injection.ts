@@ -96,3 +96,92 @@ app.post("/sheet", (req, res) => {
   cell.value = { formula: "SUM(A1:A3)", result: 0 };
   res.send(text);
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-csv-formula-injection
+  stringify([["Name", v]]);
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-csv-formula-injection
+  stringify([["Name", xfIdent(req.query.v)]]);
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-csv-formula-injection
+  stringify([["Name", xfConst(req.query.v)]]);
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-csv-formula-injection
+  stringify([["Name", safe]]);
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-csv-formula-injection
+    stringify([["Name", v]]);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-csv-formula-injection
+  stringify([["Name", v]]);
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-csv-formula-injection
+  stringify([["Name", xfRead(req)]]);
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-csv-formula-injection
+    stringify([["Name", pv]]);
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-csv-formula-injection
+    stringify([["Name", pv]]);
+  });
+});

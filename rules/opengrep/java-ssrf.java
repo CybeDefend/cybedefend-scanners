@@ -328,3 +328,203 @@ class Extra_java_ssrf {
         java.io.InputStream in = new java.net.URL(target).openStream();
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class SsrfFlowController {
+    private SsrfFlowService service;
+    
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        SsrfFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody SsrfFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        SsrfFlowForm form = new SsrfFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-ssrf
+        new java.net.URL(form.getValue()).openStream().close();
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-ssrf
+        new java.net.URL(built).openStream().close();
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-ssrf
+        new java.net.URL(fixed).openStream().close();
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        SsrfFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-ssrf
+        new java.net.URL(record.getLabel()).openStream().close();
+    }
+}
+
+class SsrfFlowService {
+    private SsrfFlowDao dao;
+    private SsrfFlowRepository repository;
+    
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        SsrfFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-ssrf
+        new java.net.URL(labelOf(record)).openStream().close();
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(SsrfFlowRecord record) throws Exception {
+        // ok: java-ssrf
+        new java.net.URL(record.getLabel()).openStream().close();
+    }
+
+    private String labelOf(SsrfFlowRecord record) {
+        return record.getLabel();
+    }
+
+    SsrfFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-ssrf
+        new java.net.URL(key).openStream().close();
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-ssrf
+        new java.net.URL(key).openStream().close();
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(SsrfFlowForm form) throws Exception {
+        // ruleid: java-ssrf
+        new java.net.URL(form.getValue()).openStream().close();
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-ssrf
+        new java.net.URL(String.valueOf(n)).openStream().close();
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-ssrf
+        new java.net.URL(v).openStream().close();
+    }
+}
+
+class SsrfFlowDao {
+    
+
+    void exec(String v) throws Exception {
+        // ruleid: java-ssrf
+        new java.net.URL(v).openStream().close();
+    }
+}
+
+interface SsrfFlowRepository {
+    SsrfFlowRecord findByKey(String key);
+}
+
+class SsrfFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class SsrfFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}
+
+class TaskStatusController {
+    private String apiBase;
+
+    @GetMapping("/flow/task")
+    public void task(@RequestParam String taskId, @RequestParam String host) throws Exception {
+        queryTask(taskId);
+        queryHost(host, taskId);
+    }
+
+    // the request value lands after a path of a configured API
+    private void queryTask(String taskId) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+            // ok: java-ssrf
+            .uri(URI.create(apiBase + "/v2/tasks/" + taskId))
+            .build();
+    }
+
+    // the host itself comes from the request
+    private void queryHost(String host, String taskId) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+            // ruleid: java-ssrf
+            .uri(URI.create(host + "/v2/tasks/" + taskId))
+            .build();
+    }
+}

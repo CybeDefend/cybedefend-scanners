@@ -167,3 +167,73 @@ async fn r5_match_tool(Query(q): Query<Run>) -> String {
     std::process::Command::new(bin).status();
     String::new()
 }
+
+// --- Flows across functions (inter-procedural analysis) ---
+
+// the finding is reported in the helper, where the value is used
+async fn flow_via_helper(Query(q): Query<Job>) -> String {
+    flow_run(&q.host);
+    String::new()
+}
+
+fn flow_run(v: &str) {
+    // ruleid: rust-command-injection
+    let _ = Command::new("sh").arg("-c").arg(format!("ping {}", v)).output();
+}
+
+async fn flow_via_method(Query(q): Query<Job>) -> String {
+    let store = FlowStore::new();
+    store.run(&q.host);
+    String::new()
+}
+
+struct FlowStore;
+
+impl FlowStore {
+    fn new() -> FlowStore {
+        FlowStore
+    }
+
+    fn run(&self, v: &str) {
+        // ruleid: rust-command-injection
+        let _ = Command::new("sh").arg("-c").arg(format!("ping {}", v)).output();
+    }
+}
+
+async fn flow_built_by_helper(Query(q): Query<Job>) -> String {
+    let built = flow_decorate(&q.host);
+    // ruleid: rust-command-injection
+    let _ = Command::new("sh").arg("-c").arg(format!("ping {}", built)).output();
+    String::new()
+}
+
+fn flow_decorate(v: &str) -> String {
+    format!("{}-suffix", v)
+}
+
+async fn flow_constant_from_helper(Query(q): Query<Job>) -> String {
+    let fixed = flow_fixed(&q.host);
+    // ok: rust-command-injection
+    let _ = Command::new("sh").arg("-c").arg(format!("ping {}", fixed)).output();
+    String::new()
+}
+
+fn flow_fixed(_v: &str) -> String {
+    "fixed".to_string()
+}
+
+async fn flow_number_from_helper(Query(q): Query<Job>) -> String {
+    let n = flow_number_of(&q.host);
+    // ok: rust-command-injection
+    let _ = Command::new("sh").arg("-c").arg(format!("ping {}", n)).output();
+    String::new()
+}
+
+fn flow_number_of(v: &str) -> u32 {
+    v.parse::<u32>().unwrap_or(0)
+}
+
+fn flow_never_called_with_request_data(v: &str) {
+    // ok: rust-command-injection
+    let _ = Command::new("sh").arg("-c").arg(format!("ping {}", v)).output();
+}

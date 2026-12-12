@@ -111,3 +111,140 @@ function adv5_r6() {
 function adv5_r7() {
   // ruleid: php-tainted-open-redirect
   wp_redirect($_GET['next']); }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedOpenRedirectFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-open-redirect
+        header('Location: ' . $v);
+    }
+}
+
+class TaintedOpenRedirectFlowController
+{
+    use TaintedOpenRedirectFlowTrait;
+
+    private TaintedOpenRedirectFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-open-redirect
+        header('Location: ' . $v);
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-open-redirect
+        header('Location: ' . $v);
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-open-redirect
+        header('Location: ' . $v);
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-open-redirect
+        header('Location: ' . $v);
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedOpenRedirectFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-open-redirect
+        header('Location: ' . $v);
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedOpenRedirectFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-open-redirect
+        header('Location: ' . $v);
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-open-redirect
+        header('Location: ' . $v);
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-open-redirect
+        header('Location: ' . $v);
+    }
+}
+
+function tainted_open_redirect_flow_function($v)
+{
+    // ruleid: php-tainted-open-redirect
+    header('Location: ' . $v);
+}
+
+tainted_open_redirect_flow_function($_POST['value']);
+
+// A redirect to a local path that the code writes itself stays on the site.
+function open_redirect_local_path()
+{
+    $id = $_GET['id'];
+    // ok: php-tainted-open-redirect
+    header("Location: /account/" . $id);
+    // ok: php-tainted-open-redirect
+    wp_redirect('/account/' . $id);
+    // ruleid: php-tainted-open-redirect
+    header("Location: //" . $id);
+}

@@ -248,3 +248,28 @@ class Extra_java_unsafe_deserialization {
         return new java.io.ObjectInputStream(new java.io.FileInputStream("/var/cache/app/state.bin")).readObject();
     }
 }
+
+// --- Flows across methods (inter-procedural analysis) ---
+
+class PolicyImportController {
+    @PostMapping("/policy")
+    public Object importPolicy(@RequestBody String doc) {
+        return parseSafely(doc);
+    }
+
+    @PostMapping("/policy-unsafe")
+    public Object importPolicyUnsafe(@RequestBody String doc) {
+        return parse(doc);
+    }
+
+    // the safe loader is built in the call itself
+    private Object parseSafely(String yaml) {
+        // ok: java-unsafe-deserialization
+        return new Yaml(new SafeConstructor(new LoaderOptions())).load(yaml);
+    }
+
+    private Object parse(String yaml) {
+        // ruleid: java-unsafe-deserialization
+        return new Yaml().load(yaml);
+    }
+}

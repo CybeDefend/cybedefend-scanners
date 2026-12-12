@@ -107,3 +107,88 @@ defmodule MyApp.ClausesCsvFormulaInjectionWorker do
     :noop
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.CsvFormulaInjectionFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.CsvFormulaInjectionFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-csv-formula-injection
+    MyApp.CSV.dump_to_iodata([["Name", v]])
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-csv-formula-injection
+    MyApp.CSV.dump_to_iodata([["Name", v]])
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-csv-formula-injection
+    MyApp.CSV.dump_to_iodata([["Name", v]])
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    CsvFormulaInjectionFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> CsvFormulaInjectionFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    CsvFormulaInjectionFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-csv-formula-injection
+    MyApp.CSV.dump_to_iodata([["Name", v]])
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.CsvFormulaInjectionFlow do
+  def run(conn, v) do
+    # ruleid: elixir-csv-formula-injection
+    MyApp.CSV.dump_to_iodata([["Name", v]])
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-csv-formula-injection
+    MyApp.CSV.dump_to_iodata([["Name", v]])
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-csv-formula-injection
+    MyApp.CSV.dump_to_iodata([["Name", v]])
+    conn
+  end
+end
+
+# The context is followed: the rows come from the database.
+defmodule MyApp.Orders do
+  import Ecto.Query
+
+  def list_for_customer(customer) do
+    MyApp.Repo.all(from o in MyApp.Order, where: o.customer == ^customer)
+  end
+end

@@ -243,3 +243,46 @@ int unzip_manifest(unzFile uf, const char *dest) {
     FILE *fp = fopen(out, "wb");
     return fp != NULL;
 }
+
+/* --- Flows across functions (Opengrep 2.1.0, --enable-interfile) --- */
+
+static int xf_extract(struct archive *a, struct archive_entry *entry, int flags) {
+    /* Called by xf_unpack() with flags that miss the three protections: reported here. */
+    // ruleid: c-archive-extract-unsafe
+    return archive_read_extract(a, entry, flags);
+}
+
+static int xf_extract_safe_callers(struct archive *a, struct archive_entry *entry, int flags) {
+    /* Every caller passes the three protections. */
+    // ok: c-archive-extract-unsafe
+    return archive_read_extract(a, entry, flags);
+}
+
+int xf_unpack(struct archive *a) {
+    struct archive_entry *entry;
+    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+        /* Also reported here: the incomplete flags go to a function named "extract". */
+        // ruleid: c-archive-extract-unsafe
+        xf_extract(a, entry, ARCHIVE_EXTRACT_TIME | ARCHIVE_EXTRACT_PERM);
+        // ok: c-archive-extract-unsafe
+        xf_extract_safe_callers(a, entry, ARCHIVE_EXTRACT_TIME | ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_SECURE_SYMLINKS | ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS);
+    }
+    return 0;
+}
+
+static void xf_entry_path(char *out, size_t size, const char *dest, struct archive_entry *entry) {
+    snprintf(out, size, "%s/%s", dest, archive_entry_pathname(entry));
+}
+
+int xf_unpack_by_hand(struct archive *a, const char *dest) {
+    struct archive_entry *entry;
+    char out[512];
+    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+        /* The helper builds the output path from the entry name. */
+        xf_entry_path(out, sizeof(out), dest, entry);
+        // ruleid: c-archive-extract-unsafe
+        FILE *fp = fopen(out, "wb");
+        if (fp) fclose(fp);
+    }
+    return 0;
+}

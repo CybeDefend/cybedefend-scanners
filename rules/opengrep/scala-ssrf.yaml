@@ -181,11 +181,38 @@ rules:
           - metavariable-regex:
               metavariable: $F
               regex: (?i)^(\w+\.)*(check|validat|sanitiz|safe|clean|verify|ensure)\w*$
+      # A helper named like a lookup or a builder (getUser(id), loadConfig(key))
+      # returns a stored or computed value, not the request value. A
+      # sanitizer on the call, or on an expression around it, would stop the
+      # analysis from entering a helper of the project, so what is cleaned is
+      # the value that receives the result, where it is used.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $LV = $F($A)
+                  ...
+              - pattern-inside: |
+                  val $LV = $F($A, $B)
+                  ...
+              - pattern-inside: |
+                  val $LV = $F($A, $B, $C)
+                  ...
+          - pattern: $LV
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(?!getFrom)(get|build|make|create|resolve|compute|find|lookup|load|fetch|read)[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^[\w.]+$
+      # Used directly as an argument (Redirect(buildPath(name))), there is no
+      # variable to clean: the call itself is, and a helper of the project
+      # is then not entered.
       - patterns:
           - pattern-either:
               - pattern: $F($A)
               - pattern: $F($A, $B)
               - pattern: $F($A, $B, $C)
+          - pattern-not-inside: val $LV = $F(...)
           - metavariable-regex:
               metavariable: $F
               regex: ^(?!getFrom)(get|build|make|create|resolve|compute|find|lookup|load|fetch|read)[A-Z]\w*$
@@ -193,7 +220,19 @@ rules:
               metavariable: $A
               regex: ^[\w.]+$
       - patterns:
+          - pattern-inside: |
+              val $LV = $O.$F(...)
+              ...
+          - pattern: $LV
+          - metavariable-regex:
+              metavariable: $O
+              regex: ^[A-Z]\w*$
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^[a-z]\w*(Path|Url|Uri|Link|Dir|Directory)$
+      - patterns:
           - pattern: $O.$F(...)
+          - pattern-not-inside: val $LV = $O.$F(...)
           - metavariable-regex:
               metavariable: $O
               regex: ^[A-Z]\w*$

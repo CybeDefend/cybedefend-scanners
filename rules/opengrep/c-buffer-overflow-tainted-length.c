@@ -176,3 +176,52 @@ int read_more(int fd, struct chunk *b, size_t want) {
     // ok: c-buffer-overflow-tainted-length
     return recv(fd, b->ptr + chunk_len(b), avail, 0);
 }
+
+/* --- Flows across functions (Opengrep 2.1.0, --enable-interfile) --- */
+
+static void xf_copy(unsigned char *out, const unsigned char *in, size_t n) {
+    /* Called by xf_record() with a length read from the peer: reported here, on the sink. */
+    // ruleid: c-buffer-overflow-tainted-length
+    memcpy(out, in, n);
+}
+
+static void xf_copy_fixed_callers(unsigned char *out, const unsigned char *in, size_t n) {
+    /* Every caller passes a fixed length. */
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(out, in, n);
+}
+
+static uint16_t xf_length(const unsigned char *in) {
+    return (in[1] << 8) | in[2];
+}
+
+static uint16_t xf_fixed_length(const unsigned char *in) {
+    return 16;
+}
+
+void xf_record(SSL *ssl) {
+    unsigned char in[4096], out[4096];
+    SSL_read(ssl, in, sizeof in);
+    uint16_t payload = (in[1] << 8) | in[2];
+    xf_copy(out, in + 3, payload);
+    xf_copy_fixed_callers(out, in + 3, 16);
+    /* The length is decoded from the record by a helper. */
+    // ruleid: c-buffer-overflow-tainted-length
+    memcpy(out, in + 3, xf_length(in));
+    /* The helper returns a fixed length. */
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(out, in + 3, xf_fixed_length(in));
+}
+
+#define xf_require_lt(a, b) do { if (!((a) < (b))) abort(); } while (0)
+
+void xf_nonce(int sock) {
+    char reply[512], nonce[64];
+    recv(sock, reply, sizeof reply - 1, 0);
+    char *end = strchr(reply + 8, '"');
+    /* The distance to the delimiter is checked through a macro: the engine
+     * does not expand macros, so it does not see the comparison. */
+    xf_require_lt((ptrdiff_t)(end) - (ptrdiff_t)(reply + 8), (ptrdiff_t)sizeof(nonce));
+    // todook: c-buffer-overflow-tainted-length
+    memcpy(nonce, reply + 8, (size_t)((ptrdiff_t)(end) - (ptrdiff_t)(reply + 8)));
+}

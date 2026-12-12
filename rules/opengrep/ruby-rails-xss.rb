@@ -206,3 +206,133 @@ class ExtraValidatedController < ApplicationController
     render html: "<b>#{name}</b>".html_safe
   end
 end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class RailsXssFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-rails-xss
+    raw(@loaded)
+  end
+
+  def record_set_by_filter
+    # ok: ruby-rails-xss
+    raw(@record.name)
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-rails-xss
+    raw(v)
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-rails-xss
+    raw(v)
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-rails-xss
+    raw(v)
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-rails-xss
+    raw(v)
+  end
+
+  def sink_in_service_object
+    RailsXssFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    RailsXssFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    RailsXssFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-rails-xss
+    raw(v)
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class RailsXssFlowService
+  def self.run(v)
+    # ruleid: ruby-rails-xss
+    raw(v)
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-rails-xss
+    raw(v)
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-rails-xss
+    raw(@value)
+  end
+end
+
+# Helpers that escape what they are given, and arguments that only look like the request.
+module XssEscapedFlowHelper
+  def setting_value(setting)
+    params[:settings] ? params[:settings][setting] : nil
+  end
+
+  def setting_text_field(setting, options = {})
+    # ok: ruby-rails-xss
+    text_field_tag("settings[#{setting}]", setting_value(setting), options).html_safe
+  end
+
+  def setting_raw(setting)
+    # ruleid: ruby-rails-xss
+    "<b>#{setting_value(setting)}</b>".html_safe
+  end
+
+  def link_to_clear(params = { set_filter: 1, sort: '' })
+    # ok: ruby-rails-xss
+    link_to('clear', params, class: 'icon')
+  end
+end

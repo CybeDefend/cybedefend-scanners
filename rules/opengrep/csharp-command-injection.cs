@@ -151,3 +151,143 @@ public class Adv5CommandInjectionController : Controller
     // ruleid: csharp-command-injection
     var psi = new ProcessStartInfo { FileName = tool, UseShellExecute = true }; Process.Start(psi); return Ok(); }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class CommandInjectionFlowController : Controller
+    {
+        private readonly ICommandInjectionService _commandInjectionService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + value);
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _commandInjectionService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _commandInjectionService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + same);
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + constant);
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + number);
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _commandInjectionService.FindRecord(input);
+            // ok: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + record.Name);
+            return Ok();
+        }
+    }
+
+    public interface ICommandInjectionService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class CommandInjectionService : ICommandInjectionService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + value);
+        }
+
+        public void Forward(string value)
+        {
+            CommandInjectionHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + key);
+            return new Record();
+        }
+    }
+
+    public static class CommandInjectionHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + value);
+        }
+    }
+}
+
+// --- Sinks written with an object initializer: new T(args) { Property = value } ---
+public class ObjectInitializerController : Controller
+{
+    public IActionResult Convert(string tool, string args)
+    {
+        // ruleid: csharp-command-injection
+        var psi = new ProcessStartInfo(tool) { UseShellExecute = false, RedirectStandardOutput = true };
+        // ruleid: csharp-command-injection
+        var psi2 = new ProcessStartInfo("convert", args) { UseShellExecute = false };
+        // ok: csharp-command-injection
+        var psi3 = new ProcessStartInfo("convert", "-version") { UseShellExecute = false };
+        return Ok();
+    }
+}

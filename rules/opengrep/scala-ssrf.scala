@@ -229,3 +229,65 @@ class ExtraFetchController @Inject() (cc: ControllerComponents, ws: WSClient)(im
     ws.url(config.get[String]("upstream.url")).get().map(r => Ok(r.body))
   }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+class SsrfFlowController @Inject() (cc: ControllerComponents, service: SsrfFlowService)
+    extends AbstractController(cc) {
+
+  // the sink is in a class of another file in a real project; the finding is
+  // reported where the value is used (SsrfFlowService.run)
+  def viaService(value: String) = Action {
+    service.run(value)
+    Ok("")
+  }
+
+  def viaPrivateMethod(value: String) = Action {
+    runLocal(decorate(value))
+    Ok("")
+  }
+
+  def valueBuiltByHelper(value: String) = Action {
+    val built = decorate(value)
+    // ruleid: scala-ssrf
+    Source.fromURL(built).mkString
+    Ok("")
+  }
+
+  def constantFromHelper(value: String) = Action {
+    val fixed = fixedValue(value)
+    // ok: scala-ssrf
+    Source.fromURL(fixed).mkString
+    Ok("")
+  }
+
+  def numberFromHelper(value: String) = Action {
+    val n = service.toNumber(value)
+    // ok: scala-ssrf
+    Source.fromURL(n.toString).mkString
+    Ok("")
+  }
+
+  private def decorate(v: String): String = v + "-suffix"
+
+  private def fixedValue(v: String): String = "fixed"
+
+  private def runLocal(v: String): Unit = {
+    // ruleid: scala-ssrf
+    Source.fromURL(v).mkString
+  }
+}
+
+class SsrfFlowService {
+  def run(v: String): Unit = {
+    // ruleid: scala-ssrf
+    Source.fromURL(v).mkString
+  }
+
+  def toNumber(v: String): Int = v.toInt
+
+  def neverCalledWithRequestData(v: String): Unit = {
+    // ok: scala-ssrf
+    Source.fromURL(v).mkString
+  }
+}

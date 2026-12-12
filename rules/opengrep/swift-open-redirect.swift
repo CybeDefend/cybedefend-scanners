@@ -125,3 +125,73 @@ func targetThenSuffix(req: Request) throws -> Response {
     // ruleid: swift-open-redirect
     return req.redirect(to: target)
 }
+
+// --- Flows that cross a function or a type (cross-file analysis) ---
+func openRedirectFlowRoutes(_ app: Application) throws {
+    app.get("flow") { req -> String in
+        let input = req.query["input"] ?? ""
+        // The request value is handed to a top-level function, to a method of
+        // a value created here and to a static method.
+        openRedirectTopLevel(input)
+        let local = OpenRedirectFlowWorker()
+        local.run(input)
+        OpenRedirectFlowWorker.runStatic(input)
+        // A helper that returns its argument keeps the taint.
+        let same = openRedirectUnchanged(input)
+        // ruleid: swift-open-redirect
+        headers.add(name: .location, value: same)
+        // A helper that returns a constant, whatever it was given, drops it.
+        let constant = openRedirectConstant(input)
+        // ok: swift-open-redirect
+        headers.add(name: .location, value: constant)
+        return "done"
+    }
+}
+
+struct OpenRedirectFlowController {
+    let worker: OpenRedirectFlowWorker
+
+    func handle(req: Request) throws -> String {
+        let input = req.query["input"] ?? ""
+        // A method of the same type, and a method of a stored property
+        // reached through self.
+        inner(input)
+        self.worker.viaSelf(input)
+        return "done"
+    }
+
+    func inner(_ value: String) {
+        // ruleid: swift-open-redirect
+        headers.add(name: .location, value: value)
+    }
+}
+
+final class OpenRedirectFlowWorker {
+    func run(_ value: String) {
+        // ruleid: swift-open-redirect
+        headers.add(name: .location, value: value)
+    }
+
+    static func runStatic(_ value: String) {
+        // ruleid: swift-open-redirect
+        headers.add(name: .location, value: value)
+    }
+
+    func viaSelf(_ value: String) {
+        // ruleid: swift-open-redirect
+        headers.add(name: .location, value: value)
+    }
+}
+
+func openRedirectTopLevel(_ value: String) {
+    // ruleid: swift-open-redirect
+    headers.add(name: .location, value: value)
+}
+
+func openRedirectUnchanged(_ value: String) -> String {
+    return value
+}
+
+func openRedirectConstant(_ value: String) -> String {
+    return "fixed"
+}

@@ -162,3 +162,177 @@ class Extra_java_regex_injection {
         String[] t = re.split(",");
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class RegexInjectionFlowController {
+    private RegexInjectionFlowService service;
+    
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        RegexInjectionFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody RegexInjectionFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        RegexInjectionFlowForm form = new RegexInjectionFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-regex-injection
+        Pattern.compile(form.getValue());
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-regex-injection
+        Pattern.compile(built);
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-regex-injection
+        Pattern.compile(fixed);
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        RegexInjectionFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-regex-injection
+        Pattern.compile(record.getLabel());
+    }
+}
+
+class RegexInjectionFlowService {
+    private RegexInjectionFlowDao dao;
+    private RegexInjectionFlowRepository repository;
+    
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        RegexInjectionFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-regex-injection
+        Pattern.compile(labelOf(record));
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(RegexInjectionFlowRecord record) throws Exception {
+        // ok: java-regex-injection
+        Pattern.compile(record.getLabel());
+    }
+
+    private String labelOf(RegexInjectionFlowRecord record) {
+        return record.getLabel();
+    }
+
+    RegexInjectionFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-regex-injection
+        Pattern.compile(key);
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-regex-injection
+        Pattern.compile(key);
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(RegexInjectionFlowForm form) throws Exception {
+        // ruleid: java-regex-injection
+        Pattern.compile(form.getValue());
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-regex-injection
+        Pattern.compile(String.valueOf(n));
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-regex-injection
+        Pattern.compile(v);
+    }
+}
+
+class RegexInjectionFlowDao {
+    
+
+    void exec(String v) throws Exception {
+        // ruleid: java-regex-injection
+        Pattern.compile(v);
+    }
+}
+
+interface RegexInjectionFlowRepository {
+    RegexInjectionFlowRecord findByKey(String key);
+}
+
+class RegexInjectionFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class RegexInjectionFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}

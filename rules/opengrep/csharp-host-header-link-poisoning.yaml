@@ -69,6 +69,8 @@ rules:
           - pattern: $S.SendEmailAsync(...)
           - pattern: $S.SendEmail(...)
           - pattern: new MailMessage(...)
+          - pattern: 'new MailMessage(...) { ... }'
+          - pattern: 'new MailMessage { ... }'
           - pattern: 'new BodyBuilder { ..., HtmlBody = $X, ... }'
           - pattern: 'new BodyBuilder { ..., TextBody = $X, ... }'
           - pattern: 'new TextPart(...) { ..., Text = $X, ... }'

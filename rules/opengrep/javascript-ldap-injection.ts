@@ -83,3 +83,92 @@ app2.post("/ldap2", (req, res) => {
   // ok: javascript-ldap-injection
   client.search("ou=users,dc=example,dc=com", { filter: new ldap.EqualityFilter({ attribute: "uid", value: req.body.user }), scope: "sub" }, cb);
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-ldap-injection
+  client.search("dc=example,dc=org", { filter: "(uid=" + v + ")" }, () => {});
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-ldap-injection
+  client.search("dc=example,dc=org", { filter: "(uid=" + xfIdent(req.query.v) + ")" }, () => {});
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-ldap-injection
+  client.search("dc=example,dc=org", { filter: "(uid=" + xfConst(req.query.v) + ")" }, () => {});
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-ldap-injection
+  client.search("dc=example,dc=org", { filter: "(uid=" + safe + ")" }, () => {});
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-ldap-injection
+    client.search("dc=example,dc=org", { filter: "(uid=" + v + ")" }, () => {});
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-ldap-injection
+  client.search("dc=example,dc=org", { filter: "(uid=" + v + ")" }, () => {});
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-ldap-injection
+  client.search("dc=example,dc=org", { filter: "(uid=" + xfRead(req) + ")" }, () => {});
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-ldap-injection
+    client.search("dc=example,dc=org", { filter: "(uid=" + pv + ")" }, () => {});
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-ldap-injection
+    client.search("dc=example,dc=org", { filter: "(uid=" + pv + ")" }, () => {});
+  });
+});

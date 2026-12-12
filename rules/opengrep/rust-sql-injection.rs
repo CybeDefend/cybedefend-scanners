@@ -307,3 +307,73 @@ async fn r5_sea_orm(State(db): State<DatabaseConnection>, Path(table): Path<Stri
     db.query_one(Statement::from_string(DbBackend::Postgres, sql)).await;
     String::new()
 }
+
+// --- Flows across functions (inter-procedural analysis) ---
+
+// the finding is reported in the helper, where the value is used
+async fn flow_via_helper(Query(q): Query<Search>) -> String {
+    flow_run(&q.name);
+    String::new()
+}
+
+fn flow_run(v: &str) {
+    // ruleid: rust-sql-injection
+    let _ = sqlx::query(&format!("SELECT * FROM t WHERE a = '{}'", v));
+}
+
+async fn flow_via_method(Query(q): Query<Search>) -> String {
+    let store = FlowStore::new();
+    store.run(&q.name);
+    String::new()
+}
+
+struct FlowStore;
+
+impl FlowStore {
+    fn new() -> FlowStore {
+        FlowStore
+    }
+
+    fn run(&self, v: &str) {
+        // ruleid: rust-sql-injection
+        let _ = sqlx::query(&format!("SELECT * FROM t WHERE a = '{}'", v));
+    }
+}
+
+async fn flow_built_by_helper(Query(q): Query<Search>) -> String {
+    let built = flow_decorate(&q.name);
+    // ruleid: rust-sql-injection
+    let _ = sqlx::query(&format!("SELECT * FROM t WHERE a = '{}'", built));
+    String::new()
+}
+
+fn flow_decorate(v: &str) -> String {
+    format!("{}-suffix", v)
+}
+
+async fn flow_constant_from_helper(Query(q): Query<Search>) -> String {
+    let fixed = flow_fixed(&q.name);
+    // ok: rust-sql-injection
+    let _ = sqlx::query(&format!("SELECT * FROM t WHERE a = '{}'", fixed));
+    String::new()
+}
+
+fn flow_fixed(_v: &str) -> String {
+    "fixed".to_string()
+}
+
+async fn flow_number_from_helper(Query(q): Query<Search>) -> String {
+    let n = flow_number_of(&q.name);
+    // ok: rust-sql-injection
+    let _ = sqlx::query(&format!("SELECT * FROM t WHERE a = '{}'", n));
+    String::new()
+}
+
+fn flow_number_of(v: &str) -> u32 {
+    v.parse::<u32>().unwrap_or(0)
+}
+
+fn flow_never_called_with_request_data(v: &str) {
+    // ok: rust-sql-injection
+    let _ = sqlx::query(&format!("SELECT * FROM t WHERE a = '{}'", v));
+}

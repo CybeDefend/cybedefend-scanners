@@ -182,3 +182,177 @@ class Extra_java_mongodb_injection {
         c.find(org.bson.Document.parse("{active: true}"));
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class MongodbInjectionFlowController {
+    private MongodbInjectionFlowService service;
+    private MongoCollection<Document> users;
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        MongodbInjectionFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody MongodbInjectionFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        MongodbInjectionFlowForm form = new MongodbInjectionFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-mongodb-injection
+        users.find(Document.parse(form.getValue())).first();
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-mongodb-injection
+        users.find(Document.parse(built)).first();
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-mongodb-injection
+        users.find(Document.parse(fixed)).first();
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        MongodbInjectionFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-mongodb-injection
+        users.find(Document.parse(record.getLabel())).first();
+    }
+}
+
+class MongodbInjectionFlowService {
+    private MongodbInjectionFlowDao dao;
+    private MongodbInjectionFlowRepository repository;
+    private MongoCollection<Document> users;
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        MongodbInjectionFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-mongodb-injection
+        users.find(Document.parse(labelOf(record))).first();
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(MongodbInjectionFlowRecord record) throws Exception {
+        // ok: java-mongodb-injection
+        users.find(Document.parse(record.getLabel())).first();
+    }
+
+    private String labelOf(MongodbInjectionFlowRecord record) {
+        return record.getLabel();
+    }
+
+    MongodbInjectionFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-mongodb-injection
+        users.find(Document.parse(key)).first();
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-mongodb-injection
+        users.find(Document.parse(key)).first();
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(MongodbInjectionFlowForm form) throws Exception {
+        // ruleid: java-mongodb-injection
+        users.find(Document.parse(form.getValue())).first();
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-mongodb-injection
+        users.find(Document.parse(String.valueOf(n))).first();
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-mongodb-injection
+        users.find(Document.parse(v)).first();
+    }
+}
+
+class MongodbInjectionFlowDao {
+    private MongoCollection<Document> users;
+
+    void exec(String v) throws Exception {
+        // ruleid: java-mongodb-injection
+        users.find(Document.parse(v)).first();
+    }
+}
+
+interface MongodbInjectionFlowRepository {
+    MongodbInjectionFlowRecord findByKey(String key);
+}
+
+class MongodbInjectionFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class MongodbInjectionFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}

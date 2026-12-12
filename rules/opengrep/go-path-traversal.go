@@ -404,3 +404,150 @@ func attachmentByName(ctx *appctx.Context) {
 	data, _ := os.ReadFile(filepath.Join(uploadDir, ctx.PathParam("name")))
 	ctx.Write(data)
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfPathTraversalAllowed = []string{"a", "b"}
+
+const xfPathTraversalPublicHost = "www.example.com"
+
+func xfPathTraversalSink(v string, w http.ResponseWriter) {
+	// ruleid: go-path-traversal
+	os.ReadFile(v)
+}
+
+func xfPathTraversalHandlerA(w http.ResponseWriter, r *http.Request) {
+	xfPathTraversalSink(r.URL.Query().Get("v"), w)
+}
+
+func xfPathTraversalIdent(v string) string { return v }
+
+func xfPathTraversalConst(v string) string { return "fixed" }
+
+func xfPathTraversalHandlerB(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-path-traversal
+	os.ReadFile(xfPathTraversalIdent(r.URL.Query().Get("v")))
+}
+
+func xfPathTraversalHandlerC(w http.ResponseWriter, r *http.Request) {
+	// ok: go-path-traversal
+	os.ReadFile(xfPathTraversalConst(r.URL.Query().Get("v")))
+}
+
+func xfPathTraversalClean(v string, w http.ResponseWriter) {
+	if !slices.Contains(xfPathTraversalAllowed, v) {
+		return
+	}
+	// ok: go-path-traversal
+	os.ReadFile(v)
+}
+
+func xfPathTraversalHandlerD(w http.ResponseWriter, r *http.Request) {
+	xfPathTraversalClean(r.URL.Query().Get("v"), w)
+}
+
+type xfPathTraversalService struct{}
+
+func (s *xfPathTraversalService) Run(v string, w http.ResponseWriter) {
+	// ruleid: go-path-traversal
+	os.ReadFile(v)
+}
+
+func (s *xfPathTraversalService) Build(v string) string { return "x" + v }
+
+type xfPathTraversalRunner interface {
+	Do(v string, w http.ResponseWriter)
+}
+
+type xfPathTraversalImpl struct{}
+
+func (xfPathTraversalImpl) Do(v string, w http.ResponseWriter) {
+	// ruleid: go-path-traversal
+	os.ReadFile(v)
+}
+
+type xfPathTraversalAPI struct {
+	svc    *xfPathTraversalService
+	runner xfPathTraversalRunner
+	store  xfPathTraversalStore
+}
+
+func (a *xfPathTraversalAPI) handleE(w http.ResponseWriter, r *http.Request) {
+	a.svc.Run(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfPathTraversalAPI) handleH(w http.ResponseWriter, r *http.Request) {
+	a.runner.Do(r.URL.Query().Get("v"), w)
+}
+
+func xfPathTraversalInner(v string, w http.ResponseWriter) {
+	// ruleid: go-path-traversal
+	os.ReadFile(v)
+}
+
+func xfPathTraversalOuter(v string, w http.ResponseWriter) { xfPathTraversalInner(v, w) }
+
+func xfPathTraversalHandlerF(w http.ResponseWriter, r *http.Request) {
+	xfPathTraversalOuter(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfPathTraversalAPI) handleI(w http.ResponseWriter, r *http.Request) {
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(r.URL.Query().Get("v"))
+	if err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	os.ReadFile(row.Name)
+}
+
+func (a *xfPathTraversalAPI) handleJ(w http.ResponseWriter, r *http.Request) {
+	built := a.svc.Build(r.URL.Query().Get("v"))
+	// ruleid: go-path-traversal
+	os.ReadFile(built)
+}
+
+// A helper that reads the request for the handlers.
+func xfPathTraversalParam(r *http.Request) string { return r.URL.Query().Get("v") }
+
+func (a *xfPathTraversalAPI) param(r *http.Request) (string, error) {
+	return r.URL.Query().Get("v"), nil
+}
+
+func xfPathTraversalHandlerG(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-path-traversal
+	os.ReadFile(xfPathTraversalParam(r))
+}
+
+func (a *xfPathTraversalAPI) handleK(w http.ResponseWriter, r *http.Request) {
+	v, _ := a.param(r)
+	// ruleid: go-path-traversal
+	os.ReadFile(v)
+}
+
+// A function that returns an *http.Response works on an outgoing request.
+func xfPathTraversalForward(r *http.Request) (*http.Response, error) {
+	// ok: go-path-traversal
+	os.ReadFile(r.URL.Query().Get("v"))
+	return nil, nil
+}
+
+// The request context an application wraps around the request (macaron,
+// flamego, a Git forge's *context.Context).
+func xfPathAppContext(c *context.Context) {
+	// ruleid: go-path-traversal
+	os.ReadFile(filepath.Join("/srv/data", c.Query("ref")))
+	// ruleid: go-path-traversal
+	os.ReadFile(filepath.Join("/srv/data", c.Params(":name")))
+	// ruleid: go-path-traversal
+	os.ReadFile(filepath.Join("/srv/data", c.Req.URL.Query().Get("x")))
+	// What the middleware loaded for the route is not the request value.
+	// ok: go-path-traversal
+	os.ReadFile(filepath.Join("/srv/data", c.Repo.Name))
+}
+
+// The standard library's context carries no request value.
+func xfPathStdContext(ctx context.Context, name string) {
+	// ok: go-path-traversal
+	os.ReadFile(filepath.Join("/srv/data", name))
+}

@@ -3,6 +3,10 @@ import io
 import os
 from io import BytesIO
 import shutil
+import configparser
+import hashlib
+from collections import namedtuple
+import urllib.parse
 from pathlib import Path
 
 from django.http import FileResponse
@@ -153,7 +157,9 @@ def through_helper():
 
 
 def dump_csv(name):
-    return name
+    output = io.BytesIO()
+    write_table(output, name)
+    return output
 
 
 def build_path(name):
@@ -323,3 +329,128 @@ class ReportDownloadView(View):
         # ok: python-path-traversal
         safe = open(os.path.join("/srv/reports", os.path.basename(self.kwargs["name"])), "rb")
         return FileResponse(handle), safe
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-path-traversal
+    return open(os.path.join(BASE, value))
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-path-traversal
+    return open(os.path.join(BASE, value))
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "notes.txt"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("notes.txt")
+    # The helper returns its argument.
+    # ruleid: python-path-traversal
+    open(os.path.join(BASE, _xf_same(v)))
+    # The helper returns a fixed value.
+    # ok: python-path-traversal
+    open(os.path.join(BASE, _xf_fixed(v)))
+    # The helper converts the value to a number.
+    # ok: python-path-traversal
+    open(os.path.join(BASE, _xf_number(v)))
+    # The helper refuses a value outside a fixed list.
+    # ok: python-path-traversal
+    open(os.path.join(BASE, _xf_allowed(v)))
+    return "done"
+
+
+# --- Calls the analysis cannot resolve (taint_assume_safe_functions) ---
+@app.route("/xf/book")
+def xf_book_cover():
+    book_id = request.form.get("book_id")
+    # A record looked up by its identifier: its path comes from the database,
+    # not from the request.
+    book = library.get_book(book_id)
+    # ok: python-path-traversal
+    cover = open(os.path.join(BASE, book.path, "cover.jpg"), "rb")
+    # A method of an object the analysis knows nothing about could also hand
+    # the value back unchanged; it is not followed.
+    name = plugin_registry.resolve_name(request.args["name"])
+    # todoruleid: python-path-traversal
+    extra = open(os.path.join(BASE, name), "rb")
+    return cover.read() + extra.read()
+
+
+@app.route("/xf/chain")
+def xf_library_chain():
+    name = request.args["name"]
+    name = urllib.parse.unquote_plus(name)
+    name = str(name).strip()
+    # ruleid: python-path-traversal
+    first = open(os.path.join(BASE, name)).read()
+    # The same library functions with fixed arguments.
+    # ok: python-path-traversal
+    second = open(os.path.join(BASE, "reports", "summary.txt")).read()
+    # ok: python-path-traversal
+    third = open(os.path.join(BASE, str("notes.txt"))).read()
+    # The engine carries the value of str(name) on the name str itself: a
+    # later str(...) of an expression that is not a literal is reported too.
+    # todook: python-path-traversal
+    fourth = open(os.path.join(BASE, str(Path("notes.txt")))).read()
+    return first + second + third + fourth
+
+
+@app.route("/xf/store")
+def xf_store_and_lookup():
+    name = request.args["name"]
+    # The value is stored under one key and another key is read back.
+    conf = configparser.ConfigParser()
+    conf.add_section("files")
+    conf.set("files", "fixed", "notes.txt")
+    conf.set("files", "asked", name)
+    # ok: python-path-traversal
+    first = open(os.path.join(BASE, conf.get("files", "fixed"))).read()
+    # A database row selected with the request value.
+    document = Document.objects.filter(owner=name).first()
+    # ok: python-path-traversal
+    second = open(document.storage_path).read()
+    return first + second
+
+
+UploadRecord = namedtuple("UploadRecord", "stored_path title")
+
+
+@app.route("/xf/upload", methods=["POST"])
+def xf_upload_record():
+    upload = request.files["file"]
+    stored = os.path.join(BASE, "incoming", hashlib.md5(upload.filename.encode()).hexdigest())
+    upload.save(stored)
+    record = UploadRecord(stored_path=stored, title=upload.filename)
+    # The record holds a path chosen by the server next to the name sent by
+    # the client: the whole record is not request data.
+    # ok: python-path-traversal
+    os.remove(record.stored_path)
+    # A class the analysis cannot open (a namedtuple, a dataclass, a library
+    # model) does not carry the value of its fields either.
+    # todoruleid: python-path-traversal
+    return open(os.path.join(BASE, record.title)).read()

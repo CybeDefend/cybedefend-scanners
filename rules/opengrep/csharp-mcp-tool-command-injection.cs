@@ -114,3 +114,54 @@ public class Adv5McpToolCommandInjectionController : Controller
     // ok: csharp-mcp-tool-command-injection
     return Process.Start("sh", "-c " + command).StandardOutput.ReadToEnd(); }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+[McpServerToolType]
+public static class McpToolCommandInjectionFlowTools
+{
+    // The tool argument is handed to another method of the class.
+    [McpServerTool, Description("Cross-method flow")]
+    public static string ViaMethod(string input)
+    {
+        return Inner(input);
+    }
+
+    private static string Inner(string value)
+    {
+        // ruleid: csharp-mcp-tool-command-injection
+        var psi = new ProcessStartInfo("bash", "-c \"" + value + "\"");
+        return "done";
+    }
+
+    // The tool argument is handed to another class.
+    [McpServerTool, Description("Cross-class flow")]
+    public static string ViaClass(string input)
+    {
+        return McpToolCommandInjectionWorker.Run(input);
+    }
+
+    // A helper that returns a constant drops the tool argument.
+    [McpServerTool, Description("Constant helper")]
+    public static string ViaConstant(string input)
+    {
+        var constant = Constant(input);
+        // ok: csharp-mcp-tool-command-injection
+        var psi = new ProcessStartInfo("bash", "-c \"" + constant + "\"");
+        return "done";
+    }
+
+    private static string Constant(string s)
+    {
+        return "fixed";
+    }
+}
+
+public static class McpToolCommandInjectionWorker
+{
+    public static string Run(string value)
+    {
+        // ruleid: csharp-mcp-tool-command-injection
+        var psi = new ProcessStartInfo("bash", "-c \"" + value + "\"");
+        return "done";
+    }
+}

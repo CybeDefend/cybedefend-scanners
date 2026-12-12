@@ -166,3 +166,141 @@ defmodule MyAppWeb.GuardedAtomExhaustionController do
     send_resp(conn, 204, "")
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.AtomExhaustionFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.AtomExhaustionFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-atom-exhaustion
+    String.to_atom(v)
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-atom-exhaustion
+    String.to_atom(v)
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-atom-exhaustion
+    String.to_atom(v)
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    AtomExhaustionFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> AtomExhaustionFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    AtomExhaustionFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-atom-exhaustion
+    String.to_atom(v)
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.AtomExhaustionFlow do
+  def run(conn, v) do
+    # ruleid: elixir-atom-exhaustion
+    String.to_atom(v)
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-atom-exhaustion
+    String.to_atom(v)
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-atom-exhaustion
+    String.to_atom(v)
+    conn
+  end
+end
+
+# A GenServer that dispatches its own events through a private handle_event/3:
+# the event is an atom and the payload a struct decoded from a trusted peer.
+defmodule MyApp.Hub.Client do
+  use GenServer
+
+  def handle_info({:event, name, payload}, state) do
+    {:noreply, handle_event(name, payload, state)}
+  end
+
+  defp handle_event(:deployment_created, %MyApp.Proto.Deployment{} = deployment, state) do
+    # ok: elixir-atom-exhaustion
+    mode = String.to_atom(deployment.mode)
+    Map.put(state, :mode, mode)
+  end
+
+  defp handle_event(:deployment_updated, deployment, state) do
+    build(state, deployment)
+  end
+
+  defp build(state, deployment) do
+    # ok: elixir-atom-exhaustion
+    Map.put(state, :mode, String.to_atom(deployment.mode))
+  end
+end
+
+# The value is allowlisted inside the function it is handed to.
+defmodule MyAppWeb.AtomAllowlistController do
+  use MyAppWeb, :controller
+
+  @sorts ~w(name inserted_at)
+
+  def index(conn, %{"sort" => sort}) do
+    json(conn, MyApp.AtomAllowlist.safe_to_atom(sort, @sorts))
+  end
+end
+
+defmodule MyApp.AtomAllowlist do
+  def safe_to_atom(binary, allowed) when is_binary(binary) do
+    # ok: elixir-atom-exhaustion
+    if binary in allowed, do: String.to_atom(binary)
+  end
+
+  def unsafe_to_atom(binary) when is_binary(binary) do
+    String.to_atom(binary)
+  end
+end
+
+# A LiveView written as several handle_event clauses.
+defmodule MyAppWeb.AtomClausesLive do
+  use MyAppWeb, :live_view
+
+  def handle_event("sort", %{"by" => by}, socket) do
+    # ruleid: elixir-atom-exhaustion
+    {:noreply, assign(socket, :sort, String.to_atom(by))}
+  end
+
+  def handle_event("filter", %{"field" => field}, socket) do
+    # ruleid: elixir-atom-exhaustion
+    {:noreply, assign(socket, :field, String.to_atom(field))}
+  end
+end

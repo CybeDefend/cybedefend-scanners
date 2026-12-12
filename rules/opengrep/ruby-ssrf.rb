@@ -230,3 +230,111 @@ class ExtraSsrfProbeController < ApplicationController
     HTTParty.post(hook.url, body: "{}")
   end
 end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class SsrfFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-ssrf
+    Net::HTTP.get(URI(@loaded))
+  end
+
+  def record_set_by_filter
+    # ok: ruby-ssrf
+    Net::HTTP.get(URI(@record.name))
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-ssrf
+    Net::HTTP.get(URI(v))
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-ssrf
+    Net::HTTP.get(URI(v))
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-ssrf
+    Net::HTTP.get(URI(v))
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-ssrf
+    Net::HTTP.get(URI(v))
+  end
+
+  def sink_in_service_object
+    SsrfFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    SsrfFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    SsrfFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-ssrf
+    Net::HTTP.get(URI(v))
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class SsrfFlowService
+  def self.run(v)
+    # ruleid: ruby-ssrf
+    Net::HTTP.get(URI(v))
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-ssrf
+    Net::HTTP.get(URI(v))
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-ssrf
+    Net::HTTP.get(URI(@value))
+  end
+end

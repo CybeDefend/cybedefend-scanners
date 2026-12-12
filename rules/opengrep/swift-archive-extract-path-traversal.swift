@@ -210,3 +210,28 @@ struct BundleInstaller {
         return url
     }
 }
+
+// --- Flows that cross a function or a type (cross-file analysis) ---
+final class FlowUnpacker {
+    let fileManager = FileManager.default
+
+    func unpackAll(zipURL: URL, destination: URL) throws {
+        let archive = try Archive(url: zipURL, accessMode: .read)
+        for entry in archive {
+            // The entry path is handed to a method of the same type and to a
+            // top-level function.
+            try self.write(archive, entry, entry.path, destination)
+            try flowExtract(archive, entry, entry.path, destination)
+        }
+    }
+
+    func write(_ archive: Archive, _ entry: Entry, _ path: String, _ destination: URL) throws {
+        // ruleid: swift-archive-extract-path-traversal
+        _ = try archive.extract(entry, to: destination.appendingPathComponent(path))
+    }
+}
+
+func flowExtract(_ archive: Archive, _ entry: Entry, _ path: String, _ destination: URL) throws {
+    // ruleid: swift-archive-extract-path-traversal
+    _ = try archive.extract(entry, to: destination.appendingPathComponent(path))
+}

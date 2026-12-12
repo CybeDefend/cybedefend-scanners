@@ -76,3 +76,123 @@ func notATool(u string) {
 	// ok: go-mcp-tool-ssrf
 	http.Get(u)
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfMcpToolSsrfAllowed = []string{"a", "b"}
+
+const xfMcpToolSsrfPublicHost = "www.example.com"
+
+func xfMcpToolSsrfSink(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-ssrf
+	http.Get(v)
+}
+
+func xfMcpToolSsrfToolA(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	xfMcpToolSsrfSink(v, ctx)
+	return nil, nil
+}
+
+func xfMcpToolSsrfIdent(v string) string { return v }
+
+func xfMcpToolSsrfConst(v string) string { return "fixed" }
+
+func xfMcpToolSsrfToolB(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	// ruleid: go-mcp-tool-ssrf
+	http.Get(xfMcpToolSsrfIdent(v))
+	return nil, nil
+}
+
+func xfMcpToolSsrfToolC(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	// ok: go-mcp-tool-ssrf
+	http.Get(xfMcpToolSsrfConst(v))
+	return nil, nil
+}
+
+func xfMcpToolSsrfClean(v string, ctx context.Context) {
+	if !slices.Contains(xfMcpToolSsrfAllowed, v) {
+		return
+	}
+	// ok: go-mcp-tool-ssrf
+	http.Get(v)
+}
+
+func xfMcpToolSsrfToolD(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	xfMcpToolSsrfClean(v, ctx)
+	return nil, nil
+}
+
+type xfMcpToolSsrfService struct{}
+
+func (s *xfMcpToolSsrfService) Run(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-ssrf
+	http.Get(v)
+}
+
+func (s *xfMcpToolSsrfService) Build(v string) string { return "x" + v }
+
+type xfMcpToolSsrfRunner interface {
+	Do(v string, ctx context.Context)
+}
+
+type xfMcpToolSsrfImpl struct{}
+
+func (xfMcpToolSsrfImpl) Do(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-ssrf
+	http.Get(v)
+}
+
+type xfMcpToolSsrfAPI struct {
+	svc    *xfMcpToolSsrfService
+	runner xfMcpToolSsrfRunner
+	store  xfMcpToolSsrfStore
+}
+
+func (a *xfMcpToolSsrfAPI) toolE(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	a.svc.Run(v, ctx)
+	return nil, nil
+}
+
+func (a *xfMcpToolSsrfAPI) toolH(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	a.runner.Do(v, ctx)
+	return nil, nil
+}
+
+func xfMcpToolSsrfInner(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-ssrf
+	http.Get(v)
+}
+
+func xfMcpToolSsrfOuter(v string, ctx context.Context) { xfMcpToolSsrfInner(v, ctx) }
+
+func xfMcpToolSsrfToolF(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	xfMcpToolSsrfOuter(v, ctx)
+	return nil, nil
+}
+
+func (a *xfMcpToolSsrfAPI) toolI(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(v)
+	if err != nil {
+		return nil, err
+	}
+	// ok: go-mcp-tool-ssrf
+	http.Get(row.Name)
+	return nil, nil
+}
+
+func (a *xfMcpToolSsrfAPI) toolJ(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	built := a.svc.Build(v)
+	// ruleid: go-mcp-tool-ssrf
+	http.Get(built)
+	return nil, nil
+}

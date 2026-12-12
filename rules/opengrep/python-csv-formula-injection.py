@@ -133,3 +133,59 @@ def download_csv(user, id, df):
     # A DataFrame handed in by a decorator is not request text.
     # ok: python-csv-formula-injection
     return df.to_csv()
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    writer = csv.writer(io.StringIO())
+    # ruleid: python-csv-formula-injection
+    return writer.writerow(["Name", value])
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    writer = csv.writer(io.StringIO())
+    # ok: python-csv-formula-injection
+    return writer.writerow(["Name", value])
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    writer = csv.writer(io.StringIO())
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-csv-formula-injection
+    writer.writerow(["Name", _xf_same(v)])
+    # The helper returns a fixed value.
+    # ok: python-csv-formula-injection
+    writer.writerow(["Name", _xf_fixed(v)])
+    # The helper converts the value to a number.
+    # ok: python-csv-formula-injection
+    writer.writerow(["Name", _xf_number(v)])
+    # The helper refuses a value outside a fixed list.
+    # ok: python-csv-formula-injection
+    writer.writerow(["Name", _xf_allowed(v)])
+    return "done"
