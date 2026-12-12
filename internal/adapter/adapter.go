@@ -71,6 +71,21 @@ type FallbackAdapter interface {
 	Fallback(exitCode int, output []byte) (alt Adapter, reason string, ok bool)
 }
 
+// SupplementAdapter is an adapter whose run can succeed and still be
+// incomplete in a way a second run repairs (Opengrep: a rule whose cross-file
+// analysis ran out of time reports nothing, not even what it finds within one
+// file). The runner runs the supplement once, with what is left of the
+// timeout, and adds to the first run those of its results the adapter keeps.
+// A supplement that fails costs its own results only, never the run.
+type SupplementAdapter interface {
+	Adapter
+	// Supplement reads the SARIF of a run that succeeded. It returns the
+	// adapter to run once more, which results of that second run to add, and
+	// a fixed sentence saying why (it is logged: it names no rule or path),
+	// or false.
+	Supplement(l *sarif.Log) (alt Adapter, keep func(*sarif.Result) bool, reason string, ok bool)
+}
+
 // SBOMAdapter is an adapter whose tool can also describe the source's whole
 // package inventory as a CycloneDX JSON SBOM (trivy-fs): every package it
 // found, with or without an advisory, its licenses and the dependency graph,

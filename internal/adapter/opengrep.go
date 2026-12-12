@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -19,7 +20,18 @@ const OpengrepConfigEnv = "OPENGREP_CONFIG"
 type Opengrep struct {
 	// RulesDir is the --config used when OPENGREP_CONFIG is unset.
 	RulesDir string
+	// perFile runs every rule within one file at a time: the supplement of a
+	// run whose cross-file analysis ran out of time (see Supplement).
+	perFile bool
 }
+
+// OpengrepInterfileTimeout is how long, in seconds, the cross-file analysis
+// of one rule may run. A rule that exceeds it reports nothing at all, so the
+// adapter runs it again within each file (see Supplement).
+const OpengrepInterfileTimeout = "300"
+
+// opengrepSupplementReason is logged when the supplement runs.
+const opengrepSupplementReason = "the cross-file analysis of some rules ran out of time, ran them again one file at a time"
 
 func init() { Register(Opengrep{}) }
 
@@ -42,14 +54,80 @@ func (Opengrep) SuccessExitCodes() []int { return []int{0} }
 // no version check either: nothing is needed to keep the run off the network.
 // --enable-interfile makes the taint rules that set options.taint_interfile
 // follow a value across functions and files; without it they stay within one
-// function.
+// function. --interfile-timeout bounds that analysis for each rule, so that
+// one rule cannot take the whole run's time on a very large repository.
 func (o Opengrep) Command(src, out string, env map[string]string) ([]string, bool) {
 	argv := []string{"opengrep", "scan"}
 	for _, c := range o.configs(env[OpengrepConfigEnv]) {
 		argv = append(argv, "--config", c)
 	}
-	argv = append(argv, "--enable-interfile", "--sarif", "--output", out, src)
+	if !o.perFile {
+		argv = append(argv, "--enable-interfile", "--interfile-timeout", OpengrepInterfileTimeout)
+	}
+	argv = append(argv, "--sarif", "--output", out, src)
 	return argv, false
+}
+
+// Supplement implements SupplementAdapter. Opengrep exits 0 when the
+// cross-file analysis of a rule runs out of time, and that rule then reports
+// nothing: the SARIF only carries a « Timeout » notification naming it. The
+// supplement is the same rules without --enable-interfile; only the results
+// of the rules that timed out are kept, the others already reported.
+func (o Opengrep) Supplement(l *sarif.Log) (Adapter, func(*sarif.Result) bool, string, bool) {
+	if o.perFile {
+		return nil, nil, "", false
+	}
+	timedOut := opengrepInterfileTimeouts(l)
+	if len(timedOut) == 0 {
+		return nil, nil, "", false
+	}
+	alt := o
+	alt.perFile = true
+	keep := func(r *sarif.Result) bool {
+		var id string
+		if json.Unmarshal(r.Extra["ruleId"], &id) != nil {
+			return false
+		}
+		return timedOut[id]
+	}
+	return alt, keep, opengrepSupplementReason, true
+}
+
+// opengrepInterfileTimeouts returns the ids of the rules whose cross-file
+// analysis timed out, as Opengrep names them in its results. Its notification
+// reads « Timeout when running <rule id>: »; the timeout of a rule on one
+// file reads « … <rule id> on <path>: » and is not one of these.
+func opengrepInterfileTimeouts(l *sarif.Log) map[string]bool {
+	const prefix = "Timeout when running "
+	ids := map[string]bool{}
+	for i := range l.Runs {
+		var invocations []struct {
+			Notifications []struct {
+				Descriptor struct {
+					ID string `json:"id"`
+				} `json:"descriptor"`
+				Message struct {
+					Text string `json:"text"`
+				} `json:"message"`
+			} `json:"toolExecutionNotifications"`
+		}
+		if json.Unmarshal(l.Runs[i].Extra["invocations"], &invocations) != nil {
+			continue
+		}
+		for _, inv := range invocations {
+			for _, n := range inv.Notifications {
+				text := strings.TrimSpace(n.Message.Text)
+				if n.Descriptor.ID != "Timeout" || !strings.HasPrefix(text, prefix) {
+					continue
+				}
+				id := strings.TrimSuffix(strings.TrimPrefix(text, prefix), ":")
+				if id != "" && !strings.ContainsAny(id, " \t\n") {
+					ids[id] = true
+				}
+			}
+		}
+	}
+	return ids
 }
 
 // configs returns the rule paths. A registry name in OPENGREP_CONFIG is

@@ -165,6 +165,14 @@ func runAdapter(ctx context.Context, args []string, getenv func(string) string, 
 	if res.FallbackReason != "" {
 		logf("%s: %s", a.Name(), res.FallbackReason)
 	}
+	if res.SupplementReason != "" {
+		logf("%s: %s", a.Name(), res.SupplementReason)
+		if res.SupplementErr != nil {
+			logf("%s: that second run gave nothing: %v", a.Name(), res.SupplementErr)
+		} else {
+			logf("%s: that second run added %d results", a.Name(), res.Supplemented)
+		}
+	}
 	if res.NothingToAudit {
 		logf("%s (%s) found nothing to audit in %s (exit %d): no result", a.Name(), a.Type(), res.Duration.Round(time.Millisecond), res.ExitCode)
 	} else {

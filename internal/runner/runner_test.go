@@ -359,6 +359,82 @@ func TestRunReportsTheFallbacksOwnFailure(t *testing.T) {
 	}
 }
 
+// supplementedAdapter asks, once its run succeeded, for a second fake run
+// whose results of rule « late » are added.
+type supplementedAdapter struct {
+	fakeAdapter
+	alt *fakeAdapter
+}
+
+func (s *supplementedAdapter) Supplement(l *sarif.Log) (adapter.Adapter, func(*sarif.Result) bool, string, bool) {
+	keep := func(r *sarif.Result) bool { return string(r.Extra["ruleId"]) == `"late"` }
+	return s.alt, keep, "some rules ran out of time, ran them again", true
+}
+
+func supplementSARIF(t *testing.T) string {
+	t.Helper()
+	return writeTemp(t, "second.sarif", `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"fake"}},"results":[
+{"ruleId":"late","message":{"text":"added"}},{"ruleId":"other","message":{"text":"dropped"}}]}]}`)
+}
+
+func TestRunAddsTheResultsOfTheSupplement(t *testing.T) {
+	a := &supplementedAdapter{
+		fakeAdapter: fakeAdapter{sarif: minimalSARIF(t)},
+		alt:         &fakeAdapter{sarif: supplementSARIF(t)},
+	}
+	out := outPath(t)
+	res, err := Run(context.Background(), a, t.TempDir(), out, 10*time.Second, nil)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if res.SupplementReason == "" || res.SupplementErr != nil || res.Supplemented != 1 {
+		t.Fatalf("result %+v, want one result added by the supplement", res)
+	}
+	l, err := sarif.Parse(bytes.NewReader(res.SARIF))
+	if err != nil {
+		t.Fatalf("the merged SARIF does not parse: %v", err)
+	}
+	first, err := sarif.Parse(strings.NewReader(readFile(t, minimalSARIF(t))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Runs) != len(first.Runs) || len(l.Runs[0].Results) != len(first.Runs[0].Results)+1 {
+		t.Fatalf("%d runs, %d results in the first, want the first run's results and one more", len(l.Runs), len(l.Runs[0].Results))
+	}
+	if s := string(res.SARIF); !strings.Contains(s, `"added"`) || strings.Contains(s, `"dropped"`) {
+		t.Fatalf("the merged SARIF keeps the wrong results: %s", s)
+	}
+	if _, err := os.Stat(out + ".supplement"); !os.IsNotExist(err) {
+		t.Fatalf("the supplement's file was left behind: %v", err)
+	}
+}
+
+func TestRunKeepsItsResultsWhenTheSupplementFails(t *testing.T) {
+	a := &supplementedAdapter{
+		fakeAdapter: fakeAdapter{sarif: minimalSARIF(t)},
+		alt:         &fakeAdapter{flags: []string{"--code", "2", "--no-write"}, sarif: supplementSARIF(t)},
+	}
+	res, err := Run(context.Background(), a, t.TempDir(), outPath(t), 10*time.Second, nil)
+	if err != nil {
+		t.Fatalf("a failed supplement failed the run: %v", err)
+	}
+	if res.SupplementErr == nil || res.Supplemented != 0 || res.SupplementReason == "" {
+		t.Fatalf("result %+v, want the supplement's failure told and nothing added", res)
+	}
+	if string(res.SARIF) != readFile(t, minimalSARIF(t)) {
+		t.Fatal("the first run's SARIF was changed by a failed supplement")
+	}
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 // convertingAdapter writes a report with faketool, then converts it: the
 // SARIF conversion copies sarifFile to out, the SBOM one sbomFile to sbomPath.
 type convertingAdapter struct {

@@ -3,6 +3,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,6 +52,13 @@ type Result struct {
 	// FallbackReason is set when the first run failed and the adapter's
 	// fallback (adapter.FallbackAdapter) ran instead: why, in a fixed sentence.
 	FallbackReason string
+	// SupplementReason is set when the run succeeded and the adapter asked
+	// for a second run to complete it (adapter.SupplementAdapter): why, in a
+	// fixed sentence. Supplemented is how many results that run added;
+	// SupplementErr says why it added none, and never fails the run.
+	SupplementReason string
+	Supplemented     int
+	SupplementErr    error
 	// NothingToAudit is set when the tool said the source holds nothing it
 	// audits (adapter.QuietAdapter): SARIF is then an empty run of the tool.
 	NothingToAudit bool
@@ -70,11 +78,17 @@ type Result struct {
 //
 // When the run fails and the adapter names a fallback for that failure
 // (adapter.FallbackAdapter), the fallback runs once, with what is left of
-// the timeout, and its outcome is the Run's.
+// the timeout, and its outcome is the Run's. When the run succeeds and the
+// adapter asks for a supplement (adapter.SupplementAdapter), that second run
+// adds its results to the first: see supplement.
 func Run(ctx context.Context, a adapter.Adapter, src, out string, timeout time.Duration, env map[string]string) (*Result, error) {
 	start := time.Now()
 	res, err := runOnce(ctx, a, src, out, timeout, env)
-	if err == nil || res == nil || ctx.Err() != nil {
+	if err == nil {
+		supplement(ctx, a, res, src, out, timeout-time.Since(start), env)
+		return res, nil
+	}
+	if res == nil || ctx.Err() != nil {
 		return res, err
 	}
 	f, ok := a.(adapter.FallbackAdapter)
@@ -94,6 +108,65 @@ func Run(ctx context.Context, a adapter.Adapter, src, out string, timeout time.D
 		res.FallbackReason = reason
 	}
 	return res, err
+}
+
+// supplement completes res, a run that succeeded, when the adapter asks for
+// it (adapter.SupplementAdapter): the adapter it names runs once, with what
+// is left of the timeout, and the results it keeps join the first run of
+// res's SARIF. Whatever goes wrong is told in res.SupplementErr and leaves
+// res as it was.
+func supplement(ctx context.Context, a adapter.Adapter, res *Result, src, out string, left time.Duration, env map[string]string) {
+	s, ok := a.(adapter.SupplementAdapter)
+	if !ok || res.NothingToAudit {
+		return
+	}
+	log, err := sarif.Parse(bytes.NewReader(res.SARIF))
+	if err != nil || len(log.Runs) == 0 {
+		return
+	}
+	alt, keep, reason, ok := s.Supplement(log)
+	if !ok {
+		return
+	}
+	res.SupplementReason = reason
+	if left <= 0 {
+		res.SupplementErr = errors.New("no time was left for the second run")
+		return
+	}
+	extra := out + ".supplement"
+	defer os.Remove(extra)
+	more, err := runOnce(ctx, alt, src, extra, left, env)
+	if more != nil {
+		res.Duration += more.Duration
+	}
+	if err != nil {
+		res.SupplementErr = err
+		return
+	}
+	moreLog, err := sarif.Parse(bytes.NewReader(more.SARIF))
+	if err != nil {
+		res.SupplementErr = errors.New("the SARIF of the second run could not be read")
+		return
+	}
+	added := 0
+	for i := range moreLog.Runs {
+		for j := range moreLog.Runs[i].Results {
+			if keep(&moreLog.Runs[i].Results[j]) {
+				log.Runs[0].Results = append(log.Runs[0].Results, moreLog.Runs[i].Results[j])
+				added++
+			}
+		}
+	}
+	if added == 0 {
+		return
+	}
+	var buf bytes.Buffer
+	if err := sarif.Write(&buf, log); err != nil {
+		res.SupplementErr = errors.New("the results of the second run could not be added")
+		return
+	}
+	res.SARIF = buf.Bytes()
+	res.Supplemented = added
 }
 
 // runOnce is one run of the adapter's tool: see Run. A converting adapter
