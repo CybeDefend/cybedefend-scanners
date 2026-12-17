@@ -35,6 +35,7 @@ rules:
               - pattern: $REQ.files
               - pattern: $REQ.querystring
               - pattern: $REQ.nextUrl
+              - pattern: $REQ.path
               - pattern: $REQ.param(...)
               - pattern: $REQ.header(...)
               - pattern: $REQ.query(...)
@@ -91,6 +92,21 @@ rules:
               metavariable: $P
               regex: ^(params|searchParams|url)$
           - focus-metavariable: $P
+      # Pass 3: the same handlers when they keep the props or the context
+      # object whole (Page(props) ... await props.searchParams,
+      # GET(request, context) ... context.params).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $H(..., $PROPS, ...) { ... }
+              - pattern-inside: |
+                  function $H(..., $PROPS: $PT, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - pattern-either:
+              - pattern: $PROPS.searchParams
+              - pattern: $PROPS.params
       - patterns:
           - pattern-either:
               - pattern: |
@@ -122,10 +138,10 @@ rules:
               # MCP TypeScript SDK: McpServer.tool / registerTool callbacks and
               # (a block-bodied arrow function matches the function forms)
               # the low-level CallToolRequestSchema handler (request.params.arguments).
-              - pattern: $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY)
-              - pattern: $SERVER.tool($NAME, ..., ($ARGS, ...) => $BODY)
-              - pattern: $SERVER.tool($NAME, ..., async function ($ARGS, ...) { ... })
-              - pattern: $SERVER.tool($NAME, ..., function ($ARGS, ...) { ... })
+              - pattern: $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY, ...)
+              - pattern: $SERVER.tool($NAME, ..., ($ARGS, ...) => $BODY, ...)
+              - pattern: $SERVER.tool($NAME, ..., async function ($ARGS, ...) { ... }, ...)
+              - pattern: $SERVER.tool($NAME, ..., function ($ARGS, ...) { ... }, ...)
               - pattern: $SERVER.registerTool($NAME, $SPEC, async ($ARGS, ...) => $BODY)
               - pattern: $SERVER.registerTool($NAME, $SPEC, ($ARGS, ...) => $BODY)
               - pattern: $SERVER.registerTool($NAME, $SPEC, async function ($ARGS, ...) { ... })
@@ -207,6 +223,44 @@ rules:
               metavariable: $IN
               regex: ^(input|rawInput)$
           - focus-metavariable: $IN
+      # Pass 3: tRPC procedures that take the whole options object
+      # (.query(async (opts) => ... opts.input ...)).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $PROC.input(...).$TRPCM(($TRPCOPTS) => $TRPCBODY)
+              - pattern-inside: $PROC.input(...).$TRPCM(async ($TRPCOPTS) => $TRPCBODY)
+              - pattern-inside: $PROC.input(...).$TRPCM(function ($TRPCOPTS) { ... })
+              - pattern-inside: $PROC.input(...).$TRPCM(async function ($TRPCOPTS) { ... })
+          - metavariable-regex:
+              metavariable: $TRPCM
+              regex: ^(query|mutation|subscription)$
+          - pattern-either:
+              - pattern: $TRPCOPTS.input
+              - pattern: $TRPCOPTS.rawInput
+      # Pass 3: h3 / Nitro / Nuxt server routes read the request through helpers.
+      - patterns:
+          - pattern-either:
+              - pattern: getQuery($H3EVENT)
+              - pattern: readBody($H3EVENT)
+              - pattern: readRawBody($H3EVENT, ...)
+              - pattern: readFormData($H3EVENT)
+              - pattern: readMultipartFormData($H3EVENT)
+              - pattern: getRouterParams($H3EVENT, ...)
+              - pattern: getRouterParam($H3EVENT, ...)
+              - pattern: getRequestHeaders($H3EVENT)
+              - pattern: getRequestHeader($H3EVENT, ...)
+              - pattern: getHeader($H3EVENT, ...)
+              - pattern: getHeaders($H3EVENT)
+              - pattern: getCookie($H3EVENT, ...)
+              - pattern: parseCookies($H3EVENT)
+              - pattern: getValidatedQuery($H3EVENT, ...)
+              - pattern: readValidatedBody($H3EVENT, ...)
+          - pattern-either:
+              - pattern-inside: defineEventHandler(...)
+              - pattern-inside: eventHandler(...)
+              - pattern-inside: defineCachedEventHandler(...)
+              - pattern-inside: defineWebSocketHandler(...)
+              - pattern-inside: defineLazyEventHandler(...)
       # next/headers: request headers and cookies in the App Router.
       - patterns:
           - pattern-either:
@@ -252,7 +306,7 @@ rules:
               regex: ^(query|body|params|headers|cookies|files|file)$
           - focus-metavariable: $P
       - patterns:
-          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?|Args|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
+          - pattern-regex: '@(?:Query|Body|Param|Headers|HostParam|UploadedFiles?|Args?|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
           - focus-metavariable: $1
       # The request named by its place or by its type, whatever it is called:
       # (r, res) => ..., function handler(httpReq: Request) { ... }.
@@ -525,7 +579,7 @@ rules:
                           <... $CHECK($REQ.$P.$F, ...) ...> ? $THEN : $ELSE
                   - metavariable-regex:
                       metavariable: $CHECK
-                      regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
+                      regex: (?i)^(?!(\w+\.)*is(?!\w*(valid|safe|allowed|trusted|permitted))\w*(args|arguments|params|parameters|input|payload|request|body|options|opts|dto|shape|type|schema)$)(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
       # A hex or base64 digest of the value carries no injection.
       - pattern: $HASH.digest(...)
       - pattern: Math.$FN(...)
@@ -537,6 +591,42 @@ rules:
               - pattern: $LIST.includes($VAL)
               - pattern: $LIST.has($VAL)
           - focus-metavariable: $VAL
+      # Pass 3: the same allowlist in a guard that combines several checks
+      # and leaves (if (!name || !ALLOWED.includes(name)) return ...).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) && $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA || !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s)\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - patterns:
           - pattern-either:
               - pattern: sql`...`
@@ -567,6 +657,11 @@ rules:
                       - pattern: $DB.execute($SQL, ...)
                   - pattern-not: $DB.query({...}, ...)
                   - pattern-not: $DB.execute({...}, ...)
+                  # Strapi's query engine: strapi.db.query(uid) takes the
+                  # identifier of a content type and returns a query API
+                  - pattern-not: strapi.db.query($UID)
+                  - pattern-not: this.strapi.db.query($UID)
+                  - pattern-not: global.strapi.db.query($UID)
                   - metavariable-regex:
                       metavariable: $DB
                       regex: (?i)^(this\.)?(\w+\.)*\w*(db|database|pool|client|conn|connection|knex|sequelize|manager|source|runner|repo|repository|trx|tx|transaction|sql|pg|mysql|sqlite|prisma|em|orm|con|cnx|postgres|mariadb|dbh)$
@@ -671,6 +766,19 @@ rules:
                         - pattern: '"..." + $X'
                         - pattern: $X + "..."
                         - pattern: "`...${$X}...`"
+              # Pass 3: the sort or group expression of a TypeORM query
+              # builder is SQL text, even when it is the bare value:
+              # createQueryBuilder("u").orderBy(sort)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $QB.createQueryBuilder(...).$ORD($SQL, ...)
+                      - pattern: $QB.createQueryBuilder(...).$QBC1(...).$ORD($SQL, ...)
+                      - pattern: $QB.createQueryBuilder(...).$QBC1(...).$QBC2(...).$ORD($SQL, ...)
+                      - pattern: $QB.createQueryBuilder(...).$QBC1(...).$QBC2(...).$QBC3(...).$ORD($SQL, ...)
+                  - metavariable-regex:
+                      metavariable: $ORD
+                      regex: ^(orderBy|addOrderBy|groupBy|addGroupBy)$
+                  - pattern-not: $ANYQB.$ORD("...", ...)
           - focus-metavariable: $SQL
     metadata:
       cwe:

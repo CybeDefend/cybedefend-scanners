@@ -159,3 +159,21 @@ def xf_caller():
     # ok: python-exec
     exec(_xf_allowed(v))
     return "done"
+
+
+# --- Other calls that run Python source (pass 3 inventory) ---
+
+import runpy
+import timeit
+
+
+@app.route("/timeit")
+def run_timeit():
+    statement = request.args["stmt"]
+    # ruleid: python-exec
+    elapsed = timeit.timeit(statement, number=1)
+    # ruleid: python-exec
+    runpy.run_path(request.args["script"])
+    # ok: python-exec
+    baseline = timeit.timeit("sum(range(10))", number=1)
+    return str(elapsed) + str(baseline)

@@ -149,6 +149,26 @@ rules:
                 ...
               end
           - focus-metavariable: $CABLEDATA
+      # GraphQL-Ruby: the keyword arguments of a mutation, a resolver or a field
+      # method are the arguments the client wrote in its query.
+      - patterns:
+          - pattern-inside: |
+              class $GQL < $GQLPARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $GQLPARENT
+              regex: ^(::)?(\w+::)*(\w*Mutation|\w*Resolver|\w*Subscription|BaseObject|GraphQL::Schema::Object)$
+          - pattern-either:
+              - pattern: |
+                  def $GQLFIELD(..., $GQLARG:, ...)
+                    ...
+                  end
+              - pattern: |
+                  def $GQLFIELD(..., $GQLARG: $GQLDEFAULT, ...)
+                    ...
+                  end
+          - focus-metavariable: $GQLARG
       - pattern: cookies[...]
       # The client-chosen name of an uploaded file, wherever the upload object is
       # handled (a model or a service receives it from the controller). The web
@@ -189,6 +209,19 @@ rules:
               metavariable: $ATTR
               regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
     pattern-sanitizers:
+      # A request parameter the action overwrote with a checked value
+      # (params[:sort] = sanitize_sort(params[:sort])) holds that value from
+      # then on; an overwrite built on the raw value (params[:q] =
+      # params[:q].strip) does not count.
+      - patterns:
+          - pattern-inside: |
+              params[$PRWKEY] = $PRWVALUE
+              ...
+          - pattern-not-inside: params[$PRWKEY] = $PRWVALUE
+          - metavariable-regex:
+              metavariable: $PRWVALUE
+              regex: ^(?!params\b)
+          - pattern: params[$PRWKEY]
       # Conversions, allowlist lookups, booleans and sizes carry no request text.
       # exact: the value these return is clean, but a sink they are called on
       # (User.where("name = '#{name}'").count) still receives its argument. Two
@@ -349,8 +382,12 @@ rules:
           - pattern-either:
               - pattern: $CHECKER.$VALIDATE($X, ...)
               # The controller's own validator, which raises or renders on a bad
-              # value: ensure_enabled_provider!(provider).
-              - pattern: $VALIDATE($X, ...)
+              # value: ensure_enabled_provider!(provider). A validator whose
+              # result is kept (errors = validate_all(settings)) reports instead
+              # of stopping, and the value goes on into it.
+              - patterns:
+                  - pattern: $VALIDATE($X, ...)
+                  - pattern-not-inside: $VALRESULT = $VALIDATE(...)
           - metavariable-regex:
               metavariable: $VALIDATE
               regex: ^(validate|verify|ensure|check|assert)\w*[!?]?$

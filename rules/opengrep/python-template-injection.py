@@ -161,3 +161,29 @@ def xf_caller():
     # ok: python-template-injection
     render_template_string("<h1>Hello " + _xf_allowed(v) + "</h1>")
     return "done"
+
+
+# --- Other engines and keyword forms (pass 3 inventory) ---
+
+import bottle
+from genshi.template import MarkupTemplate
+
+
+@app.route("/engines")
+def other_engines():
+    source = request.args["tpl"]
+    # ruleid: python-template-injection
+    a = render_template_string(source=source)
+    # ruleid: python-template-injection
+    b = MakoTemplate(text=source).render()
+    # ruleid: python-template-injection
+    c = bottle.template(source, name="x")
+    # ruleid: python-template-injection
+    d = MarkupTemplate(source).generate().render()
+    # ruleid: python-template-injection
+    e = Environment().compile_expression(source)()
+    # ok: python-template-injection
+    f = bottle.template("hello {{name}}", name=source)
+    # ok: python-template-injection
+    g = MakoTemplate(text="hello ${name}").render(name=source)
+    return a + b + c + d + str(e) + f + g

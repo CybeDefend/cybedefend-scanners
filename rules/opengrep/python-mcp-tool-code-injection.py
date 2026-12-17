@@ -153,3 +153,20 @@ def xf_caller(v: str) -> str:
     # ok: python-mcp-tool-code-injection
     eval(_xf_allowed(v))
     return "done"
+
+
+# --- Tools written as a class: the model fills in the arguments of _run / forward ---
+
+from smolagents import Tool
+
+
+class CalcTool(Tool):
+    def forward(self, expression: str) -> str:
+        # ruleid: python-mcp-tool-code-injection
+        return str(eval(expression))
+
+
+class CalcLiteralTool(Tool):
+    def forward(self, expression: str) -> str:
+        # ok: python-mcp-tool-code-injection
+        return str(ast.literal_eval(expression))

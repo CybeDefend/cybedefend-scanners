@@ -197,3 +197,11 @@ function tainted_unserialize_flow_function($v)
 }
 
 tainted_unserialize_flow_function($_POST['value']);
+
+function unser_igbinary()
+{
+    // ruleid: php-tainted-unserialize
+    $state = igbinary_unserialize(base64_decode($_COOKIE['state']));
+    // ok: php-tainted-unserialize
+    $safe = json_decode(base64_decode($_COOKIE['state']), true);
+}

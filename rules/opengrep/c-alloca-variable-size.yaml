@@ -11,15 +11,36 @@ rules:
       corruption. Allocate variable-size buffers with malloc() and check the
       result, or bound the size with a small constant maximum before calling
       alloca().
-    patterns:
-      - pattern-either:
-          - pattern: alloca($SIZE)
-          - pattern: _alloca($SIZE)
-          - pattern: __builtin_alloca($SIZE)
-          - pattern: _malloca($SIZE)
-      - metavariable-regex:
-          metavariable: $SIZE
-          regex: ^(?!(sizeof\s*\(?[^()]*\)?|[0-9A-Z_]+[uUlL]*|\s|[*+<()-])+$)
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: alloca($SIZE)
+              - pattern: _alloca($SIZE)
+              - pattern: __builtin_alloca($SIZE)
+              - pattern: _malloca($SIZE)
+              # GLib and glibc macros that expand to alloca().
+              - pattern: g_alloca($SIZE)
+              - pattern: g_newa($ELEMENT, $SIZE)
+              - pattern: strndupa($STRING, $SIZE)
+          - metavariable-regex:
+              metavariable: $SIZE
+              regex: ^(?!(sizeof\s*\(?[^()]*\)?|[0-9A-Z_]+[uUlL]*|\s|[*+<()-])+$)
+      # A variable-length array is the same stack allocation: reported when
+      # its size was just read from input or measured on a string.
+      - patterns:
+          - pattern-either:
+              - pattern: $ELEMENT $ARRAY[$SIZE];
+              - pattern: $ELEMENT $ARRAY[$SIZE + $EXTRA];
+          - pattern-either:
+              - pattern-inside: |
+                  $SIZE = $MEASURE(...);
+                  ...
+              - pattern-inside: |
+                  $SIZETYPE $SIZE = $MEASURE(...);
+                  ...
+          - metavariable-regex:
+              metavariable: $MEASURE
+              regex: ^(atoi|atol|atoll|strtol|strtoul|strtoll|strtoull|ntohs|ntohl|be16toh|be32toh|be64toh|strlen|wcslen)$
     metadata:
       cwe:
         - "CWE-770: Allocation of Resources Without Limits or Throttling"

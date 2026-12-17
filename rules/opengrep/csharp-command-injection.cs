@@ -68,6 +68,37 @@ namespace Samples
             return Ok();
         }
 
+        public IActionResult AppendedArguments(string options)
+        {
+            var psi = new ProcessStartInfo("/usr/bin/ffmpeg") { UseShellExecute = false };
+            psi.Arguments = "-i input.mkv";
+            // ruleid: csharp-command-injection
+            psi.Arguments += " " + options;
+            Process.Start(psi);
+            return Ok();
+        }
+
+        public async Task<IActionResult> CliWrapString(string repo)
+        {
+            // ruleid: csharp-command-injection
+            await Cli.Wrap("git").WithArguments("clone " + repo).ExecuteAsync();
+            return Ok();
+        }
+
+        public async Task<IActionResult> CliWrapArray(string repo)
+        {
+            // ok: csharp-command-injection
+            await Cli.Wrap("git").WithArguments(new[] { "clone", "--", repo }).ExecuteAsync();
+            return Ok();
+        }
+
+        public async Task<IActionResult> CliWrapTool(string tool)
+        {
+            // ruleid: csharp-command-injection
+            await Cli.Wrap(tool).ExecuteAsync();
+            return Ok();
+        }
+
         public IActionResult Constant()
         {
             // ok: csharp-command-injection

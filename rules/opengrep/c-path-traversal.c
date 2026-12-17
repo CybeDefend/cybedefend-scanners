@@ -264,3 +264,34 @@ static int upload_only_logged(struct mg_connection *c, struct mg_http_message *h
     if (fp != NULL) fclose(fp);
     return 0;
 }
+
+/* --- Ulfius: the URL of the request names the file to serve --- */
+int callback_static_file(const struct _u_request *request, struct _u_response *response, void *user_data) {
+    char path[512];
+    snprintf(path, sizeof path, "/srv/www/%s", request->http_url + 8);
+    // ruleid: c-path-traversal
+    FILE *f = fopen(path, "rb");
+    char fixed[512];
+    snprintf(fixed, sizeof fixed, "/srv/www/%s", ((struct config *)user_data)->index);
+    // ok: c-path-traversal
+    FILE *g = fopen(fixed, "rb");
+    use(f, g);
+    return 0;
+}
+
+/* --- realpath() of the path compared with the served folder --- */
+int callback_checked_file(const struct _u_request *request, struct _u_response *response, void *user_data) {
+    const char *root = ((struct config *)user_data)->files_path;
+    char *file_path = msprintf("%s/%s", root, request->http_url + 1);
+    char *real_path = realpath(file_path, NULL);
+    if (0 == strncmp(root, real_path, strlen(root))) {
+        // ok: c-path-traversal
+        FILE *f = fopen(file_path, "rb");
+        use(f);
+    }
+    char *other = msprintf("%s/%s", root, request->http_url + 1);
+    // ruleid: c-path-traversal
+    FILE *g = fopen(other, "rb");
+    use(g);
+    return 0;
+}

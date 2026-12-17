@@ -331,3 +331,17 @@ defmodule MyApp.CommandShapesFlowJob do
     {:ok, String.trim(cmd)}
   end
 end
+
+defmodule MyAppWeb.CmdToolsController do
+  use MyAppWeb, :controller
+
+  def run(conn, %{"cmd" => cmd, "name" => name}) do
+    # ruleid: elixir-command-injection
+    Porcelain.shell(cmd)
+    # ruleid: elixir-command-injection
+    MuonTrap.cmd(cmd, [])
+    # ok: elixir-command-injection
+    MuonTrap.cmd("convert", [name, "out.png"])
+    json(conn, %{})
+  end
+end

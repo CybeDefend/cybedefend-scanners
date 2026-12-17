@@ -276,3 +276,60 @@ void xf_cgi_checked(void) {
     // ok: c-command-injection
     system(buf);
 }
+
+/* --- other network sources: named socket read(), Apache module, lwan --- */
+void named_socket_read(int client_sock, int config_fd) {
+    char cmd[256];
+    char conf[256];
+    read(client_sock, cmd, sizeof cmd - 1);
+    // ruleid: c-command-injection
+    system(cmd);
+    /* A descriptor nothing identifies as a connection. */
+    read(config_fd, conf, sizeof conf - 1);
+    // ok: c-command-injection
+    system(conf);
+}
+
+struct queue { int fd; };
+struct connection { struct queue q[2]; };
+
+void connection_struct_read(struct connection *cnx, struct queue *cfgq) {
+    char cmd[256];
+    char conf[256];
+    /* The descriptor is a field of a structure named after the connection. */
+    read(cnx->q[0].fd, cmd, sizeof cmd - 1);
+    // ruleid: c-command-injection
+    system(cmd);
+    read(cfgq->fd, conf, sizeof conf - 1);
+    // ok: c-command-injection
+    system(conf);
+}
+
+static int apache_handler(request_rec *r) {
+    char cmd[512];
+    snprintf(cmd, sizeof cmd, "/usr/bin/report %s", r->args);
+    // ruleid: c-command-injection
+    system(cmd);
+    snprintf(cmd, sizeof cmd, "/usr/bin/report %s", apr_table_get(r->headers_in, "X-Report"));
+    // ruleid: c-command-injection
+    system(cmd);
+    char own[512];
+    snprintf(own, sizeof own, "/usr/bin/report %s", r->server->server_hostname);
+    // ok: c-command-injection
+    system(own);
+    return 0;
+}
+
+void lwan_handler(struct lwan_request *request) {
+    char cmd[512];
+    snprintf(cmd, sizeof cmd, "/usr/bin/report %s", lwan_request_get_query_param(request, "name"));
+    // ruleid: c-command-injection
+    system(cmd);
+}
+
+void bio_read_command(BIO *bio) {
+    char cmd[256];
+    BIO_read(bio, cmd, sizeof cmd - 1);
+    // ruleid: c-command-injection
+    system(cmd);
+}

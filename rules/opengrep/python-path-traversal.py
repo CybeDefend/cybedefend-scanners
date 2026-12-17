@@ -502,13 +502,13 @@ def containment_check(path_or_url: str):
     return FastFileResponse(abs_path)
 
 
-# The same check inside a generator is not seen by the engine.
+# The same check inside a generator.
 @api.get("/file-any={path_or_url:path}")
 def containment_check_any(path_or_url: str):
     abs_path = Path(path_or_url).resolve()
     if not any(is_in_or_equal(abs_path, allowed) for allowed in ["/srv/uploads", "/srv/cache"]):
         raise ValueError("not allowed")
-    # todook: python-path-traversal
+    # ok: python-path-traversal
     return FastFileResponse(abs_path)
 
 
@@ -680,10 +680,300 @@ def dj_read_checked_second_operand(request):
     fil = request.GET["file"]
     src = Path(settings.UPLD_DIR)
     sfile = src / fil
-    # The validator is the second operand of "or": the engine takes it as
-    # run on some paths only and keeps the value marked after the test.
+    # The validator is the second operand of "or".
     if is_pipe_or_link(sfile) or not is_safe_path(src, sfile):
         return HttpResponseBadRequest()
-    # todook: python-path-traversal
+    # ok: python-path-traversal
     with open(sfile) as handle:
         return HttpResponse(handle.read())
+
+
+# --- Other file and directory operations (pass 3 inventory) ---
+
+import gzip
+import sqlite3
+import zipfile
+
+import aiofiles
+import pandas
+
+
+@app.route("/other-file-ops")
+def other_file_ops():
+    name = request.args["name"]
+    # ruleid: python-path-traversal
+    entries = os.listdir(os.path.join("/srv/data", name))
+    # ruleid: python-path-traversal
+    os.makedirs("/srv/data/" + name)
+    # ruleid: python-path-traversal
+    archive = zipfile.ZipFile("/srv/data/" + name)
+    # ruleid: python-path-traversal
+    packed = gzip.open("/srv/logs/" + name).read()
+    # ruleid: python-path-traversal
+    frame = pandas.read_csv("/srv/data/" + name)
+    # ruleid: python-path-traversal
+    db = sqlite3.connect("/srv/db/" + name)
+    # ruleid: python-path-traversal
+    listing = send_from_directory("/srv/" + name, "index.html")
+    # ok: python-path-traversal
+    safe = send_from_directory("/srv/data", name)
+    # ok: python-path-traversal
+    fixed = os.listdir("/srv/data")
+    # ok: python-path-traversal
+    kept = os.listdir(os.path.join("/srv/data", secure_filename(name)))
+    return str(entries) + str(archive) + str(packed) + str(frame) + str(db) + str(listing) + str(safe) + str(fixed) + str(kept)
+
+
+@api.get("/other-file-ops-async")
+async def other_file_ops_async(name: str):
+    # ruleid: python-path-traversal
+    async with aiofiles.open("/srv/data/" + name) as handle:
+        return await handle.read()
+
+
+# --- The directory of the resolved path is compared with the allowed one ---
+
+CONFIG_DIR = Path("/srv/config")
+
+
+@app.route("/config-file")
+def config_file():
+    name = request.args["name"]
+    filename = os.path.join("/srv/config", name)
+    if Path(filename).resolve().parent != CONFIG_DIR:
+        return "not found", 404
+    # ok: python-path-traversal
+    return open(filename).read()
+
+
+@app.route("/config-file-parents")
+def config_file_parents():
+    target = Path("/srv/config") / request.args["name"]
+    if CONFIG_DIR not in target.resolve().parents:
+        return "not found", 404
+    # ok: python-path-traversal
+    return target.read_text()
+
+
+@app.route("/config-file-suffix-only")
+def config_file_suffix_only():
+    name = request.args["name"]
+    filename = os.path.join("/srv/config", name)
+    if Path(filename).suffix != ".yaml":
+        return "not found", 404
+    # ruleid: python-path-traversal
+    return open(filename).read()
+
+
+# --- Guards the engine loses at a join: nested under "if value:", or passing instead of leaving ---
+
+
+def dj_checksum_when_given(request):
+    checksum = request.POST.get("checksum")
+    if checksum:
+        if not is_md5(checksum):
+            return HttpResponseBadRequest()
+    # ok: python-path-traversal
+    with open(os.path.join(settings.UPLD_DIR, f"{checksum}.png"), "wb") as handle:
+        handle.write(b"")
+    return HttpResponse("saved")
+
+
+def dj_checksum_other_value(request):
+    checksum = request.POST.get("checksum")
+    name = request.POST.get("name")
+    if not is_md5(checksum):
+        return HttpResponseBadRequest()
+    # The check is on another value.
+    # ruleid: python-path-traversal
+    with open(os.path.join(settings.UPLD_DIR, name)) as handle:
+        return HttpResponse(handle.read())
+
+
+def dj_checksum_logged_only(request):
+    sfile = Path(settings.UPLD_DIR) / request.GET["file"]
+    if is_pipe_or_link(sfile) or not is_safe_path(settings.UPLD_DIR, sfile):
+        logger.warning("unexpected path")
+    # The function goes on after the failed check.
+    # ruleid: python-path-traversal
+    with open(sfile) as handle:
+        return HttpResponse(handle.read())
+
+
+# --- The check under "if other and value:", and package-name format checks ---
+
+
+def dj_screenshot_saved(request):
+    save = request.POST.get("save")
+    checksum = request.POST.get("checksum")
+    if save and checksum:
+        if not is_md5(checksum):
+            return HttpResponseBadRequest()
+    if save == "1":
+        # ok: python-path-traversal
+        Path(settings.DWD_DIR, f"{checksum}-shot.png").write_bytes(b"")
+    return HttpResponse("saved")
+
+
+def dj_screenshot_other_checked(request):
+    save = request.POST.get("save")
+    checksum = request.POST.get("checksum")
+    name = request.POST.get("name")
+    if save and checksum:
+        if not is_md5(checksum):
+            return HttpResponseBadRequest()
+    # The check is on another value.
+    # ruleid: python-path-traversal
+    Path(settings.DWD_DIR, f"{name}-shot.png").write_bytes(b"")
+    return HttpResponse("saved")
+
+
+def dj_bundle_traffic(request):
+    bundle_id = request.POST["bundle_id"]
+    if not strict_package_check(bundle_id):
+        return HttpResponseBadRequest()
+    # ok: python-path-traversal
+    shutil.copyfile(Path.home() / "flows" / f"{bundle_id}.flow.txt", "/srv/out.txt")
+    return HttpResponse("copied")
+
+
+def dj_bundle_unchecked(request):
+    bundle_id = request.POST["bundle_id"]
+    if not check_bundle_exists(bundle_id):
+        return HttpResponseBadRequest()
+    # A lookup, not a check of the format.
+    # ruleid: python-path-traversal
+    shutil.copyfile(Path.home() / "flows" / f"{bundle_id}.flow.txt", "/srv/out.txt")
+    return HttpResponse("copied")
+
+
+# --- An uploaded file read as an open file, not as a path ---
+
+import tarfile
+
+from fastapi import UploadFile
+from PIL import Image
+
+
+@app.route("/upload-image", methods=["POST"])
+def upload_image():
+    up = request.files["image"]
+    # ok: python-path-traversal
+    a = Image.open(request.files["image"])
+    # ok: python-path-traversal
+    b = Image.open(up)
+    # ok: python-path-traversal
+    c = Image.open(up.stream)
+    # ok: python-path-traversal
+    z = zipfile.ZipFile(request.files["archive"])
+    # ok: python-path-traversal
+    d = pandas.read_csv(request.files["csv"])
+    # ok: python-path-traversal
+    t = tarfile.open(fileobj=up.stream)
+    # ok: python-path-traversal
+    zb = zipfile.ZipFile(io.BytesIO(up.read()))
+    # The name the client sent is still a path.
+    # ruleid: python-path-traversal
+    e = Image.open("/srv/img/" + up.filename)
+    return str(a) + str(b) + str(c) + str(z) + str(d) + str(t) + str(e) + str(zb)
+
+
+@api.post("/upload-table")
+async def upload_table(file: UploadFile):
+    # ok: python-path-traversal
+    img = Image.open(file.file)
+    # ok: python-path-traversal
+    df = pandas.read_csv(file.file)
+    # ruleid: python-path-traversal
+    bad = zipfile.ZipFile("/srv/" + file.filename)
+    return str(img) + str(df) + str(bad)
+
+
+# --- The path is built and checked inside a branch, used after it ---
+
+
+def dj_list_children(request):
+    root = Path(settings.UPLD_DIR)
+    rel = request.GET.get("rel", "#")
+    folder = root
+    if rel != "#":
+        folder = root / rel
+        if has_dot_dot(rel) or not is_safe_path(root, folder, rel):
+            return JsonResponse([], safe=False)
+    # ok: python-path-traversal
+    with os.scandir(folder) as entries:
+        return JsonResponse([e.name for e in entries], safe=False)
+
+
+def dj_list_children_unchecked(request):
+    root = Path(settings.UPLD_DIR)
+    rel = request.GET.get("rel", "#")
+    folder = root
+    if rel != "#":
+        folder = root / rel
+        if has_dot_dot(rel):
+            logger.warning("dots in %s", rel)
+    # The check does not leave the function.
+    # ruleid: python-path-traversal
+    with os.scandir(folder) as entries:
+        return JsonResponse([e.name for e in entries], safe=False)
+
+
+# --- A format name cut at its first dot ---
+
+
+def read_book_format(book_id, book_format):
+    book_format = book_format.split(".")[0]
+    # ok: python-path-traversal
+    return open(os.path.join("/srv/books", "book." + book_format), "rb").read()
+
+
+@app.route("/serve/<int:book_id>/<book_format>")
+def serve_book_format(book_id, book_format):
+    return read_book_format(book_id, book_format)
+
+
+@app.route("/serve-stem/<int:book_id>/<book_name>")
+def serve_book_stem(book_id, book_name):
+    # Everything before the last dot keeps the other dots.
+    stem = book_name.rsplit(".", 1)[0]
+    # ruleid: python-path-traversal
+    return open(os.path.join("/srv/books", stem + ".epub"), "rb").read()
+
+
+# --- A pass-through constructor called again with a fixed value ---
+
+
+def dj_device_download(request):
+    remote = request.POST.get("file", "")
+    shown = Path(remote).name
+    with tempfile.TemporaryDirectory() as tmp:
+        local = Path(tmp) / "download"
+        # ok: python-path-traversal
+        data = local.read_bytes()
+    # ruleid: python-path-traversal
+    again = Path(remote).read_bytes()
+    return HttpResponse(data + again + shown.encode())
+
+
+
+# Rows read through an ORM query filtered by a request value are database
+# rows, not the request value (calibre-web, Kobo sync).
+class SyncTok:
+    def __init__(self, raw):
+        self.since = raw
+
+    @staticmethod
+    def from_headers(headers):
+        return SyncTok(headers.get("X-Tok"))
+
+
+@app.route("/sync-orm")
+def sync_orm():
+    tok = SyncTok.from_headers(request.headers)
+    entries = db.session.query(Book).filter(Book.modified > tok.since).order_by(Book.id)
+    for book in entries.limit(10):
+        # ok: python-path-traversal
+        zipfile.ZipFile(book.Books.path)
+    # ruleid: python-path-traversal
+    zipfile.ZipFile(tok.since)

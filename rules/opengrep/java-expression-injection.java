@@ -420,3 +420,67 @@ class ExpressionInjectionQlExpress {
         return runner.execute("amount * 2", context, null, true, false);
     }
 }
+
+// --- Struts 2 OGNL helpers, Rhino, Aviator ---
+
+class ExpressionInjectionOtherEngines {
+    @GetMapping("/struts-text")
+    public String strutsText(@RequestParam String message, ValueStack stack) {
+        // ruleid: java-expression-injection
+        return TextParseUtil.translateVariables(message, stack);
+    }
+
+    @GetMapping("/struts-stack")
+    public Object strutsStack(@RequestParam String property, ValueStack stack) {
+        // ruleid: java-expression-injection
+        return stack.findValue(property);
+    }
+
+    @GetMapping("/rhino")
+    public Object rhino(@RequestParam String script, org.mozilla.javascript.Context cx, Scriptable scope) {
+        // ruleid: java-expression-injection
+        return cx.evaluateString(scope, script, "request", 1, null);
+    }
+
+    @GetMapping("/aviator")
+    public Object aviator(@RequestParam String formula) {
+        // ruleid: java-expression-injection
+        return AviatorEvaluator.execute(formula);
+    }
+
+    @GetMapping("/aviator-fixed")
+    public Object aviatorFixed(@RequestParam String amount) {
+        Map<String, Object> env = new HashMap<>();
+        env.put("amount", amount);
+        // ok: java-expression-injection
+        return AviatorEvaluator.execute("amount * 1.2", env);
+    }
+}
+
+// --- SQL user-defined functions ---
+
+class ExpressionInjectionJexlUdf implements UDTF {
+    private JexlScript script;
+
+    @Override
+    public void beforeStart(UDFParameters parameters, UDTFConfigurations configurations) {
+        String expr = parameters.getString("expr");
+        JexlEngine jexl = new JexlBuilder().create();
+        // ruleid: java-expression-injection
+        script = jexl.createScript(expr);
+    }
+}
+
+class ExpressionInjectionHiveUdf extends UDF {
+    public Text evaluate(Text formula) {
+        // ruleid: java-expression-injection
+        return new Text(String.valueOf(MVEL.eval(formula.toString())));
+    }
+}
+
+class ExpressionInjectionNotAUdf extends ReportHelper {
+    public Object evaluate(String formula) {
+        // ok: java-expression-injection
+        return MVEL.eval(formula);
+    }
+}

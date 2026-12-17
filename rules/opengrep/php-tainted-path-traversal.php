@@ -477,3 +477,80 @@ class PathUploadSongController extends Controller
         $request->file->move(storage_path('tmp'), $request->target_name);
     }
 }
+
+// A resolved path compared with its base directory through the Laravel /
+// October starts_with() helper, or with strncmp().
+class PathAssetStore
+{
+    protected function pathResolveChecked($directory, $fileName)
+    {
+        $path = realpath($directory . $fileName);
+        if (!starts_with($path, $directory)) {
+            return false;
+        }
+        return $path;
+    }
+
+    protected function pathResolveUnchecked($directory, $fileName)
+    {
+        return $directory . $fileName;
+    }
+
+    public function pathDeleteChecked()
+    {
+        $fullPath = $this->pathResolveChecked('/var/app/themes/demo/assets/', $_POST['fileName']);
+        // ok: php-tainted-path-traversal
+        unlink($fullPath);
+    }
+
+    public function pathDeleteUnchecked()
+    {
+        $fullPath = $this->pathResolveUnchecked('/var/app/themes/demo/assets/', $_POST['fileName']);
+        // ruleid: php-tainted-path-traversal
+        unlink($fullPath);
+    }
+
+    public function pathReadPrefixCompared()
+    {
+        $base = '/var/app/exports/';
+        $path = realpath($base . $_GET['name']);
+        if ($path === false || strncmp($path, $base, strlen($base)) !== 0) {
+            exit;
+        }
+        // ok: php-tainted-path-traversal
+        readfile($path);
+    }
+}
+
+// A superglobal entry overwritten with a checked value holds that value.
+function path_superglobal_rewritten()
+{
+    $base = realpath('/var/app/videos');
+    $dir = realpath(dirname($_POST['fileURI']));
+    if ($dir === false || strpos($dir . '/', $base . '/') !== 0) {
+        exit;
+    }
+    $_POST['fileURI'] = $dir . '/' . basename($_POST['fileURI']);
+    // ok: php-tainted-path-traversal
+    copy($_POST['fileURI'], '/tmp/import.mp4');
+    // ruleid: php-tainted-path-traversal
+    unlink($_POST['previous']);
+    $_POST['name'] = trim($_POST['name']);
+    // ruleid: php-tainted-path-traversal
+    unlink('/var/app/uploads/' . $_POST['name']);
+}
+
+// A group captured with a wildcard is a piece of the subject.
+function path_preg_match_capture()
+{
+    if (preg_match('#/files/(.+)$#', $_SERVER['REQUEST_URI'], $m)) {
+        // The matches array is not followed (a propagator for it cost a third
+        // of the rule's time on Laravel applications).
+        // todoruleid: php-tainted-path-traversal
+        readfile('/var/app/files/' . $m[1]);
+    }
+    if (preg_match('/^([a-z0-9]+)$/', $_GET['name'], $n)) {
+        // ok: php-tainted-path-traversal
+        readfile('/var/app/files/' . $n[1]);
+    }
+}

@@ -667,12 +667,12 @@ namespace IoManagerSamples
             return new byte[file.Length];
         }
 
-        // Known limit (Opengrep 2.1.0): the value returned by an
-        // expression-bodied method (=>) is not followed.
+        // The value returned by an expression-bodied method (=>) is
+        // followed by the rule's propagator.
         public byte[] ReadResolved(string path)
         {
             path = ResolveFullPath(path);
-            // todoruleid: csharp-path-traversal
+            // ruleid: csharp-path-traversal
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read);
             return new byte[file.Length];
         }
@@ -844,6 +844,20 @@ public class ExpressionBodiedPathController : Controller
         return Ok(System.IO.File.ReadAllBytes(path));
     }
 
+    public IActionResult ReadThis(string name)
+    {
+        var path = this.ResolvePath(name);
+        // ruleid: csharp-path-traversal
+        return Ok(System.IO.File.ReadAllBytes(path));
+    }
+
+    public IActionResult ReadThisSafe(string name)
+    {
+        var path = this.ResolveFileName(name);
+        // ok: csharp-path-traversal
+        return Ok(System.IO.File.ReadAllBytes(path));
+    }
+
     private string ResolvePath(string name) => Path.GetFullPath(Path.Combine(_root, name));
 
     private string ResolveFileName(string name) => Path.Combine(_root, Path.GetFileName(name));
@@ -975,4 +989,198 @@ public class CoverUploadController : Controller
         var full = Path.GetFullPath(Path.Join(root, name));
         return full.StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar);
     }
+}
+
+// --- Request sources of handlers, hubs and RPC services ---
+public class DownloadHandler : IHttpHandler
+{
+    public bool IsReusable => false;
+
+    public void ProcessRequest(HttpContext context)
+    {
+        var request = context.Request;
+        var name = request.QueryString["file"];
+        // ruleid: csharp-path-traversal
+        context.Response.WriteFile(System.IO.File.ReadAllText("/srv/files/" + name));
+        var mode = request.HttpMethod;
+        // ok: csharp-path-traversal
+        System.IO.File.ReadAllText("/srv/files/" + mode);
+    }
+}
+
+public class LegacyFilesController : System.Web.Mvc.Controller
+{
+    public string Read(HttpRequestBase req)
+    {
+        // ruleid: csharp-path-traversal
+        return System.IO.File.ReadAllText("/srv/files/" + req.QueryString["f"]);
+    }
+}
+
+public class FilesHub : Hub
+{
+    public string Read(string name)
+    {
+        // ruleid: csharp-path-traversal
+        return System.IO.File.ReadAllText(Path.Combine("/srv/files", name));
+    }
+
+    public string ReadById(int id)
+    {
+        // ok: csharp-path-traversal
+        return System.IO.File.ReadAllText(Path.Combine("/srv/files", id + ".txt"));
+    }
+}
+
+public class TypedFilesHub : Hub<IFilesClient>
+{
+    public async Task Send(string name)
+    {
+        // ruleid: csharp-path-traversal
+        await Clients.All.Receive(System.IO.File.ReadAllText(Path.Combine("/srv/files", name)));
+    }
+}
+
+public class FileStoreService : FileStore.FileStoreBase
+{
+    public override Task<FileReply> Read(FileRequest request, ServerCallContext context)
+    {
+        // ruleid: csharp-path-traversal
+        var text = System.IO.File.ReadAllText(Path.Combine("/srv/files", request.Name));
+        return Task.FromResult(new FileReply { Text = text });
+    }
+
+    private string Local(string name)
+    {
+        // ok: csharp-path-traversal
+        return System.IO.File.ReadAllText(Path.Combine("/srv/files", "fixed.txt"));
+    }
+}
+
+public static class StaticMinimalApi
+{
+    public static void Map(WebApplication app)
+    {
+        app.MapGet("/static/{name}", static (string name) =>
+            // ruleid: csharp-path-traversal
+            Results.Text(System.IO.File.ReadAllText(Path.Combine("/srv/files", name))));
+    }
+}
+
+// --- Only the name of a path is read: no file is opened ---
+public class NameOnlyController : Controller
+{
+    public IActionResult Name(string path)
+    {
+        // ok: csharp-path-traversal
+        var name = new FileInfo(path).Name;
+        // ok: csharp-path-traversal
+        var ext = new FileInfo(path).Extension;
+        return Ok(name + ext);
+    }
+
+    public IActionResult Remove(string path)
+    {
+        // ruleid: csharp-path-traversal
+        new FileInfo(path).Delete();
+        return Ok();
+    }
+}
+
+// --- Checks of the application on a field of the request body ---
+public class CblFileRequest { public string FileName { get; set; } }
+
+public class CblFilesController : Controller
+{
+    private readonly IUnitOfWork unitOfWork;
+    private const string Folder = "/srv/cbl";
+
+    public IActionResult Revalidate([FromBody] CblFileRequest dto)
+    {
+        if (!IsPathWithinDirectory(Folder, dto.FileName)) return BadRequest();
+        var fullPath = Path.Join(Folder, dto.FileName);
+        // ok: csharp-path-traversal
+        return Ok(System.IO.File.ReadAllText(fullPath));
+    }
+
+    public IActionResult RevalidateUnchecked([FromBody] CblFileRequest dto)
+    {
+        var fullPath = Path.Join(Folder, dto.FileName);
+        // ruleid: csharp-path-traversal
+        return Ok(System.IO.File.ReadAllText(fullPath));
+    }
+
+    public async Task<IActionResult> Save(IFormFile cblFile)
+    {
+        var filename = cblFile.FileName;
+        var invalid = await ValidateCblFileNameAsync(filename);
+        if (invalid != null) return invalid;
+        // ok: csharp-path-traversal
+        await using var stream = System.IO.File.Create(Path.Join(Folder, filename));
+        return Ok();
+    }
+
+    public async Task<IActionResult> SaveUnchecked(IFormFile cblFile)
+    {
+        var filename = cblFile.FileName;
+        var invalid = await LogUploadAsync(filename);
+        // ruleid: csharp-path-traversal
+        await using var stream = System.IO.File.Create(Path.Join(Folder, filename));
+        return Ok();
+    }
+
+    public async Task<IActionResult> Send(List<int> chapterIds)
+    {
+        var files = await unitOfWork.ChapterRepository.GetFilesForChaptersAsync(chapterIds);
+        foreach (var f in files)
+        {
+            // ok: csharp-path-traversal
+            using var s = System.IO.File.OpenRead(f.FilePath);
+        }
+        return Ok();
+    }
+
+    public IActionResult Publisher(string publisherName)
+    {
+        var name = ImageWriter.Write("/srv/covers", publisherName + ".png");
+        // ok: csharp-path-traversal
+        return PhysicalFile(Path.Join("/srv/covers", name), "image/png");
+    }
+
+    private async Task<IActionResult?> ValidateCblFileNameAsync(string filename) => null;
+    private Task<IActionResult?> LogUploadAsync(string filename) => Task.FromResult<IActionResult?>(null);
+    private bool IsPathWithinDirectory(string root, string name) => true;
+}
+
+public static class ImageWriter
+{
+    public static string Write(string directory, string fileName)
+    {
+        EnsureInsideFolder(directory, fileName);
+        return fileName;
+    }
+
+    private static void EnsureInsideFolder(string directory, string fileName)
+    {
+        var full = Path.GetFullPath(Path.Join(directory, fileName));
+        if (!full.StartsWith(Path.GetFullPath(directory) + Path.DirectorySeparatorChar)) throw new IOException("outside");
+    }
+}
+
+// --- A validator of another field does not clear the path ---
+public class InstanceCreateRequest { public string Path { get; set; } public string Cron { get; set; } }
+
+public class InstancesController : Controller
+{
+    public IActionResult Create([FromBody] InstanceCreateRequest model)
+    {
+        IActionResult? earlyOut = ValidateCronSetting(model);
+        if (earlyOut != null)
+            return earlyOut;
+        // ruleid: csharp-path-traversal
+        Directory.CreateDirectory(model.Path);
+        return Ok();
+    }
+
+    private IActionResult? ValidateCronSetting(InstanceCreateRequest model) => null;
 }

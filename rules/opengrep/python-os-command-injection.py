@@ -466,3 +466,153 @@ def string_buffer_fixed():
     buf.write("/srv")
     # ok: python-os-command-injection
     os.system(buf.getvalue())
+
+
+# --- Request values of other frameworks (pass 3 inventory) ---
+
+from http.server import BaseHTTPRequestHandler
+
+import falcon
+from bottle import route as bottle_route
+from chalice import Chalice
+from channels.generic.websocket import WebsocketConsumer
+from flask.views import MethodView
+from flask_restful import Resource
+
+chalice_app = Chalice(app_name="tools")
+
+
+class FalconPing:
+    def on_get(self, req, resp, host):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+    def on_post(self, req, resp):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + req.get_json()["host"])
+
+    def helper(self, req, resp, host):
+        # Not a responder: nothing says the framework calls it.
+        # ok: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+
+class PingResource(Resource):
+    def get(self, host):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+
+class PingView(MethodView):
+    def post(self, host):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+    def describe(self, host):
+        # ok: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+
+class PingHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + self.path.rsplit("/", 1)[-1])
+
+    def do_POST(self):
+        length = int(self.headers["Content-Length"])
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + self.rfile.read(length).decode())
+        # ok: python-os-command-injection
+        os.system("ping -c 1 " + self.server.default_host)
+
+
+class PingConsumer(WebsocketConsumer):
+    def receive(self, text_data=None, bytes_data=None):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + text_data)
+
+    def disconnect(self, close_code):
+        # ok: python-os-command-injection
+        os.system("logger closed " + str(int(close_code)))
+
+
+@chalice_app.route("/ping")
+def chalice_ping():
+    # ruleid: python-os-command-injection
+    os.system("ping -c 1 " + chalice_app.current_request.query_params["host"])
+    # ok: python-os-command-injection
+    os.system("ping -c 1 " + chalice_app.app_name)
+
+
+@bottle_route("/ping/<host>")
+def bottle_ping(host):
+    # ruleid: python-os-command-injection
+    os.system("ping -c 1 " + host)
+
+
+@app.route("/ping-path")
+def ping_path():
+    # ruleid: python-os-command-injection
+    os.system("logger visited " + request.full_path)
+    # ruleid: python-os-command-injection
+    os.system("logger visited " + request.get_full_path())
+    # ok: python-os-command-injection
+    os.system("logger visited " + request.method)
+
+
+# --- Other ways to run a command string (pass 3 inventory) ---
+
+import pexpect
+import pty
+from fabric import Connection
+
+
+@app.route("/other-runners")
+def other_runners():
+    host = request.args["host"]
+    # ruleid: python-os-command-injection
+    child = pexpect.spawn("ssh " + host)
+    # ruleid: python-os-command-injection
+    out = docker_container.exec_run("ping -c 1 " + host)
+    remote = Connection("build.internal")
+    # ruleid: python-os-command-injection
+    remote.run("deploy " + host)
+    # ruleid: python-os-command-injection
+    pty.spawn(request.args["program"])
+    # ok: python-os-command-injection
+    remote.run("uptime")
+    # ok: python-os-command-injection
+    fixed = pexpect.spawn("ssh", [host])
+    # ok: python-os-command-injection
+    job_queue.run("deploy " + host)
+    return str(child) + str(out) + str(fixed)
+
+
+# --- match/case bindings and PEP 695 type parameters (Opengrep 2.2.0) ---
+
+
+@app.route("/match-case")
+def match_case():
+    match request.args.get("host"):
+        case str(host):
+            # ruleid: python-os-command-injection
+            os.system("ping -c 1 " + host)
+        case _:
+            # ok: python-os-command-injection
+            os.system("ping -c 1 localhost")
+    match request.get_json():
+        case {"host": target}:
+            # ruleid: python-os-command-injection
+            os.system("ping -c 1 " + target)
+
+
+def passthrough[T](value: T) -> T:
+    return value
+
+
+@app.route("/generic-helper")
+def generic_helper():
+    # ruleid: python-os-command-injection
+    os.system("ping -c 1 " + passthrough(request.args["host"]))
+    # ok: python-os-command-injection
+    os.system("ping -c 1 " + passthrough("localhost"))

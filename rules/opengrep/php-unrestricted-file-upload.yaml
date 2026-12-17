@@ -34,6 +34,22 @@ rules:
               - pattern: $FILE['name']
               - pattern: $FILE["name"]
     pattern-sanitizers:
+      # A validator called for its exception, its result unused
+      # (UrlSafetyChecker::assertSafe($url); $this->validatePath($path);): the
+      # code after it only runs with a value that passed.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VALFN($X, ...);
+              - pattern: $VALOBJ->$VALFN($X, ...);
+              - pattern: $VALCLS::$VALFN($X, ...);
+          - metavariable-regex:
+              metavariable: $VALFN
+              regex: ^(assert|ensure|validate|verify|guard)[A-Z_]\w*$
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^\$\w+$
+          - focus-metavariable: $X
       # The code checks the extension or the content before storing: a call to
       # one of these in a condition or an assignment that precedes the write.
       - patterns:

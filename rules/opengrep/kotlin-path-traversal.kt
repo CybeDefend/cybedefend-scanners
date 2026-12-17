@@ -263,7 +263,7 @@ class ExtraFiles(private val storage: Path) {
             append("/var/app/files/")
             append(name)
         }
-        // todoruleid: kotlin-path-traversal
+        // ruleid: kotlin-path-traversal
         return File(p).readText()
     }
 
@@ -564,4 +564,48 @@ class RawDiskStore(private val dir: File) {
     }
 
     fun remove(key: String) = resolveKey(key)?.delete() == true
+}
+
+// --- A path built by a one-line function of the same class, called through this ---
+@RestController
+class OneLineHelperController {
+    private val root = "/var/app/files/"
+
+    private fun under(name: String) = root + name
+
+    private fun underName(name: String): String = root + name.substringAfterLast('/').toIntOrNull()
+
+    @GetMapping("/one-line/plain")
+    fun plain(@RequestParam name: String): String {
+        val p = under(name)
+        // ruleid: kotlin-path-traversal
+        return File(p).readText()
+    }
+
+    @GetMapping("/one-line/this")
+    fun viaThis(@RequestParam name: String): String {
+        val p = this.under(name)
+        // ruleid: kotlin-path-traversal
+        return File(p).readText()
+    }
+
+    @GetMapping("/one-line/this-ok")
+    fun viaThisNumber(@RequestParam name: String): String {
+        val p = this.underName(name)
+        // ok: kotlin-path-traversal
+        return File(p).readText()
+    }
+}
+
+// --- A path only turned into a URL, to be stored ---
+@RestController
+class LibraryRootController {
+    @PostMapping("/libraries")
+    fun add(@RequestBody root: String): String {
+        // ok: kotlin-path-traversal
+        val url = Paths.get(root).toUri().toURL()
+        // ruleid: kotlin-path-traversal
+        val text = Paths.get(root).toFile().readText()
+        return url.toString() + text
+    }
 }

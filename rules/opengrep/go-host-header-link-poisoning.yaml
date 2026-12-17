@@ -81,6 +81,11 @@ rules:
               - metavariable-regex:
                   metavariable: $FN
                   regex: (?i)^((send|deliver|queue|enqueue|dispatch)\w*(mail|email|sms|reset|verif|invit|magic|activat|confirm|recover|password|loginlink)\w*|\w*(reset|verification|invit|magic|activation|confirmation|recovery|forgot)\w*(link|url|mail|email|message|notification|sms))$
+    # test code and its data
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
     metadata:
       cwe:
         - "CWE-640: Weak Password Recovery Mechanism for Forgotten Password"

@@ -314,3 +314,61 @@ defmodule MyAppWeb.SqlCountController do
     json(conn, %{total: total, mine: mine})
   end
 end
+
+# Absinthe resolvers: the arguments come from the client's GraphQL query.
+defmodule MyAppWeb.Resolvers.SqlReports do
+  def list_reports(_parent, %{"order" => order}, _resolution) do
+    # ruleid: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT * FROM reports ORDER BY #{order}", [])
+  end
+
+  def find_report(_parent, args, %{context: %{current_user: user}}) do
+    # ruleid: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT * FROM reports WHERE title = '#{args.title}'", [])
+    # ok: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT * FROM reports WHERE owner_id = $1", [user.id])
+  end
+
+  def bound_report(_parent, args, _resolution) do
+    # ok: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT * FROM reports WHERE title = $1", [args.title])
+  end
+
+  def format_report(report, column, opts) do
+    # ok: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT #{column} FROM reports WHERE id = $1", [report.id])
+  end
+end
+
+# A value bound by a clause of `with` is the value on the right of the arrow.
+defmodule MyAppWeb.SqlWithController do
+  use MyAppWeb, :controller
+
+  def fetched(conn, params) do
+    with {:ok, q} <- Map.fetch(params, "q") do
+      # ruleid: elixir-sql-injection
+      Ecto.Adapters.SQL.query(Repo, "SELECT * FROM t WHERE a = '#{q}'", [])
+    end
+  end
+
+  def guarded(conn, params) do
+    with q when is_binary(q) <- params["q"] do
+      # ruleid: elixir-sql-injection
+      Ecto.Adapters.SQL.query(Repo, "SELECT * FROM t WHERE a = '#{q}'", [])
+    end
+  end
+
+  def matched(conn, params) do
+    with %{"q" => q} <- params do
+      # ruleid: elixir-sql-injection
+      Ecto.Adapters.SQL.query(Repo, "SELECT * FROM t WHERE a = '#{q}'", [])
+    end
+  end
+
+  def cast(conn, params) do
+    with {:ok, n} <- Ecto.Type.cast(:integer, params["n"]) do
+      # ok: elixir-sql-injection
+      Ecto.Adapters.SQL.query(Repo, "SELECT * FROM t LIMIT #{n}", [])
+    end
+  end
+end

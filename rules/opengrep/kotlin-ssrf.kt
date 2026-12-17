@@ -5,6 +5,7 @@ import io.ktor.client.*
 import io.ktor.client.request.*
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
+import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 import org.springframework.web.bind.annotation.*
@@ -460,7 +461,7 @@ class SsrfFlowController(private val ssrfService: SsrfFlowService) {
     @GetMapping("/flow/expression-body")
     fun viaExpressionBody(@RequestParam input: String) {
         val wrapped = wrap(input)
-        // todoruleid: kotlin-ssrf
+        // ruleid: kotlin-ssrf
         URL(wrapped).readText()
     }
 
@@ -522,5 +523,21 @@ class WebFluxProxyHandler(private val webClient: WebClient) {
         val target = request.awaitBody<String>()
         // ruleid: kotlin-ssrf
         return webClient.get().uri(target).retrieve().awaitBody<String>()
+    }
+}
+
+// --- A storage client pointed at an endpoint chosen by the caller ---
+data class StorageConfigDto(val endpoint: String, val connectionString: String)
+
+@RestController
+class StorageConfigController {
+    @PostMapping("/storage/test")
+    fun test(@RequestBody dto: StorageConfigDto) {
+        // ruleid: kotlin-ssrf
+        val s3 = S3Client.builder().endpointOverride(URI.create(dto.endpoint)).build()
+        // ruleid: kotlin-ssrf
+        val azure = BlobServiceClientBuilder().connectionString(dto.connectionString).buildClient()
+        // ok: kotlin-ssrf
+        val fixed = S3Client.builder().endpointOverride(URI.create("https://s3.eu-west-1.amazonaws.com")).build()
     }
 }

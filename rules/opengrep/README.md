@@ -729,7 +729,25 @@ Read these before you rely on a clean scan.
   repositories of a few thousand files. The scanner gives each rule 300
   seconds of it (`--interfile-timeout`). A rule that runs out reports nothing
   at all, so the scanner runs those rules a second time one file at a time
-  and adds their findings.
+  and adds their findings. On a few files the cross-file analysis does not
+  stop at that bound and runs until it is killed (dropbear's
+  `libtomcrypt/src/ciphers/anubis.c`, with any taint rule): the run with
+  `--enable-interfile` therefore gets two thirds of the scan's timeout, and
+  when it uses them up the scanner runs every rule one file at a time with
+  the rest. Those findings stay within one function.
+- **Opengrep 2.2 and Go decoders.** Since 2.2 a function that copies a value
+  into a struct (`json.Unmarshal`, `schema.Decoder.Decode`,
+  `mapstructure.Decode`) no longer passes the taint on when it is given the
+  request field itself (`json.Unmarshal([]byte(req.Body), &in)`,
+  `decoder.Decode(&in, r.Form)`). The Go rules treat the filled struct as a
+  source in those calls instead. A request value that a callback returns as
+  it reads it (`return c.Query("x")` in a `ReplaceAllStringFunc` callback) is
+  no longer followed: read into a variable first, it is.
+- **Test code.** Most rules skip test directories (`*_test.go` and `testdata`
+  in Go, `spec` and `test` in Ruby, `tests` and `benches` in Rust). Helpers of
+  a test suite that live elsewhere (gitea's `models/unittest`) are scanned:
+  leaving such a package out of the Go call graph doubled the cost of every
+  taint rule.
 - **Known request sources only.** A source is a request accessor of a
   framework the rule names. A value that arrives through an application's own
   context wrapper, a message queue, a file, an Android `Intent` (outside
@@ -764,13 +782,13 @@ Read these before you rely on a clean scan.
 
 ## How the rules were tested
 
-Every rule has an annotated test file: about 6,300 lines the rule must report
-and 6,400 it must not, among them the false positives found on real code,
+Every rule has an annotated test file: about 7,000 lines the rule must report
+and 7,000 it must not, among them the false positives found on real code,
 adversarial cases (aliases, wrappers, reassignments, look-alike safe calls)
 and flows through helper functions (a sink in the callee, a value returned
 unchanged, a constant returned, a value validated in the callee).
-`opengrep scan --test --enable-interfile` passes on all of them; 115 known
-misses and 29 known false positives are kept as `todoruleid:` / `todook:`
+`opengrep scan --test --enable-interfile` passes on all of them; 136 known
+misses and 31 known false positives are kept as `todoruleid:` / `todook:`
 cases, so they stay visible.
 
 Beyond the unit cases, the rules went through five kinds of checks.
@@ -809,6 +827,48 @@ lost, except one PHP finding that matched its CVE by coincidence. The misses
 that were read are logic flaws and incomplete validators, inputs that are not
 a request (a stored value, a protocol message, a library parameter), and the
 call shapes listed under [Limits](#limits).
+
+**Third pass, on Opengrep 2.2.** The rules were tuned again, language by
+language, on a new set of CVEs, and then replayed on a second set that had
+never been looked at while tuning (the « held out » columns). The counts are
+of the CVEs whose vulnerable code is within the rules' reach: a request input
+of an application reaching a sink they know; a library's API parameter, a
+logic flaw or a fix in another language are left out. « Before » is the rule
+set as it was after the move to cross-file analysis.
+
+| Language | Tuning set, before | Tuning set, after | Held out, before | Held out, after |
+|---|---|---|---|---|
+| PHP | 15 / 81 | 21 / 81 | 1 / 21 | 1 / 21 |
+| Python | 22 / 47 | 26 / 47 | 1 / 16 | 1 / 16 |
+| JavaScript and TypeScript | 9 / 25 | 13 / 25 | 3 / 15 | 3 / 15 |
+| C and C++ | 8 / 40 | 11 / 40 | 0 / 12 | 0 / 12 |
+| Java | 18 / 39 | 20 / 39 | 2 / 11 | 2 / 11 |
+| Go | 10 / 29 | 12 / 29 | 7 / 16 | 7 / 16 |
+| Kotlin | 4 / 9 | 6 / 9 | 0 / 5 | 0 / 5 |
+| C# | 11 / 26 | 11 / 26 | 3 / 29 | 3 / 29 |
+| Ruby | 6 / 49 | 6 / 49 | 1 / 20 | 1 / 20 |
+| Elixir | 5 / 22 | 5 / 22 | 0 / 4 | 0 / 4 |
+| Scala | 3 / 6 | 3 / 6 | | |
+| Swift | 2 / 4 | 2 / 4 | | |
+| Rust | 2 / 16 | 2 / 16 | 0 / 16 (not sorted) | 0 / 16 (not sorted) |
+| Total | 115 / 393 | 138 / 393 | 18 / 165 | 18 / 165 |
+
+The held-out sets gained nothing: what the tuning added is real (each CVE was
+read before and after its fix) but narrow, and the misses that remain are
+mostly beyond a rule (see [Limits](#limits)): a value stored and read back,
+a library parameter, a call through an interface or a registry, a whole
+object tainted, a validator in another function. Two regressions the
+held-out sets showed (a C# validator and a PHP propagator that cleared too
+much) were fixed, which brought those two CVEs back. On the OWASP Benchmark
+(Java) the rules now report 91.3 % of the vulnerable cases (86.1 % before),
+every injection category at 100 %, and 15.9 % of the safe twins (15.0 %);
+Juliet C# goes from 1,422 to 1,431 cases. On real applications the blocking
+findings went down: gitea from 41 to 37, strapi from 13 to 3, Kavita from 18
+to 5, Radarr from 13 to 11, wordpress-seo from 5 to 2. A few false positives
+were added where the protection is out of the rule's sight: an SSRF guard
+registered at start-up (bitwarden, 2), a proxy whose host comes from the
+configuration (casdoor, 1), a Django form validated before the value is used
+(MobSF, 1).
 
 **Benchmarks and deliberately vulnerable applications.**
 
@@ -865,7 +925,13 @@ language), and a change that adds timeouts or scan time is reworked or
 dropped. Cross-file analysis is the exception, accepted for what it finds:
 on an 8-core machine redmine goes from 5 to 26 seconds, mastodon from 19 to
 73, calibre-web from 13 to 93, forem from 27 to 113 and roundcubemail from 21
-to 211, with 1.5 to 4.5 GB of memory instead of 1. Rule shapes that defeat Opengrep's file pre-filter (a regular
+to 211, with 1.5 to 4.5 GB of memory instead of 1. The third pass costs
+more again on some languages, measured back to back on a quiet machine:
+the Go rules take 14 % more CPU on gitea (908 s instead of 796, 3.4 GB), the
+JavaScript ones 15 % more on strapi, the Java ones about 30 % more on nacos
+(the XML external entity rule alone goes from 6 to 83 s there), C# 15 to 37 %
+and PHP about 40 % on small Laravel applications. Python got cheaper: MobSF
+went from 1,368 s, 9.4 GB and six rules out of time to 563 s, 5 GB and none. Rule shapes that defeat Opengrep's file pre-filter (a regular
 expression on a receiver name, a call pattern with no literal name) were
 rewritten with explicit names for that reason.
 

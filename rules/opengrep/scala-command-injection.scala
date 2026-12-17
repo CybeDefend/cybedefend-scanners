@@ -294,3 +294,18 @@ class CmdFlowService {
     ("ls /srv/" + v).!!
   }
 }
+
+// --- http4s: route and query parameter variables ---
+
+class Http4sPingRoutes {
+  def routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case GET -> Root / "ping" / host =>
+      // ruleid: scala-command-injection
+      val out = s"ping -c 1 $host".!!
+      Ok(out)
+    case GET -> Root / "ping" =>
+      // ok: scala-command-injection
+      val out = "ping -c 1 localhost".!!
+      Ok(out)
+  }
+}

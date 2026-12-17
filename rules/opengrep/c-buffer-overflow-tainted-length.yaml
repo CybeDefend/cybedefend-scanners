@@ -93,7 +93,7 @@ rules:
                   - pattern: $READ($SOCK, $BUF, ...)
                   - metavariable-regex:
                       metavariable: $READ
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
               # A read into an offset of a plain local buffer. Limited to a
               # simple name: tainting a struct member here would make every
               # size later computed from that struct look attacker-chosen.
@@ -105,7 +105,21 @@ rules:
                       - pattern: $READ($SOCK, &$BUF[$OFF], ...)
                   - metavariable-regex:
                       metavariable: $READ
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
+                  - metavariable-regex:
+                      metavariable: $BUF
+                      regex: ^\w+$
+              # read() on a descriptor whose name says it is a socket or a
+              # connection.
+              - patterns:
+                  - pattern-either:
+                      - pattern: read($NETFD, $BUF, ...)
+                      - pattern: read($NETFD, $BUF + $OFF, ...)
+                      - pattern: read($NETFD, ($CT)$BUF, ...)
+                      - pattern: read($NETFD, &$BUF[$OFF], ...)
+                  - metavariable-regex:
+                      metavariable: $NETFD
+                      regex: (?i)^[\w.>\[\]-]*(sock|conn|cnx|client|clnt|peer|netfd|remote)[\w.>\[\]-]*$
                   - metavariable-regex:
                       metavariable: $BUF
                       regex: ^\w+$
@@ -132,7 +146,7 @@ rules:
                   - pattern: $BUF[$IDX] = $VAL
                   - metavariable-regex:
                       metavariable: $RD2
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
           - focus-metavariable: $BUF
     pattern-sanitizers:
       - patterns:

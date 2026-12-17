@@ -698,3 +698,36 @@ async function p2JobAction(job, next) {
   await axios.get(job.action.params.url);
   await next();
 }
+
+// axios.getUri(config) only builds the URL (for a log line); the request is sent later.
+async function p3LogTarget(ctx, next) {
+  const { values } = ctx.action.params;
+  const config = { url: values.url, method: "get" };
+  // ok: javascript-ssrf
+  const target = axios.getUri(config);
+  // ruleid: javascript-ssrf
+  ctx.body = await axios.request({ url: values.url });
+  await next();
+}
+
+// Pass 3: undici's request imported by name.
+const { request: undiciRequest, stream } = require("undici");
+const { request } = require("undici");
+
+app.get("/p3undici", async (req, res) => {
+  // ruleid: javascript-ssrf
+  const { body } = await request(req.query.target);
+  // ok: javascript-ssrf
+  await request("https://api.example.com/health");
+  res.send(await body.text());
+});
+
+// Pass 3: a Next.js route handler that keeps its context object whole.
+export async function GET(request, segment) {
+  const { host } = await segment.params;
+  // ruleid: javascript-ssrf
+  const upstream = await fetch(host);
+  // ok: javascript-ssrf
+  const status = await fetch(segment.statusUrl);
+  return new Response(await upstream.text());
+}

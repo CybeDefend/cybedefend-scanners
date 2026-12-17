@@ -1003,3 +1003,55 @@ app.post("/p2ext", (req, res) => {
   // ruleid: javascript-path-traversal
   fs.writeFileSync(path.join(UPLOADS, req.body.name), "x");
 });
+
+// Pass 3: tRPC options object and h3 / Nuxt request helpers.
+export const p3Router = t.router({
+  file: t.procedure.input(z.string()).query(async (opts) => {
+    // ruleid: javascript-path-traversal
+    return fs.readFileSync("/data/" + opts.input, "utf8");
+  }),
+  version: t.procedure.input(z.string()).query(async (opts) => {
+    // ok: javascript-path-traversal
+    return fs.readFileSync("/data/" + opts.ctx.release + ".txt", "utf8");
+  }),
+});
+
+export default defineEventHandler(async (event) => {
+  const q = getQuery(event);
+  // ruleid: javascript-path-traversal
+  fs.readFileSync("/data/" + q.name, "utf8");
+  const settings = useRuntimeConfig(event);
+  // ok: javascript-path-traversal
+  return fs.readFileSync("/data/" + settings.banner, "utf8");
+});
+
+// Backstage's resolveSafeChildPath(base, path) throws when the path leaves base.
+app.post("/p3backstage", async (req, res) => {
+  const workspace = "/tmp/ws";
+  // ok: javascript-path-traversal
+  await fs.promises.writeFile(resolveSafeChildPath(workspace, req.body.file), "x");
+  // ruleid: javascript-path-traversal
+  await fs.promises.writeFile(`${workspace}/${req.body.file}`, "x");
+});
+
+// Pass 3: the file system module under another name, or required in place.
+const fileSystem = require("node:fs/promises");
+
+app.get("/p3fsalias", async (req, res) => {
+  // ruleid: javascript-path-traversal
+  res.send(await fileSystem.readFile(req.query.name, "utf8"));
+  // ruleid: javascript-path-traversal
+  require("fs").unlinkSync(req.query.name);
+  // ok: javascript-path-traversal
+  res.send(await fileSystem.readFile("/srv/static/index.html", "utf8"));
+});
+
+
+// Pass 3: the path of the request URL.
+app.use("/files", (req, res) => {
+  const fid = decodeURIComponent(req.path.substring(1));
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(UPLOADS, fid)));
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(UPLOADS, path.basename(fid))));
+});

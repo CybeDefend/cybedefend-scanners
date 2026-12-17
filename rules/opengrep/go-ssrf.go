@@ -563,3 +563,24 @@ func (x *p2Client) p2PathOnly(c *gin.Context) {
 	// ruleid: go-ssrf
 	http.Get(fmt.Sprintf("%s/v1/tokens", c.Query("host")))
 }
+
+// Pass 3: the target of a reverse proxy.
+func p3Proxy(w http.ResponseWriter, r *http.Request) {
+	target, _ := url.Parse(r.URL.Query().Get("upstream"))
+	// ruleid: go-ssrf
+	httputil.NewSingleHostReverseProxy(target).ServeHTTP(w, r)
+	fixed, _ := url.Parse("http://backend.internal:8080")
+	// ok: go-ssrf
+	httputil.NewSingleHostReverseProxy(fixed).ServeHTTP(w, r)
+}
+
+// Pass 3: a gRPC method whose receiver has no name.
+type p3LinkService struct{}
+
+func (*p3LinkService) GetLinkMetadata(_ context.Context, request *v1pb.GetLinkMetadataRequest) (*v1pb.LinkMetadata, error) {
+	// ruleid: go-ssrf
+	http.Get(request.Link)
+	// ok: go-ssrf
+	http.Get("https://status.example.com/health")
+	return nil, nil
+}

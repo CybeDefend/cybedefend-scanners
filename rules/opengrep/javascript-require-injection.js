@@ -166,3 +166,49 @@ function p2StreamHandler(call) {
     import("./cleanup.js");
   });
 }
+
+// Pass 3: an anchored test inside a guard that combines several checks.
+app.post("/p3plugins", (req, res) => {
+  const names = req.body.plugins;
+  names.map((moduleName) => {
+    if (moduleName.includes(":") || !/^[a-z0-9][a-z0-9._-]*$/i.test(moduleName)) {
+      throw new Error("Unsafe plugin name");
+    }
+    // ok: javascript-require-injection
+    return import(moduleName);
+  });
+  names.map((moduleName) => {
+    if (moduleName.includes(":")) {
+      throw new Error("Unsafe plugin name");
+    }
+    // ruleid: javascript-require-injection
+    return import(moduleName);
+  });
+});
+
+app.post("/p3plugin", (req, res) => {
+  const name = req.body.plugin;
+  if (!name || !isValidPluginName(name)) {
+    return res.status(400).end();
+  }
+  // ok: javascript-require-injection
+  require(name);
+});
+
+app.post("/p3plugin2", (req, res) => {
+  const name = req.body.plugin;
+  if (!name || !ALLOWED_PLUGINS.includes(name)) {
+    throw new Error("unknown plugin");
+  }
+  // ok: javascript-require-injection
+  require(name);
+});
+
+app.post("/p3plugin3", (req, res) => {
+  const name = req.body.plugin;
+  if (!name || name.length > 100) {
+    throw new Error("bad plugin");
+  }
+  // ruleid: javascript-require-injection
+  require(name);
+});

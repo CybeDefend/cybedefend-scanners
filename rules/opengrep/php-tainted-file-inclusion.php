@@ -192,3 +192,23 @@ function tainted_file_inclusion_flow_function($v)
 }
 
 tainted_file_inclusion_flow_function($_POST['value']);
+
+// An included template resolved and confined to its directory.
+function inc_confined_template()
+{
+    $dir = '/var/app/templates/';
+    $path = realpath($dir . $_GET['tpl'] . '.php');
+    if (!str_starts_with($path, $dir)) {
+        exit;
+    }
+    // ok: php-tainted-file-inclusion
+    include $path;
+}
+
+function inc_unconfined_template()
+{
+    $dir = '/var/app/templates/';
+    $path = $dir . $_GET['tpl'] . '.php';
+    // ruleid: php-tainted-file-inclusion
+    include $path;
+}

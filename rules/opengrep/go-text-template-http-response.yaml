@@ -20,6 +20,26 @@ rules:
           - pattern: "$T.ExecuteTemplate(($C : *gin.Context).Writer, ...)"
           - pattern: "$T.Execute(($C : echo.Context).Response(), ...)"
           - pattern: "$T.Execute(($C : echo.Context).Response().Writer, ...)"
+          # Pass 3: the template text is itself an HTML page or a script
+          # block, whatever it is executed into (a buffer returned to the
+          # layer that writes the response).
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $T, $TERR := template.New(...).Parse($HTMLTXT)
+                      ...
+                  - pattern-inside: |
+                      $T, $TERR = template.New(...).Parse($HTMLTXT)
+                      ...
+                  - pattern-inside: |
+                      $T := template.Must(template.New(...).Parse($HTMLTXT))
+                      ...
+              - metavariable-regex:
+                  metavariable: $HTMLTXT
+                  regex: (?is)^[`"].*<(script|html|body|form|!doctype html)[\s>].*[`"]$
+              - pattern-either:
+                  - pattern: $T.Execute(...)
+                  - pattern: $T.ExecuteTemplate(...)
       - pattern-not:
           patterns:
             - pattern-either:

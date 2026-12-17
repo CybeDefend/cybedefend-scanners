@@ -322,3 +322,39 @@ async def prisma_raw_keyword(api_key: str):
     # ok: python-sql-string-format
     second = await prisma_client.db.query_raw(query="SELECT * FROM spend WHERE api_key = $1", values=[api_key])
     return first, second
+
+
+# --- Raw SQL entry points of other libraries (pass 3 inventory) ---
+
+import duckdb
+
+
+@app.route("/other-sql")
+def other_sql():
+    name = request.args["name"]
+    query = "SELECT * FROM users WHERE name = '" + name + "'"
+    # ruleid: python-sql-string-format
+    peewee_db.execute_sql(query)
+    # ruleid: python-sql-string-format
+    duckdb.sql(query)
+    # ruleid: python-sql-string-format
+    lite = sqlite_utils_db.query(f"SELECT * FROM users WHERE name = '{name}'")
+    # ruleid: python-sql-string-format
+    click = clickhouse.command(f"ALTER TABLE users DELETE WHERE name = '{name}'")
+    # ok: python-sql-string-format
+    peewee_db.execute_sql("SELECT * FROM users WHERE name = ?", (name,))
+    # ok: python-sql-string-format
+    rows = orm_session.query(name)
+    return str(lite) + str(click) + str(rows)
+
+
+@api.get("/other-sql-async")
+async def other_sql_async(name: str):
+    query = "SELECT * FROM users WHERE name = '" + name + "'"
+    # ruleid: python-sql-string-format
+    rows = await database.fetch_all(query)
+    # ruleid: python-sql-string-format
+    one = await tortoise_conn.execute_query(query)
+    # ok: python-sql-string-format
+    bound = await database.fetch_all("SELECT * FROM users WHERE name = :name", {"name": name})
+    return str(rows) + str(one) + str(bound)

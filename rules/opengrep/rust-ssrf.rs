@@ -284,3 +284,43 @@ fn flow_never_called_with_request_data(v: &str) {
     // ok: rust-ssrf
     let _ = reqwest::blocking::get(format!("{}", v));
 }
+
+// --- A value parsed into an enum of the program ---
+
+#[derive(EnumString, Display)]
+enum Backend {
+    Images,
+    Thumbnails,
+}
+
+async fn enum_backend(Query(q): Query<Fetch>) -> String {
+    let backend = Backend::from_str(&q.url).unwrap_or(Backend::Images);
+    // ok: rust-ssrf
+    let _ = reqwest::blocking::get(format!("http://{}", backend));
+    String::new()
+}
+
+async fn enum_backend_parse(Query(q): Query<Fetch>) -> String {
+    let backend: Backend = q.url.parse::<Backend>().unwrap_or(Backend::Images);
+    // ok: rust-ssrf
+    let _ = reqwest::blocking::get(format!("http://{}", backend));
+    String::new()
+}
+
+async fn enum_backend_from_helper(Query(q): Query<Fetch>) -> String {
+    let backend = backend_of(q.url.clone());
+    // ok: rust-ssrf
+    let _ = reqwest::blocking::get(format!("http://{}", backend));
+    String::new()
+}
+
+fn backend_of(v: String) -> Backend {
+    Backend::from_str(&v).unwrap_or(Backend::Images)
+}
+
+async fn url_parsed(Query(q): Query<Fetch>) -> String {
+    let target = Url::from_str(&q.url).unwrap();
+    // ruleid: rust-ssrf
+    let _ = reqwest::blocking::get(target);
+    String::new()
+}

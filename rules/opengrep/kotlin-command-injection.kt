@@ -476,7 +476,7 @@ class CommandInjectionFlowController(private val commandInjectionService: Comman
     @GetMapping("/flow/expression-body")
     fun viaExpressionBody(@RequestParam input: String) {
         val wrapped = wrap(input)
-        // todoruleid: kotlin-command-injection
+        // ruleid: kotlin-command-injection
         Runtime.getRuntime().exec("ping -c 1 " + wrapped)
     }
 

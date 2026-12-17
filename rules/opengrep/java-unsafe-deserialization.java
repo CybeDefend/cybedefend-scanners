@@ -273,3 +273,40 @@ class PolicyImportController {
         return new Yaml().load(yaml);
     }
 }
+
+// --- Other libraries that build the object the stream names ---
+
+class DeserializationOtherLibraries {
+    @PostMapping("/kryo")
+    public Object kryo(HttpServletRequest request, Kryo kryo) throws Exception {
+        Input input = new Input(request.getInputStream());
+        // ruleid: java-unsafe-deserialization
+        return kryo.readClassAndObject(input);
+    }
+
+    @PostMapping("/kryo-typed")
+    public Object kryoTyped(HttpServletRequest request, Kryo kryo) throws Exception {
+        Input input = new Input(request.getInputStream());
+        // ok: java-unsafe-deserialization
+        return kryo.readObject(input, Invoice.class);
+    }
+
+    @PostMapping("/json-io")
+    public Object jsonIo(@RequestBody String doc) {
+        // ruleid: java-unsafe-deserialization
+        return JsonReader.jsonToJava(doc);
+    }
+
+    @PostMapping("/fst")
+    public Object fst(HttpServletRequest request) throws Exception {
+        // ruleid: java-unsafe-deserialization
+        FSTObjectInput in = new FSTObjectInput(request.getInputStream());
+        return in.readObject();
+    }
+
+    @PostMapping("/yamlbeans")
+    public Object yamlBeans(@RequestBody String doc) throws Exception {
+        // ruleid: java-unsafe-deserialization
+        return new YamlReader(doc).read();
+    }
+}

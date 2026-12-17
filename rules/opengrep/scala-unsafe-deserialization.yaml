@@ -17,6 +17,65 @@ rules:
     options:
       taint_interfile: true
     pattern-sources:
+      # http4s: a variable bound by a route pattern
+      # (case GET -> Root / "files" / name) or by a query parameter matcher
+      # (:? NameParam(name)). IntVar, LongVar and UUIDVar bind numbers and
+      # identifiers, which are not a source.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $ROUTEVAR => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $ROUTEVAR as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $ROUTEVAR => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $ROUTEVAR as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $ROUTEVAR / $SEG1 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $ROUTEVAR / $SEG1 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $ROUTEVAR / $SEG1 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $ROUTEVAR / $SEG1 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $SEG0 / $ROUTEVAR => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $SEG0 / $ROUTEVAR as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $SEG0 / $ROUTEVAR => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $SEG0 / $ROUTEVAR as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $ROUTEVAR / $SEG1 / $SEG2 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $ROUTEVAR / $SEG1 / $SEG2 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $ROUTEVAR / $SEG1 / $SEG2 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $ROUTEVAR / $SEG1 / $SEG2 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $SEG0 / $ROUTEVAR / $SEG2 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $SEG0 / $ROUTEVAR / $SEG2 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $SEG0 / $ROUTEVAR / $SEG2 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $SEG0 / $ROUTEVAR / $SEG2 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $SEG0 / $SEG1 / $ROUTEVAR => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $SEG0 / $SEG1 / $ROUTEVAR as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $SEG0 / $SEG1 / $ROUTEVAR => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $SEG0 / $SEG1 / $ROUTEVAR as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $ROUTEVAR / $SEG1 / $SEG2 / $SEG3 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $ROUTEVAR / $SEG1 / $SEG2 / $SEG3 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $ROUTEVAR / $SEG1 / $SEG2 / $SEG3 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $ROUTEVAR / $SEG1 / $SEG2 / $SEG3 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $SEG0 / $ROUTEVAR / $SEG2 / $SEG3 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $SEG0 / $ROUTEVAR / $SEG2 / $SEG3 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $SEG0 / $ROUTEVAR / $SEG2 / $SEG3 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $SEG0 / $ROUTEVAR / $SEG2 / $SEG3 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $SEG0 / $SEG1 / $ROUTEVAR / $SEG3 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $SEG0 / $SEG1 / $ROUTEVAR / $SEG3 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $SEG0 / $SEG1 / $ROUTEVAR / $SEG3 => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $SEG0 / $SEG1 / $ROUTEVAR / $SEG3 as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $SEG0 / $SEG1 / $SEG2 / $ROUTEVAR => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $METHOD -> Root / $SEG0 / $SEG1 / $SEG2 / $ROUTEVAR as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $SEG0 / $SEG1 / $SEG2 / $ROUTEVAR => ... }'
+              - pattern-inside: '$ROUTES.of[$RF, $RG] { case $REQ @ $METHOD -> Root / $SEG0 / $SEG1 / $SEG2 / $ROUTEVAR as $AUTHUSER => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root :? $QPARAM($ROUTEVAR) => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root :? $QPARAM($ROUTEVAR) => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $SEG0 :? $QPARAM($ROUTEVAR) => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $SEG0 :? $QPARAM($ROUTEVAR) => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $SEG0 / $SEG1 :? $QPARAM($ROUTEVAR) => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $SEG0 / $SEG1 :? $QPARAM($ROUTEVAR) => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $METHOD -> Root / $SEG0 / $SEG1 / $SEG2 :? $QPARAM($ROUTEVAR) => ... }'
+              - pattern-inside: '$ROUTES.of[$RF] { case $REQ @ $METHOD -> Root / $SEG0 / $SEG1 / $SEG2 :? $QPARAM($ROUTEVAR) => ... }'
+          - pattern: $ROUTEVAR
+          - metavariable-regex:
+              metavariable: $ROUTEVAR
+              regex: ^[a-z]\w*$
+
       - patterns:
           - pattern-either:
               - patterns:

@@ -79,6 +79,12 @@ rules:
           - metavariable-regex:
               metavariable: $EVGET
               regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      # Solon and Javalin: the other accessors of the request Context.
+      - patterns:
+          - pattern: (Context $REQ).$CTXGET(...)
+          - metavariable-regex:
+              metavariable: $CTXGET
+              regex: ^(param|paramValues|paramMap|paramsMap|path|pathNew|uri|url|file|files|bodyNew|bodyAsBytes|bodyAsStream|formParamMap|queryParamMap|uploadedFiles)$
       - pattern: (Cookie $COOKIE).getValue()
       - pattern: (Part $PART).getSubmittedFileName()
       - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
@@ -138,7 +144,7 @@ rules:
                   $RET $METHOD(..., $TYPE $SRC, ...) { ... }
           - metavariable-regex:
               metavariable: $MAP
-              regex: ^(GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping)$
+              regex: ^(GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping|Mapping)$
           - pattern-not: |
               $RET $METHOD(..., @$OTHERANN $TYPE $SRC, ...) { ... }
           - pattern-not: |
@@ -155,7 +161,7 @@ rules:
                   $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
           - metavariable-regex:
               metavariable: $ANN
-              regex: ^(ModelAttribute|Payload|DestinationVariable|Argument|Arguments)$
+              regex: ^(ModelAttribute|Payload|DestinationVariable|Argument|Arguments|InputArgument)$
           - focus-metavariable: $SRC
       # A message taken from a queue, a topic or a WebSocket was written by
       # another party: the parameters of a listener method.
@@ -238,6 +244,74 @@ rules:
               metavariable: $TYPE
               regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|AsyncMethodCallback<.*)$)
           - focus-metavariable: $SRC
+      # The same when the class implements an interface derived from the
+      # generated one: every generated service method is declared to throw
+      # TException, and so is its override.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @Override
+                  $RET $METHOD(..., $TYPE $SRC, ...) throws TException { ... }
+              - pattern: |
+                  @Override
+                  $RET $METHOD(..., $TYPE $SRC, ...) throws org.apache.thrift.TException { ... }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|AsyncMethodCallback<.*|(org\.apache\.thrift\.\w+\.)?T(Protocol|Transport|Processor|Message|Socket|ServerTransport)\w*|ServerContext)$)
+          - focus-metavariable: $SRC
+      # Struts 2 fills the properties of an action from the request
+      # parameters through their setters: a property read in the action is
+      # request data.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $ACTION extends $STRUTSBASE {
+                    ...
+                    public void $SETTER($FT $SP) { this.$F = $SP; }
+                    ...
+                  }
+              - pattern-inside: |
+                  class $ACTION implements $STRUTSBASE {
+                    ...
+                    public void $SETTER($FT $SP) { this.$F = $SP; }
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $STRUTSBASE
+              regex: ^(com\.opensymphony\.xwork2\.)?(ActionSupport|Action)$
+          - metavariable-regex:
+              metavariable: $FT
+              regex: ^(String|String\[\]|List<String>|Map<String,\s*\w+>|File)$
+          - pattern-either:
+              - pattern: this.$F
+              - pattern: $F
+          - pattern-not-inside: |
+              public void $SETTER($FT $SP) { ... }
+      # A SQL user-defined function (Hive, Flink, Spark, IoTDB): its arguments
+      # are the column values and the literals of the query that calls it.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $UDFCLASS extends $UDFBASE { ... }
+              - pattern-inside: |
+                  class $UDFCLASS implements $UDFBASE { ... }
+          - metavariable-regex:
+              metavariable: $UDFBASE
+              regex: ^(UDF|GenericUDF|GenericUDTF|ScalarFunction|TableFunction(<.*>)?|UDF\d+(<.*>)?)$
+          - pattern: |
+              $RET $UDFMETHOD(..., $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $UDFMETHOD
+              regex: ^(evaluate|eval|process|call)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern: (UDFParameters $UDFP).$UDFGET(...)
+          - metavariable-regex:
+              metavariable: $UDFGET
+              regex: ^(getString|getStringOrDefault|getAttributes|getChildExpressions)$
       # A REST resource whose request annotations sit on the interface it
       # implements (JAX-RS, or an interface generated from an OpenAPI
       # document): the String parameters of the overriding methods.
@@ -395,7 +469,7 @@ rules:
               - pattern: ($LCAST) $OBJ.$GETTER($KEY, ...)
           - metavariable-regex:
               metavariable: $GETTER
-              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$)[A-Z]\w*$
+              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$|\w*(Param|Parameter|Header|Cookie|Query)\w*$)[A-Z]\w*$
           - pattern-not: $LV = $JSONBODY.asJsonObject().$GETTER(...)
           - pattern-not: $LT $LV = $JSONBODY.asJsonObject().$GETTER(...);
           - pattern-not: $JSONBODY.asJsonObject().$GETTER(...).$LCHAIN(...)
@@ -412,6 +486,10 @@ rules:
           - pattern-not: $LT $LV = (JsonObject $JSONBODY).$GETTER(...);
           - pattern-not: (JsonObject $JSONBODY).$GETTER(...).$LCHAIN(...)
           - pattern-not: ($LCAST) (JsonObject $JSONBODY).$GETTER(...)
+          - pattern-not: $LV = (UDFParameters $UDFBODY).$GETTER(...)
+          - pattern-not: $LT $LV = (UDFParameters $UDFBODY).$GETTER(...);
+          - pattern-not: (UDFParameters $UDFBODY).$GETTER(...).$LCHAIN(...)
+          - pattern-not: ($LCAST) (UDFParameters $UDFBODY).$GETTER(...)
         exact: true
       # The result of a checking or cleaning method, where it is used as a
       # value. Where the method is called for its verdict (a condition, a
@@ -451,6 +529,26 @@ rules:
               metavariable: $CHECKED
               regex: ^[A-Za-z_]\w*$
           - focus-metavariable: $CHECKED
+      # The same method called on an accessor (checkPath(req.getPath())): a
+      # later read of the same accessor in the method is checked too.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $CHK.$VALIDATE(..., $CHKOBJ.$CHKGET(), ...);
+                  ...
+              - pattern-inside: |
+                  $VALIDATE(..., $CHKOBJ.$CHKGET(), ...);
+                  ...
+              - pattern-inside: |
+                  if (<... $CHK.$VALIDATE(..., $CHKOBJ.$CHKGET(), ...) ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $VALIDATE(..., $CHKOBJ.$CHKGET(), ...) ...>) { ... }
+                  ...
+          - pattern: $CHKOBJ.$CHKGET()
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(?!\w*(null|empty|blank|exist|permission|auth|login|token|sign|size|length))(check|validate|verify|ensure|assert|sanitize|secure|confine|restrict|is(valid|safe|allowed|legal|secure|permitted))\w*$
       # A variable compared with a base directory: what startsWith is called
       # on is taken as checked from there on. A request value that was not
       # canonicalized first (req.path().startsWith(home)) is not a variable
@@ -466,6 +564,8 @@ rules:
       - pattern: FilenameUtils.getBaseName(...)
       - pattern: org.apache.commons.io.FilenameUtils.getName(...)
       - pattern: org.apache.commons.io.FilenameUtils.getBaseName(...)
+      - pattern: FilenameUtils.getExtension(...)
+      - pattern: org.apache.commons.io.FilenameUtils.getExtension(...)
       - pattern: (Path $PATH).getFileName()
       - pattern: (java.nio.file.Path $PATH).getFileName()
       - pattern: $PATHS.get(...).getFileName()
@@ -512,6 +612,29 @@ rules:
               - pattern: (ServletContext $RL).getResourceAsStream($P)
               - pattern: (ServletContext $RL).getRealPath($P)
               - pattern: ResourceUtils.getFile($P)
+              # Other ways to name a file: the default file system, commons-io,
+              # Spring PathResource, and writers or archives opened by name.
+              - pattern: FileSystems.getDefault().getPath(..., $P, ...)
+              - pattern: (FileSystem $FS).getPath(..., $P, ...)
+              - pattern: FileUtils.getFile(..., $P, ...)
+              - pattern: new PathResource($P)
+              - pattern: (ServletContext $RL).getResource($P)
+              - pattern: (ServletContext $RL).getResourcePaths($P)
+              - patterns:
+                  - pattern-either:
+                      - pattern: new $NCLASS($P)
+                      - pattern: new $NCLASS($P, $NOPT)
+                  - metavariable-regex:
+                      metavariable: $NCLASS
+                      regex: ^(java\.(io|util\.zip|util\.jar)\.)?(PrintWriter|PrintStream|ZipFile|JarFile)$
+                  - pattern-not: new $NCLASS((File $F), ...)
+                  - pattern-not: new $NCLASS((java.io.File $F), ...)
+                  - pattern-not: new $NCLASS((OutputStream $F), ...)
+                  - pattern-not: new $NCLASS((Writer $F), ...)
+                  - pattern-not: new $NCLASS((ServletOutputStream $F), ...)
+                  - pattern-not: new $NCLASS($RESP.getOutputStream(...), ...)
+                  - pattern-not: new $NCLASS($RESP.getWriter(...), ...)
+                  - pattern-not: new $NCLASS(new $INNER(...), ...)
               - patterns:
                   - pattern-either:
                       - pattern: new $SCLASS($P)

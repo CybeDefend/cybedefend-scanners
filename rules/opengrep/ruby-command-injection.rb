@@ -554,3 +554,15 @@ class CmdSpeechWorker
     system("say #{data['message']}")
   end
 end
+
+# GraphQL-Ruby mutation: its keyword arguments are the client's input.
+module Mutations
+  class CmdConvertUpload < BaseMutation
+    def resolve(path:, format: "png")
+      # ruleid: ruby-command-injection
+      system("convert #{path} out.#{format}")
+      # ok: ruby-command-injection
+      system("convert", path, "out.png")
+    end
+  end
+end

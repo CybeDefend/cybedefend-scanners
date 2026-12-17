@@ -338,3 +338,23 @@ class SsrfFlowService
     Net::HTTP.get(URI(@value))
   end
 end
+
+# Other HTTP clients: curb, Mechanize, HTTPClient, Net::HTTP with a URI.
+class SsrfMoreClientsController < ApplicationController
+  def fetch
+    # ruleid: ruby-ssrf
+    Curl.get(params[:url])
+    # ruleid: ruby-ssrf
+    Curl::Easy.perform(params[:url])
+    # ruleid: ruby-ssrf
+    Mechanize.new.get(params[:url])
+    # ruleid: ruby-ssrf
+    HTTPClient.get(params[:url])
+    # ruleid: ruby-ssrf
+    Net::HTTP.get(URI(params[:url]))
+    # ok: ruby-ssrf
+    Net::HTTP.get(URI("https://api.example.com/items/#{params[:id].to_i}"))
+    # ok: ruby-ssrf
+    Curl.get("https://api.example.com/status")
+  end
+end

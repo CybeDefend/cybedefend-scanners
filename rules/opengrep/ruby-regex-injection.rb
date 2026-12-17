@@ -254,3 +254,27 @@ class RegexInjectionFlowService
     Regexp.new(@value)
   end
 end
+
+# A validator whose result is kept does not stop the request: the value
+# still reaches the pattern compiled inside it.
+class RegexSettingsController < ApplicationController
+  def update
+    settings = params[:settings]
+    errors = validate_patterns(settings)
+    render json: errors
+  end
+
+  def create
+    name = params[:name]
+    ensure_known_name!(name)
+    # ok: ruby-regex-injection
+    Regexp.new(name)
+  end
+
+  private
+
+  def validate_patterns(settings)
+    # ruleid: ruby-regex-injection
+    Regexp.new(settings[:excluded])
+  end
+end

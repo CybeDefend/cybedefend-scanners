@@ -157,3 +157,22 @@ function tainted_regex_injection_flow_function($v)
 }
 
 tainted_regex_injection_flow_function($_POST['value']);
+
+// Request accessors of application frameworks: Roundcube, MediaWiki, Moodle.
+function regex_framework_inputs($request, $subject)
+{
+    $name = rcube_utils::get_input_string('_name', rcube_utils::INPUT_POST);
+    // ruleid: php-tainted-regex-injection
+    preg_split("/{$name}:/", $subject);
+    // ok: php-tainted-regex-injection
+    preg_split('/' . preg_quote($name, '/') . ':/', $subject);
+    $filter = $request->getVal('filter');
+    // ruleid: php-tainted-regex-injection
+    preg_match('/' . $filter . '/', $subject);
+    $raw = optional_param('pattern', '', PARAM_RAW);
+    // ruleid: php-tainted-regex-injection
+    preg_match('#' . $raw . '#', $subject);
+    $id = optional_param('id', 0, PARAM_INT);
+    // ok: php-tainted-regex-injection
+    preg_match('#^item' . $id . '$#', $subject);
+}

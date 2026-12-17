@@ -150,6 +150,26 @@ rules:
                 ...
               end
           - focus-metavariable: $CABLEDATA
+      # GraphQL-Ruby: the keyword arguments of a mutation, a resolver or a field
+      # method are the arguments the client wrote in its query.
+      - patterns:
+          - pattern-inside: |
+              class $GQL < $GQLPARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $GQLPARENT
+              regex: ^(::)?(\w+::)*(\w*Mutation|\w*Resolver|\w*Subscription|BaseObject|GraphQL::Schema::Object)$
+          - pattern-either:
+              - pattern: |
+                  def $GQLFIELD(..., $GQLARG:, ...)
+                    ...
+                  end
+              - pattern: |
+                  def $GQLFIELD(..., $GQLARG: $GQLDEFAULT, ...)
+                    ...
+                  end
+          - focus-metavariable: $GQLARG
       - pattern: cookies[...]
       - patterns:
           - pattern: request.$ATTR
@@ -186,6 +206,19 @@ rules:
               metavariable: $ATTR
               regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
     pattern-sanitizers:
+      # A request parameter the action overwrote with a checked value
+      # (params[:sort] = sanitize_sort(params[:sort])) holds that value from
+      # then on; an overwrite built on the raw value (params[:q] =
+      # params[:q].strip) does not count.
+      - patterns:
+          - pattern-inside: |
+              params[$PRWKEY] = $PRWVALUE
+              ...
+          - pattern-not-inside: params[$PRWKEY] = $PRWVALUE
+          - metavariable-regex:
+              metavariable: $PRWVALUE
+              regex: ^(?!params\b)
+          - pattern: params[$PRWKEY]
       # The class of an object is one the application defines, whatever the
       # request asked for: @query.class.name is not request text.
       - pattern: $OBJ.class

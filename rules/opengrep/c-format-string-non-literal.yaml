@@ -28,20 +28,37 @@ rules:
               - pattern: $P3($OUT, $SIZE, $FMT)
               - metavariable-regex:
                   metavariable: $P3
-                  regex: ^(std::)?(snprintf|swprintf|g_snprintf|BIO_snprintf|ERR_raise_data|mg_ws_printf|mvprintw)$
+                  regex: ^(std::)?(snprintf|swprintf|g_snprintf|BIO_snprintf|ERR_raise_data|mg_ws_printf|mvprintw|g_log|curl_msnprintf|apr_snprintf|ngx_snprintf|ngx_slprintf|php_error_docref|zend_throw_exception_ex|sqlite3_snprintf|g_error_new|spprintf|g_propagate_prefixed_error)$
           - patterns:
               - pattern: $PF($FMT)
               - metavariable-regex:
                   metavariable: $PF
-                  regex: ^(printw|FCGI_printf|g_print|g_printerr)$
+                  regex: ^(printw|FCGI_printf|g_print|g_printerr|g_warning|g_message|g_critical|g_debug|g_error|warnx|g_printf|g_info|g_strdup_printf|g_markup_printf_escaped|setproctitle|curl_mprintf|curl_maprintf|php_printf|zsys_error|zsys_warning|zsys_notice|zsys_info|zsys_debug|event_warnx|event_msgx|sqlite3_mprintf|PyUnicode_FromFormat|PySys_WriteStdout|PySys_WriteStderr|printk|Tcl_ObjPrintf)$
           - patterns:
               - pattern: $PF($OUT, $FMT)
               - metavariable-regex:
                   metavariable: $PF
-                  regex: ^(mg_printf|mg_printf_data|mg_http_printf_chunk|mg_xprintf|evbuffer_add_printf|BIO_printf|FCGX_FPrintF|FCGI_fprintf|ap_rprintf|wprintw|g_string_printf|g_string_append_printf|gzprintf)$
+                  regex: ^(mg_printf|mg_printf_data|mg_http_printf_chunk|mg_xprintf|evbuffer_add_printf|BIO_printf|FCGX_FPrintF|FCGI_fprintf|ap_rprintf|wprintw|g_string_printf|g_string_append_printf|errx|g_fprintf|g_sprintf|curl_mfprintf|zsock_connect|zsock_bind|zsock_attach|zsocket_connect|zsocket_bind|zstr_sendf|luaL_error|lua_pushfstring|PyErr_Format|zend_error|zend_throw_error|event_errx|apr_psprintf|ngx_sprintf|gzprintf|redisCommand|redisvCommand|redisAppendCommand|redisvAppendCommand|g_prefix_error|Tcl_AppendPrintfToObj)$
               - metavariable-regex:
                   metavariable: $OUT
                   regex: ^(?![^"]*")
+          - patterns:
+              - pattern: $P4($OUT, $ARG2, $ARG3, $FMT)
+              - metavariable-regex:
+                  metavariable: $P4
+                  regex: ^(g_set_error|mvwprintw|ngx_log_error|redisAsyncCommand)$
+          # Apache httpd logging: the format follows APLOG_MARK, the level,
+          # the status and the server, request, connection or pool.
+          - patterns:
+              - pattern: $APLOG(APLOG_MARK, $LEVEL, $STATUS, $CTX, $FMT)
+              - metavariable-regex:
+                  metavariable: $APLOG
+                  regex: ^(ap_log_error|ap_log_rerror|ap_log_cerror|ap_log_perror)$
+          - pattern: strings::Printf($FMT)
+          - pattern: StringPrintf($FMT)
+          - pattern: base::StringPrintf($FMT)
+          - pattern: QString::asprintf($FMT)
+          - pattern: wxString::Format($FMT)
           # GLib structured logging: the value that follows the "MESSAGE" key
           # is a printf format.
           - pattern: g_log_structured($DOMAIN, $LEVEL, ..., "MESSAGE", $FMT, ...)

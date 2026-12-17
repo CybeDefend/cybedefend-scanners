@@ -227,8 +227,94 @@ static void xf_usage(int count, char **args) {
     printf("%s\n", args[1]);
 }
 
+/* --- printf-style functions of libraries and of the project itself --- */
+#include <stdarg.h>
+static void log_line(int level, const char *fmt, ...) {
+    char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    /* Reported here when a caller passes input as the format. */
+    // ruleid: c-format-string-injection
+    project_vformat(line, sizeof line, fmt, ap);
+    va_end(ap);
+    emit(level, line);
+}
+
+static void log_fixed(int level, const char *fmt, ...) {
+    char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    /* Every caller passes a constant format. */
+    // ok: c-format-string-injection
+    project_vformat(line, sizeof line, fmt, ap);
+    va_end(ap);
+    emit(level, line);
+}
+
+void wrapper_callers(int sock) {
+    char buf[256];
+    recv(sock, buf, sizeof buf - 1, 0);
+    log_line(3, buf);
+    log_fixed(3, "peer said: %s", buf);
+}
+
+void library_formats(int sock, GError **error, void *zsock) {
+    char buf[256];
+    recv(sock, buf, sizeof buf - 1, 0);
+    // ruleid: c-format-string-injection
+    g_warning(buf);
+    // ruleid: c-format-string-injection
+    g_set_error(error, 1, 2, buf);
+    // ruleid: c-format-string-injection
+    zsock_connect(zsock, buf);
+    // ruleid: c-format-string-injection
+    char *copy = g_strdup_printf(buf);
+    // ok: c-format-string-injection
+    g_set_error(error, 1, 2, "%s", buf);
+    // ok: c-format-string-injection
+    zsock_connect(zsock, "%s", buf);
+    // ok: c-format-string-injection
+    char *safe = g_strdup_printf("%s", buf);
+    use(copy, safe);
+}
+
+void socket_read_named(int client_fd, int cfg_fd) {
+    char req[256];
+    char cfg[256];
+    read(client_fd, req, sizeof req - 1);
+    // ruleid: c-format-string-injection
+    syslog(LOG_INFO, req);
+    use(cfg_fd, cfg);
+}
+
 /* A second program (test files are not compiled). */
 int main(int argc, char **argv) {
     xf_usage(argc, argv);
+    return 0;
+}
+
+/* --- hiredis: the command is a printf-style format --- */
+void redis_lookup(int sock, redisContext *ctx, redisAsyncContext *ac) {
+    char key[128];
+    char cmd[256];
+    recv(sock, key, sizeof key - 1, 0);
+    snprintf(cmd, sizeof cmd, "GET %s", key);
+    // ruleid: c-format-string-injection
+    redisReply *r = redisCommand(ctx, cmd);
+    // ruleid: c-format-string-injection
+    redisAsyncCommand(ac, on_reply, NULL, cmd);
+    // ok: c-format-string-injection
+    redisReply *s = redisCommand(ctx, "GET %s", key);
+    // ok: c-format-string-injection
+    redisAsyncCommand(ac, on_reply, NULL, "GET %s", key);
+    use(r, s);
+}
+
+/* --- Apache httpd logging: the format is the fifth argument --- */
+static int log_handler(request_rec *r) {
+    // ruleid: c-format-string-injection
+    ap_log_rerror(APLOG_MARK, APLOG_ERR, 0, r, r->args);
+    // ok: c-format-string-injection
+    ap_log_rerror(APLOG_MARK, APLOG_ERR, 0, r, "bad query: %s", r->args);
     return 0;
 }

@@ -18,11 +18,34 @@ rules:
       taint_assume_safe_indexes: true
       taint_assume_safe_functions: true
     pattern-sources:
+      # The request superglobals. An entry the code overwrites
+      # ($_POST['file'] = $dir . basename($_POST['file'])) holds what was
+      # written to it afterwards, and the analysis follows that value instead.
+      - patterns:
+          - pattern-either:
+              - pattern: $_GET
+              - pattern: $_POST
+              - pattern: $_REQUEST
+              - pattern: $_COOKIE
+          - pattern-not-inside: $_GET[$SGKEY]
+          - pattern-not-inside: $_POST[$SGKEY]
+          - pattern-not-inside: $_REQUEST[$SGKEY]
+          - pattern-not-inside: $_COOKIE[$SGKEY]
+      - patterns:
+          - pattern: $SUPERGLOBAL[$SGKEY]
+          - metavariable-regex:
+              metavariable: $SUPERGLOBAL
+              regex: ^\$_(GET|POST|REQUEST|COOKIE)$
+          - pattern-not-inside: |
+              $SUPERGLOBAL[$SGKEY] = $SGVALUE;
+              ...
+      - patterns:
+          - pattern-inside: $SUPERGLOBAL[$SGKEY] = $SGVALUE;
+          - pattern: $SUPERGLOBAL[$SGKEY]
+          - metavariable-regex:
+              metavariable: $SUPERGLOBAL
+              regex: ^\$_(GET|POST|REQUEST|COOKIE)$
       - pattern-either:
-          - pattern: $_GET
-          - pattern: $_POST
-          - pattern: $_REQUEST
-          - pattern: $_COOKIE
           - pattern: file_get_contents('php://input')
           - pattern: file_get_contents("php://input")
           - pattern: getallheaders()
@@ -76,7 +99,7 @@ rules:
               regex: (?i)^['"](?!.*(user|session|route|identity|auth|token|csrf|locale|lang|flash|tenant|account|member|principal|jwt|claim|middleware|handler|context|client|^_|ip['"]))[\w.-]+['"]$
           - metavariable-regex:
               metavariable: $R
-              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|\$this->_request|request\(\)|Request::instance\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|\\?(Yii|Craft)::\$app->request|\\?(Yii|Craft)::\$app->getRequest\(\))$'
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|\$this->_request|request\(\)|Request::instance\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|\\?(Yii|Craft)::\$app->request|\\?(Yii|Craft)::\$app->getRequest\(\)|\\?Yii::app\(\)->request|\\?Yii::app\(\)->getRequest\(\))$'
       # October CMS, Winter CMS and ThinkPHP request helpers: get('q'), post('q'), input('q').
       - patterns:
           - pattern: $HELPER($HKEY, ...)
@@ -176,6 +199,178 @@ rules:
               - pattern-inside: function $SLIMFN($SLIMREQ $request, $SLIMRESP $response, $args) { ... }
               - pattern-inside: function $SLIMFN($SLIMREQ $request, $SLIMRESP $response, array $args) { ... }
           - pattern: $args[...]
+      # Joomla: the application input object and the legacy JRequest class.
+      # (Receivers written out: a metavariable receiver tried every method call
+      # of the application.)
+      - patterns:
+          - pattern-either:
+              - pattern: $jinput->$JM(...)
+              - pattern: $app->input->$JM(...)
+              - pattern: $this->app->input->$JM(...)
+              - pattern: $app->getInput()->$JM(...)
+              - pattern: $this->app->getInput()->$JM(...)
+              - pattern: $JAPPSRC->getApplication()->input->$JM(...)
+              - pattern: $JAPPSRC->getApplication()->getInput()->$JM(...)
+              - pattern: $JAPPCLS::getApplication()->input->$JM(...)
+              - pattern: $JAPPCLS::getApplication()->getInput()->$JM(...)
+              - pattern: $input->get->$JM(...)
+              - pattern: $this->input->get->$JM(...)
+              - pattern: $input->post->$JM(...)
+              - pattern: $this->input->post->$JM(...)
+              - pattern: $input->cookie->$JM(...)
+              - pattern: $this->input->cookie->$JM(...)
+              - pattern: $input->json->$JM(...)
+              - pattern: $this->input->json->$JM(...)
+              - pattern: $input->request->$JM(...)
+              - pattern: $this->input->request->$JM(...)
+          - metavariable-regex:
+              metavariable: $JM
+              regex: ^(get|getString|getCmd|getWord|getVar|getRaw|getHtml|getPath|getUsername|getArray|getBase64|getAlnum)$
+      - patterns:
+          - pattern: JRequest::$JRM(...)
+          - metavariable-regex:
+              metavariable: $JRM
+              regex: ^(get|getVar|getString|getCmd|getWord)$
+      # PrestaShop Tools, TYPO3 GeneralUtility and Extbase arguments, Drupal raw
+      # route parameters, Symfony form fields, the CGI variables read with getenv().
+      - pattern-either:
+          - pattern: Tools::getValue(...)
+          # Roundcube input helper, Moodle raw parameters.
+          - pattern: rcube_utils::get_input_value(...)
+          - pattern: rcube_utils::get_input_string(...)
+          - pattern: optional_param($PNAME, $PDEFAULT, PARAM_RAW)
+          - pattern: required_param($PNAME, PARAM_RAW)
+          - pattern: \Tools::getValue(...)
+          - pattern: Tools::getAllValues()
+          - pattern: GeneralUtility::_GP(...)
+          - pattern: GeneralUtility::_GET(...)
+          - pattern: GeneralUtility::_POST(...)
+          - pattern: GeneralUtility::_GPmerged(...)
+          - pattern: t3lib_div::_GP(...)
+          - pattern: $this->request->getArgument(...)
+          - pattern: $this->request->getArguments()
+          - pattern: $ROUTEMATCH->getRawParameter(...)
+          - pattern: $FORM->get($FIELDNAME)->getData()
+          - pattern: filter_input_array(...)
+          - pattern: getenv('QUERY_STRING')
+          - pattern: getenv('REQUEST_URI')
+          - pattern: getenv('HTTP_REFERER')
+          - pattern: getenv('HTTP_USER_AGENT')
+          - pattern: getenv('PATH_INFO')
+      # WordPress: the attributes of a shortcode are written by whoever may edit
+      # a post; the query variables of the main query come from the URL.
+      - pattern-either:
+          - pattern: shortcode_atts(...)
+          - pattern: $wp_query->query_vars
+          - pattern: $wp->query_vars
+      # Laminas / Zend controller plugin: $this->params('id').
+      - patterns:
+          - pattern: $this->params($PKEY, ...)
+          - metavariable-regex:
+              metavariable: $PKEY
+              regex: ^['"]
+      # Livewire: the browser calls the public methods of a component with
+      # arguments of its choosing (wire:click="sortBy('name')").
+      - patterns:
+          - pattern-inside:
+              pattern-regex: (?s)\bLivewire\\Component\b.*
+          - pattern-inside: class $LWACLASS extends $LWABASE { ... }
+          - metavariable-regex:
+              metavariable: $LWABASE
+              regex: ^\\?(Livewire\\)?Component$
+          - pattern-either:
+              - pattern: public function $LWACTION(..., string $LWARG, ...) { ... }
+              - pattern: public function $LWACTION(..., ?string $LWARG, ...) { ... }
+              - patterns:
+                  - pattern: public function $LWACTION(..., $LWARG, ...) { ... }
+                  - pattern-not: public function $LWACTION(..., $LWARGTYPE $LWARG, ...) { ... }
+          - metavariable-regex:
+              metavariable: $LWACTION
+              regex: ^(?!__)
+          - focus-metavariable: $LWARG
+      # Livewire: a public property of a component is set by the browser
+      # (wire:model, query string) before any action runs. Only in a file that
+      # names Livewire\Component: Yii and CakePHP have a Component class too.
+      - patterns:
+          - pattern-inside:
+              pattern-regex: (?s)\bLivewire\\Component\b.*
+          - pattern-either:
+              - pattern-inside: |
+                  class $LWCLASS extends $LWBASE { ... public $LWPROP; ... }
+              - pattern-inside: |
+                  class $LWCLASS extends $LWBASE { ... public $LWPROP = $LWINIT; ... }
+              - pattern-inside: |
+                  class $LWCLASS extends $LWBASE { ... public string $LWPROP; ... }
+              - pattern-inside: |
+                  class $LWCLASS extends $LWBASE { ... public string $LWPROP = $LWINIT; ... }
+              - pattern-inside: |
+                  class $LWCLASS extends $LWBASE { ... public ?string $LWPROP = $LWINIT; ... }
+          - pattern-not-inside: |
+              class $LWCLASS extends $LWBASE { ... public int $LWPROP; ... }
+          - pattern-not-inside: |
+              class $LWCLASS extends $LWBASE { ... public int $LWPROP = $LWINIT; ... }
+          - pattern-not-inside: |
+              class $LWCLASS extends $LWBASE { ... public bool $LWPROP; ... }
+          - pattern-not-inside: |
+              class $LWCLASS extends $LWBASE { ... public bool $LWPROP = $LWINIT; ... }
+          - pattern-not-inside: |
+              class $LWCLASS extends $LWBASE { ... public float $LWPROP; ... }
+          - pattern-not-inside: |
+              class $LWCLASS extends $LWBASE { ... public float $LWPROP = $LWINIT; ... }
+          - pattern-not-inside: |
+              class $LWCLASS extends $LWBASE { ... public ?int $LWPROP; ... }
+          - pattern-not-inside: |
+              class $LWCLASS extends $LWBASE { ... public ?int $LWPROP = $LWINIT; ... }
+          - metavariable-regex:
+              metavariable: $LWBASE
+              regex: ^\\?(Livewire\\)?Component$
+          - pattern: $this->$LWUSE
+          - metavariable-comparison:
+              comparison: str($LWUSE) in str($LWPROP)
+      # Symfony forms: the object a form is created on is filled with the
+      # submitted fields by handleRequest() / submit().
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $this->createForm($FORMTYPE, $FORMDATA, ...)
+              - pattern: $FORMFACTORY->create($FORMTYPE, $FORMDATA, ...)
+              - pattern: $FORMFACTORY->createNamed($FORMNAME, $FORMTYPE, $FORMDATA, ...)
+          - metavariable-regex:
+              metavariable: $FORMTYPE
+              regex: (?i)^.*(Type|Form)::class$
+          - metavariable-regex:
+              metavariable: $FORMDATA
+              regex: ^\$\w+$
+          - focus-metavariable: $FORMDATA
+      - patterns:
+          - pattern: $FORMOBJ->getData()
+          - metavariable-regex:
+              metavariable: $FORMOBJ
+              regex: (?i)^\$(this->)?\w*form\w*$
+      # Symfony: an action argument marked #[MapQueryParameter] is read from
+      # the query string.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $MQFN(..., #[MapQueryParameter] string $MQARG, ...) { ... }
+              - pattern: |
+                  function $MQFN(..., #[MapQueryParameter] ?string $MQARG, ...) { ... }
+              - pattern: |
+                  function $MQFN(..., #[MapQueryParameter] array $MQARG, ...) { ... }
+              - pattern: |
+                  function $MQFN(..., #[MapQueryParameter] ?array $MQARG, ...) { ... }
+          - focus-metavariable: $MQARG
+      # Symfony: an object the framework fills from the request body or the
+      # query string (#[MapRequestPayload], #[MapQueryString]).
+      # (The parameter itself is the source: matching every property read
+      # inside such a function was slow.)
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function $MAPFN(..., #[MapRequestPayload] $MAPTYPE $MAPDTO, ...) { ... }
+              - pattern: |
+                  function $MAPFN(..., #[MapQueryString] $MAPTYPE $MAPDTO, ...) { ... }
+          - focus-metavariable: $MAPDTO
       - patterns:
           - pattern: $_FILES[$FIELD][$PART]
           - metavariable-regex:
@@ -196,20 +391,20 @@ rules:
               regex: ^(query|request|cookies|headers|files)$
           - metavariable-regex:
               metavariable: $R
-              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|\$this->_request|request\(\)|Request::instance\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|\\?(Yii|Craft)::\$app->request|\\?(Yii|Craft)::\$app->getRequest\(\))$'
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|\$this->_request|request\(\)|Request::instance\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|\\?(Yii|Craft)::\$app->request|\\?(Yii|Craft)::\$app->getRequest\(\)|\\?Yii::app\(\)->request|\\?Yii::app\(\)->getRequest\(\))$'
       - patterns:
           - pattern-either:
               - patterns:
                   - pattern: $R->$RM(...)
                   - metavariable-regex:
                       metavariable: $RM
-                      regex: ^(get|getContent|toArray|getPayload|getQueryString|input|query|post|all|only|except|cookie|header|string|str|json|collect|getQueryParams|getParsedBody|getCookieParams|getHeaderLine|getHeader|getBody|getQueryParam|getParsedBodyParam|getParam|getParams|param|getUserParam|get_param|get_params|get_json_params|get_body_params|get_query_params|get_url_params|get_file_params|get_body|get_header|get_headers|getGet|getPost|getVar|getJSON|getJsonVar|getRawInput|getRawInputVar|getPostGet|getGetPost|getCookie|getQuery|getData|getBodyParams|getBodyParam|getRawBody|getReferrer)$
+                      regex: ^(get|getContent|toArray|getPayload|getQueryString|input|query|post|all|only|except|cookie|header|string|str|json|collect|getQueryParams|getParsedBody|getCookieParams|getHeaderLine|getHeader|getBody|getQueryParam|getParsedBodyParam|getParam|getParams|param|getUserParam|get_param|get_params|get_json_params|get_body_params|get_query_params|get_url_params|get_file_params|get_body|get_header|get_headers|getGet|getPost|getVar|getJSON|getJsonVar|getRawInput|getRawInputVar|getPostGet|getGetPost|getCookie|getQuery|getData|getBodyParams|getBodyParam|getRawBody|getReferrer|getPostValue|validated|safe|getVal|getText|getRawVal|postVar|requestVar|variable)$
               - pattern: $R->route($ROUTEKEY, ...)
               - pattern: $R->getBody()->getContents()
               - pattern: (string) $R->getBody()
           - metavariable-regex:
               metavariable: $R
-              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|\$this->_request|request\(\)|Request::instance\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|\\?(Yii|Craft)::\$app->request|\\?(Yii|Craft)::\$app->getRequest\(\))$'
+              regex: '^(\$request|\$req|\$httpRequest|\$this->request|\$this->req|\$this->_request|request\(\)|Request::instance\(\)|\$this->getRequest\(\)|.*->getCurrentRequest\(\)|.*->getMainRequest\(\)|.*->getMasterRequest\(\)|\$event->getRequest\(\)|\\?Drupal::request\(\)|\\?(Yii|Craft)::\$app->request|\\?(Yii|Craft)::\$app->getRequest\(\)|\\?Yii::app\(\)->request|\\?Yii::app\(\)->getRequest\(\))$'
       - patterns:
           - pattern-either:
               - pattern-inside: function $FUNC(..., Request $R, ...) { ... }
@@ -226,6 +421,15 @@ rules:
               metavariable: $PROP
               regex: ^(?!(server|attributes|files|session)$)\w+$
     pattern-propagators:
+      # A value pushed onto an array (array_push($parts, $x), array_unshift)
+      # is an element of that array.
+      - patterns:
+          - pattern-either:
+              - pattern: array_push($TO, ..., $FROM, ...)
+              - pattern: array_unshift($TO, ..., $FROM, ...)
+        from: $FROM
+        to: $TO
+        by-side-effect: true
       - patterns:
           - pattern: $CALL
           - metavariable-regex:
@@ -316,6 +520,22 @@ rules:
         from: $FROM
         to: $CALL
     pattern-sanitizers:
+      # A validator called for its exception, its result unused
+      # (UrlSafetyChecker::assertSafe($url); $this->validatePath($path);): the
+      # code after it only runs with a value that passed.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VALFN($X, ...);
+              - pattern: $VALOBJ->$VALFN($X, ...);
+              - pattern: $VALCLS::$VALFN($X, ...);
+          - metavariable-regex:
+              metavariable: $VALFN
+              regex: ^(assert|ensure|validate|verify|guard)[A-Z_]\w*$
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^\$\w+$
+          - focus-metavariable: $X
       # exact: the value these return is clean, but a sink called inside them
       # (count($db->query(...)), (bool) $db->query(...)) still receives its argument.
       - exact: true
@@ -401,6 +621,17 @@ rules:
               - pattern: array_key_exists($X, ...)
               - pattern: Uuid::isValid($X)
           - focus-metavariable: $X
+      # A validator written as the right operand of || (if (!in_array($dir, [...])
+      # || !in_array($col, [...])) { reject }): the engine applies a by-side-effect
+      # sanitizer to the left operand only, so the code after the if is matched here.
+      - patterns:
+          - pattern-inside: |
+              if ($LEFTCOND || !$CHK($X, ...)) { ... }
+              ...
+          - metavariable-regex:
+              metavariable: $CHK
+              regex: ^(is_numeric|ctype_digit|ctype_alnum|ctype_alpha|ctype_xdigit|in_array|array_key_exists)$
+          - pattern: $X
       # A match against a pattern validates the value only when the pattern is
       # anchored at its end and has no wildcard (".*" accepts anything), or when
       # it rejects ".." segments; a pattern held in a variable is trusted.
@@ -493,6 +724,7 @@ rules:
               - pattern: unserialize($DATA, ['allowed_classes' => true])
               - pattern: unserialize($DATA, ["allowed_classes" => true])
               - pattern: maybe_unserialize($DATA)
+              - pattern: igbinary_unserialize($DATA)
           # A value written as a plain literal holds no request data: leaving
           # these calls out keeps the analysis to the calls that can matter.
           - metavariable-regex:

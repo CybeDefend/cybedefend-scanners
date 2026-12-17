@@ -26,7 +26,7 @@ rules:
                   - pattern: self.request.$ATTR
               - metavariable-regex:
                   metavariable: $ATTR
-                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content|full_path|path_qs|rel_url|uri|subpath)$
           - patterns:
               - pattern-either:
                   - pattern: flask.request.$METHOD(...)
@@ -34,7 +34,7 @@ rules:
                   - pattern: self.request.$METHOD(...)
               - metavariable-regex:
                   metavariable: $METHOD
-                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart|get_args|get_form|get_query_args|get_cookie|get_header|get_full_path|get_full_path_info)$
           - patterns:
               - pattern-inside: |
                   @$APP.$ROUTE(...)
@@ -42,7 +42,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -65,7 +65,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -87,7 +87,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -109,7 +109,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -184,12 +184,12 @@ rules:
                       - pattern: $REQOBJ.$ATTR
                       - metavariable-regex:
                           metavariable: $ATTR
-                          regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+                          regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content|full_path|path_qs|rel_url|uri|subpath)$
                   - patterns:
                       - pattern: $REQOBJ.$METHOD(...)
                       - metavariable-regex:
                           metavariable: $METHOD
-                          regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+                          regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart|get_args|get_form|get_query_args|get_cookie|get_header|get_full_path|get_full_path_info)$
           # Flask-RESTful and Flask-RESTX: the arguments a RequestParser reads
           # from the request.
           - pattern: flask_restful.reqparse.RequestParser(...).parse_args(...)
@@ -284,6 +284,75 @@ rules:
           - pattern: 'req.get_param_as_json(...)'
           - pattern: 'req.get_media(...)'
           - pattern: 'req.get_header(...)'
+          - pattern: 'req.get_json(...)'
+          - pattern: 'req.get_body(...)'
+          - pattern: 'req.route_params'
+          - pattern: 'req.get_cookie_values(...)'
+          - pattern: 'req.query_string'
+          - pattern: 'req.relative_uri'
+          # Falcon responders: the fields of the URI template are passed after
+          # req and resp.
+          - patterns:
+              - pattern-inside: |
+                  def $RESPONDER(self, req, resp, ..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $RESPONDER
+                  regex: ^on_(get|post|put|patch|delete|head|options)(_\w+)?$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(args|kwargs)$)
+              - focus-metavariable: $PARAM
+          # http.server: the request line, the headers and the body of a
+          # BaseHTTPRequestHandler subclass (do_GET, do_POST).
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-inside: |
+                          class $STDHANDLER(..., $STDBASE, ...):
+                            ...
+                      - metavariable-regex:
+                          metavariable: $STDBASE
+                          regex: ^([\w.]+\.)?\w*HTTPRequestHandler$
+                  - patterns:
+                      - pattern-inside: |
+                          def $DOVERB(self):
+                            ...
+                      - metavariable-regex:
+                          metavariable: $DOVERB
+                          regex: ^do_(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$
+              - pattern-either:
+                  - pattern: self.path
+                  - pattern: self.headers
+                  - pattern: self.rfile
+          # Django Channels consumers: the message a websocket client sends.
+          - patterns:
+              - pattern-inside: |
+                  class $CONSUMER(..., $CONSUMERBASE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $CONSUMERBASE
+                  regex: ^([\w.]+\.)?\w*Consumer$
+              - pattern-either:
+                  - pattern-inside: |
+                      def $RECEIVE(self, ..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      def $RECEIVE(self, ..., $PARAM=$RECEIVEDEFAULT, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $RECEIVE
+                  regex: ^(receive|receive_json|websocket_receive)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|args|kwargs)$)
+              - focus-metavariable: $PARAM
+          # AWS Chalice: the request object is an attribute of the application.
+          - patterns:
+              - pattern: $CHALICE.current_request.$CHALICEATTR
+              - metavariable-regex:
+                  metavariable: $CHALICEATTR
+                  regex: ^(query_params|json_body|uri_params|headers|raw_body)$
           - pattern: 'event["queryStringParameters"]'
           - pattern: 'event.get("queryStringParameters", ...)'
           - pattern: 'event["multiValueQueryStringParameters"]'
@@ -302,15 +371,23 @@ rules:
                       ...
               - metavariable-regex:
                   metavariable: $BASE
-                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+                  regex: ^([\w.]+\.)?(RequestHandler|\w+Handler|Resource|MethodView|\w+Resource)$
               - metavariable-regex:
                   metavariable: $VERB
-                  regex: ^(get|post|put|patch|delete)$
+                  regex: ^(get|post|put|patch|delete|head|options)$
               - metavariable-regex:
                   metavariable: $PARAM
                   regex: ^(?!(self|request|args|kwargs)$)
               - focus-metavariable: $PARAM
     pattern-sanitizers:
+      # A query built by an ORM (SQLAlchemy, Django) returns rows read from
+      # the database, not the request value used to filter them.
+      - exact: true
+        patterns:
+          - pattern: $QS.$QUERY(...)
+          - metavariable-regex:
+              metavariable: $QUERY
+              regex: ^(filter|filter_by|exclude|order_by|group_by|having|distinct|limit|offset|options|first|all|one|one_or_none|scalar|scalars|scalar_one|scalar_one_or_none|paginate|values_list|select_related|prefetch_related|get_or_404|first_or_404|one_or_404)$
       # The name of a module that carried a request value into one of the
       # pass-through calls listed under pattern-propagators is cleared at its
       # next use, so that os.path.join(BASE, "fixed") stays clean after
@@ -349,6 +426,16 @@ rules:
                   - pattern: pandas
                   - pattern: pd
               - pattern-inside: $PASSMODULE.$PASSATTR
+      # A path class called by its bare name is a name, not data: the mark a
+      # call left on it (Path(value)) is cleared, so that Path(tmp_dir) later
+      # stays clean.
+      - by-side-effect: true
+        patterns:
+          - pattern: $PATHCLS
+          - pattern-inside: $PATHCLS(...)
+          - metavariable-regex:
+              metavariable: $PATHCLS
+              regex: ^(Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath)$
       # The same for a function called by its bare name (str, Path, unquote):
       # with fixed arguments its result is a constant.
       - patterns:
@@ -442,6 +529,68 @@ rules:
           # A digest is a string of hexadecimal digits, whatever was hashed.
           - pattern: $DIGEST.hexdigest()
           - pattern: uuid.uuid4()
+          # The text before the first dot holds no dot, so no "..": a format
+          # or extension name cut this way names nothing outside the folder.
+          - pattern: $NODOT.split(".")[0]
+          - pattern: $NODOT.split(".", ...)[0]
+          - pattern: $NODOT.partition(".")[0]
+      # An uploaded file given as an open file (the object, its stream, its
+      # bytes in a BytesIO) to a reader that also accepts a path: no path is
+      # read from the request.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: PIL.Image.open($UPOBJ, ...)
+              - pattern-inside: zipfile.ZipFile($UPOBJ, ...)
+              - pattern-inside: tarfile.open($UPOBJ, ...)
+              - pattern-inside: gzip.open($UPOBJ, ...)
+              - pattern-inside: bz2.open($UPOBJ, ...)
+              - pattern-inside: lzma.open($UPOBJ, ...)
+              - pattern-inside: pandas.$READER($UPOBJ, ...)
+          - pattern: $UPOBJ
+          - pattern-either:
+              - pattern: flask.request.files[...]
+              - pattern: flask.request.files.get(...)
+              - pattern: $REQ.FILES[...]
+              - pattern: $REQ.FILES.get(...)
+              - pattern: $UPSTREAM.stream
+              - pattern: io.BytesIO(...)
+              - pattern: io.StringIO(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $UPOBJ = io.BytesIO(...)
+                          ...
+                      - pattern-inside: |
+                          $UPOBJ = flask.request.files[...]
+                          ...
+                      - pattern-inside: |
+                          $UPOBJ = flask.request.files.get(...)
+                          ...
+                      - pattern-inside: |
+                          $UPOBJ = $REQ.FILES[...]
+                          ...
+                      - pattern-inside: |
+                          $UPOBJ = $REQ.FILES.get(...)
+                          ...
+                      - pattern-inside: |
+                          for $UPOBJ in $UPLIST.getlist(...):
+                              ...
+                      - patterns:
+                          - pattern-inside: |
+                              def $UPFN(..., $UPOBJ: $UPTYPE, ...):
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $UPTYPE
+                              regex: ^([\w.]+\.)?(UploadFile|FileStorage|UploadedFile|InMemoryUploadedFile|TemporaryUploadedFile)$
+                  - pattern: $UPOBJ
+              - patterns:
+                  - pattern-inside: |
+                      def $UPFN(..., $UPPARAM: $UPTYPE, ...):
+                          ...
+                  - metavariable-regex:
+                      metavariable: $UPTYPE
+                      regex: ^([\w.]+\.)?(UploadFile|FileStorage)$
+                  - pattern: $UPPARAM.file
       # Django keeps only the base name of an uploaded file: the name
       # attribute of an UploadedFile holds no directory sent by the client
       # (werkzeug and Starlette keep the raw filename; they are not listed).
@@ -503,8 +652,119 @@ rules:
           - pattern: $FORMATCHECK($P)
           - metavariable-regex:
               metavariable: $FORMATCHECK
-              regex: (?i)^(\w+\.)*is_?(valid_?)?(md5|sha\d*|hash|hex|uuid|guid|digest|checksum|numeric|number|integer|int|alnum|alphanumeric)\w*$
+              regex: (?i)^(\w+\.)*(is_?(valid_?)?(md5|sha\d*|hash|hex|uuid|guid|digest|checksum|numeric|number|integer|int|alnum|alphanumeric)\w*|\w*(package|bundle|pkg)_?(name|id)?_(check|valid\w*)|(strict_|is_)?valid\w*_(package|bundle|pkg)\w*)$
           - focus-metavariable: $P
+      # The same validators and format predicates where the engine loses the
+      # mark set by side effect: the check is the second operand of "or",
+      # sits inside any(...) or under "if value:" (or "if other and value:"),
+      # and the function leaves when it fails. The value is clean in the
+      # statements that follow.
+      - patterns:
+          - pattern: $P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^[A-Za-z_][\w.]*$
+          - pattern-either:
+              - pattern-inside: |
+                  if <... not $GUARD(..., $GUARDED, ...) ...>:
+                      ...
+                      return ...
+                  ...
+              - pattern-inside: |
+                  if <... not $GUARD(..., $GUARDED, ...) ...>:
+                      ...
+                      raise $ERR
+                  ...
+              - pattern-inside: |
+                  if <... not any($GUARD(..., $GUARDED, ...) for $ITEM in $ITEMS) ...>:
+                      ...
+                      return ...
+                  ...
+              - pattern-inside: |
+                  if <... not any($GUARD(..., $GUARDED, ...) for $ITEM in $ITEMS) ...>:
+                      ...
+                      raise $ERR
+                  ...
+              - pattern-inside: |
+                  if $P:
+                      ...
+                      if <... not $GUARD(..., $GUARDED, ...) ...>:
+                          ...
+                          return ...
+                      ...
+                  ...
+              - pattern-inside: |
+                  if $OTHER and $P:
+                      ...
+                      if <... not $GUARD(..., $GUARDED, ...) ...>:
+                          ...
+                          return ...
+                      ...
+                  ...
+              - pattern-inside: |
+                  if $OTHER and $P:
+                      ...
+                      if <... not $GUARD(..., $GUARDED, ...) ...>:
+                          ...
+                          raise $ERR
+                      ...
+                  ...
+              - pattern-inside: |
+                  if $P and $OTHER:
+                      ...
+                      if <... not $GUARD(..., $GUARDED, ...) ...>:
+                          ...
+                          return ...
+                      ...
+                  ...
+              - pattern-inside: |
+                  if $P and $OTHER:
+                      ...
+                      if <... not $GUARD(..., $GUARDED, ...) ...>:
+                          ...
+                          raise $ERR
+                      ...
+                  ...
+              - pattern-inside: |
+                  if $P:
+                      ...
+                      if <... not $GUARD(..., $GUARDED, ...) ...>:
+                          ...
+                          raise $ERR
+                      ...
+                  ...
+              # The value is built and checked in the same branch: the
+              # other branch keeps its earlier value.
+              - pattern-inside: |
+                  if $COND:
+                      ...
+                      $P = $BUILT
+                      ...
+                      if <... not $GUARD(..., $GUARDED, ...) ...>:
+                          ...
+                          return ...
+                      ...
+                  ...
+              - pattern-inside: |
+                  if $COND:
+                      ...
+                      $P = $BUILT
+                      ...
+                      if <... not $GUARD(..., $GUARDED, ...) ...>:
+                          ...
+                          raise $ERR
+                      ...
+                  ...
+          - metavariable-pattern:
+              metavariable: $GUARDED
+              pattern-either:
+                  - pattern: $P
+                  - pattern: str($P)
+                  - pattern: $P.as_posix()
+                  - pattern: os.fspath($P)
+          - metavariable-regex:
+              metavariable: $GUARD
+              regex: (?i)^(\w+\.)*((\w*(valid|safe|secure|sanitiz|clean|check|verify)\w*(path|file|filename|name|dir)\w*|is_(in|within|inside|under|sub|child|relative)(_\w+)?|\w*(path|file|dir)\w*_(is_)?(in|within|inside|under)(_\w+)?)|is_?(valid_?)?(md5|sha\d*|hash|hex|uuid|guid|digest|checksum|numeric|number|integer|int|alnum|alphanumeric)\w*|\w*(package|bundle|pkg)_?(name|id)?_(check|valid\w*)|(strict_|is_)?valid\w*_(package|bundle|pkg)\w*)$
       # The whole value is matched against a regular expression: fullmatch,
       # or match with a pattern closed by $ or kept in a constant.
       - by-side-effect: true
@@ -570,6 +830,35 @@ rules:
               - pattern: os.path.commonpath([..., os.path.$RESOLVE($RP), ...])
               - pattern: os.path.commonprefix([..., os.path.$RESOLVE($RP), ...])
           - focus-metavariable: $RP
+      # The directory of the resolved path is compared with the allowed one.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: pathlib.Path($RP, ...).$RESOLVE(...).parent != $ALLOWEDDIR
+              - pattern: pathlib.Path($RP, ...).$RESOLVE(...).parent == $ALLOWEDDIR
+              - pattern: $ALLOWEDDIR in pathlib.Path($RP, ...).$RESOLVE(...).parents
+              - pattern: $ALLOWEDDIR not in pathlib.Path($RP, ...).$RESOLVE(...).parents
+              - pattern: os.path.dirname(os.path.$RESOLVE($RP)) != $ALLOWEDDIR
+              - pattern: os.path.dirname(os.path.$RESOLVE($RP)) == $ALLOWEDDIR
+          - metavariable-regex:
+              metavariable: $RESOLVE
+              regex: ^(realpath|abspath|resolve|absolute)$
+          - focus-metavariable: $RP
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RP.$RESOLVE(...).parent != $ALLOWEDDIR
+              - pattern: $RP.$RESOLVE(...).parent == $ALLOWEDDIR
+              - pattern: $ALLOWEDDIR in $RP.$RESOLVE(...).parents
+              - pattern: $ALLOWEDDIR not in $RP.$RESOLVE(...).parents
+          - pattern-not: $INNER(...).$RESOLVE(...).parent != $ALLOWEDDIR
+          - pattern-not: $INNER(...).$RESOLVE(...).parent == $ALLOWEDDIR
+          - pattern-not: $ALLOWEDDIR in $INNER(...).$RESOLVE(...).parents
+          - pattern-not: $ALLOWEDDIR not in $INNER(...).$RESOLVE(...).parents
+          - metavariable-regex:
+              metavariable: $RESOLVE
+              regex: ^(resolve|absolute)$
+          - focus-metavariable: $RP
       # The resolved form is kept in a variable, and that variable is checked.
       - by-side-effect: true
         patterns:
@@ -623,8 +912,27 @@ rules:
           - metavariable-regex:
               metavariable: $PASSFN
               regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+          # .get() has its own entry below: marked through the name of the
+          # method, a chain of dictionary lookups (a.get(...).get(...)) makes
+          # the analysis of one function run for minutes.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*get$)
         from: $PASSOBJ
         to: $PASSFN
+      # value.get(...): the result of the call carries what the receiver
+      # carries.
+      - patterns:
+          - pattern: $GETCALL
+          - metavariable-pattern:
+              metavariable: $GETCALL
+              pattern: $GETOBJ.get(...)
+          # request.args.get(...) and the like are sources already.
+          - metavariable-regex:
+              metavariable: $GETOBJ
+              regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+        from: $GETOBJ
+        to: $GETCALL
       # A builtin, a standard-library function or a library constructor that
       # returns its argument in another form (a class of the application is
       # followed through its own __init__), and a string built from the value
@@ -712,6 +1020,40 @@ rules:
               - pattern: shutil.move($PATH, ...)
               - pattern: shutil.move($SRC, $PATH, ...)
               - pattern: flask.send_file($PATH, ...)
+              # The directory given to send_from_directory is not checked,
+              # only the name under it.
+              - pattern: flask.send_from_directory($PATH, ...)
+              - pattern: flask.send_from_directory(directory=$PATH, ...)
+              # Other ways to open, list, create or remove what a path names.
+              - pattern: aiofiles.open($PATH, ...)
+              - pattern: anyio.open_file($PATH, ...)
+              - pattern: gzip.open($PATH, ...)
+              - pattern: bz2.open($PATH, ...)
+              - pattern: lzma.open($PATH, ...)
+              - pattern: zipfile.ZipFile($PATH, ...)
+              - pattern: tarfile.open($PATH, ...)
+              - pattern: os.listdir($PATH)
+              - pattern: os.scandir($PATH)
+              - pattern: os.walk($PATH, ...)
+              - pattern: os.makedirs($PATH, ...)
+              - pattern: os.mkdir($PATH, ...)
+              - pattern: os.removedirs($PATH)
+              - pattern: os.chmod($PATH, ...)
+              - pattern: os.symlink($SRC, $PATH, ...)
+              - pattern: os.symlink($PATH, ...)
+              - pattern: shutil.copytree($PATH, ...)
+              - pattern: shutil.copytree($SRC, $PATH, ...)
+              - pattern: shutil.make_archive($NAME, $FORMAT, $PATH, ...)
+              - pattern: linecache.getline($PATH, ...)
+              - pattern: linecache.getlines($PATH, ...)
+              - pattern: sqlite3.connect($PATH, ...)
+              - pattern: shelve.open($PATH, ...)
+              - pattern: PIL.Image.open($PATH, ...)
+              - patterns:
+                  - pattern: pandas.$READER($PATH, ...)
+                  - metavariable-regex:
+                      metavariable: $READER
+                      regex: ^read_(csv|json|excel|parquet|table|feather|xml|fwf|orc|stata|sas|spss|hdf)$
               - pattern: starlette.responses.FileResponse($PATH, ...)
               - pattern: aiohttp.web.FileResponse($PATH, ...)
               - pattern: aiohttp.web.FileResponse(path=$PATH, ...)

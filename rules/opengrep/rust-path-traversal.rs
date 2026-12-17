@@ -2,6 +2,7 @@
 use actix_files::NamedFile;
 use actix_web::{get, web, HttpRequest, HttpResponse};
 use axum::extract::{Multipart, Path, Query};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path as FsPath, PathBuf};
 use tokio::fs::File;
@@ -319,4 +320,64 @@ fn afire_static_inline(req: Request, data_dir: &str) -> std::io::Result<Vec<u8>>
 fn client_request(req: reqwest::Request) -> std::io::Result<Vec<u8>> {
     // ok: rust-path-traversal
     std::fs::read(req.url().path())
+}
+
+// --- A request the program itself builds and sends is not an input ---
+
+fn sign_outgoing<B>(request: &mut http::Request<B>, key_dir: &str) -> std::io::Result<Vec<u8>> {
+    let key_id = request.uri().host().unwrap_or("default");
+    // ok: rust-path-traversal
+    std::fs::read(format!("{}/{}.pem", key_dir, key_id))
+}
+
+fn sdk_request(request: aws_smithy_runtime_api::http::Request, cache: &str) -> std::io::Result<Vec<u8>> {
+    // ok: rust-path-traversal
+    std::fs::read(format!("{}{}", cache, request.uri()))
+}
+
+async fn tonic_read(request: tonic::Request<ReadFileRequest>) -> std::io::Result<Vec<u8>> {
+    let name = request.into_inner().name;
+    let path = format!("/srv/data/{}", name);
+    // ruleid: rust-path-traversal
+    std::fs::read(path)
+}
+
+// --- A value bound by a match arm on an enum variant (Opengrep 2.2.0) ---
+
+enum FileCommand {
+    Read(String),
+    Nothing,
+}
+
+async fn match_variant(Query(params): Query<HashMap<String, String>>) -> String {
+    let command = FileCommand::Read(params.get("file").cloned().unwrap_or_default());
+    match command {
+        // ruleid: rust-path-traversal
+        FileCommand::Read(name) => std::fs::read_to_string(name).unwrap_or_default(),
+        FileCommand::Nothing => String::new(),
+    }
+}
+
+// --- Salvo and Poem handlers take the request by reference ---
+
+#[handler]
+async fn salvo_download(req: &mut Request, res: &mut Response) {
+    let name = req.query::<String>("file").unwrap_or_default();
+    // ruleid: rust-path-traversal
+    let data = std::fs::read(format!("/srv/files/{}", name)).unwrap_or_default();
+    res.write_body(data).ok();
+}
+
+#[handler]
+async fn poem_download(req: &Request) -> Vec<u8> {
+    let name = req.uri().path().trim_start_matches("/files/").to_string();
+    // ruleid: rust-path-traversal
+    std::fs::read(format!("/srv/files/{}", name)).unwrap_or_default()
+}
+
+#[handler]
+async fn poem_query(poem::web::Query(params): poem::web::Query<HashMap<String, String>>) -> Vec<u8> {
+    let name = params.get("file").cloned().unwrap_or_default();
+    // ruleid: rust-path-traversal
+    std::fs::read(name).unwrap_or_default()
 }

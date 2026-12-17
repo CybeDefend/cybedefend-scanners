@@ -554,3 +554,91 @@ class SsrfQueryParameterOnly {
         return restTemplate.exchange(uri, HttpMethod.GET, null, String.class);
     }
 }
+
+// --- More ways to an outgoing connection ---
+
+class SsrfMoreClients {
+    public InputStream uriOpened(@RequestParam URI target) throws Exception {
+        // ruleid: java-ssrf
+        return target.toURL().openStream();
+    }
+
+    public DataHandler dataSource(@RequestParam String href) throws Exception {
+        // ruleid: java-ssrf
+        return new DataHandler(new URLDataSource(new URL(href)));
+    }
+
+    public String httpClient5(@RequestParam String url, CloseableHttpClient client) throws Exception {
+        // ruleid: java-ssrf
+        ClassicHttpRequest request = ClassicRequestBuilder.get(url).build();
+        return client.execute(request, new BasicHttpClientResponseHandler());
+    }
+
+    public String unirest(@RequestParam String url) {
+        // ruleid: java-ssrf
+        return Unirest.get(url).asString().getBody();
+    }
+
+    public String hutool(@RequestParam String url) {
+        // ruleid: java-ssrf
+        return HttpUtil.get(url);
+    }
+
+    public Response asyncClient(@RequestParam String url, AsyncHttpClient client) throws Exception {
+        // ruleid: java-ssrf
+        return client.prepareGet(url).execute().get();
+    }
+
+    public StatusApi feign(@RequestParam String base) {
+        // ruleid: java-ssrf
+        return Feign.builder().target(StatusApi.class, base);
+    }
+
+    public String fixedHost(@RequestParam String id, CloseableHttpClient client) throws Exception {
+        // ok: java-ssrf
+        ClassicHttpRequest request = ClassicRequestBuilder.get("https://status.example.com/v1").addParameter("id", id).build();
+        return client.execute(request, new BasicHttpClientResponseHandler());
+    }
+
+    public StatusApi feignConfigured(@Value("${status.url}") String base) {
+        // ok: java-ssrf
+        return Feign.builder().target(StatusApi.class, base);
+    }
+}
+
+// --- A host checked by a helper before the request is sent ---
+
+class SsrfCheckedHost {
+    private RestTemplate restTemplate;
+
+    public String broadcast(@RequestBody BroadcastRequest request) {
+        checkServer(request.getFromHost());
+        // ok: java-ssrf
+        return restTemplate.getForObject("http://" + request.getFromHost() + "/api/backup", String.class);
+    }
+
+    public String broadcastIf(@RequestBody BroadcastRequest request) {
+        if (!isAllowedHost(request.getFromHost())) {
+            throw new IllegalArgumentException("host");
+        }
+        // ok: java-ssrf
+        return restTemplate.getForObject("http://" + request.getFromHost() + "/api/backup", String.class);
+    }
+
+    public String broadcastChecked(@RequestParam String host) {
+        checkHost(host);
+        // ok: java-ssrf
+        return restTemplate.getForObject("http://" + host + "/api/backup", String.class);
+    }
+
+    public String broadcastOther(@RequestBody BroadcastRequest request) {
+        checkServer(request.getFromHost());
+        // ruleid: java-ssrf
+        return restTemplate.getForObject("http://" + request.getToHost() + "/api/backup", String.class);
+    }
+
+    public String broadcastUnchecked(@RequestBody BroadcastRequest request) {
+        // ruleid: java-ssrf
+        return restTemplate.getForObject("http://" + request.getFromHost() + "/api/backup", String.class);
+    }
+}

@@ -198,3 +198,34 @@ app.get("/xfQ", (req, res) => {
     settings[pv][pv] = pv;
   });
 });
+
+// Pass 3: the lodash setters imported by name.
+const { set } = require("lodash");
+const setPath = require("lodash/set");
+
+app.post("/p3deep", (req, res) => {
+  const result = {};
+  // ruleid: javascript-prototype-pollution
+  set(result, req.body.path, req.body.value);
+  // ruleid: javascript-prototype-pollution
+  setPath(result, req.body.path, req.body.value);
+  // ok: javascript-prototype-pollution
+  set(result, "limits.max", req.body.value);
+  res.json(result);
+});
+
+// The keys of a nested request object walked with a destructuring for...of
+// (for (const [key, value] of Object.entries(level))): Opengrep does not see
+// the names the loop declares, so the key is not followed.
+app.get("/p3walk", (req, res) => {
+  const out = {};
+  for (const [key, value] of Object.entries(req.query.deep)) {
+    // todoruleid: javascript-prototype-pollution
+    set(out, [key, "limit"], value);
+  }
+  for (const key of Object.keys(req.query.deep)) {
+    // ruleid: javascript-prototype-pollution
+    set(out, [key, "limit"], 1);
+  }
+  res.json(out);
+});

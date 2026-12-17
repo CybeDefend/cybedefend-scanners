@@ -24,30 +24,48 @@ rules:
     pattern-sources:
       - patterns:
           - pattern-either:
-              - pattern: |
-                  @$SRV.$DEC(...)
-                  def $F(...):
-                    ...
-              - pattern: |
-                  @$SRV.$DEC
-                  def $F(...):
-                    ...
-              - pattern: |
-                  @$DEC(...)
-                  def $F(...):
-                    ...
-              - pattern: |
-                  @$DEC
-                  def $F(...):
-                    ...
-          # MCP servers (mcp, FastMCP: tool, call_tool, and the resource and
-          # prompt handlers, whose URI parts and arguments the client sends
-          # too), agent frameworks whose
-          # tool arguments the model fills in (LangChain and CrewAI tool,
-          # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
-          - metavariable-regex:
-              metavariable: $DEC
-              regex: ^(tool|call_tool|tool_plain|function_tool|resource|read_resource|prompt|get_prompt)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          @$SRV.$DEC(...)
+                          def $F(...):
+                            ...
+                      - pattern: |
+                          @$SRV.$DEC
+                          def $F(...):
+                            ...
+                      - pattern: |
+                          @$DEC(...)
+                          def $F(...):
+                            ...
+                      - pattern: |
+                          @$DEC
+                          def $F(...):
+                            ...
+                  # MCP servers (mcp, FastMCP: tool, call_tool, and the resource and
+                  # prompt handlers, whose URI parts and arguments the client sends
+                  # too), agent frameworks whose
+                  # tool arguments the model fills in (LangChain and CrewAI tool,
+                  # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
+                  - metavariable-regex:
+                      metavariable: $DEC
+                      regex: ^(tool|call_tool|tool_plain|function_tool|resource|read_resource|prompt|get_prompt)$
+              # Tools written as a class: LangChain and CrewAI BaseTool (_run,
+              # _arun), smolagents Tool (forward). The model fills in the
+              # arguments of these methods too.
+              - patterns:
+                  - pattern-inside: |
+                      class $TOOLCLASS(..., $TOOLBASE, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: $TOOLBASE
+                      regex: ^(\w+\.)*(\w*BaseTool|StructuredTool|Tool)$
+                  - pattern: |
+                      def $F(self, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^(_run|_arun|forward)$
           - pattern-either:
               - patterns:
                   - pattern-either:
@@ -256,8 +274,27 @@ rules:
           - metavariable-regex:
               metavariable: $PASSFN
               regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+          # .get() has its own entry below: marked through the name of the
+          # method, a chain of dictionary lookups (a.get(...).get(...)) makes
+          # the analysis of one function run for minutes.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*get$)
         from: $PASSOBJ
         to: $PASSFN
+      # value.get(...): the result of the call carries what the receiver
+      # carries.
+      - patterns:
+          - pattern: $GETCALL
+          - metavariable-pattern:
+              metavariable: $GETCALL
+              pattern: $GETOBJ.get(...)
+          # request.args.get(...) and the like are sources already.
+          - metavariable-regex:
+              metavariable: $GETOBJ
+              regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+        from: $GETOBJ
+        to: $GETCALL
       # A builtin, a standard-library function or a library constructor that
       # returns its argument in another form (a class of the application is
       # followed through its own __init__), and a string built from the value

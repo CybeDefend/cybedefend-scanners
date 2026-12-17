@@ -178,6 +178,41 @@ rules:
                       regex: ^defp?$
                   - focus-metavariable: $ARG
               - pattern-regex: \bdef(?=\s+(handle_in|join)\([^\n]*,\s*_?socket\s*\))
+          # Absinthe: the second argument of a resolver holds the arguments the
+          # client wrote in its GraphQL query.
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      def $F($PARENT, $ARG, $S) do
+                        ...
+                      end
+                  - pattern: |
+                      def $F($PARENT, $ARG, $S) when $G do
+                        ...
+                      end
+              - metavariable-regex:
+                  metavariable: $S
+                  regex: (?s)^(_?resolution|_?resolver_info|%\{\s*context:.*\}|%Absinthe\.Resolution\{.*\}(\s*=\s*\w+)?|\w+\s*=\s*%Absinthe\.Resolution\{.*\})$
+              - metavariable-regex:
+                  metavariable: $ARG
+                  regex: ^(?!:|%[A-Z_]|_)
+              - focus-metavariable: $ARG
+          - patterns:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F($PARENT, $ARG, $S) do
+                            ...
+                          end
+                      - pattern: |
+                          def $F($PARENT, $ARG, $S) when $G do
+                            ...
+                          end
+                  - metavariable-regex:
+                      metavariable: $ARG
+                      regex: ^defp?$
+                  - focus-metavariable: $ARG
+              - pattern-regex: \bdef(?=\s+[a-z_]\w*[?!]?\([^\n]*,\s*(_?resolution|_?resolver_info|%\{\s*context:[^\n]*\}|%Absinthe\.Resolution\{[^\n]*\})\s*\))
           # A controller action whose parameters were cast to atom keys
           # (OpenApiSpex.Plug.CastAndValidate): def show(conn, %{name: name}).
           - patterns:
@@ -295,6 +330,21 @@ rules:
     # functions that hand back the text they were given, called directly or at
     # the end of a pipe.
     pattern-propagators:
+      # A value bound by a clause of `with` (`{:ok, q} <- Map.fetch(params, "q")`,
+      # `q when is_binary(q) <- params["q"]`, `%{"q" => q} <- params`) is the
+      # value on the right of the arrow.
+      - pattern: "{$WTAG, $WTO} <- $WFROM"
+        from: $WFROM
+        to: $WTO
+      - pattern: "$WTO when $WGUARD <- $WFROM"
+        from: $WFROM
+        to: $WTO
+      - pattern: "%{..., $WKEY => $WTO, ...} <- $WFROM"
+        from: $WFROM
+        to: $WTO
+      - pattern: "%{..., $WKEY: $WTO, ...} <- $WFROM"
+        from: $WFROM
+        to: $WTO
       - patterns:
           - pattern: $CALL
           - metavariable-pattern:

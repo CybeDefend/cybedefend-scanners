@@ -259,3 +259,21 @@ def gradio_interface():
 
     iface = gr.Interface(fn=predict, inputs="text", outputs="text")
     iface.launch()
+
+
+# --- Other pickle-backed readers (pass 3 inventory) ---
+
+import shelve
+
+
+@app.route("/shelf")
+def read_shelf():
+    # ruleid: python-pickle-loads
+    with shelve.open(request.args["name"]) as shelf:
+        value = shelf.get("k")
+    # ruleid: python-pickle-loads
+    obj = dill.Unpickler(io.BytesIO(request.get_data())).load()
+    # ok: python-pickle-loads
+    with shelve.open("/var/lib/app/cache") as fixed:
+        other = fixed.get("k")
+    return str(value) + str(obj) + str(other)

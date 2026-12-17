@@ -265,3 +265,25 @@ function symfony_doctrine_sql_injection_flow_function($v)
 }
 
 symfony_doctrine_sql_injection_flow_function($_POST['value']);
+
+// Symfony form: the query object is filled from the submitted form.
+class DoctrineFormSearchController extends AbstractController
+{
+    public function searchByForm(Request $request, Connection $conn)
+    {
+        $query = new ReportQuery();
+        $form = $this->createForm(ReportSearchType::class, $query);
+        $form->handleRequest($request);
+        // ruleid: php-symfony-doctrine-sql-injection
+        $conn->executeQuery("SELECT * FROM report WHERE title LIKE '%" . $query->getTerm() . "%'");
+        // ok: php-symfony-doctrine-sql-injection
+        $conn->executeQuery("SELECT * FROM report WHERE title LIKE ?", ['%' . $query->getTerm() . '%']);
+    }
+
+    public function searchDefaults(Connection $conn)
+    {
+        $query = new ReportQuery();
+        // ok: php-symfony-doctrine-sql-injection
+        $conn->executeQuery("SELECT * FROM report ORDER BY " . $query->getDefaultOrder());
+    }
+}

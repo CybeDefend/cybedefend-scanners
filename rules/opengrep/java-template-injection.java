@@ -292,3 +292,29 @@ class TemplateInjectionFlowForm {
         this.value = value;
     }
 }
+
+// --- Mustache, Handlebars, StringTemplate ---
+
+class TemplateInjectionOtherEngines {
+    @GetMapping("/handlebars")
+    public String handlebars(@RequestParam String tpl, Handlebars handlebars) throws Exception {
+        // ruleid: java-template-injection
+        return handlebars.compileInline(tpl).apply(new HashMap<String, Object>());
+    }
+
+    @GetMapping("/mustache")
+    public String mustache(@RequestParam String tpl, MustacheFactory factory) throws Exception {
+        StringWriter out = new StringWriter();
+        // ruleid: java-template-injection
+        factory.compile(new StringReader(tpl), "inline").execute(out, new HashMap<String, Object>());
+        return out.toString();
+    }
+
+    @GetMapping("/handlebars-named")
+    public String handlebarsNamed(@RequestParam String name, Handlebars handlebars) throws Exception {
+        Map<String, Object> model = new HashMap<>();
+        model.put("name", name);
+        // ok: java-template-injection
+        return handlebars.compileInline("Hello {{name}}").apply(model);
+    }
+}

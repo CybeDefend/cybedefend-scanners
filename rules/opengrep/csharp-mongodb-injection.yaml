@@ -163,6 +163,77 @@ rules:
               - pattern-either:
                   - pattern: $PROP
                   - pattern: this.$PROP
+          # The request read into a variable first (a handler, .ashx):
+          #   var request = context.Request; request.QueryString["file"]
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      var $RQV = $CTX.Request;
+                      ...
+                  - pattern-inside: |
+                      var $RQV = Request;
+                      ...
+                  - pattern-inside: |
+                      var $RQV = this.Request;
+                      ...
+              - pattern-either:
+                  - patterns:
+                      - pattern: $RQV.$PROP
+                      - metavariable-regex:
+                          metavariable: $PROP
+                          regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Params|RawUrl|Url|UrlReferrer|UserAgent|Files|InputStream|ServerVariables|Content|RequestUri)$
+                  - pattern: $RQV[...]
+          # ASP.NET MVC 5: HttpRequestBase. (HttpRequestMessage is left out:
+          # it is mostly the request an HttpClient sends.)
+          - patterns:
+              - pattern-either:
+                  - pattern: (HttpRequestBase $REQ).$PROP
+              - metavariable-regex:
+                  metavariable: $PROP
+                  regex: ^(Query|QueryString|Form|Headers|Cookies|Path|Body|BodyReader|RouteValues|Params|RawUrl|Url|UrlReferrer|UserAgent|Files|InputStream|ServerVariables|Content|RequestUri)$
+          # SignalR hub methods: every parameter is sent by the client.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $HUB : Hub { ... }
+                  - pattern-inside: |
+                      class $HUB : Hub<$HUBT> { ... }
+              - pattern-inside: |
+                  public $R $M(..., $T $P, ...) { ... }
+              - pattern-not-inside: |
+                  public static $R $M(...) { ... }
+              - pattern-not-inside: |
+                  public override $R $M(...) { ... }
+              - metavariable-regex:
+                  metavariable: $T
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form|Enumerable<|List<|Collection<|ReadOnlyList<|ReadOnlyCollection<|Dictionary<|ReadOnlyDictionary<|Set<|AsyncEnumerable<)[A-Z]\w*(<.*>)?)$)'
+              - focus-metavariable: $P
+          # gRPC service methods: the request message is sent by the client.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $R $M($T $P, ServerCallContext $SCC) { ... }
+                  - pattern-inside: |
+                      $R $M($T $P, $STREAMT $STREAM, ServerCallContext $SCC) { ... }
+              - focus-metavariable: $P
+          # Minimal API handlers written as static lambdas.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, static ($T $P, ...) => { ... })
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, static ($T $P, ...) => $BODY)
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, static async ($T $P, ...) => { ... })
+                  - pattern-inside: |
+                      $APP.$MAP($ROUTE, static async ($T $P, ...) => $BODY)
+              - metavariable-regex:
+                  metavariable: $MAP
+                  regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+              - metavariable-regex:
+                  metavariable: $T
+                  regex: '^(?!((int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??(\[\])?|(List|HashSet|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection)<(int|uint|long|ulong|short|ushort|byte|sbyte|decimal|double|float|bool|char|Int16|Int32|Int64|UInt16|UInt32|UInt64|Boolean|Decimal|Double|Single|Guid|DateTime|DateTimeOffset|TimeSpan|DateOnly|TimeOnly)\??>|CancellationToken|HttpContext|HttpRequest|ClaimsPrincipal|I(?!Form|Enumerable<|List<|Collection<|ReadOnlyList<|ReadOnlyCollection<|Dictionary<|ReadOnlyDictionary<|Set<|AsyncEnumerable<)[A-Z]\w*(<.*>)?)$)'
+              - focus-metavariable: $P
     pattern-propagators:
       # A helper of the same class written as an expression
       # (string Full(string p) => Path.Combine(root, p);): the engine
@@ -193,6 +264,34 @@ rules:
                         - pattern-inside: $EBO.$EBM(..., $EBP, ...)
         from: $FROM
         to: $EBF
+      # The same helper called through this, its value assigned:
+      #   var path = this.Full(name);
+      - patterns:
+          - pattern-either:
+              - pattern: $EBTO = this.$EBF(..., $FROM, ...)
+              - pattern: var $EBTO = this.$EBF(..., $FROM, ...);
+          - pattern-inside: |
+              class $EBC { ... $EBR $EBF(..., $EBPT $EBP, ...) => $EBB; ... }
+          - metavariable-regex:
+              metavariable: $EBF
+              regex: (?i)^(?!.*(sanitiz|sanitis|escap|encod|valid|clean|safe|check|verify|allow|permit|quote|hash|digest|normaliz|canonical|^is[A-Z]|^has[A-Z]|count|exists|parse|to(int|long|guid|bool|double)))
+          - metavariable-regex:
+              metavariable: $EBB
+              regex: (?is)^(?!\s*(\{|return\b))(?!.*(\.Parse\(|TryParse\(|Convert\.To|GetFileName|Regex|IsMatch\(|Escape|Encode|Sanitiz|Url\.(Action|RouteUrl|Page|Link)\(|\.Length\b|\.Count\b|\.Contains\(|\.StartsWith\(|\.Equals\(|==|!=))
+          - metavariable-pattern:
+              metavariable: $EBB
+              patterns:
+                # Only handed to another helper of the file: the engine follows
+                # that call itself and knows what it returns.
+                - pattern-either:
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-not-inside: $EBG(..., $EBP, ...)
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-inside: $EBO.$EBM(..., $EBP, ...)
+        from: $FROM
+        to: $EBTO
       # StringBuilder: every Append* call, alone or in a chain
       # (sb.Append("a").Append(x)), passes its arguments to the builder.
       - patterns:
@@ -219,7 +318,31 @@ rules:
       - pattern: $COL.TryGetValue($KEY, out var $TO)
         from: $COL
         to: $TO
+      # Out parameters of the class library's parser hand the text on:
+      # Uri.TryCreate(url, UriKind.Absolute, out var uri).
+      - patterns:
+          - pattern-either:
+              - pattern: Uri.TryCreate($FROM, $KIND, out $TO)
+              - pattern: Uri.TryCreate($FROM, $KIND, out var $TO)
+              - pattern: Uri.TryCreate($BASEURI, $FROM, out $TO)
+              - pattern: Uri.TryCreate($BASEURI, $FROM, out var $TO)
+              - pattern: System.Uri.TryCreate($FROM, $KIND, out $TO)
+              - pattern: System.Uri.TryCreate($FROM, $KIND, out var $TO)
+        from: $FROM
+        to: $TO
     pattern-sanitizers:
+      # ASP.NET Core's HttpRequest has no Url property: outside System.Web,
+      # an HttpRequest with a Url is a type of the project (such as
+      # NzbDrone.Common.Http.HttpRequest) that describes a call the
+      # application makes, not the request it serves.
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpRequest $HRQ).Url
+              - pattern: (HttpRequest $HRQ).RawUrl
+              - pattern: (HttpRequest $HRQ).UrlReferrer
+          - pattern-not-inside: |
+              using System.Web;
+              ...
       # A parameter declared as an identifier, a number, a flag or a date
       # cannot hold text chosen by the caller: void Read(Guid id) { ... }.
       - patterns:
@@ -246,6 +369,49 @@ rules:
           - metavariable-regex:
               metavariable: $VALFN
               regex: ^(Validate|Validated|Sanitize|Sanitise|EnsureValid|EnsureSafe)\w*$
+      # A validator that returns an error result, followed by an early
+      # return: var invalid = await ValidateFileNameAsync(name);
+      # if (invalid != null) return invalid;
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  var $VERR = await $VCHK(..., $VX, ...);
+                  if ($VERR != null) return $VRET;
+                  ...
+              - pattern-inside: |
+                  var $VERR = await $VCHK(..., $VX, ...);
+                  if ($VERR is not null) return $VRET;
+                  ...
+              - pattern-inside: |
+                  var $VERR = $VCHK(..., $VX, ...);
+                  if ($VERR != null) return $VRET;
+                  ...
+              - pattern-inside: |
+                  var $VERR = $VCHK(..., $VX, ...);
+                  if ($VERR is not null) return $VRET;
+                  ...
+              - pattern-inside: |
+                  var $VERR = await $VOBJ.$VCHK(..., $VX, ...);
+                  if ($VERR != null) return $VRET;
+                  ...
+              - pattern-inside: |
+                  var $VERR = await $VOBJ.$VCHK(..., $VX, ...);
+                  if ($VERR is not null) return $VRET;
+                  ...
+              - pattern-inside: |
+                  var $VERR = $VOBJ.$VCHK(..., $VX, ...);
+                  if ($VERR != null) return $VRET;
+                  ...
+              - pattern-inside: |
+                  var $VERR = $VOBJ.$VCHK(..., $VX, ...);
+                  if ($VERR is not null) return $VRET;
+                  ...
+          # Only a validator named for what it checks in the value (a name,
+          # a path, a URL): ValidateCronSetting(model) checks another field.
+          - metavariable-regex:
+              metavariable: $VCHK
+              regex: ^(Validate|Check|Verify|Ensure)\w*(Name|Path|File|Url|Uri|Folder|Directory|Dir|Host|Address)\w*$
+          - pattern: $VX
       - pattern-either:
           - pattern: int.Parse(...)
           # A digest holds no character chosen by the caller.
@@ -419,7 +585,7 @@ rules:
                   ...
           - metavariable-regex:
               metavariable: $SVC
-              regex: (?i)^(this\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext|controller\.instance)(\.(instance|current|default))?$
+              regex: (?i)^(this\.)?(_?\w+\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext|controller\.instance)(\.(instance|current|default))?$
           - metavariable-regex:
               metavariable: $SVCMETHOD
               regex: ^(?!(Build|Format|Compose|Combine|Concat|Join|Normalize|Trim|Decode|Replace|Render|Append|Prepare|Generate|Make|Convert|To[A-Z])\w*$)\w+$
@@ -432,7 +598,7 @@ rules:
               - pattern: (await $SVC.$SVCMETHOD(...)).$LKFIELD
           - metavariable-regex:
               metavariable: $SVC
-              regex: (?i)^(this\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext|controller\.instance)(\.(instance|current|default))?$
+              regex: (?i)^(this\.)?(_?\w+\.)?_?\w*(service|manager|repository|repo|store|provider|helper|library|dbcontext|controller\.instance)(\.(instance|current|default))?$
           - metavariable-regex:
               metavariable: $SVCMETHOD
               regex: ^(?!(Build|Format|Compose|Combine|Concat|Join|Normalize|Trim|Decode|Replace|Render|Append|Prepare|Generate|Make|Convert|To[A-Z])\w*$)\w+$

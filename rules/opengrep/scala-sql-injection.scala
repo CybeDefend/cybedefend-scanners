@@ -375,3 +375,20 @@ class SqlFlowService(conn: Connection) {
     conn.createStatement().executeQuery("SELECT * FROM t WHERE a = '" + v + "'")
   }
 }
+
+// --- http4s: route and query parameter variables ---
+
+class Http4sUserRoutes(conn: Connection) {
+  def routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case GET -> Root / "users" / name =>
+      val stmt = conn.createStatement()
+      // ruleid: scala-sql-injection
+      val rs = stmt.executeQuery("SELECT * FROM users WHERE name = '" + name + "'")
+      Ok(rs.getString(1))
+    case GET -> Root / "users" / LongVar(id) =>
+      val stmt = conn.createStatement()
+      // ok: scala-sql-injection
+      val rs = stmt.executeQuery("SELECT * FROM users WHERE id = " + id)
+      Ok(rs.getString(1))
+  }
+}

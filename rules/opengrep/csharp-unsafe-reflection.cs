@@ -294,3 +294,20 @@ public class AssemblyLoadContextController : Controller
         return Ok(asm.FullName + known.FullName);
     }
 }
+
+// --- A value stored in an array, read back at a constant index ---
+public class ArrayHandOffController : Controller
+{
+    private static readonly Dictionary<string, string> KnownTypes = new() { ["csv"] = "MyApp.CsvExporter" };
+
+    public IActionResult Create(string typeName)
+    {
+        var values = new string[5];
+        values[2] = typeName;
+        // ruleid: csharp-unsafe-reflection
+        var t = Type.GetType(values[2]);
+        // ok: csharp-unsafe-reflection
+        var known = Type.GetType(KnownTypes[typeName]);
+        return Ok(t?.Name + known?.Name);
+    }
+}

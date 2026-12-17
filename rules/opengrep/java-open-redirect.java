@@ -623,3 +623,25 @@ class OpenRedirectQueryMap {
         response.sendRedirect(qs.get("redirectUrl").get(0));
     }
 }
+
+// --- Stapler and WebFlux functional responses ---
+
+class OpenRedirectStaplerAndWebFlux {
+    public HttpResponse doFinish(StaplerRequest request) {
+        String target = request.getParameter("from");
+        // ruleid: java-open-redirect
+        return new HttpRedirect(target);
+    }
+
+    public HttpResponse doHome(StaplerRequest request) {
+        String target = request.getParameter("from");
+        // ok: java-open-redirect
+        return new HttpRedirect(request.getContextPath() + "/");
+    }
+
+    public Mono<ServerResponse> next(ServerRequest request) {
+        String target = request.queryParam("next").orElse("/");
+        // ruleid: java-open-redirect
+        return ServerResponse.temporaryRedirect(URI.create(target)).build();
+    }
+}

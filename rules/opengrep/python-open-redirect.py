@@ -524,3 +524,58 @@ def parsed_not_checked():
     destination = target
     # ruleid: python-open-redirect
     return redirect(destination)
+
+
+# --- Django class-based views: the framework redirects to what the hook returns ---
+
+from django.urls import reverse
+from django.views.generic import FormView
+from django.views.generic.base import RedirectView
+from django.utils.http import url_has_allowed_host_and_scheme
+
+
+class ConfirmView(RedirectView):
+    def get_redirect_url(self, *args, **kwargs):
+        # ruleid: python-open-redirect
+        self.url = self.request.GET.get("next", reverse("index"))
+        return super().get_redirect_url(*args, **kwargs)
+
+
+class ConfirmFixedView(RedirectView):
+    def get_redirect_url(self, *args, **kwargs):
+        # ok: python-open-redirect
+        self.url = reverse("index")
+        return super().get_redirect_url(*args, **kwargs)
+
+
+class ProfileForm(FormView):
+    def get_success_url(self):
+        # ruleid: python-open-redirect
+        return self.request.POST.get("next")
+
+
+class ProfileCheckedForm(FormView):
+    def get_success_url(self):
+        target = self.request.POST.get("next", "")
+        if url_has_allowed_host_and_scheme(target, allowed_hosts={self.request.get_host()}):
+            # ok: python-open-redirect
+            return target
+        # ok: python-open-redirect
+        return reverse("profile")
+
+
+class ProfileTitleForm(FormView):
+    def get_form_title(self):
+        # Not a redirect hook.
+        # ok: python-open-redirect
+        return self.request.GET.get("title")
+
+
+class ConfirmSlashView(RedirectView):
+    def get_redirect_url(self, *args, **kwargs):
+        # A leading "/" is not enough: "//evil.example" is another host.
+        # ruleid: python-open-redirect
+        self.url = self.request.GET.get("next", reverse("index"))
+        if not self.url.startswith("/"):
+            self.url = reverse("index")
+        return super().get_redirect_url(*args, **kwargs)

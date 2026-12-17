@@ -336,3 +336,44 @@ object StaticFiles {
     new FileInputStream(new File(dir, "profile.json"))
   }
 }
+
+// --- http4s: route and query parameter variables ---
+
+object FileNameParam extends QueryParamDecoderMatcher[String]("name")
+
+class Http4sFileRoutes(dir: String) {
+  def routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case GET -> Root / "files" / name =>
+      // ruleid: scala-path-traversal
+      StaticFile.fromFile(new File("/srv/app/files/" + name)).getOrElseF(NotFound())
+    case req @ GET -> Root / "users" / user / "docs" / doc =>
+      // ruleid: scala-path-traversal
+      val text = Source.fromFile(s"/srv/app/$user/$doc").mkString
+      Ok(text)
+    case GET -> Root / "read" :? FileNameParam(file) =>
+      // ruleid: scala-path-traversal
+      Ok(Files.readAllBytes(Paths.get("/srv/app/files", file)))
+    case GET -> Root / "report" / IntVar(id) =>
+      // ok: scala-path-traversal
+      Ok(Files.readAllBytes(Paths.get("/srv/app/reports", id.toString)))
+    case GET -> Root / "logo" =>
+      // ok: scala-path-traversal
+      StaticFile.fromFile(new File("/srv/app/logo.png")).getOrElseF(NotFound())
+  }
+
+  def authed: AuthedRoutes[User, IO] = AuthedRoutes.of[User, IO] {
+    case GET -> Root / "mine" / name as user =>
+      // ruleid: scala-path-traversal
+      Ok(Files.readAllBytes(Paths.get("/srv/app/files", name)))
+  }
+}
+
+// A route table kept in a val of the class body is analysed within the
+// function only, and its findings are lost with --enable-interfile.
+class Http4sValRoutes(dir: String) {
+  val routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case GET -> Root / "files" / name =>
+      // todoruleid: scala-path-traversal
+      StaticFile.fromFile(new File("/srv/app/files/" + name)).getOrElseF(NotFound())
+  }
+}

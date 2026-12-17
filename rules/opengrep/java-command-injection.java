@@ -532,3 +532,25 @@ class CommandInjectionFiltered {
         return new String(new ProcessBuilder(cmdList).start().getInputStream().readAllBytes());
     }
 }
+
+// --- zt-exec and plexus-utils ---
+
+class CommandInjectionOtherLaunchers {
+    @GetMapping("/zt")
+    public String ztExec(@RequestParam String tool) throws Exception {
+        // ruleid: java-command-injection
+        return new ProcessExecutor().command(tool, "--version").readOutput(true).execute().outputUTF8();
+    }
+
+    @GetMapping("/zt-split")
+    public String ztExecSplit(@RequestParam String line) throws Exception {
+        // ruleid: java-command-injection
+        return new ProcessExecutor().commandSplit(line).readOutput(true).execute().outputUTF8();
+    }
+
+    @GetMapping("/zt-fixed")
+    public String ztExecFixed(@RequestParam String label) throws Exception {
+        // ok: java-command-injection
+        return new ProcessExecutor().command("/usr/bin/uptime").readOutput(true).execute().outputUTF8();
+    }
+}

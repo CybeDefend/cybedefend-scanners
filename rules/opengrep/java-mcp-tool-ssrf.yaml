@@ -161,6 +161,52 @@ rules:
               - pattern: (java.net.URL $U).openStream()
               - pattern: URI.create($U).toURL()
               - pattern: java.net.URI.create($U).toURL()
+              # A java.net.URI turned into a URL and opened.
+              - patterns:
+                  - pattern-either:
+                      - pattern: ($URITYPE $U).toURL().openConnection(...)
+                      - pattern: ($URITYPE $U).toURL().openStream()
+                      - pattern: ($URITYPE $U).toURL().getContent(...)
+                  - metavariable-regex:
+                      metavariable: $URITYPE
+                      regex: ^(java\.net\.)?URI$
+              # A data source that fetches the URL when it is read.
+              - pattern: new URLDataSource($U)
+              - pattern: new javax.activation.URLDataSource($U)
+              - pattern: new jakarta.activation.URLDataSource($U)
+              # Request builders of Apache HttpClient 4 and 5.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $HCB.$HCVERB($U)
+                      - pattern: $HCB.create($HCMETHOD, $U)
+                      - pattern: $HCB.$HCVERB().setUri($U)
+                  - metavariable-regex:
+                      metavariable: $HCB
+                      regex: ^(org\.apache\.[\w.]+\.)?(ClassicRequestBuilder|SimpleRequestBuilder|AsyncRequestBuilder|RequestBuilder|SimpleHttpRequest)$
+                  - metavariable-regex:
+                      metavariable: $HCVERB
+                      regex: ^(get|post|put|patch|delete|head|options)$
+              # Unirest, Hutool HttpUtil and HttpRequest, AsyncHttpClient, Feign,
+              # Spring RequestEntity.
+              - patterns:
+                  - pattern-either:
+                      - pattern: Unirest.$LVERB($U)
+                      - pattern: HttpRequest.$LVERB($U)
+                      - pattern: RequestEntity.$LVERB($U, ...)
+                  - metavariable-regex:
+                      metavariable: $LVERB
+                      regex: ^(get|post|put|patch|delete|head|options)$
+              - patterns:
+                  - pattern: HttpUtil.$HUFN($U, ...)
+                  - metavariable-regex:
+                      metavariable: $HUFN
+                      regex: ^(get|post|createGet|createPost|downloadString|downloadFile|downloadBytes|downloadFileFromUrl|download)$
+              - patterns:
+                  - pattern: $AHC.$AHCPREP($U)
+                  - metavariable-regex:
+                      metavariable: $AHCPREP
+                      regex: ^prepare(Get|Post|Put|Patch|Delete|Head|Options)$
+              - pattern: $FEIGN.target($FEIGNAPI.class, $U)
               - patterns:
                   - pattern: $R.$HTTP($U, ...)
                   - metavariable-regex:

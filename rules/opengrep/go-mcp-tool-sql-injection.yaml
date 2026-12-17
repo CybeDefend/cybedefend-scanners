@@ -92,6 +92,11 @@ rules:
           - metavariable-regex:
               metavariable: $Q
               regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    # test code and its data
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
     metadata:
       cwe:
         - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"

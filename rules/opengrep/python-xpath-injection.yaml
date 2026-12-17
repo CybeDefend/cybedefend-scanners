@@ -16,6 +16,80 @@ rules:
       taint_assume_safe_functions: true
       taint_assume_safe_indexes: true
     pattern-sources:
+      # The arguments of an agent or MCP tool, which the language model
+      # fills in: browser agents locate elements with XPath built from them.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          @$SRV.$DEC(...)
+                          def $F(...):
+                            ...
+                      - pattern: |
+                          @$SRV.$DEC
+                          def $F(...):
+                            ...
+                      - pattern: |
+                          @$DEC(...)
+                          def $F(...):
+                            ...
+                      - pattern: |
+                          @$DEC
+                          def $F(...):
+                            ...
+                  # MCP servers (mcp, FastMCP: tool, call_tool, and the resource and
+                  # prompt handlers, whose URI parts and arguments the client sends
+                  # too), agent frameworks whose
+                  # tool arguments the model fills in (LangChain and CrewAI tool,
+                  # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
+                  - metavariable-regex:
+                      metavariable: $DEC
+                      regex: ^(tool|call_tool|tool_plain|function_tool|resource|read_resource|prompt|get_prompt)$
+              # Tools written as a class: LangChain and CrewAI BaseTool (_run,
+              # _arun), smolagents Tool (forward). The model fills in the
+              # arguments of these methods too.
+              - patterns:
+                  - pattern-inside: |
+                      class $TOOLCLASS(..., $TOOLBASE, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: $TOOLBASE
+                      regex: ^(\w+\.)*(\w*BaseTool|StructuredTool|Tool)$
+                  - pattern: |
+                      def $F(self, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^(_run|_arun|forward)$
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE, ...):
+                            ...
+                      - pattern: |
+                          def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                            ...
+                  # Numbers, booleans, Literal choices (the SDK validates them
+                  # against the schema) and the injected context objects.
+                  - metavariable-regex:
+                      metavariable: $TYPE
+                      regex: ^(?!(?:(?:typing\.)?(?:Optional|Annotated)\[\s*)*(?:int|float|bool|complex|Decimal|datetime|date|time|timedelta|UUID|uuid\.UUID|(?:typing\.)?Literal\[|Context|RunContext|\w*Context\b|ToolContext|Session|ServerSession|Request|Image|Progress))
+              - patterns:
+                  - pattern: |
+                      def $F(..., $PARAM, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE, ...):
+                        ...
+                  - pattern-not: |
+                      def $F(..., $PARAM: $TYPE = $DEFAULT, ...):
+                        ...
+          - metavariable-regex:
+              metavariable: $PARAM
+              regex: ^(?!(self|cls|ctx|context|run_context|wrapper)$)
+          - focus-metavariable: $PARAM
       - pattern-either:
           - patterns:
               - pattern-either:
@@ -24,7 +98,7 @@ rules:
                   - pattern: self.request.$ATTR
               - metavariable-regex:
                   metavariable: $ATTR
-                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content|full_path|path_qs|rel_url|uri|subpath)$
           - patterns:
               - pattern-either:
                   - pattern: flask.request.$METHOD(...)
@@ -32,7 +106,7 @@ rules:
                   - pattern: self.request.$METHOD(...)
               - metavariable-regex:
                   metavariable: $METHOD
-                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart|get_args|get_form|get_query_args|get_cookie|get_header|get_full_path|get_full_path_info)$
           - patterns:
               - pattern-inside: |
                   @$APP.$ROUTE(...)
@@ -40,7 +114,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -63,7 +137,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -85,7 +159,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -107,7 +181,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -182,12 +256,12 @@ rules:
                       - pattern: $REQOBJ.$ATTR
                       - metavariable-regex:
                           metavariable: $ATTR
-                          regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+                          regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content|full_path|path_qs|rel_url|uri|subpath)$
                   - patterns:
                       - pattern: $REQOBJ.$METHOD(...)
                       - metavariable-regex:
                           metavariable: $METHOD
-                          regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+                          regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart|get_args|get_form|get_query_args|get_cookie|get_header|get_full_path|get_full_path_info)$
           # Flask-RESTful and Flask-RESTX: the arguments a RequestParser reads
           # from the request.
           - pattern: flask_restful.reqparse.RequestParser(...).parse_args(...)
@@ -282,6 +356,75 @@ rules:
           - pattern: 'req.get_param_as_json(...)'
           - pattern: 'req.get_media(...)'
           - pattern: 'req.get_header(...)'
+          - pattern: 'req.get_json(...)'
+          - pattern: 'req.get_body(...)'
+          - pattern: 'req.route_params'
+          - pattern: 'req.get_cookie_values(...)'
+          - pattern: 'req.query_string'
+          - pattern: 'req.relative_uri'
+          # Falcon responders: the fields of the URI template are passed after
+          # req and resp.
+          - patterns:
+              - pattern-inside: |
+                  def $RESPONDER(self, req, resp, ..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $RESPONDER
+                  regex: ^on_(get|post|put|patch|delete|head|options)(_\w+)?$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(args|kwargs)$)
+              - focus-metavariable: $PARAM
+          # http.server: the request line, the headers and the body of a
+          # BaseHTTPRequestHandler subclass (do_GET, do_POST).
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-inside: |
+                          class $STDHANDLER(..., $STDBASE, ...):
+                            ...
+                      - metavariable-regex:
+                          metavariable: $STDBASE
+                          regex: ^([\w.]+\.)?\w*HTTPRequestHandler$
+                  - patterns:
+                      - pattern-inside: |
+                          def $DOVERB(self):
+                            ...
+                      - metavariable-regex:
+                          metavariable: $DOVERB
+                          regex: ^do_(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$
+              - pattern-either:
+                  - pattern: self.path
+                  - pattern: self.headers
+                  - pattern: self.rfile
+          # Django Channels consumers: the message a websocket client sends.
+          - patterns:
+              - pattern-inside: |
+                  class $CONSUMER(..., $CONSUMERBASE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $CONSUMERBASE
+                  regex: ^([\w.]+\.)?\w*Consumer$
+              - pattern-either:
+                  - pattern-inside: |
+                      def $RECEIVE(self, ..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      def $RECEIVE(self, ..., $PARAM=$RECEIVEDEFAULT, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $RECEIVE
+                  regex: ^(receive|receive_json|websocket_receive)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|args|kwargs)$)
+              - focus-metavariable: $PARAM
+          # AWS Chalice: the request object is an attribute of the application.
+          - patterns:
+              - pattern: $CHALICE.current_request.$CHALICEATTR
+              - metavariable-regex:
+                  metavariable: $CHALICEATTR
+                  regex: ^(query_params|json_body|uri_params|headers|raw_body)$
           - pattern: 'event["queryStringParameters"]'
           - pattern: 'event.get("queryStringParameters", ...)'
           - pattern: 'event["multiValueQueryStringParameters"]'
@@ -300,10 +443,10 @@ rules:
                       ...
               - metavariable-regex:
                   metavariable: $BASE
-                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+                  regex: ^([\w.]+\.)?(RequestHandler|\w+Handler|Resource|MethodView|\w+Resource)$
               - metavariable-regex:
                   metavariable: $VERB
-                  regex: ^(get|post|put|patch|delete)$
+                  regex: ^(get|post|put|patch|delete|head|options)$
               - metavariable-regex:
                   metavariable: $PARAM
                   regex: ^(?!(self|request|args|kwargs)$)
@@ -403,6 +546,13 @@ rules:
               - pattern: $X.isalnum()
               - pattern: $X.isidentifier()
           - focus-metavariable: $X
+      # A helper that turns the value into an XPath string literal (quotes it,
+      # or splits it into concat() when it holds both kinds of quote).
+      - patterns:
+          - pattern: $XPESC(...)
+          - metavariable-regex:
+              metavariable: $XPESC
+              regex: (?i)^(\w+\.)*_*(\w*(escape|quote|literal)\w*xpath\w*|xpath\w*(escape|quote|literal|string)\w*)$
       # The value is tested for a quote character before it is placed in a
       # quoted XPath string.
       - by-side-effect: true
@@ -434,8 +584,27 @@ rules:
           - metavariable-regex:
               metavariable: $PASSFN
               regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+          # .get() has its own entry below: marked through the name of the
+          # method, a chain of dictionary lookups (a.get(...).get(...)) makes
+          # the analysis of one function run for minutes.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*get$)
         from: $PASSOBJ
         to: $PASSFN
+      # value.get(...): the result of the call carries what the receiver
+      # carries.
+      - patterns:
+          - pattern: $GETCALL
+          - metavariable-pattern:
+              metavariable: $GETCALL
+              pattern: $GETOBJ.get(...)
+          # request.args.get(...) and the like are sources already.
+          - metavariable-regex:
+              metavariable: $GETOBJ
+              regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+        from: $GETOBJ
+        to: $GETCALL
       # A builtin, a standard-library function or a library constructor that
       # returns its argument in another form (a class of the application is
       # followed through its own __init__), and a string built from the value
@@ -513,6 +682,36 @@ rules:
               - pattern: elementpath.select($ROOT, $EXPR, ...)
               - pattern: elementpath.iter_select($ROOT, $EXPR, ...)
               - pattern: elementpath.Selector($EXPR, ...)
+          - focus-metavariable: $EXPR
+      # The path language of ElementTree and of lxml's find family is a
+      # subset of XPath with the same predicates ([@name='...']). The
+      # receiver must be a parsed document: find and findall are common
+      # method names (re, BeautifulSoup).
+      - patterns:
+          - pattern-either:
+              - pattern: $NODE.find($EXPR, ...)
+              - pattern: $NODE.findall($EXPR, ...)
+              - pattern: $NODE.findtext($EXPR, ...)
+              - pattern: $NODE.iterfind($EXPR, ...)
+          - pattern-either:
+              - pattern-inside: |
+                  $NODE = xml.etree.ElementTree.$MAKE(...)
+                  ...
+              - pattern-inside: |
+                  $NODE = lxml.etree.$MAKE(...)
+                  ...
+              - pattern-inside: |
+                  $NODE = defusedxml.$FLAVOUR.$MAKE(...)
+                  ...
+              - pattern-inside: |
+                  $NODE = $DOCUMENT.getroot()
+                  ...
+          - focus-metavariable: $EXPR
+      - patterns:
+          - pattern-inside: |
+              $EVALUATE = lxml.etree.XPathEvaluator(...)
+              ...
+          - pattern: $EVALUATE($EXPR, ...)
           - focus-metavariable: $EXPR
     metadata:
       cwe:

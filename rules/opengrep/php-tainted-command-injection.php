@@ -513,3 +513,12 @@ class CmdArchiveExtractor
         exec('unzip -o ' . $this->cmdTrimSegments($source));
     }
 }
+
+// A command run on a remote host over SSH.
+function cmd_remote_run($connection)
+{
+    // ruleid: php-tainted-command-injection
+    ssh2_exec($connection, 'ls ' . $_GET['dir']);
+    // ok: php-tainted-command-injection
+    ssh2_exec($connection, 'ls ' . escapeshellarg($_GET['dir']));
+}

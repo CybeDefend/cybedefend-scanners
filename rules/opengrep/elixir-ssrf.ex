@@ -337,3 +337,15 @@ defmodule MyAppWeb.SsrfConnectController do
     json(conn, %{ok: true})
   end
 end
+
+defmodule MyAppWeb.SsrfMojitoController do
+  use MyAppWeb, :controller
+
+  def fetch(conn, %{"url" => url}) do
+    # ruleid: elixir-ssrf
+    Mojito.get(url)
+    # ok: elixir-ssrf
+    Mojito.get("https://api.example.com/status")
+    json(conn, %{})
+  end
+end

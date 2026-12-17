@@ -204,3 +204,18 @@ namespace CrossMethodSamples
         }
     }
 }
+
+// --- An HttpRequest class of the project with a Url: a call the application
+// makes, not the request it serves ---
+namespace Acme.Directory
+{
+    public class OutgoingLookup
+    {
+        public SearchResult Find(HttpRequest request)
+        {
+            // ok: csharp-ldap-injection
+            var searcher = new DirectorySearcher("(&(objectClass=user)(sAMAccountName=" + request.Url + "))");
+            return searcher.FindOne();
+        }
+    }
+}

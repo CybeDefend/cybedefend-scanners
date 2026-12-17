@@ -223,3 +223,24 @@ namespace CrossMethodSamples
         }
     }
 }
+
+// --- A node found by its id comes from the parsed document ---
+public class KoboPositionsController : Controller
+{
+    private readonly HtmlAgilityPack.HtmlDocument _doc = new();
+    private readonly HtmlAgilityPack.HtmlDocument _reader = new();
+
+    public string Decode(string koboSpan)
+    {
+        var element = _doc.GetElementbyId(koboSpan);
+        var path = element.XPath;
+        // ok: csharp-xpath-injection
+        return _reader.DocumentNode.SelectSingleNode("/html/body" + path)?.InnerText;
+    }
+
+    public string DecodeRaw(string koboSpan)
+    {
+        // ruleid: csharp-xpath-injection
+        return _reader.DocumentNode.SelectSingleNode("//*[@id='" + koboSpan + "']")?.InnerText;
+    }
+}

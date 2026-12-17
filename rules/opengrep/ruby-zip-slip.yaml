@@ -61,6 +61,19 @@ rules:
                   - pattern: $E.header.linkname
                   - pattern: $E.name
     pattern-sanitizers:
+      # A request parameter the action overwrote with a checked value
+      # (params[:sort] = sanitize_sort(params[:sort])) holds that value from
+      # then on; an overwrite built on the raw value (params[:q] =
+      # params[:q].strip) does not count.
+      - patterns:
+          - pattern-inside: |
+              params[$PRWKEY] = $PRWVALUE
+              ...
+          - pattern-not-inside: params[$PRWKEY] = $PRWVALUE
+          - metavariable-regex:
+              metavariable: $PRWVALUE
+              regex: ^(?!params\b)
+          - pattern: params[$PRWKEY]
       - pattern: File.basename(...)
       - pattern: Pathname.new(...).basename
       - patterns:

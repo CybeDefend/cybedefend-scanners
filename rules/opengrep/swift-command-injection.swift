@@ -185,3 +185,28 @@ func commandInjectionUnchanged(_ value: String) -> String {
 func commandInjectionConstant(_ value: String) -> String {
     return "fixed"
 }
+
+func moreProcessForms(_ app: Application) throws {
+    app.get("tool2") { req async throws -> String in
+        guard let tool = req.query["tool"] else { throw Abort(.badRequest) }
+        let task = Process()
+        // ruleid: swift-command-injection
+        task.executableURL = URL(filePath: tool)
+        try task.run()
+        return "ok"
+    }
+
+    app.get("sh-run") { req async throws -> String in
+        let cmd = try req.query.get(String.self, at: "cmd")
+        // ruleid: swift-command-injection
+        _ = try Process.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", cmd])
+        return "ok"
+    }
+
+    app.get("arg-run") { req async throws -> String in
+        let name = try req.query.get(String.self, at: "name")
+        // ok: swift-command-injection
+        _ = try Process.run(URL(fileURLWithPath: "/usr/bin/file"), arguments: ["--", name])
+        return "ok"
+    }
+}

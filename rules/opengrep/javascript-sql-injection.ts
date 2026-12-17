@@ -940,3 +940,39 @@ export function p2DefineChannels(app: any) {
     },
   });
 }
+
+// Pass 3: the sort expression of a TypeORM query builder.
+export function p3Sorted(req: any, res: any, ds: any) {
+  // ruleid: javascript-sql-injection
+  ds.getRepository(User).createQueryBuilder("u").where("u.active = :a", { a: true }).orderBy(req.query.sort);
+  // ok: javascript-sql-injection
+  ds.getRepository(User).createQueryBuilder("u").orderBy("u.name");
+  const allowed: Record<string, string> = { name: "u.name", date: "u.created" };
+  // ok: javascript-sql-injection
+  ds.getRepository(User).createQueryBuilder("u").orderBy(allowed[req.query.sort] ?? "u.name");
+}
+
+// Pass 3: a TypeGraphQL argument.
+@Resolver()
+export class P3BookResolver {
+  @Query(() => [Book])
+  books(@Arg("author") author: string, @Ctx() ctx: AppContext) {
+    // ruleid: javascript-sql-injection
+    return this.dataSource.query(`SELECT * FROM books WHERE author = '${author}'`);
+  }
+  @Query(() => [Book])
+  shelf(@Ctx() ctx: AppContext) {
+    // ok: javascript-sql-injection
+    return this.dataSource.query(`SELECT * FROM books WHERE shelf = '${ctx.shelf}'`);
+  }
+}
+
+// Pass 3: Strapi's query engine takes a content-type identifier, not SQL.
+export async function p3StrapiCount(ctx: any) {
+  const { model } = ctx.params;
+  // ok: javascript-sql-injection
+  const count = await strapi.db.query(model).count();
+  // ruleid: javascript-sql-injection
+  const rows = await strapi.db.connection.raw(`SELECT * FROM ${model}`);
+  return { count, rows };
+}

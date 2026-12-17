@@ -810,3 +810,90 @@ func p2ServeLocal(c *gin.Context) {
 	// todook: go-path-traversal
 	os.Open(p)
 }
+
+// Pass 3: a service call with three results returns a path of the application.
+func p3Report(w http.ResponseWriter, r *http.Request) {
+	comment := r.FormValue("comment")
+	reportPath, omitted, err := app.GenerateReport(r.Context(), comment)
+	if err != nil || omitted > 0 {
+		return
+	}
+	// ok: go-path-traversal
+	os.Open(reportPath)
+	// ruleid: go-path-traversal
+	os.Open(comment)
+}
+
+// Pass 3: a confinement helper used as a guard, before or after the path is built.
+func p3GuardDiscarded(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	if _, err := sanitizePath("/data", name); err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	os.Open(filepath.Join("/data", name))
+}
+
+func p3GuardAfter(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	final := filepath.Join("/data", name)
+	if err := validateName(name); err != nil {
+		http.Error(w, "bad name", http.StatusBadRequest)
+		return
+	}
+	// ok: go-path-traversal
+	os.Open(final)
+}
+
+func p3NoGuard(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	final := filepath.Join("/data", name)
+	if err := logAccess(name); err != nil {
+		return
+	}
+	// ruleid: go-path-traversal
+	os.Open(final)
+}
+
+// Pass 3: a deny-list check used as a guard.
+func p3Export(c *gin.Context) {
+	fullPath := filepath.Join("/export", c.Param("path"))
+	if util.IsSensitivePath(fullPath) {
+		c.Status(http.StatusForbidden)
+		return
+	}
+	// ok: go-path-traversal
+	c.File(fullPath)
+}
+
+func p3ExportLogged(c *gin.Context) {
+	fullPath := filepath.Join("/export", c.Param("path"))
+	if util.IsVerbose() {
+		log.Println(fullPath)
+	}
+	// ruleid: go-path-traversal
+	c.File(fullPath)
+}
+
+func p3GuardOr(c *gin.Context) {
+	name := c.Query("name")
+	if name == "" || !isValidFilename(name) {
+		c.Status(http.StatusBadRequest)
+		return
+	}
+	// ok: go-path-traversal
+	c.File(filepath.Join("/srv/files", name))
+}
+
+// Pass 3: a temporary directory named after a request value.
+func p3TempRepo(c *gin.Context) {
+	name := c.Param("repo")
+	tmpDir, err := os.MkdirTemp("", "gitea-"+name)
+	if err != nil {
+		return
+	}
+	// ok: go-path-traversal
+	os.WriteFile(filepath.Join(tmpDir, "README.md"), []byte("x"), 0o644)
+	// ruleid: go-path-traversal
+	os.WriteFile(filepath.Join("/srv/repos", name, "README.md"), []byte("x"), 0o644)
+}

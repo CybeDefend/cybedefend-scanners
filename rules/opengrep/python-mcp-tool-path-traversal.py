@@ -204,3 +204,22 @@ def xf_caller(v: str) -> str:
     # ok: python-mcp-tool-path-traversal
     open(_xf_allowed(v))
     return "done"
+
+
+# --- Tools written as a class: the model fills in the arguments of _run / forward ---
+
+from crewai.tools import BaseTool
+
+
+class ReadTool(BaseTool):
+    def _run(self, file_path: str) -> str:
+        # ruleid: python-mcp-tool-path-traversal
+        with open(file_path) as handle:
+            return handle.read()
+
+
+class ReadFixedTool(BaseTool):
+    def _run(self, section: str) -> str:
+        # ok: python-mcp-tool-path-traversal
+        with open("/srv/docs/index.md") as handle:
+            return handle.read() + section

@@ -17,6 +17,15 @@ rules:
       - pattern: lxml.etree.XMLParser(..., resolve_entities=True, ...)
       - pattern: lxml.etree.XMLParser(..., no_network=False, ...)
       - pattern: lxml.etree.XMLParser(..., huge_tree=True, ...)
+      # A parser built without the option keeps the library default, and
+      # before lxml 5.0 that default resolved external entities.
+      - patterns:
+          - pattern-either:
+              - pattern: lxml.etree.XMLParser(...)
+              - pattern: lxml.etree.XMLPullParser(...)
+              - pattern: lxml.etree.ETCompatXMLParser(...)
+          - pattern-not: lxml.etree.$PARSER(..., resolve_entities=$VALUE, ...)
+          - pattern-not: lxml.etree.$PARSER(..., **$OPTIONS)
       - pattern: lxml.etree.XMLPullParser(..., resolve_entities=True, ...)
       - pattern: lxml.etree.iterparse(..., resolve_entities=True, ...)
       - pattern: lxml.etree.iterparse(..., no_network=False, ...)

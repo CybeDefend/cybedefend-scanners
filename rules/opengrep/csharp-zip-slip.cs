@@ -222,3 +222,34 @@ public class InPlaceCheckedExtractor
         }
     }
 }
+
+// --- The folder is taken from the entry path before that path is checked ---
+public class FolderBeforeCheckExtractor
+{
+    public void Extract(ZipArchive archive, string destination)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var fullPath = Path.Combine(destination, entry.FullName);
+            var directoryName = Path.GetDirectoryName(fullPath);
+            if (!Path.GetFullPath(fullPath).StartsWith(Path.GetFullPath(destination) + Path.DirectorySeparatorChar))
+            {
+                throw new IOException("Entry is outside the target dir");
+            }
+            // ok: csharp-zip-slip
+            Directory.CreateDirectory(directoryName);
+            entry.ExtractToFile(fullPath, true);
+        }
+    }
+
+    public void ExtractNoCheck(ZipArchive archive, string destination)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var fullPath = Path.Combine(destination, entry.FullName);
+            var directoryName = Path.GetDirectoryName(fullPath);
+            // ruleid: csharp-zip-slip
+            Directory.CreateDirectory(directoryName);
+        }
+    }
+}

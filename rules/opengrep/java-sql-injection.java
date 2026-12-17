@@ -577,3 +577,93 @@ class SqlInjectionAllowListStrip {
         return stmt.executeQuery("SHOW GLOBAL STATUS LIKE '" + trimmed + "'");
     }
 }
+
+// --- Struts 2: the properties of an action are request parameters ---
+
+class SqlInjectionStrutsAction extends ActionSupport {
+    private String customer;
+    private String region;
+    private DataSource dataSource;
+
+    public void setCustomer(String customer) { this.customer = customer; }
+
+    public void setDataSource(DataSource dataSource) { this.dataSource = dataSource; }
+
+    public String execute() throws Exception {
+        try (Connection c = dataSource.getConnection(); Statement st = c.createStatement()) {
+            // ruleid: java-sql-injection
+            st.executeQuery("SELECT * FROM orders WHERE customer = '" + customer + "'");
+            // ok: java-sql-injection
+            st.executeQuery("SELECT * FROM orders WHERE region = '" + region + "'");
+        }
+        return SUCCESS;
+    }
+}
+
+class SqlInjectionPlainBean extends ReportBase {
+    private String customer;
+    private DataSource dataSource;
+
+    public void setCustomer(String customer) { this.customer = customer; }
+
+    public void run() throws Exception {
+        try (Connection c = dataSource.getConnection(); Statement st = c.createStatement()) {
+            // ok: java-sql-injection
+            st.executeQuery("SELECT * FROM orders WHERE customer = '" + customer + "'");
+        }
+    }
+}
+
+// --- GraphQL arguments (Spring for GraphQL, Netflix DGS) ---
+
+class SqlInjectionGraphQl {
+    private JdbcTemplate jdbcTemplate;
+
+    @QueryMapping
+    public List<Map<String, Object>> books(@Argument String author) {
+        // ruleid: java-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM books WHERE author = '" + author + "'");
+    }
+
+    @DgsQuery
+    public List<Map<String, Object>> shows(@InputArgument String title) {
+        // ruleid: java-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM shows WHERE title = '" + title + "'");
+    }
+
+    @DgsQuery
+    public List<Map<String, Object>> showsBound(@InputArgument String title) {
+        // ok: java-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM shows WHERE title = ?", title);
+    }
+}
+
+// --- A request wrapper of the project read through a keyed getter ---
+
+class SqlRequestWrapper {
+    private HttpServletRequest request;
+
+    SqlRequestWrapper(HttpServletRequest request) {
+        this.request = request;
+    }
+
+    String getTheParameter(String name) {
+        return request.getParameter(name);
+    }
+
+    String getSetting(String key) {
+        return "fixed";
+    }
+}
+
+class SqlInjectionThroughRequestWrapper {
+    void run(HttpServletRequest request, Statement st) throws Exception {
+        SqlRequestWrapper wrapper = new SqlRequestWrapper(request);
+        String name = wrapper.getTheParameter("name");
+        // ruleid: java-sql-injection
+        st.executeQuery("SELECT * FROM t WHERE n = '" + name + "'");
+        String setting = wrapper.getSetting("name");
+        // ok: java-sql-injection
+        st.executeQuery("SELECT * FROM t WHERE n = '" + setting + "'");
+    }
+}

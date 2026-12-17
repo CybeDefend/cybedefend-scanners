@@ -81,6 +81,11 @@ rules:
           - metavariable-regex:
               metavariable: $PROG
               regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    # test code and its data
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
     metadata:
       cwe:
         - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"

@@ -317,3 +317,54 @@ class SsrfPathPartController @Inject() (cc: ControllerComponents, ws: WSClient, 
     ws.url(url).get().map(r => Ok(r.body))
   }
 }
+
+class SsrfBaseAddress(ws: WSClient, base: String, cc: ControllerComponents) extends AbstractController(cc) {
+  def puzzle(id: String) = Action.async {
+    // ok: scala-ssrf
+    ws.url(s"${base}/api/puzzles/$id").get().map(r => Ok(r.body))
+  }
+
+  def apiBase(id: String) = Action.async {
+    val puzzlesApiBase = configuration.get[String]("puzzles.url")
+    // ok: scala-ssrf
+    ws.url(s"$puzzlesApiBase/api/puzzles/$id").get().map(r => Ok(r.body))
+  }
+
+  def anyTarget(target: String) = Action.async {
+    // ruleid: scala-ssrf
+    ws.url(s"$target/api/puzzles/1").get().map(r => Ok(r.body))
+  }
+}
+
+// --- http4s: route and query parameter variables ---
+
+object TargetParam extends QueryParamDecoderMatcher[String]("target")
+
+class Http4sProxyRoutes(client: Client[IO]) {
+  def routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case GET -> Root / "proxy" :? TargetParam(target) =>
+      // ruleid: scala-ssrf
+      val html = Source.fromURL(target).mkString
+      Ok(html)
+    case GET -> Root / "host" / host =>
+      // ruleid: scala-ssrf
+      val page = Source.fromURL(new URL("https://" + host + "/status")).mkString
+      Ok(page)
+    case GET -> Root / "status" / IntVar(code) =>
+      // ok: scala-ssrf
+      val page = Source.fromURL(new URL("https://status.example.com/" + code)).mkString
+      Ok(page)
+  }
+}
+
+class SsrfConfiguredBaseWithCall(ws: WSClient, cc: ControllerComponents) extends AbstractController(cc) {
+  def access(puzzleId: String) = Action.async {
+    // ok: scala-ssrf
+    ws.url(s"${Configuration.puzzlesApi.baseUrl.stripSuffix("/")}/v1/game/$puzzleId/access").get().map(r => Ok(r.body))
+  }
+
+  def anyHost(host: String) = Action.async {
+    // ruleid: scala-ssrf
+    ws.url(s"${host.stripSuffix("/")}/v1/game/1/access").get().map(r => Ok(r.body))
+  }
+}

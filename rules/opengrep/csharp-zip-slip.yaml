@@ -69,6 +69,34 @@ rules:
                         - pattern-inside: $EBO.$EBM(..., $EBP, ...)
         from: $FROM
         to: $EBF
+      # The same helper called through this, its value assigned:
+      #   var path = this.Full(name);
+      - patterns:
+          - pattern-either:
+              - pattern: $EBTO = this.$EBF(..., $FROM, ...)
+              - pattern: var $EBTO = this.$EBF(..., $FROM, ...);
+          - pattern-inside: |
+              class $EBC { ... $EBR $EBF(..., $EBPT $EBP, ...) => $EBB; ... }
+          - metavariable-regex:
+              metavariable: $EBF
+              regex: (?i)^(?!.*(sanitiz|sanitis|escap|encod|valid|clean|safe|check|verify|allow|permit|quote|hash|digest|normaliz|canonical|^is[A-Z]|^has[A-Z]|count|exists|parse|to(int|long|guid|bool|double)))
+          - metavariable-regex:
+              metavariable: $EBB
+              regex: (?is)^(?!\s*(\{|return\b))(?!.*(\.Parse\(|TryParse\(|Convert\.To|GetFileName|Regex|IsMatch\(|Escape|Encode|Sanitiz|Url\.(Action|RouteUrl|Page|Link)\(|\.Length\b|\.Count\b|\.Contains\(|\.StartsWith\(|\.Equals\(|==|!=))
+          - metavariable-pattern:
+              metavariable: $EBB
+              patterns:
+                # Only handed to another helper of the file: the engine follows
+                # that call itself and knows what it returns.
+                - pattern-either:
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-not-inside: $EBG(..., $EBP, ...)
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-inside: $EBO.$EBM(..., $EBP, ...)
+        from: $FROM
+        to: $EBTO
       # StringBuilder: every Append* call, alone or in a chain
       # (sb.Append("a").Append(x)), passes its arguments to the builder.
       - patterns:
@@ -94,6 +122,18 @@ rules:
         to: $TO
       - pattern: $COL.TryGetValue($KEY, out var $TO)
         from: $COL
+        to: $TO
+      # Out parameters of the class library's parser hand the text on:
+      # Uri.TryCreate(url, UriKind.Absolute, out var uri).
+      - patterns:
+          - pattern-either:
+              - pattern: Uri.TryCreate($FROM, $KIND, out $TO)
+              - pattern: Uri.TryCreate($FROM, $KIND, out var $TO)
+              - pattern: Uri.TryCreate($BASEURI, $FROM, out $TO)
+              - pattern: Uri.TryCreate($BASEURI, $FROM, out var $TO)
+              - pattern: System.Uri.TryCreate($FROM, $KIND, out $TO)
+              - pattern: System.Uri.TryCreate($FROM, $KIND, out var $TO)
+        from: $FROM
         to: $TO
     pattern-sanitizers:
       # A parameter declared as an identifier, a number, a flag or a date
@@ -186,6 +226,69 @@ rules:
               var $FULL = Path.GetFullPath($P);
               ...
               if (<... $FULL.StartsWith(...) ...>) { ... }
+              ...
+          # The folder is taken from a path that is checked before the write:
+          #   var dir = Path.GetDirectoryName(full);
+          #   if (!Path.GetFullPath(full).StartsWith(root)) throw ...;
+          - pattern-not-inside: |
+              var $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... $CHK.StartsWith(...) ...>) $STMT;
+              ...
+          - pattern-not-inside: |
+              var $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... $CHK.StartsWith(...) ...>) { ... }
+              ...
+          - pattern-not-inside: |
+              var $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... Path.GetFullPath($CHK).StartsWith(...) ...>) $STMT;
+              ...
+          - pattern-not-inside: |
+              var $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... Path.GetFullPath($CHK).StartsWith(...) ...>) { ... }
+              ...
+          - pattern-not-inside: |
+              string $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... $CHK.StartsWith(...) ...>) $STMT;
+              ...
+          - pattern-not-inside: |
+              string $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... $CHK.StartsWith(...) ...>) { ... }
+              ...
+          - pattern-not-inside: |
+              string $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... Path.GetFullPath($CHK).StartsWith(...) ...>) $STMT;
+              ...
+          - pattern-not-inside: |
+              string $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... Path.GetFullPath($CHK).StartsWith(...) ...>) { ... }
+              ...
+          - pattern-not-inside: |
+              string? $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... $CHK.StartsWith(...) ...>) $STMT;
+              ...
+          - pattern-not-inside: |
+              string? $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... $CHK.StartsWith(...) ...>) { ... }
+              ...
+          - pattern-not-inside: |
+              string? $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... Path.GetFullPath($CHK).StartsWith(...) ...>) $STMT;
+              ...
+          - pattern-not-inside: |
+              string? $P = Path.GetDirectoryName($CHK);
+              ...
+              if (<... Path.GetFullPath($CHK).StartsWith(...) ...>) { ... }
               ...
           - focus-metavariable: $P
     # Test suites extract archives they built themselves.

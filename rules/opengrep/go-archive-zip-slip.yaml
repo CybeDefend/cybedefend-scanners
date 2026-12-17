@@ -150,6 +150,11 @@ rules:
           - metavariable-regex:
               metavariable: $P
               regex: '^(?!("([^"\\]|\\.)*"|`[^`]*`)$)'
+    # test code and its data
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
     metadata:
       cwe:
         - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"

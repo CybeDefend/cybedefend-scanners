@@ -203,3 +203,31 @@ def xf_caller(v: str) -> str:
     # ok: python-mcp-tool-command-injection
     subprocess.run("ping -c 1 " + _xf_allowed(v), shell=True)
     return "done"
+
+
+# --- Tools written as a class: the model fills in the arguments of _run / forward ---
+
+from langchain_core.tools import BaseTool
+
+
+class PingTool(BaseTool):
+    name: str = "ping"
+
+    def _run(self, host: str) -> str:
+        # ruleid: python-mcp-tool-command-injection
+        return subprocess.run("ping -c 1 " + host, shell=True, capture_output=True).stdout.decode()
+
+    async def _arun(self, host: str) -> str:
+        # ruleid: python-mcp-tool-command-injection
+        proc = await asyncio.create_subprocess_shell("ping -c 1 " + host)
+        return str(await proc.wait())
+
+    def _format(self, host: str) -> str:
+        # ok: python-mcp-tool-command-injection
+        return subprocess.run("ping -c 1 " + host, shell=True, capture_output=True).stdout.decode()
+
+
+class PingListTool(BaseTool):
+    def _run(self, host: str) -> str:
+        # ok: python-mcp-tool-command-injection
+        return subprocess.run(["ping", "-c", "1", host], capture_output=True).stdout.decode()

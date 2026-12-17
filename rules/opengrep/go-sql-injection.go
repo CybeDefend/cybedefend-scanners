@@ -1077,3 +1077,172 @@ func p2ListRuns(c *gin.Context) {
 	// ruleid: go-sql-injection
 	engine.Where("owner = '" + opts.Owner + "'").Find(&out)
 }
+
+// Pass 3: a function named ...Cond returns a condition of the query builder.
+func p3AccessCond(col string, userID string) builder.Cond {
+	return builder.Eq{col: userID}
+}
+
+func p3Search(c *gin.Context) {
+	uid := c.Query("uid")
+	// ok: go-sql-injection
+	engine.And(p3AccessCond("issue.repo_id", uid)).Find(&out)
+	// ruleid: go-sql-injection
+	engine.And("issue.repo_id = " + uid).Find(&out)
+}
+
+// Pass 3: the key of a squirrel condition is a column expression.
+func p3RoleFilter(c *gin.Context) {
+	role := c.Query("role")
+	cond := sq.NotEq{fmt.Sprintf("stats ->> '$.%v'", role): nil}
+	q, args, _ := sq.Select("*").From("artist").Where(cond).ToSql()
+	// ruleid: go-sql-injection
+	db.Query(q, args...)
+}
+
+func p3RoleValue(c *gin.Context) {
+	role := c.Query("role")
+	safe := sq.Eq{"role": role}
+	// ok: go-sql-injection
+	q, args, _ := sq.Select("*").From("artist").Where(safe).ToSql()
+	// ok: go-sql-injection
+	db.Query(q, args...)
+}
+
+// Pass 3, engine limits kept as minimal cases.
+type p3Manager struct{ db *sql.DB }
+
+func p3GetManager() *p3Manager { return new(p3Manager) }
+
+func (m *p3Manager) p3Drop(id string) {
+	// A method called on the result of a call (GetManager().Drop(id)) is not
+	// resolved, so the flow stops at the call.
+	// todoruleid: go-sql-injection
+	m.db.Exec("DROP TABLE IF EXISTS failed_" + id)
+}
+
+func p3DropHandler(w http.ResponseWriter, r *http.Request) {
+	p3GetManager().p3Drop(r.FormValue("id"))
+}
+
+type p3QueryBuilder struct {
+	body string
+	sort string
+}
+
+func p3SetSort(qb *p3QueryBuilder, sort string) {
+	qb.sort = " ORDER BY " + sort
+}
+
+func p3SortHandler(w http.ResponseWriter, r *http.Request) {
+	query := p3QueryBuilder{body: "SELECT * FROM files"}
+	p3SetSort(&query, r.FormValue("sort"))
+	// A field written through a pointer by a helper is not tainted in the caller.
+	// todoruleid: go-sql-injection
+	db.Query(query.body + query.sort)
+}
+
+// Pass 3: the join condition of an xorm session.
+func p3Join(c *gin.Context) {
+	owner := c.Query("owner")
+	// ruleid: go-sql-injection
+	engine.Join("INNER", "repository", "repository.owner_id = "+owner).Find(&out)
+	// ok: go-sql-injection
+	engine.Join("INNER", "repository", "repository.owner_id = ?", owner).Find(&out)
+}
+
+// Opengrep 2.2: a form decoder given the form of the request itself.
+func p3FormDecode(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Name string }
+	r.ParseForm()
+	formDecoder.Decode(&in, r.PostForm)
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM users WHERE name = '" + in.Name + "'")
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM users WHERE name = ?", in.Name)
+}
+
+func p3QueryDecode(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Name string }
+	formDecoder.Decode(&in, r.URL.Query())
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM users WHERE name = '" + in.Name + "'")
+	var fixed struct{ Name string }
+	formDecoder.Decode(&fixed, defaultValues)
+	// ok: go-sql-injection
+	db.Query("SELECT * FROM users WHERE name = '" + fixed.Name + "'")
+}
+
+// Pass 3: oapi-codegen handlers.
+type p3API struct{ db *sql.DB }
+
+type p3GetUserRequestObject struct{ Name string }
+type p3GetUserResponseObject interface{}
+
+func (a *p3API) P3GetUser(ctx context.Context, request p3GetUserRequestObject) (p3GetUserResponseObject, error) {
+	// ruleid: go-sql-injection
+	a.db.Query("SELECT * FROM users WHERE name = '" + request.Name + "'")
+	// ok: go-sql-injection
+	a.db.Query("SELECT * FROM users WHERE name = $1", request.Name)
+	return nil, nil
+}
+
+type p3FindPetsParams struct{ Tag *string }
+
+func (a *p3API) P3FindPets(ctx echo.Context, params p3FindPetsParams) error {
+	// ruleid: go-sql-injection
+	a.db.Query("SELECT * FROM pets WHERE tag = '" + *params.Tag + "'")
+	return nil
+}
+
+func (a *p3API) p3Count(ctx context.Context, opts p3FindPetsParams) error {
+	// ok: go-sql-injection
+	a.db.Query("SELECT count(*) FROM pets WHERE tag = '" + *opts.Tag + "'")
+	return nil
+}
+
+// Pass 3: a filter function looked up in a map by name is not followed
+// (a function stored in a table), so the request value it is given is lost.
+var p3Filters = map[string]func(string, string){"role": p3RoleFilter}
+
+func p3RoleFilter(field string, role string) {
+	// todoruleid: go-sql-injection
+	db.Query("SELECT * FROM artist WHERE stats ->> '$." + role + "' IS NOT NULL")
+}
+
+func p3FilterHandler(w http.ResponseWriter, r *http.Request) {
+	p3Filters["role"]("role", r.FormValue("role"))
+}
+
+func p3MapDecode(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Name string }
+	mapstructure.Decode(r.Header, &in)
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM users WHERE name = '" + in.Name + "'")
+}
+
+// Pass 3: Echo v5 passes the context as a pointer.
+func p3EchoV5(c *echo.Context) error {
+	// ruleid: go-sql-injection
+	db.Query("SELECT * FROM users WHERE name = '" + c.QueryParam("name") + "'")
+	return nil
+}
+
+// Pass 3: a function named ...Builder returns a statement of the query builder.
+func p3NumCommentsBuilder(issueID string) *builder.Builder {
+	return builder.Update(builder.Eq{"num_comments": 0}).From("issue").Where(builder.Eq{"id": issueID})
+}
+
+func p3UpdateComments(c *gin.Context) {
+	// ok: go-sql-injection
+	engine.Exec(p3NumCommentsBuilder(c.Query("issue")))
+}
+
+// Pass 3: a date parsed from the request and formatted again.
+func p3Range(c *gin.Context) {
+	from, _ := time.Parse(time.RFC3339, c.Query("from"))
+	// ok: go-sql-injection
+	db.Query(fmt.Sprintf("SELECT * FROM events WHERE ts >= '%s'", from.UTC().Format(time.DateTime)))
+	// ruleid: go-sql-injection
+	db.Query(fmt.Sprintf("SELECT * FROM events WHERE ts >= '%s'", c.Query("from")))
+}

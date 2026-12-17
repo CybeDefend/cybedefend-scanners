@@ -404,3 +404,15 @@ defmodule MyAppWeb.PathErlangFileController do
     send_resp(conn, 204, "")
   end
 end
+
+defmodule MyAppWeb.PathDirsController do
+  use MyAppWeb, :controller
+
+  def remove(conn, %{"dir" => dir}) do
+    # ruleid: elixir-path-traversal
+    File.rmdir(Path.join("/var/app/uploads", dir))
+    # ok: elixir-path-traversal
+    File.rmdir(Path.join("/var/app/uploads", Path.basename(dir)))
+    json(conn, %{})
+  end
+end

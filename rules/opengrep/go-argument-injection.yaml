@@ -196,7 +196,11 @@ rules:
                   - pattern-inside: |
                       func $HFN(..., $C echo.Context, ...) { ... }
                   - pattern-inside: |
+                      func $HFN(..., $C *echo.Context, ...) { ... }
+                  - pattern-inside: |
                       func(..., $C echo.Context, ...) { ... }
+                  - pattern-inside: |
+                      func(..., $C *echo.Context, ...) { ... }
               - pattern-either:
                   - patterns:
                       - pattern: "$C.$F(...)"
@@ -339,8 +343,12 @@ rules:
                   - pattern: $C.Request.Body()
                   - pattern: $C.Request.URI()
           - patterns:
-              - pattern: |
-                  func ($RCV $RCVT) $RPC($RPCCTX context.Context, $REQ *$PB.$REQT) (*$PB2.$RESPT, error) { ... }
+              - pattern-either:
+                  - pattern: |
+                      func ($RCV $RCVT) $RPC($RPCCTX context.Context, $REQ *$PB.$REQT) (*$PB2.$RESPT, error) { ... }
+                  # Pass 3: a receiver with no name (func (*Service) Get(...))
+                  - pattern: |
+                      func ($RCVT) $RPC($RPCCTX context.Context, $REQ *$PB.$REQT) (*$PB2.$RESPT, error) { ... }
               - metavariable-regex:
                   metavariable: $REQT
                   regex: ^\w*(Request|Req)$
@@ -367,12 +375,43 @@ rules:
           # Pass 2 sources: connect-go and streaming RPCs, the form a Git forge
           # binds into the handler, hertz, GoFrame, buffalo, websocket messages.
           - patterns:
-              - pattern-inside: |
-                  func ($RCV $RCVT) $RPC($RPCCTX context.Context, $REQ $CREQT) ($CRESP, error) { ... }
+              - pattern-either:
+                  - pattern-inside: |
+                      func ($RCV $RCVT) $RPC($RPCCTX context.Context, $REQ $CREQT) ($CRESP, error) { ... }
+                  - pattern-inside: |
+                      func ($RCVT) $RPC($RPCCTX context.Context, $REQ $CREQT) ($CRESP, error) { ... }
               - metavariable-regex:
                   metavariable: $CREQT
                   regex: ^\*connect\.Request\[
               - pattern: $REQ.Msg
+          # Pass 3: oapi-codegen handlers: the request object of a strict
+          # server (GetUser(ctx, request GetUserRequestObject)) and the
+          # parameters struct beside the request (FindPets(ctx echo.Context,
+          # params FindPetsParams)).
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      func ($RCV $RCVT) $RPC($RPCCTX context.Context, $OREQ $OREQT) ($ORESP, error) { ... }
+                  - pattern: |
+                      func ($RCVT) $RPC($RPCCTX context.Context, $OREQ $OREQT) ($ORESP, error) { ... }
+              - metavariable-regex:
+                  metavariable: $OREQT
+                  regex: ^\w+RequestObject$
+              - focus-metavariable: $OREQ
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      func ($RCV $RCVT) $OAH($OC echo.Context, ..., $OPARAMS $OPT) error { ... }
+                  - pattern: |
+                      func ($RCV $RCVT) $OAH($OW http.ResponseWriter, $OR *http.Request, ..., $OPARAMS $OPT) { ... }
+                  - pattern: |
+                      func ($RCV $RCVT) $OAH($OC *gin.Context, ..., $OPARAMS $OPT) { ... }
+                  - pattern: |
+                      func ($RCV $RCVT) $OAH($OC *fiber.Ctx, ..., $OPARAMS $OPT) error { ... }
+              - metavariable-regex:
+                  metavariable: $OPT
+                  regex: ^\w+Params$
+              - focus-metavariable: $OPARAMS
           - patterns:
               - pattern: |
                   func ($RCV $RCVT) $RPC($REQ *$PB.$REQT, $STREAM $PB2.$STREAMT) error { ... }
@@ -473,6 +512,34 @@ rules:
               metavariable: $DFN
               regex: ^Unmarshal\w*$
           - focus-metavariable: $DTO
+      # Opengrep 2.2: a decoder given a field of the request itself
+      # (decoder.Decode(&in, r.Form), decoder.Decode(&in, r.URL.Query()),
+      # mapstructure.Decode(r.Header, &in)) no longer passes it on to the
+      # struct it fills: the struct is a source.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $HFN(..., $FR *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func(..., $FR *http.Request, ...) { ... }
+              - pattern-inside: |
+                  func ($FRCV $FRCVT) $HFN(..., $FR *http.Request, ...) { ... }
+          - pattern-either:
+              - pattern: $FDEC.Decode(&$DTO, $FR.Form)
+              - pattern: $FDEC.Decode(&$DTO, $FR.PostForm)
+              - pattern: $FDEC.Decode(&$DTO, $FR.URL.Query())
+              - pattern: $FDEC.Decode(&$DTO, $FR.MultipartForm.Value)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $FPKG.$FDECFN($FR.Form, &$DTO)
+                      - pattern: $FPKG.$FDECFN($FR.PostForm, &$DTO)
+                      - pattern: $FPKG.$FDECFN($FR.Header, &$DTO)
+                      - pattern: $FPKG.$FDECFN($FR.MultipartForm.Value, &$DTO)
+                  - metavariable-regex:
+                      metavariable: $FDECFN
+                      regex: ^(Decode\w*|Unmarshal\w*|WeakDecode\w*)$
+          - focus-metavariable: $DTO
       - by-side-effect: only
         patterns:
           - pattern-either:
@@ -505,7 +572,11 @@ rules:
               - pattern-inside: |
                   func $HFN(..., $C echo.Context, ...) { ... }
               - pattern-inside: |
+                  func $HFN(..., $C *echo.Context, ...) { ... }
+              - pattern-inside: |
                   func(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *echo.Context, ...) { ... }
               - pattern-inside: |
                   func $HFN(..., $C *fiber.Ctx, ...) { ... }
               - pattern-inside: |
@@ -547,7 +618,11 @@ rules:
               - pattern-inside: |
                   func $HFN(..., $C echo.Context, ...) { ... }
               - pattern-inside: |
+                  func $HFN(..., $C *echo.Context, ...) { ... }
+              - pattern-inside: |
                   func(..., $C echo.Context, ...) { ... }
+              - pattern-inside: |
+                  func(..., $C *echo.Context, ...) { ... }
               - pattern-inside: |
                   func $HFN(..., $C *fiber.Ctx, ...) { ... }
               - pattern-inside: |
@@ -768,6 +843,9 @@ rules:
           - pattern-either:
               - pattern: $SVCRES, $SVCERR := $SVCFN(...)
               - pattern: $SVCRES, $SVCERR = $SVCFN(...)
+              # Pass 3: the same call with a third result
+              - pattern: $SVCRES, $SVCEXTRA, $SVCERR := $SVCFN(...)
+              - pattern: $SVCRES, $SVCEXTRA, $SVCERR = $SVCFN(...)
           - metavariable-regex:
               metavariable: $SVCFN
               regex: ^(?i:([\w.]*\.)?\w*(app|srv|server|svc|service|store|storage|repo|repository|manager|provider|backend|cache|uploads?|sessions?|dao|tracker|catalog))\.\w+$
@@ -968,6 +1046,11 @@ rules:
               if <... $PU.Scheme ...> { ... }
               ...
           - focus-metavariable: $ARG
+    # test code and its data
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/testdata/**"
     metadata:
       cwe:
         - "CWE-88: Improper Neutralization of Argument Delimiters in a Command ('Argument Injection')"

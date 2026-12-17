@@ -173,3 +173,22 @@ def xf_caller(v: str) -> str:
     # ok: python-mcp-tool-sql-injection
     cur.execute(_xf_allowed(v))
     return "done"
+
+
+# --- Tools written as a class: the model fills in the arguments of _run / forward ---
+
+from langchain_core.tools import BaseTool
+
+
+class LookupTool(BaseTool):
+    def _run(self, name: str) -> list:
+        conn = sqlite3.connect("app.db")
+        # ruleid: python-mcp-tool-sql-injection
+        return conn.execute("SELECT * FROM users WHERE name = '" + name + "'").fetchall()
+
+
+class LookupBoundTool(BaseTool):
+    def _run(self, name: str) -> list:
+        conn = sqlite3.connect("app.db")
+        # ok: python-mcp-tool-sql-injection
+        return conn.execute("SELECT * FROM users WHERE name = ?", (name,)).fetchall()

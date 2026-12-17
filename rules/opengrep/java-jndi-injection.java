@@ -290,3 +290,25 @@ class JndiInjectionFlowForm {
         this.value = value;
     }
 }
+
+// --- RMI registry and JMX addresses ---
+
+class JndiInjectionRmiAndJmx {
+    @GetMapping("/rmi")
+    public Object rmi(@RequestParam String address) throws Exception {
+        // ruleid: java-jndi-injection
+        return Naming.lookup(address);
+    }
+
+    @GetMapping("/jmx")
+    public Object jmx(@RequestParam String address) throws Exception {
+        // ruleid: java-jndi-injection
+        return JMXConnectorFactory.connect(new JMXServiceURL(address));
+    }
+
+    @GetMapping("/jmx-fixed")
+    public Object jmxFixed(@RequestParam String label) throws Exception {
+        // ok: java-jndi-injection
+        return JMXConnectorFactory.connect(new JMXServiceURL("service:jmx:rmi:///jndi/rmi://localhost:9010/jmxrmi"));
+    }
+}

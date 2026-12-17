@@ -499,3 +499,73 @@ function p2Phone(call, number) {
   // ok: javascript-child-process-exec-concat
   cp.exec("ping -c 1 " + call.request.name);
 }
+
+// Pass 3: an MCP tool whose handler is followed by an options argument.
+server.tool(
+  "p3_inspect_ui",
+  P3DumpSchema.shape,
+  async (args, _extra) => {
+    // ruleid: javascript-child-process-exec-concat
+    await run(`adb -s ${args.device} shell uiautomator dump ${args.outputPath}`);
+    // ok: javascript-child-process-exec-concat
+    await run("adb devices -l");
+    return { content: [] };
+  },
+  { description: "Dump the UI hierarchy" }
+);
+
+// A TypeScript type guard checks the shape of the arguments, not their content.
+server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  if (!isSearchUsernameArgs(request.params.arguments)) {
+    throw new Error("Invalid arguments");
+  }
+  const { username } = request.params.arguments;
+  // ruleid: javascript-child-process-exec-concat
+  await execAsync(`docker run --rm maigret ${username}`);
+  if (!isValidUsername(username)) {
+    throw new Error("Invalid username");
+  }
+  // ok: javascript-child-process-exec-concat
+  await execAsync(`docker run --rm maigret ${username}`);
+});
+
+// A for...of loop that destructures each element: Opengrep does not see the
+// names it declares (they resolve as globals of the file), so the element is
+// not followed. A propagator to those names was tried and leaks the taint to
+// every other use of the same name in the file.
+app.get("/p3entries", (req, res) => {
+  for (const [opt, val] of Object.entries(req.query)) {
+    // todoruleid: javascript-child-process-exec-concat
+    cp.exec("echo " + opt + val);
+  }
+  for (const entry of Object.entries(req.query)) {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("echo " + entry[0]);
+  }
+});
+
+// Pass 3: exec imported under another name.
+import { execSync as runSync } from "node:child_process";
+
+app.get("/p3alias", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  runSync("ls " + req.query.dir);
+  // ok: javascript-child-process-exec-concat
+  runSync("ls /tmp");
+});
+
+// Pass 3: a shell argv built in place for node-pty.
+const pty = require("node-pty");
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    const data = JSON.parse(message);
+    const shellCommand = `cd "${data.projectPath}" && codex`;
+    // ruleid: javascript-child-process-exec-concat
+    const shellArgs = process.platform === "win32" ? ["-Command", shellCommand] : ["-c", shellCommand];
+    pty.spawn(process.env.SHELL || "bash", shellArgs, { cwd: process.cwd() });
+    // ok: javascript-child-process-exec-concat
+    pty.spawn("bash", ["-c", "codex --version"], {});
+    // ok: javascript-child-process-exec-concat
+    pty.spawn("git", ["clone", data.repo], {});
+  });
+});

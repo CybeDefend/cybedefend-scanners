@@ -11,6 +11,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
+import java.util.jar.JarFile
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
@@ -291,4 +292,25 @@ fun writeEntryTopLevel(input: InputStream, dest: File, name: String) {
     val file = File(dest, name)
     // ruleid: kotlin-zip-slip
     file.outputStream().use { input.copyTo(it) }
+}
+
+// --- A path built with Paths.get from the entry name of a jar ---
+class JavadocUnpacker(private val unpackDir: Path) {
+    fun unpack(jarPath: String) =
+        JarFile(jarPath).use { jarFile ->
+            jarFile.entries().asSequence().forEach { file ->
+                val path = Paths.get(unpackDir.toString() + "/" + file.name)
+                // ruleid: kotlin-zip-slip
+                jarFile.getInputStream(file).copyTo(path.outputStream())
+            }
+        }
+
+    fun unpackNamesOnly(jarPath: String) =
+        JarFile(jarPath).use { jarFile ->
+            jarFile.entries().asSequence().forEach { file ->
+                val path = Paths.get(unpackDir.toString(), File(file.name).name)
+                // ok: kotlin-zip-slip
+                jarFile.getInputStream(file).copyTo(path.outputStream())
+            }
+        }
 }

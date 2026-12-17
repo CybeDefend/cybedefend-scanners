@@ -229,3 +229,43 @@ def xf_caller(v: str) -> str:
     # ok: python-mcp-tool-ssrf
     requests.get(_xf_allowed(v), timeout=10)
     return "done"
+
+
+# --- Tools written as a class: the model fills in the arguments of _run / forward ---
+
+from crewai.tools import BaseTool
+from smolagents import Tool
+
+
+class ScrapeTool(BaseTool):
+    name: str = "scrape"
+
+    def _run(self, website_url: str) -> str:
+        # ruleid: python-mcp-tool-ssrf
+        return requests.get(website_url, timeout=15).text
+
+    def describe(self, website_url: str) -> str:
+        # Not the method the framework calls with the model's arguments.
+        # ok: python-mcp-tool-ssrf
+        return requests.get(website_url, timeout=15).text
+
+
+class VisitTool(Tool):
+    name = "visit"
+
+    def forward(self, url: str) -> str:
+        # ruleid: python-mcp-tool-ssrf
+        return requests.get(url, timeout=15).text
+
+
+class FixedTool(BaseTool):
+    def _run(self, topic: str) -> str:
+        # ok: python-mcp-tool-ssrf
+        return requests.get("https://api.example.com/news", params={"q": topic}, timeout=15).text
+
+
+class Loader:
+    def _run(self, url: str) -> str:
+        # Not a tool class.
+        # ok: python-mcp-tool-ssrf
+        return requests.get(url, timeout=15).text

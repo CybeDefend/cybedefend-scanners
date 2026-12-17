@@ -174,3 +174,27 @@ func pathTraversalUnchanged(_ value: String) -> String {
 func pathTraversalConstant(_ value: String) -> String {
     return "fixed"
 }
+
+// A path built by a one-line method of the same type, called through self.
+final class OneLineHelperController {
+    let root = "/var/app/uploads/"
+
+    func under(_ name: String) -> String { root + name }
+
+    func number(_ name: String) -> String { root + String(Int(name) ?? 0) }
+
+    func boot(_ app: Application) {
+        app.get("one-line", ":name") { req async throws -> Response in
+            let name = req.parameters.get("name") ?? ""
+            let path = self.under(name)
+            // ruleid: swift-path-traversal
+            return req.fileio.streamFile(at: path)
+        }
+        app.get("one-line-ok", ":name") { req async throws -> Response in
+            let name = req.parameters.get("name") ?? ""
+            let path = self.number(name)
+            // ok: swift-path-traversal
+            return req.fileio.streamFile(at: path)
+        }
+    }
+}

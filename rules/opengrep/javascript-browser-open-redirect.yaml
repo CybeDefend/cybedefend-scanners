@@ -129,6 +129,35 @@ rules:
               metavariable: $RE
               regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
           - focus-metavariable: $VAL
+      # Pass 3: the same test in a guard that combines several checks and
+      # leaves (if (name.includes(":") || !re.test(name)) throw ...): Opengrep
+      # joins the path that skips the test, so what follows the guard is
+      # taken as checked here.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$RE.test($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$RE.test($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$RE.test($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$RE.test($VAL) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s)\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - by-side-effect: true
         patterns:
           - pattern-either:
@@ -139,6 +168,45 @@ rules:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
           - focus-metavariable: $VAL
+      # Pass 3: the same allowlist in a guard that combines several checks
+      # and leaves (if (!name || !ALLOWED.includes(name)) return ...).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) && $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA || !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s)\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - by-side-effect: true
         patterns:
           - pattern: $CHECK($VAL, ...)
@@ -149,6 +217,37 @@ rules:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
           - focus-metavariable: $VAL
+      # Pass 3: the same validator in a guard that combines several checks
+      # and leaves (if (!name || !isValidName(name)) throw ...). Opengrep joins
+      # the path that skips the check, so what follows the guard is checked.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$CHECK($VAL, ...)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$CHECK($VAL, ...) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$CHECK($VAL, ...)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$CHECK($VAL, ...) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s)\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - by-side-effect: true
         patterns:
           - pattern-either:

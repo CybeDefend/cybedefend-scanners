@@ -342,3 +342,24 @@ function xss_wp_pagination_link()
     // ok: php-tainted-xss
     echo '<a href="' . add_query_arg('paged', 2, admin_url('edit.php')) . '">Next</a>';
 }
+
+// Roundcube: input helper and its HTML-escaping helper.
+function xss_roundcube_host()
+{
+    // ruleid: php-tainted-xss
+    echo '<p>Connecting to ' . rcube_utils::get_input_value('_host', rcube_utils::INPUT_POST) . '</p>';
+    // ok: php-tainted-xss
+    echo '<p>Connecting to ' . rcube::Q($_POST['_host']) . '</p>';
+}
+
+// A group captured with a wildcard is a piece of the subject; a group of
+// digits followed by a wildcard outside it is not.
+function xss_preg_match_groups()
+{
+    preg_match('/([0-9]+\.[0-9.]+).*$/', $_GET['oldver'], $version);
+    // ok: php-tainted-xss
+    echo "<input type='hidden' name='oldver' value='" . $version[1] . "' />";
+    preg_match('#^/page/(.+)$#', $_GET['path'], $page);
+    // todoruleid: php-tainted-xss
+    echo "<h1>" . $page[1] . "</h1>";
+}

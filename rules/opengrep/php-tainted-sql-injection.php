@@ -601,9 +601,191 @@ class SqlOrdersTableController extends \yii\web\Controller
             $field = 'dateOrdered';
             $direction = 'desc';
         }
-        // Two validations in one condition: the engine keeps one of them.
-        // todook: php-tainted-sql-injection
+        // Two validations in one condition.
+        // ok: php-tainted-sql-injection
         $query->orderBy($field . ' ' . $direction);
         return $query->all();
+    }
+}
+
+// Request entry points of other frameworks: Joomla, PrestaShop, TYPO3,
+// Yii 1, Laminas, WordPress shortcodes, Symfony mapped payloads, Livewire.
+class SqlFrameworkInputs
+{
+    public function sqlJoomla($db)
+    {
+        $app = JFactory::getApplication();
+        $title = $app->input->getString('title');
+        // ruleid: php-tainted-sql-injection
+        $db->setQuery("SELECT id FROM #__content WHERE title = '" . $title . "'");
+        $query = $db->getQuery(true)->select('id')->from('#__content');
+        // ruleid: php-tainted-sql-injection
+        $query->where('catid = ' . $app->input->get('catid'));
+        // ok: php-tainted-sql-injection
+        $query->where('alias = ' . $db->quote($app->input->getString('alias')));
+        $id = $app->input->getInt('id');
+        // ok: php-tainted-sql-injection
+        $db->query("SELECT id FROM c WHERE id = $id");
+    }
+
+    public function sqlJoomlaLegacy($db)
+    {
+        $order = JRequest::getVar('order');
+        // ruleid: php-tainted-sql-injection
+        $db->query("SELECT id FROM c ORDER BY $order");
+    }
+
+    public function sqlPrestaShop()
+    {
+        $ref = Tools::getValue('reference');
+        // ruleid: php-tainted-sql-injection
+        Db::getInstance()->executeS("SELECT id_order FROM ps_orders WHERE reference = '" . $ref . "'");
+        // ok: php-tainted-sql-injection
+        Db::getInstance()->executeS("SELECT id_order FROM ps_orders WHERE reference = '" . pSQL(Tools::getValue('reference')) . "'");
+    }
+
+    public function sqlTypo3($connection)
+    {
+        $uid = GeneralUtility::_GP('uid');
+        // ruleid: php-tainted-sql-injection
+        $connection->query("SELECT * FROM pages WHERE uid = " . $uid);
+        // ok: php-tainted-sql-injection
+        $connection->query("SELECT * FROM pages WHERE uid = " . (int) GeneralUtility::_GP('uid'));
+    }
+
+    public function sqlYii1()
+    {
+        $name = Yii::app()->request->getParam('name');
+        // ruleid: php-tainted-sql-injection
+        Yii::app()->db->createCommand("SELECT * FROM user WHERE name = '$name'")->queryAll();
+        // ok: php-tainted-sql-injection
+        Yii::app()->db->createCommand("SELECT * FROM user WHERE name = :name")->queryAll(true, [':name' => $name]);
+    }
+
+    public function sqlLaminas($adapter)
+    {
+        $slug = $this->params('slug');
+        // ruleid: php-tainted-sql-injection
+        $adapter->query("SELECT * FROM post WHERE slug = '" . $slug . "'", Adapter::QUERY_MODE_EXECUTE);
+        // ok: php-tainted-sql-injection
+        $adapter->query("SELECT * FROM post WHERE slug = ?", [$slug]);
+    }
+
+    public function sqlMappedPayload(#[MapRequestPayload] SearchPayload $payload, PDO $pdo, SearchDefaults $defaults)
+    {
+        // ruleid: php-tainted-sql-injection
+        $pdo->query("SELECT * FROM item WHERE label LIKE '%" . $payload->term . "%'");
+        // ok: php-tainted-sql-injection
+        $pdo->query("SELECT * FROM item ORDER BY " . $defaults->column);
+    }
+}
+
+function sql_shortcode_listing($atts)
+{
+    global $wpdb;
+    $atts = shortcode_atts(['category' => '', 'limit' => 10], $atts);
+    // ruleid: php-tainted-sql-injection
+    $rows = $wpdb->get_results("SELECT * FROM {$wpdb->prefix}listing WHERE category = '" . $atts['category'] . "'");
+    // ok: php-tainted-sql-injection
+    $safe = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}listing WHERE category = %s", $atts['category']));
+    return $rows;
+}
+
+// A Yii or CakePHP component is configured by the application, not by the
+// browser: only a Livewire component's properties and actions are input.
+class SqlYiiFormatter extends Component
+{
+    public $table = 'formats';
+
+    public function asLabel($value)
+    {
+        // ok: php-tainted-sql-injection
+        return $this->db->query("SELECT label FROM " . $this->table . " WHERE code = '" . $value . "'");
+    }
+}
+
+use Livewire\Component;
+
+class SqlOrdersTable extends Component
+{
+    public $search = '';
+    public int $perPage = 10;
+    protected $connection;
+
+    public function render()
+    {
+        // ruleid: php-tainted-sql-injection
+        $rows = $this->db->query("SELECT * FROM orders WHERE ref LIKE '%" . $this->search . "%'");
+        // ok: php-tainted-sql-injection
+        $page = $this->db->query("SELECT * FROM orders LIMIT " . $this->perPage);
+        // ok: php-tainted-sql-injection
+        $other = $this->db->query("SELECT * FROM " . $this->connection);
+        return view('orders', compact('rows', 'page', 'other'));
+    }
+
+    public function sortBy($column)
+    {
+        // ruleid: php-tainted-sql-injection
+        return $this->db->query("SELECT * FROM orders ORDER BY " . $column);
+    }
+
+    public function page(int $page)
+    {
+        // ok: php-tainted-sql-injection
+        return $this->db->query("SELECT * FROM orders LIMIT 10 OFFSET " . $page);
+    }
+}
+
+// ADOdb: Execute() and GetOne() on the connection; a statement's execute()
+// receives the bound values.
+function sql_adodb_lookup($db, $pdo)
+{
+    $table = $_GET['table'];
+    // ruleid: php-tainted-sql-injection
+    $rs = $db->Execute("PRAGMA table_info('$table')");
+    // ruleid: php-tainted-sql-injection
+    $one = $db->GetOne("SELECT COUNT(*) FROM " . $table);
+    // ok: php-tainted-sql-injection
+    $rs = $db->Execute("PRAGMA table_info(?)", [$table]);
+    $stmt = $pdo->prepare("SELECT * FROM t WHERE name = ?");
+    // ok: php-tainted-sql-injection
+    $stmt->execute([$_GET['name']]);
+}
+
+// A value pushed onto an array is an element of the array.
+function sql_array_push($pdo)
+{
+    $conditions = ['deleted = 0'];
+    array_push($conditions, "name = '" . $_GET['name'] . "'");
+    // ruleid: php-tainted-sql-injection
+    $pdo->query("SELECT * FROM t WHERE " . implode(' AND ', $conditions));
+    $fixed = ['deleted = 0'];
+    array_push($fixed, 'active = 1');
+    // ok: php-tainted-sql-injection
+    $pdo->query("SELECT * FROM t WHERE " . implode(' AND ', $fixed));
+}
+
+// Symfony: an argument mapped from the query string.
+class SqlMappedQueryParameters
+{
+    public function search(#[MapQueryParameter] string $term, #[MapQueryParameter] int $page, \PDO $pdo)
+    {
+        // ruleid: php-tainted-sql-injection
+        $pdo->query("SELECT * FROM item WHERE label = '" . $term . "'");
+        // ok: php-tainted-sql-injection
+        $pdo->query("SELECT * FROM item LIMIT 20 OFFSET " . $page);
+    }
+}
+
+// A static method named query() on an application class is not a connection.
+class SqlUserLookup
+{
+    public function login(\PDO $pdo)
+    {
+        $username = $_POST['user'];
+        // ok: php-tainted-sql-injection
+        $user = rcube_user::query($username, 'localhost');
+        // ruleid: php-tainted-sql-injection
+        $rows = $pdo->query("SELECT * FROM users WHERE name = '" . $username . "'");
     }
 }

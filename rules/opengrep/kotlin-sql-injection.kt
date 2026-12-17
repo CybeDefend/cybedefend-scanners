@@ -531,7 +531,7 @@ class SqlInjectionFlowController(private val sqlInjectionService: SqlInjectionFl
     @GetMapping("/flow/expression-body")
     fun viaExpressionBody(@RequestParam input: String) {
         val wrapped = wrap(input)
-        // todoruleid: kotlin-sql-injection
+        // ruleid: kotlin-sql-injection
         jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + wrapped + "'")
     }
 

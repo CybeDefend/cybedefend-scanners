@@ -30,6 +30,19 @@ rules:
           - pattern-not: params.slice(...).permit!
           - pattern-not: params.slice(...).to_unsafe_h
     pattern-sanitizers:
+      # A request parameter the action overwrote with a checked value
+      # (params[:sort] = sanitize_sort(params[:sort])) holds that value from
+      # then on; an overwrite built on the raw value (params[:q] =
+      # params[:q].strip) does not count.
+      - patterns:
+          - pattern-inside: |
+              params[$PRWKEY] = $PRWVALUE
+              ...
+          - pattern-not-inside: params[$PRWKEY] = $PRWVALUE
+          - metavariable-regex:
+              metavariable: $PRWVALUE
+              regex: ^(?!params\b)
+          - pattern: params[$PRWKEY]
       # A hash written key by key assigns only the attributes it names, also when
       # another method builds it and one of its values is a permit! sub-hash.
       - pattern: "{..., $NAME => $ATTR, ...}"

@@ -715,3 +715,117 @@ class PathTraversalNameTests {
         Files.readAllBytes(Path.of(plugin.getLoadLocation()));
     }
 }
+
+// --- Other ways to name a file ---
+
+class PathTraversalMoreSinks {
+    @GetMapping("/fs")
+    public byte[] defaultFileSystem(@RequestParam String name) throws IOException {
+        // ruleid: java-path-traversal
+        return Files.readAllBytes(FileSystems.getDefault().getPath("/srv/data", name));
+    }
+
+    @GetMapping("/commons")
+    public String commonsIo(@RequestParam String name) throws IOException {
+        // ruleid: java-path-traversal
+        return FileUtils.readFileToString(FileUtils.getFile("/srv/data", name), "UTF-8");
+    }
+
+    @GetMapping("/zip")
+    public int archive(@RequestParam String name) throws IOException {
+        // ruleid: java-path-traversal
+        try (ZipFile zip = new ZipFile("/srv/archives/" + name)) {
+            return zip.size();
+        }
+    }
+
+    @GetMapping("/report")
+    public void report(@RequestParam String name, HttpServletResponse response) throws IOException {
+        // ok: java-path-traversal
+        PrintWriter out = new PrintWriter(response.getOutputStream());
+        out.println(name);
+    }
+
+    @GetMapping("/fs-fixed")
+    public byte[] defaultFileSystemFixed(@RequestParam String name) throws IOException {
+        // ok: java-path-traversal
+        return Files.readAllBytes(FileSystems.getDefault().getPath("/srv/data", "index.json"));
+    }
+}
+
+// --- A Thrift service implemented through a derived interface ---
+
+class PathTraversalDerivedThriftService implements ClientRpcServiceWithHandler {
+    @Override
+    public TStatus handshake(TSyncIdentityInfo info) throws TException {
+        // ruleid: java-path-traversal
+        new File("/srv/sync/" + info.getPipeName()).mkdirs();
+        return new TStatus(200);
+    }
+
+    public TStatus local(String pipeName) throws TException {
+        // ok: java-path-traversal
+        new File("/srv/sync/" + pipeName).mkdirs();
+        return new TStatus(200);
+    }
+}
+
+// --- A path accessor checked by a helper before it is used ---
+
+class PathCheckedAccessor {
+    public byte[] download(@RequestBody DownloadRequest request) throws IOException {
+        checkFileName(request.getFileName());
+        // ok: java-path-traversal
+        return Files.readAllBytes(Paths.get("/srv/files", request.getFileName()));
+    }
+
+    public byte[] downloadOther(@RequestBody DownloadRequest request) throws IOException {
+        checkFileName(request.getFileName());
+        // ruleid: java-path-traversal
+        return Files.readAllBytes(Paths.get("/srv/files", request.getDirectory()));
+    }
+
+    public byte[] downloadNullCheck(@RequestBody DownloadRequest request) throws IOException {
+        checkNotNull(request.getFileName());
+        // ruleid: java-path-traversal
+        return Files.readAllBytes(Paths.get("/srv/files", request.getFileName()));
+    }
+}
+
+// --- Solon: a @Mapping handler and the request Context ---
+
+@Controller
+class SolonFileController {
+    @Mapping("/files/read")
+    public String read(String name) throws IOException {
+        // ruleid: java-path-traversal
+        return new String(Files.readAllBytes(Paths.get("/srv/files/" + name)));
+    }
+
+    @Mapping("/files/ctx")
+    public String readCtx(Context ctx) throws IOException {
+        String name = ctx.param("name");
+        // ruleid: java-path-traversal
+        return new String(Files.readAllBytes(Paths.get("/srv/files/" + name)));
+    }
+
+    @Mapping("/files/fixed")
+    public String readFixed(Context ctx) throws IOException {
+        String lang = ctx.param("lang");
+        // ok: java-path-traversal
+        return new String(Files.readAllBytes(Paths.get("/srv/files/readme.txt")));
+    }
+}
+
+class PathExtensionOnly {
+    public File tempCopy(@RequestParam MultipartFile upload) throws IOException {
+        String ext = FilenameUtils.getExtension(upload.getOriginalFilename());
+        // ok: java-path-traversal
+        return new File("/tmp/" + UUID.randomUUID() + "." + ext);
+    }
+
+    public File tempCopyRaw(@RequestParam MultipartFile upload) throws IOException {
+        // ruleid: java-path-traversal
+        return new File("/tmp/" + upload.getOriginalFilename());
+    }
+}

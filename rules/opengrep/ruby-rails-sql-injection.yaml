@@ -148,6 +148,26 @@ rules:
                 ...
               end
           - focus-metavariable: $CABLEDATA
+      # GraphQL-Ruby: the keyword arguments of a mutation, a resolver or a field
+      # method are the arguments the client wrote in its query.
+      - patterns:
+          - pattern-inside: |
+              class $GQL < $GQLPARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $GQLPARENT
+              regex: ^(::)?(\w+::)*(\w*Mutation|\w*Resolver|\w*Subscription|BaseObject|GraphQL::Schema::Object)$
+          - pattern-either:
+              - pattern: |
+                  def $GQLFIELD(..., $GQLARG:, ...)
+                    ...
+                  end
+              - pattern: |
+                  def $GQLFIELD(..., $GQLARG: $GQLDEFAULT, ...)
+                    ...
+                  end
+          - focus-metavariable: $GQLARG
       - pattern: cookies[...]
       - patterns:
           - pattern: request.$ATTR
@@ -184,6 +204,19 @@ rules:
               metavariable: $ATTR
               regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
     pattern-sanitizers:
+      # A request parameter the action overwrote with a checked value
+      # (params[:sort] = sanitize_sort(params[:sort])) holds that value from
+      # then on; an overwrite built on the raw value (params[:q] =
+      # params[:q].strip) does not count.
+      - patterns:
+          - pattern-inside: |
+              params[$PRWKEY] = $PRWVALUE
+              ...
+          - pattern-not-inside: params[$PRWKEY] = $PRWVALUE
+          - metavariable-regex:
+              metavariable: $PRWVALUE
+              regex: ^(?!params\b)
+          - pattern: params[$PRWKEY]
       # Conversions, allowlist lookups, booleans and sizes carry no request text.
       # exact: the value these return is clean, but a sink they are called on
       # (User.where("name = '#{name}'").count) still receives its argument. Two
@@ -380,8 +413,12 @@ rules:
           - pattern-either:
               - pattern: $CHECKER.$VALIDATE($X, ...)
               # The controller's own validator, which raises or renders on a bad
-              # value: ensure_enabled_provider!(provider).
-              - pattern: $VALIDATE($X, ...)
+              # value: ensure_enabled_provider!(provider). A validator whose
+              # result is kept (errors = validate_all(settings)) reports instead
+              # of stopping, and the value goes on into it.
+              - patterns:
+                  - pattern: $VALIDATE($X, ...)
+                  - pattern-not-inside: $VALRESULT = $VALIDATE(...)
           - metavariable-regex:
               metavariable: $VALIDATE
               regex: ^(validate|verify|ensure|check|assert)\w*[!?]?$
@@ -445,8 +482,24 @@ rules:
           - pattern-not: "$M.find(..., joins: $V, ...)"
           - pattern-not: "$M.find(..., from: $V, ...)"
       # A Hash literal is bound by ActiveRecord (where(col: value)), never spliced as SQL.
+      # (Kept although a value read back from it, "#{opts[:name]}", is then
+      # missed: without it, every where(conditions) built from a Hash a method
+      # returns is reported.)
       - pattern: "{...}"
       - pattern: $DB.sql_fragment(...)
+      # SQL that ActiveRecord generated from a relation (relation.to_sql) is
+      # quoted by Rails: a request value in it is reported where the relation
+      # took it as SQL text (where("..."), order(...)), not again here.
+      - pattern: $REL.to_sql
+      # A digest in hexadecimal, or a binary string unpacked into numbers, holds
+      # no request text.
+      - pattern: Digest::$DIGALG.hexdigest(...)
+      - pattern: OpenSSL::Digest::$DIGALG.hexdigest(...)
+      - patterns:
+          - pattern: $PACKED.unpack1($FMT)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^["'][cCsSlLqQjJnNvV][<>!_]?["']$
       # Arel predicates bind their values (User.arel_table[:age].gt(value)).
       - pattern: $M.arel_table[$COL].$PRED(...)
       - pattern: arel_table[$COL].$PRED(...)
@@ -481,12 +534,14 @@ rules:
               regex: ^(where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by_sql|count_by_sql|update_all|delete_all|destroy_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum)$
           - metavariable-regex:
               metavariable: $SQL
-              regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:|\*|"[^"]*":|'[^']*':|[^"']*=>)
+              # (a Hash whose key is a string, even interpolated, is hash conditions:
+              # where("#{table}.id" => ids) binds ids)
+              regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:|\*|"[^"]*":|'[^']*':|[^"']*=>|"[^"]*"\s*=>|'[^']*'\s*=>)
           # The result of a Hash method is hash conditions (where(filter.merge(...))):
           # Rails binds the values and quotes the keys.
           - metavariable-regex:
               metavariable: $SQL
-              regex: ^(?!(?!["'%])[\s\S]*\.(merge|deep_merge|reverse_merge|to_h|to_hash|symbolize_keys|stringify_keys|with_indifferent_access|transform_values|transform_keys)(\([\s\S]*\))?\s*$)
+              regex: ^(?!(?!["'%])[\s\S]*\.(merge|deep_merge|reverse_merge|to_h|to_hash|to_unsafe_h|symbolize_keys|stringify_keys|with_indifferent_access|transform_values|transform_keys|permit|permit!|slice|except)(\([\s\S]*\))?\s*$)
           # ActiveRecord's lock takes one argument: a lock(scope, name, user) call
           # is another class's own method.
           - pattern-not: $R.lock($FIRST, $SECOND, ...)
@@ -494,6 +549,16 @@ rules:
           # Rails binds the values, quotes the keys and checks order directions.
           - pattern-not-inside: |
               $SQL = {...}
+              ...
+          # ... and so is a variable that holds permitted parameters: a hash.
+          - pattern-not-inside: |
+              $SQL = $P.permit(...)
+              ...
+          - pattern-not-inside: |
+              $SQL = $P.permit(...).$HASHCALL(...)
+              ...
+          - pattern-not-inside: |
+              $SQL = $P.$HASHCALL(...).permit(...)
               ...
           # A value written as a plain literal holds no request data: leaving
           # these calls out keeps the analysis to the calls that can matter.
@@ -578,7 +643,7 @@ rules:
               - pattern: $R.calculate($OP, $SQL, ...)
           - metavariable-regex:
               metavariable: $SQL
-              regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:)
+              regex: ^(?!\[\s*("[^"#]*"|'[^']*')|\{|:|"[^"]*"\s*=>|'[^']*'\s*=>)
           # A value written as a plain literal holds no request data: leaving
           # these calls out keeps the analysis to the calls that can matter.
           - metavariable-regex:

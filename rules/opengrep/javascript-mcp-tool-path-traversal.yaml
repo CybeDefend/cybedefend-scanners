@@ -25,10 +25,10 @@ rules:
               # MCP TypeScript SDK: McpServer.tool / registerTool callbacks and
               # (a block-bodied arrow function matches the function forms)
               # the low-level CallToolRequestSchema handler (request.params.arguments).
-              - pattern: $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY)
-              - pattern: $SERVER.tool($NAME, ..., ($ARGS, ...) => $BODY)
-              - pattern: $SERVER.tool($NAME, ..., async function ($ARGS, ...) { ... })
-              - pattern: $SERVER.tool($NAME, ..., function ($ARGS, ...) { ... })
+              - pattern: $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY, ...)
+              - pattern: $SERVER.tool($NAME, ..., ($ARGS, ...) => $BODY, ...)
+              - pattern: $SERVER.tool($NAME, ..., async function ($ARGS, ...) { ... }, ...)
+              - pattern: $SERVER.tool($NAME, ..., function ($ARGS, ...) { ... }, ...)
               - pattern: $SERVER.registerTool($NAME, $SPEC, async ($ARGS, ...) => $BODY)
               - pattern: $SERVER.registerTool($NAME, $SPEC, ($ARGS, ...) => $BODY)
               - pattern: $SERVER.registerTool($NAME, $SPEC, async function ($ARGS, ...) { ... })
@@ -81,6 +81,42 @@ rules:
               - pattern: $LIST.indexOf($VAL)
               - pattern: $RE.test($VAL)
           - focus-metavariable: $VAL
+      # Pass 3: the same allowlist in a guard that combines several checks
+      # and leaves (if (!name || !ALLOWED.includes(name)) return ...).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) && $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA || !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s)\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - pattern: path.basename(...)
       - pattern: $PATH.basename(...)
       - by-side-effect: true

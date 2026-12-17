@@ -365,6 +365,70 @@ rules:
                         - pattern-inside: $EBO.$EBM(..., $EBP, ...)
         from: $FROM
         to: $EBF
+      # The same helper called through this, its value assigned:
+      #   val path = this.full(name)
+      - patterns:
+          - pattern-either:
+              - pattern: $EBTO = this.$EBF(..., $FROM, ...)
+              - pattern: val $EBTO = this.$EBF(..., $FROM, ...)
+              - pattern: var $EBTO = this.$EBF(..., $FROM, ...)
+          - pattern-either:
+              - pattern-inside: |
+                  class $EBC(...) {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC(...) {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  object $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  object $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $EBF
+              regex: (?i)^(?!.*(sanitiz|sanitis|escap|encod|valid|clean|safe|check|verify|allow|permit|quote|hash|digest|normaliz|canonical|is[A-Z]|has[A-Z]|count|size|exists|parse|to(Int|Long|Uuid|Boolean|Double)))
+          - metavariable-regex:
+              metavariable: $EBB
+              regex: (?is)^(?!.*(\.to(Int|Long|Short|Double|Float|Boolean|BigDecimal|UUID)(OrNull)?\(|UUID\.fromString|\.name\b|\.fileName\b|Regex|matches\(|escape|encode|sanitiz|\.length\b|\.size\b|\.count\(|\.contains\(|\.startsWith\(|==|!=))
+          - metavariable-pattern:
+              metavariable: $EBB
+              patterns:
+                # Only handed to another helper of the file: the engine follows
+                # that call itself and knows what it returns.
+                - pattern-either:
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-not-inside: $EBG(..., $EBP, ...)
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-inside: $EBO.$EBM(..., $EBP, ...)
+        from: $FROM
+        to: $EBTO
     pattern-sanitizers:
       - pattern: $X.toInt()
       - pattern: $X.toLong()

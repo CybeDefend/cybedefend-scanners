@@ -54,3 +54,32 @@ func htmlPage(w http.ResponseWriter, r *http.Request) {
 	// ruleid: go-text-template-http-response
 	page.Execute(w, r.FormValue("q"))
 }
+
+// Pass 3: the template text is an HTML page, executed into a buffer that
+// another layer writes to the response.
+func p3AutoPost(action string) (string, error) {
+	tmpl, err := template.New("").Parse(`
+		<script>
+		var form = document.createElement('form');
+		form.action = "{{.ActionURL}}"
+		form.submit();
+		</script>`)
+	if err != nil {
+		return "", err
+	}
+	var b bytes.Buffer
+	// ruleid: go-text-template-http-response
+	err = tmpl.Execute(&b, map[string]string{"ActionURL": action})
+	return b.String(), err
+}
+
+func p3ConfigFile(name string) (string, error) {
+	tmpl, err := template.New("").Parse("server_name {{.Name}};\n")
+	if err != nil {
+		return "", err
+	}
+	var b bytes.Buffer
+	// ok: go-text-template-http-response
+	err = tmpl.Execute(&b, map[string]string{"Name": name})
+	return b.String(), err
+}

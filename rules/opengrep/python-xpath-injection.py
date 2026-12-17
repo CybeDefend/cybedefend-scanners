@@ -218,3 +218,83 @@ def xpath_string_buffer_fixed():
     buf.write("']")
     # ok: python-xpath-injection
     return str(root.xpath(buf.getvalue()))
+
+
+# --- ElementTree and lxml find family, XPathEvaluator ---
+
+import re
+from bs4 import BeautifulSoup
+
+
+@app.route("/et-find")
+def et_find():
+    name = request.args["name"]
+    root = ET.parse("users.xml").getroot()
+    # ruleid: python-xpath-injection
+    user = root.find(".//user[@name='" + name + "']")
+    # ruleid: python-xpath-injection
+    emails = root.findall(f".//user[@name='{name}']/email")
+    # ok: python-xpath-injection
+    everyone = root.findall(".//user")
+    return str(user) + str(emails) + str(everyone)
+
+
+@app.route("/lxml-evaluator")
+def lxml_evaluator():
+    name = request.args["name"]
+    doc = LET.fromstring(open("users.xml", "rb").read())
+    evaluate = LET.XPathEvaluator(doc)
+    # ruleid: python-xpath-injection
+    hits = evaluate("//user[@name='" + name + "']")
+    # ok: python-xpath-injection
+    bound = evaluate("//user[@name=$name]", name=name)
+    # ruleid: python-xpath-injection
+    first = doc.findtext("user[@name='" + name + "']/email")
+    return str(hits) + str(bound) + str(first)
+
+
+@app.route("/not-xml")
+def not_xml():
+    word = request.args["word"]
+    soup = BeautifulSoup(open("page.html").read(), "html.parser")
+    # ok: python-xpath-injection
+    tags = soup.findall(word)
+    # ok: python-xpath-injection
+    numbers = re.findall(r"\d+", word)
+    return str(tags) + str(numbers)
+
+
+# --- Agent tools: the model fills in the text a browser agent looks for ---
+
+from selenium.webdriver.common.by import By
+from smolagents import tool
+
+
+@tool
+def search_item_ctrl_f(text: str, nth_result: int = 1) -> str:
+    # ruleid: python-xpath-injection
+    elements = driver.find_elements(By.XPATH, f"//*[contains(text(), '{text}')]")
+    return str(len(elements))
+
+
+def _escape_xpath_string(s: str) -> str:
+    if "'" not in s:
+        return f"'{s}'"
+    if '"' not in s:
+        return f'"{s}"'
+    return "concat(" + ", \"'\", ".join(f"'{p}'" for p in s.split("'")) + ")"
+
+
+@tool
+def search_item_escaped(text: str) -> str:
+    escaped = _escape_xpath_string(text)
+    # ok: python-xpath-injection
+    elements = driver.find_elements(By.XPATH, f"//*[contains(text(), {escaped})]")
+    return str(len(elements)) + text
+
+
+def search_helper(text: str) -> str:
+    # Not a tool: nothing says the model fills in the argument.
+    # ok: python-xpath-injection
+    elements = driver.find_elements(By.XPATH, f"//*[contains(text(), '{text}')]")
+    return str(len(elements))
