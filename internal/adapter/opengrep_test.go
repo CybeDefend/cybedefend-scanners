@@ -138,3 +138,23 @@ func TestOpengrepAsksForNoSupplementWithoutACrossFileTimeout(t *testing.T) {
 		t.Fatal("a per-file timeout asked for a supplement")
 	}
 }
+
+func TestOpengrepFallsBackToOneFileAtATimeAtItsDeadline(t *testing.T) {
+	share, alt, reason := Opengrep{RulesDir: "/rules"}.DeadlineFallback()
+	if share <= 0 || share >= 1 || alt == nil || reason == "" {
+		t.Fatalf("DeadlineFallback = %v, %v, %q", share, alt, reason)
+	}
+	argv, _ := alt.Command("/src", "/tmp/o.sarif", nil)
+	for _, a := range argv {
+		if a == "--enable-interfile" || a == "--interfile-timeout" {
+			t.Fatalf("the fallback still runs across files: %q", argv)
+		}
+	}
+	if !strings.Contains(strings.Join(argv, " "), "--config /rules") {
+		t.Fatalf("the fallback lost the rules: %q", argv)
+	}
+	// The run one file at a time has no deadline of its own.
+	if s, a, _ := alt.(DeadlineFallbackAdapter).DeadlineFallback(); s != 0 || a != nil {
+		t.Fatalf("the fallback has a fallback: %v, %v", s, a)
+	}
+}

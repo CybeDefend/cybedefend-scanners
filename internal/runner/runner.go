@@ -81,9 +81,39 @@ type Result struct {
 // the timeout, and its outcome is the Run's. When the run succeeds and the
 // adapter asks for a supplement (adapter.SupplementAdapter), that second run
 // adds its results to the first: see supplement.
+//
+// An adapter whose run may never end (adapter.DeadlineFallbackAdapter) gets
+// only its share of the timeout for the first run; when that runs out, the
+// adapter it names runs once with what is left, and its outcome is the Run's.
 func Run(ctx context.Context, a adapter.Adapter, src, out string, timeout time.Duration, env map[string]string) (*Result, error) {
 	start := time.Now()
-	res, err := runOnce(ctx, a, src, out, timeout, env)
+	first := timeout
+	var late adapter.Adapter
+	var lateReason string
+	if d, ok := a.(adapter.DeadlineFallbackAdapter); ok {
+		var share float64
+		share, late, lateReason = d.DeadlineFallback()
+		if share > 0 && share < 1 && late != nil {
+			first = time.Duration(float64(timeout) * share)
+		} else {
+			late = nil
+		}
+	}
+	res, err := runOnce(ctx, a, src, out, first, env)
+	if late != nil && errors.Is(err, errTimedOut) && ctx.Err() == nil {
+		left := timeout - time.Since(start)
+		if left <= 0 {
+			return res, err
+		}
+		more, merr := runOnce(ctx, late, src, out, left, env)
+		if more != nil {
+			more.FallbackReason = lateReason
+			if res != nil {
+				more.Duration += res.Duration
+			}
+		}
+		return more, merr
+	}
 	if err == nil {
 		supplement(ctx, a, res, src, out, timeout-time.Since(start), env)
 		return res, nil
@@ -312,10 +342,13 @@ func convertSBOM(runCtx context.Context, conv adapter.Conversion, env map[string
 	return data, nil
 }
 
+// errTimedOut marks the error of a run that used up its own timeout.
+var errTimedOut = errors.New("timed out")
+
 // interrupted reports the run's timeout, or a stop of the caller's context.
 func interrupted(ctx, runCtx context.Context, a adapter.Adapter, timeout time.Duration) error {
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("%s timed out after %s", a.Name(), timeout)
+		return fmt.Errorf("%s %w after %s", a.Name(), errTimedOut, timeout)
 	}
 	if ctx.Err() != nil {
 		return fmt.Errorf("%s was stopped: %w", a.Name(), ctx.Err())

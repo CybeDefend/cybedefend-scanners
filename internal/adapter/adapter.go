@@ -71,6 +71,19 @@ type FallbackAdapter interface {
 	Fallback(exitCode int, output []byte) (alt Adapter, reason string, ok bool)
 }
 
+// DeadlineFallbackAdapter is an adapter whose run may never end on some
+// sources, whatever bound the tool itself was given (Opengrep: the cross-file
+// analysis of one file can run on after its own timeout). Its first run gets
+// a share of the timeout; when that runs out, the runner runs the adapter it
+// names once, with what is left, and that run's outcome is the Run's.
+type DeadlineFallbackAdapter interface {
+	Adapter
+	// DeadlineFallback returns the share of the timeout the first run gets,
+	// strictly between 0 and 1, the adapter to run when it runs out, and a
+	// fixed sentence saying why (it is logged: it names no rule or path).
+	DeadlineFallback() (share float64, alt Adapter, reason string)
+}
+
 // SupplementAdapter is an adapter whose run can succeed and still be
 // incomplete in a way a second run repairs (Opengrep: a rule whose cross-file
 // analysis ran out of time reports nothing, not even what it finds within one

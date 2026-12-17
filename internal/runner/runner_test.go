@@ -567,3 +567,57 @@ func TestRunCreatesTheDirectoryOfTheSBOM(t *testing.T) {
 		t.Fatalf("SBOM %q, SBOMErr %v, err %v", res.SBOM, res.SBOMErr, err)
 	}
 }
+
+// deadlinedAdapter gives its first run a share of the timeout and names
+// another fake run for when it runs out.
+type deadlinedAdapter struct {
+	fakeAdapter
+	share float64
+	alt   *fakeAdapter
+}
+
+func (d *deadlinedAdapter) DeadlineFallback() (float64, adapter.Adapter, string) {
+	return d.share, d.alt, "the first run used up its share, ran again"
+}
+
+func TestRunFallsBackWhenTheFirstRunUsesUpItsShare(t *testing.T) {
+	a := &deadlinedAdapter{
+		fakeAdapter: fakeAdapter{flags: []string{"--sleep", "5s"}, sarif: minimalSARIF(t)},
+		share:       0.25,
+		alt:         &fakeAdapter{sarif: minimalSARIF(t)},
+	}
+	start := time.Now()
+	res, err := Run(context.Background(), a, t.TempDir(), outPath(t), 2*time.Second, nil)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("Run returned after %s", d)
+	}
+	if res.FallbackReason != "the first run used up its share, ran again" || !strings.Contains(string(res.SARIF), `"version"`) {
+		t.Fatalf("result %+v, want the second run's SARIF and its reason", res)
+	}
+}
+
+func TestRunKeepsAFirstRunThatEndsWithinItsShare(t *testing.T) {
+	a := &deadlinedAdapter{
+		fakeAdapter: fakeAdapter{sarif: minimalSARIF(t)},
+		share:       0.5,
+		alt:         &fakeAdapter{flags: []string{"--code", "2", "--no-write"}, sarif: minimalSARIF(t)},
+	}
+	res, err := Run(context.Background(), a, t.TempDir(), outPath(t), 10*time.Second, nil)
+	if err != nil || res.FallbackReason != "" {
+		t.Fatalf("result %+v, err %v: the first run should stand", res, err)
+	}
+}
+
+func TestRunDoesNotFallBackFromADeadlineOnAnotherFailure(t *testing.T) {
+	a := &deadlinedAdapter{
+		fakeAdapter: fakeAdapter{flags: []string{"--code", "2", "--no-write"}, sarif: minimalSARIF(t)},
+		share:       0.5,
+		alt:         &fakeAdapter{sarif: minimalSARIF(t)},
+	}
+	if _, err := Run(context.Background(), a, t.TempDir(), outPath(t), 10*time.Second, nil); err == nil {
+		t.Fatal("no error: the run fell back on a failure that is not its deadline")
+	}
+}

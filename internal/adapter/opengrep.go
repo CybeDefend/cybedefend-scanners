@@ -33,6 +33,17 @@ const OpengrepInterfileTimeout = "300"
 // opengrepSupplementReason is logged when the supplement runs.
 const opengrepSupplementReason = "the cross-file analysis of some rules ran out of time, ran them again one file at a time"
 
+// OpengrepInterfileShare is the share of the scan's timeout the run with
+// --enable-interfile gets. On some files that analysis runs on after
+// --interfile-timeout, until the process is killed (dropbear's libtomcrypt
+// anubis.c, with any cross-file taint rule): the rest of the timeout then
+// goes to the rules run one file at a time (see DeadlineFallback).
+const OpengrepInterfileShare = 2.0 / 3
+
+// opengrepDeadlineReason is logged when the run one file at a time replaces
+// a cross-file run that used up its share of the timeout.
+const opengrepDeadlineReason = "the cross-file analysis did not finish in its share of the timeout, ran the rules again one file at a time"
+
 func init() { Register(Opengrep{}) }
 
 // Name implements Adapter.
@@ -91,6 +102,18 @@ func (o Opengrep) Supplement(l *sarif.Log) (Adapter, func(*sarif.Result) bool, s
 		return timedOut[id]
 	}
 	return alt, keep, opengrepSupplementReason, true
+}
+
+// DeadlineFallback implements DeadlineFallbackAdapter: the cross-file run
+// gets OpengrepInterfileShare of the timeout, and the run one file at a time,
+// which Opengrep bounds per file, the rest. That run has no fallback itself.
+func (o Opengrep) DeadlineFallback() (float64, Adapter, string) {
+	if o.perFile {
+		return 0, nil, ""
+	}
+	alt := o
+	alt.perFile = true
+	return OpengrepInterfileShare, alt, opengrepDeadlineReason
 }
 
 // opengrepInterfileTimeouts returns the ids of the rules whose cross-file
