@@ -14,14 +14,14 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/cybedefend-scanner ./cmd/cybedefend-scanner
 
 # The Opengrep release binary, checked against the sha256 GitHub publishes
-# for each asset of https://github.com/opengrep/opengrep/releases/tag/v2.1.0
+# for each asset of https://github.com/opengrep/opengrep/releases/tag/v2.2.0
 FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS opengrep
 # Runs on the build machine; downloads the target platform's binary.
 ARG TARGETOS TARGETARCH
 ENV GOOS=${TARGETOS} GOARCH=${TARGETARCH}
-ARG OPENGREP_VERSION=v2.1.0
-ARG OPENGREP_SHA256_AMD64=d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974
-ARG OPENGREP_SHA256_ARM64=3abfc87d66f208efd143a1b408d489af934cea7d9968ab1f37dca001f9886092
+ARG OPENGREP_VERSION=v2.2.0
+ARG OPENGREP_SHA256_AMD64=c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74
+ARG OPENGREP_SHA256_ARM64=135a399a546e555f386dec49fd66ccd4a569245d0e304b0109974c98d97470ca
 RUN set -eu; \
     case "${TARGETARCH:-amd64}" in \
       amd64) asset=opengrep_linux_x86; sum="${OPENGREP_SHA256_AMD64}" ;; \

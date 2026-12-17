@@ -15,7 +15,7 @@ other rules report an API or a setting that is unsafe whatever the input. A
 `security-severity` of 7 or more blocks under the default policy, so those
 rules favour precision: each was run on real open-source applications and its
 false positives became `ok:` cases in its test file. The taint rules set
-`options.taint_interfile` and the scanner runs Opengrep 2.1 with
+`options.taint_interfile` and the scanner runs Opengrep 2.2 with
 `--enable-interfile`: a value is followed into the functions it is passed to
 and back from the ones that return it, in the same file or in another one.
 

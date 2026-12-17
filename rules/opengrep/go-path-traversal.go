@@ -740,11 +740,19 @@ func p2FillTemplate(tpl, name string) string {
 }
 
 func p2Template(c *gin.Context) {
+	// Opengrep 2.2 no longer passes on a request value the callback returns
+	// as it reads it; the same value read first into a variable is followed.
 	target := p2KeyPattern.ReplaceAllStringFunc("assets/{filename}", func(key string) string {
 		return c.Query("name")
 	})
-	// ruleid: go-path-traversal
+	// todoruleid: go-path-traversal
 	os.Create(target)
+	name := c.Query("name")
+	named := p2KeyPattern.ReplaceAllStringFunc("assets/{filename}", func(key string) string {
+		return name
+	})
+	// ruleid: go-path-traversal
+	os.Create(named)
 	fixed := p2KeyPattern.ReplaceAllStringFunc("assets/{filename}", func(key string) string {
 		return "report"
 	})

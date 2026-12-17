@@ -450,6 +450,26 @@ rules:
                   - pattern: $WS.ReadMessage()
                   - pattern: $WS.NextReader()
                   - pattern: $WS.Read(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  func $HFN(..., $EV events.$ET, ...) { ... }
+              - pattern-inside: |
+                  func $HFN(..., $EV *events.$ET, ...) { ... }
+              - pattern-inside: |
+                  func(..., $EV events.$ET, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ET
+              regex: ^(APIGatewayProxyRequest|APIGatewayV2HTTPRequest|APIGatewayWebsocketProxyRequest|ALBTargetGroupRequest|LambdaFunctionURLRequest)$
+          # Opengrep 2.2: a decoder given the event field itself no longer
+          # passes it on to the struct it fills
+          # (json.Unmarshal([]byte(req.Body), &in)): the struct is a source.
+          - pattern: $DPKG.$DFN(<... $EV.Body ...>, &$DTO)
+          - metavariable-regex:
+              metavariable: $DFN
+              regex: ^Unmarshal\w*$
+          - focus-metavariable: $DTO
       - by-side-effect: only
         patterns:
           - pattern-either:
