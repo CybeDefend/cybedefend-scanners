@@ -67,3 +67,148 @@ function adv5_inc3() {
 function adv5_inc4() {
   // ok: php-tainted-file-inclusion
   include __DIR__ . '/tpl/' . basename($_GET['t']) . '.php'; }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedFileInclusionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-file-inclusion
+        include 'pages/' . $v . '.php';
+    }
+}
+
+class TaintedFileInclusionFlowController
+{
+    use TaintedFileInclusionFlowTrait;
+
+    private TaintedFileInclusionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-file-inclusion
+        include 'pages/' . $v . '.php';
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-file-inclusion
+        include 'pages/' . $v . '.php';
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-file-inclusion
+        include 'pages/' . $v . '.php';
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-file-inclusion
+        include 'pages/' . $v . '.php';
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedFileInclusionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-file-inclusion
+        include 'pages/' . $v . '.php';
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedFileInclusionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-file-inclusion
+        include 'pages/' . $v . '.php';
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-file-inclusion
+        include 'pages/' . $v . '.php';
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-file-inclusion
+        include 'pages/' . $v . '.php';
+    }
+}
+
+function tainted_file_inclusion_flow_function($v)
+{
+    // ruleid: php-tainted-file-inclusion
+    include 'pages/' . $v . '.php';
+}
+
+tainted_file_inclusion_flow_function($_POST['value']);
+
+// An included template resolved and confined to its directory.
+function inc_confined_template()
+{
+    $dir = '/var/app/templates/';
+    $path = realpath($dir . $_GET['tpl'] . '.php');
+    if (!str_starts_with($path, $dir)) {
+        exit;
+    }
+    // ok: php-tainted-file-inclusion
+    include $path;
+}
+
+function inc_unconfined_template()
+{
+    $dir = '/var/app/templates/';
+    $path = $dir . $_GET['tpl'] . '.php';
+    // ruleid: php-tainted-file-inclusion
+    include $path;
+}

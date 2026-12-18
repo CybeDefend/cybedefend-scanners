@@ -15,6 +15,8 @@ rules:
       argument, check it against an allowlist first, and never build a
       sh -c string or a single exec string from it.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:
@@ -54,6 +56,33 @@ rules:
                       metavariable: $T
                       regex: ^(?!(int|long|short|byte|double|float|boolean|char|Integer|Long|Short|Byte|Double|Float|Boolean|BigDecimal|BigInteger|UUID|Instant|LocalDate|LocalDateTime|Duration|ToolContext|McpSyncServerExchange|McpAsyncServerExchange|McpTransportContext|McpSyncRequestContext|McpAsyncRequestContext|McpMeta|McpProgressToken)$)
           - focus-metavariable: $P
+    pattern-propagators:
+      # An accessor of a request object (form.getName()). When the class is in
+      # the project the analysis reads the accessor's body, where a field read
+      # without "this." is not tied to the object, and the value is lost. The
+      # accessor result is tied back to the object, for an object received as
+      # a parameter, a loop variable or the result of another accessor. An object
+      # built in the method is left to the engine, which tracks each field
+      # set on it.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: $PFROM.$PGET()
+              - pattern: $PFROM.$PGA().$PGET()
+              - pattern: $PFROM.$PGA().$PGB().$PGET()
+          - pattern-either:
+              - pattern-inside: |
+                  $PRET $PMETH(..., $PTYPE $PFROM, ...) { ... }
+              - pattern-inside: |
+                  for ($PTYPE $PFROM : $PCOLL) ...
+              - pattern-inside: |
+                  $PTYPE $PFROM = $PSRC.$PGX();
+                  ...
+          - metavariable-regex:
+              metavariable: $PGET
+              regex: ^(get|is)[A-Z]\w*$
+        from: $PFROM
+        to: $PTO
     pattern-sanitizers:
       - patterns:
           - pattern: $PARSE(...)

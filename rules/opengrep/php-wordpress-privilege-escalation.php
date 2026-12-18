@@ -123,6 +123,39 @@ function acme_onboard($user_id) {
     $user->set_role(get_option('acme_default_role', 'subscriber'));
 }
 
+// Flows across functions (cross-file taint analysis, Opengrep 2.1).
+function acme_flow_save() {
+    acme_flow_write($_POST['option']);
+    $name = acme_flow_same($_POST['option']);
+    // ruleid: php-wordpress-privilege-escalation
+    update_option($name, 'yes');
+    $fixed = acme_flow_fixed($_POST['option']);
+    // ok: php-wordpress-privilege-escalation
+    update_option($fixed, 'yes');
+    acme_flow_write_checked($_POST['option']);
+}
+
+function acme_flow_write($name) {
+    // ruleid: php-wordpress-privilege-escalation
+    update_option($name, 'yes');
+}
+
+function acme_flow_write_checked($name) {
+    if (!current_user_can('manage_options')) {
+        return;
+    }
+    // ok: php-wordpress-privilege-escalation
+    update_option($name, 'yes');
+}
+
+function acme_flow_same($name) {
+    return $name;
+}
+
+function acme_flow_fixed($name) {
+    return 'acme_enabled';
+}
+
 // Admin screen script: the capability is checked at the top of the file.
 if (!current_user_can('manage_sites')) {
     wp_die(__('Sorry, you are not allowed to edit this site.'), 403);

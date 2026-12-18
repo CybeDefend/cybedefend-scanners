@@ -142,3 +142,80 @@ void precision_bounded_format(int sock) {
     // ruleid: c-buffer-overflow-tainted-copy
     sprintf(name, "user=%s", line);
 }
+
+/* --- Flows across functions (Opengrep 2.1.0, --enable-interfile) --- */
+
+static void xf_store(const char *value) {
+    char copy[32];
+    /* Called by xf_handle() with bytes read from the socket: reported here, on the sink. */
+    // ruleid: c-buffer-overflow-tainted-copy
+    strcpy(copy, value);
+}
+
+static void xf_store_into(char *dst, const char *value) {
+    /* The size of the destination is not visible here: not reported. */
+    // ok: c-buffer-overflow-tainted-copy
+    strcpy(dst, value);
+}
+
+static void xf_store_fixed_callers(const char *value) {
+    char copy[32];
+    /* Every caller passes a fixed string. */
+    // ok: c-buffer-overflow-tainted-copy
+    strcpy(copy, value);
+}
+
+static const char *xf_same(const char *value) {
+    return value;
+}
+
+static const char *xf_fixed(const char *value) {
+    return "guest";
+}
+
+static void xf_read_line(int sock, char *line, size_t size) {
+    int got = recv(sock, line, size - 1, 0);
+    line[got > 0 ? got : 0] = '\0';
+}
+
+void xf_handle(int sock) {
+    char line[512];
+    char name[32];
+    int got = recv(sock, line, sizeof(line) - 1, 0);
+    if (got <= 0) return;
+    line[got] = '\0';
+    xf_store(line);
+    xf_store_into(name, line);
+    xf_store_fixed_callers("guest");
+    /* The helper returns its argument. */
+    // ruleid: c-buffer-overflow-tainted-copy
+    strcpy(name, xf_same(line));
+    /* The helper returns a fixed string. */
+    // ok: c-buffer-overflow-tainted-copy
+    strcpy(name, xf_fixed(line));
+}
+
+void xf_handle_read_in_helper(int sock) {
+    char line[512];
+    char name[32];
+    /* The helper fills the buffer from the socket. */
+    xf_read_line(sock, line, sizeof(line));
+    // ruleid: c-buffer-overflow-tainted-copy
+    strcpy(name, line);
+}
+
+static void xf_parse_arguments(int count, char **args) {
+    char name[32];
+    if (count < 2) return;
+    /* main() hands its argument vector to this function. */
+    // ruleid: c-buffer-overflow-tainted-copy
+    strcpy(name, args[1]);
+    // ok: c-buffer-overflow-tainted-copy
+    snprintf(name, sizeof(name), "%s", args[1]);
+}
+
+/* A second program (test files are not compiled). */
+int main(int argc, char **argv) {
+    xf_parse_arguments(argc, argv);
+    return 0;
+}

@@ -283,3 +283,145 @@ class ExtraDeepLinkController < ApplicationController
     redirect_to "#{mobile_deep_link_base}://#{params[:host]}/done", allow_other_host: true
   end
 end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class RailsOpenRedirectFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-rails-open-redirect
+    redirect_to @loaded
+  end
+
+  def record_set_by_filter
+    # ok: ruby-rails-open-redirect
+    redirect_to @record.name
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-rails-open-redirect
+    redirect_to v
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-rails-open-redirect
+    redirect_to v
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-rails-open-redirect
+    redirect_to v
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-rails-open-redirect
+    redirect_to v
+  end
+
+  def sink_in_service_object
+    RailsOpenRedirectFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    RailsOpenRedirectFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    RailsOpenRedirectFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-rails-open-redirect
+    redirect_to v
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class RailsOpenRedirectFlowService
+  def self.run(v)
+    # ruleid: ruby-rails-open-redirect
+    redirect_to v
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-rails-open-redirect
+    redirect_to v
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-rails-open-redirect
+    redirect_to @value
+  end
+end
+
+# URLs that another method builds on a fixed base.
+class OpenRedirectBuiltUrlFlowController < ApplicationController
+  def show
+    # ok: ruby-rails-open-redirect
+    redirect_to avatar_url
+  end
+
+  def login
+    # ok: ruby-rails-open-redirect
+    redirect_to login_page_url(error: 'no-account-found')
+  end
+
+  def away
+    # ruleid: ruby-rails-open-redirect
+    redirect_to target_url
+  end
+
+  private
+
+  def avatar_url
+    base_url = ENV.fetch('FRONTEND_URL', nil)
+    "#{base_url}/integrations/slack/#{params[:sender_type]}.png"
+  end
+
+  def login_page_url(error: nil)
+    params = { error: error }.compact
+    "#{ENV.fetch('FRONTEND_URL', nil)}/app/login?#{params.to_query}"
+  end
+
+  def target_url
+    "#{params[:next]}"
+  end
+end

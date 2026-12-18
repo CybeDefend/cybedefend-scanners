@@ -211,3 +211,46 @@ def sliced_fence(question):
     code = text[text.find("```python") + 9:text.rfind("```")]
     # ruleid: python-llm-output-code-injection
     exec(code)
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-llm-output-code-injection
+    return eval(value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-llm-output-code-injection
+    return eval(value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def xf_caller(question):
+    v = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": question}]).choices[0].message.content
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-llm-output-code-injection
+    eval(_xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-llm-output-code-injection
+    eval(_xf_fixed(v))
+    # The helper converts the value to a number.
+    # ok: python-llm-output-code-injection
+    eval(_xf_number(v))
+    return "done"

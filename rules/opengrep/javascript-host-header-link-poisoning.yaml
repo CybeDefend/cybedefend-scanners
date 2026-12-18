@@ -16,6 +16,8 @@ rules:
       APP_URL or PUBLIC_URL setting), never from request headers, and only
       trust X-Forwarded-Host behind a proxy that overwrites it.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:
@@ -50,6 +52,15 @@ rules:
               - metavariable-regex:
                   metavariable: $CTX
                   regex: ^(ctx|context)$
+    pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
     pattern-sinks:
       - pattern-either:
           # nodemailer, SendGrid, Resend, Mailgun, Postmark, AWS SES.

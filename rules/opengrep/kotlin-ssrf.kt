@@ -5,6 +5,7 @@ import io.ktor.client.*
 import io.ktor.client.request.*
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
+import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 import org.springframework.web.bind.annotation.*
@@ -369,5 +370,174 @@ fun Route.extraKtor(client: io.ktor.client.HttpClient) {
         // ok: kotlin-ssrf
         val body = client.get("https://api.example.org/items/$id")
         call.respondText(body.bodyAsText())
+    }
+}
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class SsrfFlowController(private val ssrfService: SsrfFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-ssrf
+        URL(value).readText()
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        ssrfService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        ssrfTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        ssrfService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-ssrf
+        URL(same).readText()
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-ssrf
+        URL(constant).readText()
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-ssrf
+        URL(number.toString()).readText()
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = ssrfService.findRecord(input)
+        // ok: kotlin-ssrf
+        URL(record.name).readText()
+    }
+
+    // Known limits of the cross-function analysis: an extension function called
+    // on the request value, and the value returned by an expression-bodied function.
+    @GetMapping("/flow/extension")
+    fun viaExtension(@RequestParam input: String) {
+        input.ssrfExtension()
+    }
+
+    @GetMapping("/flow/expression-body")
+    fun viaExpressionBody(@RequestParam input: String) {
+        val wrapped = wrap(input)
+        // ruleid: kotlin-ssrf
+        URL(wrapped).readText()
+    }
+
+    private fun wrap(s: String): String = s + "/"
+}
+
+@Service
+class SsrfFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-ssrf
+        URL(value).readText()
+    }
+
+    suspend fun forward(value: String) {
+        SsrfFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-ssrf
+        URL(key).readText()
+        return FlowRecord("stored")
+    }
+}
+
+object SsrfFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-ssrf
+        URL(value).readText()
+    }
+}
+
+fun ssrfTopLevel(value: String) {
+    // ruleid: kotlin-ssrf
+    URL(value).readText()
+}
+
+class FlowRecord(val name: String)
+
+fun String.ssrfExtension() {
+    // todoruleid: kotlin-ssrf
+    URL(this).readText()
+}
+
+// --- awaitBody: the handled request, not the answer of a WebClient chain ---
+class PaymentStatusClient(private val webClient: WebClient, private val endpointUrl: String) {
+    suspend fun status(): String {
+        // ok: kotlin-ssrf
+        return webClient.get().uri(endpointUrl).retrieve().awaitBody<String>()
+    }
+
+    suspend fun statusMono(): String? {
+        // ok: kotlin-ssrf
+        return webClient.get().uri(endpointUrl).retrieve().bodyToMono<String>().block()
+    }
+}
+
+class WebFluxProxyHandler(private val webClient: WebClient) {
+    suspend fun proxy(request: org.springframework.web.reactive.function.server.ServerRequest): String {
+        val target = request.awaitBody<String>()
+        // ruleid: kotlin-ssrf
+        return webClient.get().uri(target).retrieve().awaitBody<String>()
+    }
+}
+
+// --- A storage client pointed at an endpoint chosen by the caller ---
+data class StorageConfigDto(val endpoint: String, val connectionString: String)
+
+@RestController
+class StorageConfigController {
+    @PostMapping("/storage/test")
+    fun test(@RequestBody dto: StorageConfigDto) {
+        // ruleid: kotlin-ssrf
+        val s3 = S3Client.builder().endpointOverride(URI.create(dto.endpoint)).build()
+        // ruleid: kotlin-ssrf
+        val azure = BlobServiceClientBuilder().connectionString(dto.connectionString).buildClient()
+        // ok: kotlin-ssrf
+        val fixed = S3Client.builder().endpointOverride(URI.create("https://s3.eu-west-1.amazonaws.com")).build()
     }
 }

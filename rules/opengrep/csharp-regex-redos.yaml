@@ -16,9 +16,13 @@ rules:
     patterns:
       - pattern-either:
           - pattern: new Regex($PAT)
+          - pattern: 'new Regex($PAT) { ... }'
           - pattern: new Regex($PAT, $OPTIONS)
+          - pattern: 'new Regex($PAT, $OPTIONS) { ... }'
           - pattern: new System.Text.RegularExpressions.Regex($PAT)
+          - pattern: 'new System.Text.RegularExpressions.Regex($PAT) { ... }'
           - pattern: new System.Text.RegularExpressions.Regex($PAT, $OPTIONS)
+          - pattern: 'new System.Text.RegularExpressions.Regex($PAT, $OPTIONS) { ... }'
           - pattern: Regex.$M($INPUT, $PAT)
           - pattern: Regex.$M($INPUT, $PAT, $OPTIONS)
           - pattern: Regex.Replace($INPUT, $PAT, $REPLACEMENT)

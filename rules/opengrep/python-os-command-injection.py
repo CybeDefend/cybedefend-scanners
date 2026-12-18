@@ -1,9 +1,21 @@
 # Annotated test file for python-os-command-injection. Deliberately vulnerable: do not run.
+import argparse
+import html
+import io
 import json
 import asyncio
 import os
 import shlex
 import subprocess
+
+import requests
+import sanic.request
+import starlette.requests
+import tornado.web
+from django.contrib.auth.decorators import login_required
+from django.views import View
+from flask_restful import Resource, reqparse
+from rest_framework.decorators import api_view
 
 import paramiko
 from fastapi import FastAPI
@@ -268,3 +280,339 @@ def program_choice():
         # ok: python-os-command-injection
         subprocess.run([tool, "--version"])
     return "ok"
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-os-command-injection
+    return os.system("ping -c 1 " + value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-os-command-injection
+    return os.system("ping -c 1 " + value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-os-command-injection
+    os.system("ping -c 1 " + _xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-os-command-injection
+    os.system("ping -c 1 " + _xf_fixed(v))
+    # The helper converts the value to a number.
+    # ok: python-os-command-injection
+    os.system("ping -c 1 " + _xf_number(v))
+    # The helper refuses a value outside a fixed list.
+    # ok: python-os-command-injection
+    os.system("ping -c 1 " + _xf_allowed(v))
+    return "done"
+
+
+# --- Request sources of more frameworks ---
+
+
+# Django REST framework function view: the URL keyword argument.
+@api_view(["GET"])
+def drf_project_configure(request, project_name):
+    # ruleid: python-os-command-injection
+    os.system("gerapy generate " + project_name)
+
+
+# Django function view behind a view decorator.
+@login_required
+def dj_export(request, name=None):
+    # ruleid: python-os-command-injection
+    os.system("export " + name)
+
+
+# A numeric identifier of the URL is not followed.
+@login_required
+def dj_restart(request, pk, worker_id):
+    # ok: python-os-command-injection
+    os.system("restart " + str(pk) + " " + str(worker_id))
+
+
+# A helper that takes the request and a server-side object is not a view.
+def dj_helper(request, obj):
+    # ok: python-os-command-injection
+    os.system("touch " + obj)
+
+
+# Django class-based view: the URL keyword argument of the verb method.
+class DjSlugView(View):
+    def get(self, request, slug):
+        # ruleid: python-os-command-injection
+        os.system("render " + slug)
+
+    def render_page(self, request, slug):
+        # ok: python-os-command-injection
+        os.system("render " + slug)
+
+
+# Flask-RESTful: the arguments a RequestParser reads from the request.
+class RestfulDb(Resource):
+    def post(self):
+        parser = reqparse.RequestParser()
+        parser.add_argument("db_name", required=True, type=str)
+        args = parser.parse_args()
+        # ruleid: python-os-command-injection
+        os.system("createdb " + args["db_name"])
+
+
+# argparse reads the command line, not the request.
+def cli_main():
+    cli = argparse.ArgumentParser()
+    cli.add_argument("name")
+    options = cli.parse_args()
+    # ok: python-os-command-injection
+    os.system("createdb " + options.name)
+
+
+# Tornado: URL groups of the route, and the JSON body of a Jupyter handler.
+class TornadoBuild(tornado.web.RequestHandler):
+    def get(self):
+        # ruleid: python-os-command-injection
+        os.system("build " + self.path_kwargs["name"])
+
+    def post(self):
+        body = self.get_json_body()
+        # ruleid: python-os-command-injection
+        os.system("build " + body["target"])
+
+
+# The request object under another parameter name, known by its annotation.
+async def sanic_handler(req: sanic.request.Request):
+    # ruleid: python-os-command-injection
+    os.system("index " + req.json["kb_id"])
+
+
+async def starlette_handler(r: starlette.requests.Request):
+    payload = await r.json()
+    # ruleid: python-os-command-injection
+    os.system("index " + payload["kb_id"])
+
+
+def _typed_safe_get(req: starlette.requests.Request, attr):
+    if attr in req.form:
+        return req.form.getlist(attr)[0]
+    return None
+
+
+async def sanic_handler_helper(req: sanic.request.Request):
+    kb = _typed_safe_get(req, "kb_id")
+    # ruleid: python-os-command-injection
+    os.system("index " + kb)
+
+
+# A response of an outgoing call kept in a variable named req.
+def outgoing_response():
+    req = requests.get("https://example.com/version")
+    # ok: python-os-command-injection
+    os.system("echo " + req.text)
+
+
+# --- Values that keep their danger ---
+
+
+# HTML escaping does not remove shell metacharacters.
+@app.route("/esc")
+def html_escaped():
+    name = html.escape(request.args["name"])
+    # ruleid: python-os-command-injection
+    os.system("ls " + name)
+
+
+# A text buffer keeps what was written to it.
+@app.route("/buf")
+def string_buffer():
+    buf = io.StringIO()
+    buf.write("ls ")
+    buf.write(request.args["dir"])
+    # ruleid: python-os-command-injection
+    os.system(buf.getvalue())
+
+
+@app.route("/buf-fixed")
+def string_buffer_fixed():
+    buf = io.StringIO()
+    buf.write("ls ")
+    buf.write("/srv")
+    # ok: python-os-command-injection
+    os.system(buf.getvalue())
+
+
+# --- Request values of other frameworks (pass 3 inventory) ---
+
+from http.server import BaseHTTPRequestHandler
+
+import falcon
+from bottle import route as bottle_route
+from chalice import Chalice
+from channels.generic.websocket import WebsocketConsumer
+from flask.views import MethodView
+from flask_restful import Resource
+
+chalice_app = Chalice(app_name="tools")
+
+
+class FalconPing:
+    def on_get(self, req, resp, host):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+    def on_post(self, req, resp):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + req.get_json()["host"])
+
+    def helper(self, req, resp, host):
+        # Not a responder: nothing says the framework calls it.
+        # ok: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+
+class PingResource(Resource):
+    def get(self, host):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+
+class PingView(MethodView):
+    def post(self, host):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+    def describe(self, host):
+        # ok: python-os-command-injection
+        os.system("ping -c 1 " + host)
+
+
+class PingHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + self.path.rsplit("/", 1)[-1])
+
+    def do_POST(self):
+        length = int(self.headers["Content-Length"])
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + self.rfile.read(length).decode())
+        # ok: python-os-command-injection
+        os.system("ping -c 1 " + self.server.default_host)
+
+
+class PingConsumer(WebsocketConsumer):
+    def receive(self, text_data=None, bytes_data=None):
+        # ruleid: python-os-command-injection
+        os.system("ping -c 1 " + text_data)
+
+    def disconnect(self, close_code):
+        # ok: python-os-command-injection
+        os.system("logger closed " + str(int(close_code)))
+
+
+@chalice_app.route("/ping")
+def chalice_ping():
+    # ruleid: python-os-command-injection
+    os.system("ping -c 1 " + chalice_app.current_request.query_params["host"])
+    # ok: python-os-command-injection
+    os.system("ping -c 1 " + chalice_app.app_name)
+
+
+@bottle_route("/ping/<host>")
+def bottle_ping(host):
+    # ruleid: python-os-command-injection
+    os.system("ping -c 1 " + host)
+
+
+@app.route("/ping-path")
+def ping_path():
+    # ruleid: python-os-command-injection
+    os.system("logger visited " + request.full_path)
+    # ruleid: python-os-command-injection
+    os.system("logger visited " + request.get_full_path())
+    # ok: python-os-command-injection
+    os.system("logger visited " + request.method)
+
+
+# --- Other ways to run a command string (pass 3 inventory) ---
+
+import pexpect
+import pty
+from fabric import Connection
+
+
+@app.route("/other-runners")
+def other_runners():
+    host = request.args["host"]
+    # ruleid: python-os-command-injection
+    child = pexpect.spawn("ssh " + host)
+    # ruleid: python-os-command-injection
+    out = docker_container.exec_run("ping -c 1 " + host)
+    remote = Connection("build.internal")
+    # ruleid: python-os-command-injection
+    remote.run("deploy " + host)
+    # ruleid: python-os-command-injection
+    pty.spawn(request.args["program"])
+    # ok: python-os-command-injection
+    remote.run("uptime")
+    # ok: python-os-command-injection
+    fixed = pexpect.spawn("ssh", [host])
+    # ok: python-os-command-injection
+    job_queue.run("deploy " + host)
+    return str(child) + str(out) + str(fixed)
+
+
+# --- match/case bindings and PEP 695 type parameters (Opengrep 2.2.0) ---
+
+
+@app.route("/match-case")
+def match_case():
+    match request.args.get("host"):
+        case str(host):
+            # ruleid: python-os-command-injection
+            os.system("ping -c 1 " + host)
+        case _:
+            # ok: python-os-command-injection
+            os.system("ping -c 1 localhost")
+    match request.get_json():
+        case {"host": target}:
+            # ruleid: python-os-command-injection
+            os.system("ping -c 1 " + target)
+
+
+def passthrough[T](value: T) -> T:
+    return value
+
+
+@app.route("/generic-helper")
+def generic_helper():
+    # ruleid: python-os-command-injection
+    os.system("ping -c 1 " + passthrough(request.args["host"]))
+    # ok: python-os-command-injection
+    os.system("ping -c 1 " + passthrough("localhost"))

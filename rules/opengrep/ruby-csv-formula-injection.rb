@@ -57,3 +57,143 @@ class ExportsController < ApplicationController
     send_data package.to_stream.read
   end
 end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class CsvFormulaInjectionFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-csv-formula-injection
+    CSV.generate_line([@loaded, "note"])
+  end
+
+  def record_set_by_filter
+    # ok: ruby-csv-formula-injection
+    CSV.generate_line([@record.name, "note"])
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-csv-formula-injection
+    CSV.generate_line([v, "note"])
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-csv-formula-injection
+    CSV.generate_line([v, "note"])
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-csv-formula-injection
+    CSV.generate_line([v, "note"])
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-csv-formula-injection
+    CSV.generate_line([v, "note"])
+  end
+
+  def sink_in_service_object
+    CsvFormulaInjectionFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    CsvFormulaInjectionFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    CsvFormulaInjectionFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-csv-formula-injection
+    CSV.generate_line([v, "note"])
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class CsvFormulaInjectionFlowService
+  def self.run(v)
+    # ruleid: ruby-csv-formula-injection
+    CSV.generate_line([v, "note"])
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-csv-formula-injection
+    CSV.generate_line([v, "note"])
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-csv-formula-injection
+    CSV.generate_line([@value, "note"])
+  end
+end
+
+# Records selected by a request value, written by a helper.
+class CsvRecordsFlowController < ApplicationController
+  include CsvRecordsFlowHelper
+
+  def index
+    scope = Role.sorted
+    scope = scope.where(id: params[:ids]) if params[:ids].present?
+    @roles = scope.to_a
+    send_data(roles_to_csv(@roles), type: 'text/csv')
+  end
+
+  def echo
+    send_data(echo_to_csv(params[:label]), type: 'text/csv')
+  end
+end
+
+module CsvRecordsFlowHelper
+  def roles_to_csv(roles)
+    CSV.generate do |csv|
+      # ok: ruby-csv-formula-injection
+      csv << roles.collect(&:position)
+    end
+  end
+
+  def echo_to_csv(label)
+    CSV.generate do |csv|
+      # ruleid: ruby-csv-formula-injection
+      csv << [label]
+    end
+  end
+end

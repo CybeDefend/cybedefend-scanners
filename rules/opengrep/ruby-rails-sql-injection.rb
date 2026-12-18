@@ -630,3 +630,442 @@ class LegacyFinderOptionsController < ApplicationController
     render json: [a, b, c, d, e]
   end
 end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class RailsSqlInjectionFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{@loaded}'")
+  end
+
+  def record_set_by_filter
+    # ok: ruby-rails-sql-injection
+    User.where("name = '#{@record.name}'")
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def sink_in_service_object
+    RailsSqlInjectionFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    RailsSqlInjectionFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    RailsSqlInjectionFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class RailsSqlInjectionFlowService
+  def self.run(v)
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-rails-sql-injection
+    User.where("name = '#{v}'")
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-rails-sql-injection
+    User.where("name = '#{@value}'")
+  end
+end
+
+# Request values that only choose among SQL fragments the application wrote.
+class SqlAllowlistFlowController < ApplicationController
+  def report
+    @report = SqlAllowlistFlowReport.new(TimeEntry.all, params[:criteria])
+  end
+
+  def raw_report
+    @report = SqlAllowlistFlowReport.new(TimeEntry.all, params[:criteria]).unchecked(params[:group])
+  end
+end
+
+class SqlAllowlistFlowReport
+  def initialize(scope, criteria)
+    @scope = scope
+    @criteria = criteria || []
+    @criteria = @criteria.select { |c| available_criteria.has_key? c }
+    run
+  end
+
+  def available_criteria
+    @available_criteria ||= { "project" => { sql: "time_entries.project_id" } }
+  end
+
+  def run
+    # ok: ruby-rails-sql-injection
+    @scope.group(@criteria.collect { |c| @available_criteria[c][:sql] }).sum(:hours)
+  end
+
+  def unchecked(column)
+    # ruleid: ruby-rails-sql-injection
+    @scope.group(column).sum(:hours)
+  end
+end
+
+# Arel predicates bind the value they are given.
+class SqlArelFlowController < ApplicationController
+  def show
+    @tags = SqlArelFlowTag.matching_name(params[:tags])
+    @raw = SqlArelFlowTag.matching_raw(params[:tags])
+  end
+end
+
+class SqlArelFlowTag < ApplicationRecord
+  def self.matching_name(names)
+    names = Array(names).map { |name| name.downcase }
+    if names.size == 1
+      # ok: ruby-rails-sql-injection
+      where(arel_table[:name].lower.eq(names.first))
+    else
+      # ok: ruby-rails-sql-injection
+      where(arel_table[:name].lower.in(names))
+    end
+  end
+
+  def self.matching_raw(names)
+    # ruleid: ruby-rails-sql-injection
+    where("lower(name) = '#{names}'")
+  end
+end
+
+# A relation built from records that a request value selected is not SQL text.
+class SqlRelationFlowController < ApplicationController
+  def index
+    articles = Article.where(user_id: params[:user_id]).to_a
+    @notes = notes_for(articles)
+    @raw = notes_ordered(params[:order])
+  end
+
+  private
+
+  def notes_for(articles)
+    users = articles.filter_map(&:user).uniq(&:id)
+    ranked = Note.where(noteable_id: users.map(&:id)).select(:id, "ROW_NUMBER() OVER (ORDER BY id DESC) AS rn")
+    # ok: ruby-rails-sql-injection
+    Note.from(ranked, :notes).where("rn <= ?", 3)
+  end
+
+  def notes_ordered(order)
+    # ruleid: ruby-rails-sql-injection
+    Note.order(order)
+  end
+end
+
+class SqlRelationChainController < ApplicationController
+  def index
+    # ruleid: ruby-rails-sql-injection
+    @result = User.from(params[:from]).where(admin: false)
+  end
+end
+
+# A request value passed to a scope: the analysis does not follow the call
+# into the lambda that `scope` registers (engine limit), while it follows the
+# same call into a class method.
+class SqlScopeAuditVersion < ApplicationRecord
+  scope :sql_scope_with_role, lambda { |filter|
+    # todoruleid: ruby-rails-sql-injection
+    where(Arel.sql("object_changes LIKE '%roles: #{filter}%'"))
+  }
+
+  def self.sql_scope_with_state(state)
+    # ruleid: ruby-rails-sql-injection
+    where("state = '#{state}'")
+  end
+
+  def self.sql_scope_with_bound_state(state)
+    # ok: ruby-rails-sql-injection
+    where("state = ?", state)
+  end
+end
+
+class SqlScopeAuditsController < ApplicationController
+  def index
+    @by_role = SqlScopeAuditVersion.sql_scope_with_role(params[:role])
+    @by_state = SqlScopeAuditVersion.sql_scope_with_state(params[:state])
+    @bound = SqlScopeAuditVersion.sql_scope_with_bound_state(params[:state])
+  end
+end
+
+# The query is counted or tested for emptiness: the number is clean, the
+# condition it was built with is not.
+class SqlCountedReportsController < ApplicationController
+  def index
+    # ruleid: ruby-rails-sql-injection
+    @total = Report.where("owner = '#{params[:owner]}'").count
+    # ruleid: ruby-rails-sql-injection
+    @any = Report.where("owner = '#{params[:owner]}'").any?
+    # ok: ruby-rails-sql-injection
+    @mine = Report.where("owner_id = #{params[:owner_id].to_i}").count
+    # ok: ruby-rails-sql-injection
+    @named = Report.where("owner = ?", params[:owner]).count
+  end
+end
+
+# A date range parsed from the request and merged into hash conditions: Rails
+# binds the values. The same range written into the SQL text is injectable.
+class SqlLabelReportsController < ApplicationController
+  def resolved
+    filter = { name: 'conversation_resolved' }
+    filter[:created_at] = DateTime.strptime(params[:since], '%s')...DateTime.strptime(params[:until], '%s')
+    # ok: ruby-rails-sql-injection
+    @counts = ReportingEvent.where(filter.merge(taggings: { context: 'labels' })).group('tags.name').count
+  end
+
+  def by_owner
+    filter = { owner: params[:owner] }
+    # ok: ruby-rails-sql-injection
+    @counts = ReportingEvent.where(filter.merge(kind: 'label')).group('tags.name').count
+  end
+
+  def since
+    # ruleid: ruby-rails-sql-injection
+    @counts = ReportingEvent.where("created_at > '#{params[:since]}'").group('tags.name').count
+  end
+end
+
+# GraphQL-Ruby: the arguments of a resolver come from the client's query.
+module Resolvers
+  class SqlReportSearch < BaseResolver
+    def resolve(term:, limit: 20)
+      # ruleid: ruby-rails-sql-injection
+      Report.where("title LIKE '%#{term}%'")
+    end
+  end
+
+  class SqlReportSearchBound < BaseResolver
+    def resolve(term:)
+      # ok: ruby-rails-sql-injection
+      Report.where("title LIKE ?", "%#{term}%")
+    end
+  end
+end
+
+class SqlReportQuery
+  def resolve(term:)
+    # ok: ruby-rails-sql-injection
+    Report.where("title LIKE '%#{term}%'")
+  end
+end
+
+# A value read back from a Hash built with a request value is that value;
+# the Hash itself, handed to where(), is bound by Rails. The rule treats a
+# Hash literal and permitted parameters as clean, which keeps where(hash)
+# quiet and misses the values read back from them (todoruleid below).
+class SqlOptionsHashController < ApplicationController
+  def literal
+    opts = { name: params[:name], kind: "user" }
+    # todoruleid: ruby-rails-sql-injection
+    User.where("name = '#{opts[:name]}'")
+    # ok: ruby-rails-sql-injection
+    User.where("kind = '#{opts[:kind]}'")
+    # ok: ruby-rails-sql-injection
+    User.where(opts)
+  end
+
+  def permitted
+    filters = params.permit(:name, :kind)
+    # todoruleid: ruby-rails-sql-injection
+    User.where("name = '#{filters[:name]}'")
+    # ok: ruby-rails-sql-injection
+    User.where(filters)
+    # ok: ruby-rails-sql-injection
+    User.where(params.permit(:name).to_h)
+  end
+
+  def hash_options
+    search_users({ name: params[:name] })
+  end
+
+  # Keyword arguments collected into an options Hash are not followed by the
+  # engine (Opengrep 2.2.0): only an explicit Hash is.
+  def keyword_options
+    search_users_kw(name: params[:name])
+  end
+
+  private
+
+  def search_users(opts)
+    # todoruleid: ruby-rails-sql-injection
+    User.where("name LIKE '%#{opts[:name]}%'")
+  end
+
+  def search_users_kw(opts)
+    # todoruleid: ruby-rails-sql-injection
+    User.where("name LIKE '%#{opts[:name]}%'")
+  end
+end
+
+# A parameter overwritten with a checked value holds that value afterwards.
+class SqlSortRewriteController < ApplicationController
+  SORTABLE_COLUMNS = %w[name created_at].freeze
+
+  def index
+    params[:sort_by] = sanitize_sort_column(params[:sort_by])
+    # ok: ruby-rails-sql-injection
+    Host.order("#{params[:sort_by]} ASC")
+    # ruleid: ruby-rails-sql-injection
+    Host.order("#{params[:direction]} ASC")
+  end
+
+  def search
+    params[:q] = params[:q].strip
+    # ruleid: ruby-rails-sql-injection
+    Host.where("name = '#{params[:q]}'")
+  end
+
+  private
+
+  def sanitize_sort_column(column)
+    SORTABLE_COLUMNS.include?(column) ? column : "name"
+  end
+end
+
+# Hash conditions whose key is an interpolated column name bind their value.
+class SqlInterpolatedKeyController < ApplicationController
+  def index
+    # ok: ruby-rails-sql-injection
+    Subscription.where("#{Subscription.table_name}.name" => params[:name])
+    # ruleid: ruby-rails-sql-injection
+    Subscription.where("#{Subscription.table_name}.name = '#{params[:name]}'")
+  end
+end
+
+# SQL generated by ActiveRecord from a relation.
+class SqlGeneratedRelationController < ApplicationController
+  def latest
+    reaction_sql = Reaction.where("user_name = ?", params[:name]).select("MAX(reactions.id)").to_sql
+    # ok: ruby-rails-sql-injection
+    ApplicationRecord.connection.select_rows("SELECT (#{reaction_sql})")
+    # ruleid: ruby-rails-sql-injection
+    ApplicationRecord.connection.select_rows("SELECT #{params[:column]} FROM reactions")
+  end
+end
+
+# A digest unpacked into a number holds no request text.
+class SqlAdvisoryLockController < ApplicationController
+  def lock
+    key = Digest::SHA256.digest("survey:#{params[:survey_id]}").unpack1("q>")
+    # ok: ruby-rails-sql-injection
+    Survey.connection.execute("SELECT pg_advisory_xact_lock(#{key})")
+    # ruleid: ruby-rails-sql-injection
+    Survey.connection.execute("SELECT pg_advisory_xact_lock(#{params[:survey_id]})")
+  end
+end
+
+# Sidekiq::Web and its extensions, StimulusReflex reflexes.
+module UniqueJobsWebExtension
+  def self.registered(app)
+    app.get "/locks" do
+      # ruleid: ruby-rails-sql-injection
+      Lock.where("digest LIKE '#{params[:filter]}%'")
+    end
+
+    app.get("/locks/:digest") do
+      # ruleid: ruby-rails-sql-injection
+      Lock.where("digest = '#{route_params[:digest]}'")
+      # ok: ruby-rails-sql-injection
+      Lock.where(digest: route_params[:digest])
+    end
+  end
+end
+
+class QueuesWebApplication
+  extend Sidekiq::WebRouter
+
+  get "/queues/:name" do
+    count = url_params("count")
+    # ruleid: ruby-rails-sql-injection
+    Job.order("#{count} DESC")
+    # ok: ruby-rails-sql-injection
+    Job.limit(count.to_i)
+  end
+end
+
+class TaskReflex < ApplicationReflex
+  def sort
+    # ruleid: ruby-rails-sql-injection
+    Task.order("#{element.dataset[:column]} ASC")
+    # ruleid: ruby-rails-sql-injection
+    Task.where("title LIKE '%#{params[:q]}%'")
+    # ok: ruby-rails-sql-injection
+    Task.where(id: element.dataset[:id])
+  end
+end
+
+class LocalElementBuilder
+  def build(element)
+    # ok: ruby-rails-sql-injection
+    Task.where("kind = '#{element}'")
+  end
+end

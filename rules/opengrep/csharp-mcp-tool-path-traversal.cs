@@ -116,3 +116,54 @@ public class Adv5McpToolPathTraversalController : Controller
     // ruleid: csharp-mcp-tool-path-traversal
     File.WriteAllText(Path.Combine("/srv/docs", name), content); }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+[McpServerToolType]
+public static class McpToolPathTraversalFlowTools
+{
+    // The tool argument is handed to another method of the class.
+    [McpServerTool, Description("Cross-method flow")]
+    public static string ViaMethod(string input)
+    {
+        return Inner(input);
+    }
+
+    private static string Inner(string value)
+    {
+        // ruleid: csharp-mcp-tool-path-traversal
+        var text = File.ReadAllText(value);
+        return "done";
+    }
+
+    // The tool argument is handed to another class.
+    [McpServerTool, Description("Cross-class flow")]
+    public static string ViaClass(string input)
+    {
+        return McpToolPathTraversalWorker.Run(input);
+    }
+
+    // A helper that returns a constant drops the tool argument.
+    [McpServerTool, Description("Constant helper")]
+    public static string ViaConstant(string input)
+    {
+        var constant = Constant(input);
+        // ok: csharp-mcp-tool-path-traversal
+        var text = File.ReadAllText(constant);
+        return "done";
+    }
+
+    private static string Constant(string s)
+    {
+        return "fixed";
+    }
+}
+
+public static class McpToolPathTraversalWorker
+{
+    public static string Run(string value)
+    {
+        // ruleid: csharp-mcp-tool-path-traversal
+        var text = File.ReadAllText(value);
+        return "done";
+    }
+}

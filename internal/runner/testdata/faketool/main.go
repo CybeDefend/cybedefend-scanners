@@ -1,6 +1,7 @@
 // Command faketool stands in for a scanner in the runner and command tests.
 // It copies a SARIF file to --out (or to stdout with --stdout), can dump its
-// environment, sleep, and exits with --code.
+// environment, sleep, and exits with --code, or kills itself (--kill-self)
+// as the kernel's out-of-memory killer would.
 package main
 
 import (
@@ -19,7 +20,15 @@ func main() {
 	sleep := flag.Duration("sleep", 0, "sleep before writing")
 	envDump := flag.String("env-dump", "", "file to write the environment to")
 	say := flag.String("say", "", "a line written to stderr before exiting")
+	killSelf := flag.Bool("kill-self", false, "end with SIGKILL, writing nothing")
 	flag.Parse()
+
+	if *killSelf {
+		if p, err := os.FindProcess(os.Getpid()); err == nil {
+			_ = p.Kill()
+		}
+		time.Sleep(time.Minute)
+	}
 
 	if *envDump != "" {
 		if err := os.WriteFile(*envDump, []byte(strings.Join(os.Environ(), "\n")), 0o600); err != nil {

@@ -208,3 +208,114 @@ fun extraSpringBind(@RequestParam username: String, @RequestParam password: Stri
     env.put(Context.SECURITY_CREDENTIALS, password)
     return InitialDirContext(env)
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class LdapInjectionFlowController(private val ldapInjectionService: LdapInjectionFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-ldap-injection
+        ctx.search("ou=people,dc=example,dc=com", "(uid=" + value + ")", SearchControls())
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        ldapInjectionService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        ldapInjectionTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        ldapInjectionService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-ldap-injection
+        ctx.search("ou=people,dc=example,dc=com", "(uid=" + same + ")", SearchControls())
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-ldap-injection
+        ctx.search("ou=people,dc=example,dc=com", "(uid=" + constant + ")", SearchControls())
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-ldap-injection
+        ctx.search("ou=people,dc=example,dc=com", "(uid=" + number.toString() + ")", SearchControls())
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = ldapInjectionService.findRecord(input)
+        // ok: kotlin-ldap-injection
+        ctx.search("ou=people,dc=example,dc=com", "(uid=" + record.name + ")", SearchControls())
+    }
+}
+
+@Service
+class LdapInjectionFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-ldap-injection
+        ctx.search("ou=people,dc=example,dc=com", "(uid=" + value + ")", SearchControls())
+    }
+
+    suspend fun forward(value: String) {
+        LdapInjectionFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-ldap-injection
+        ctx.search("ou=people,dc=example,dc=com", "(uid=" + key + ")", SearchControls())
+        return FlowRecord("stored")
+    }
+}
+
+object LdapInjectionFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-ldap-injection
+        ctx.search("ou=people,dc=example,dc=com", "(uid=" + value + ")", SearchControls())
+    }
+}
+
+fun ldapInjectionTopLevel(value: String) {
+    // ruleid: kotlin-ldap-injection
+    ctx.search("ou=people,dc=example,dc=com", "(uid=" + value + ")", SearchControls())
+}
+
+class FlowRecord(val name: String)

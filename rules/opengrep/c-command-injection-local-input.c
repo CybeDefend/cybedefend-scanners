@@ -106,3 +106,125 @@ void editor_from_environment(const char *file) {
     // ok: c-command-injection-local-input
     system(cmd);
 }
+
+/* --- Flows across functions (Opengrep 2.1.0, --enable-interfile) --- */
+
+static void xf_sink(const char *value) {
+    char buf[512];
+    snprintf(buf, sizeof buf, "tar -xzf %s -C /srv/data", value);
+    /* Called by the function below with the request value: reported here, on the sink. */
+    // ruleid: c-command-injection-local-input
+    system(buf);
+}
+
+static void xf_sink_fixed_callers(const char *value) {
+    char buf[512];
+    snprintf(buf, sizeof buf, "tar -xzf %s -C /srv/data", value);
+    /* Every caller passes a fixed string. */
+    // ok: c-command-injection-local-input
+    system(buf);
+}
+
+static const char *xf_same(const char *value) {
+    return value;
+}
+
+static const char *xf_fixed(const char *value) {
+    return "backup.tgz";
+}
+
+static const char *xf_request_value(void) {
+    return optarg;
+}
+
+static void xf_build(char *out, size_t size, const char *value) {
+    snprintf(out, size, "tar -xzf %s -C /srv/data", value);
+}
+
+void xf_cgi(void) {
+    char buf[512];
+    const char *value = optarg;
+    xf_sink(value);
+    xf_sink_fixed_callers("backup.tgz");
+    /* The helper returns its argument. */
+    snprintf(buf, sizeof buf, "tar -xzf %s -C /srv/data", xf_same(value));
+    // ruleid: c-command-injection-local-input
+    system(buf);
+}
+
+void xf_cgi_fixed(void) {
+    char buf[512];
+    const char *value = optarg;
+    /* The helper returns a fixed string. */
+    snprintf(buf, sizeof buf, "tar -xzf %s -C /srv/data", xf_fixed(value));
+    // ok: c-command-injection-local-input
+    system(buf);
+}
+
+void xf_cgi_returned(void) {
+    char buf[512];
+    /* The request value is read in a helper and returned. */
+    snprintf(buf, sizeof buf, "tar -xzf %s -C /srv/data", xf_request_value());
+    // ruleid: c-command-injection-local-input
+    system(buf);
+}
+
+void xf_cgi_built(void) {
+    char buf[512];
+    const char *value = optarg;
+    /* The helper writes the request value into the buffer it is given. */
+    xf_build(buf, sizeof buf, value);
+    // ruleid: c-command-injection-local-input
+    system(buf);
+}
+
+static int xf_run_arguments(int count, char **args) {
+    char cmd[512];
+    if (count < 2) return 1;
+    snprintf(cmd, sizeof cmd, "gzip -d %s", args[1]);
+    /* main() hands its argument vector to this function. */
+    // ruleid: c-command-injection-local-input
+    return system(cmd);
+}
+
+static int xf_count_arguments(int count, char **args) {
+    /* Only the number of arguments is used. */
+    char cmd[64];
+    snprintf(cmd, sizeof cmd, "echo %d", count);
+    // ok: c-command-injection-local-input
+    return system(cmd);
+}
+
+/* A second program (test files are not compiled). */
+int main(int argc, char **argv) {
+    xf_count_arguments(argc, argv);
+    return xf_run_arguments(argc, argv);
+}
+
+/* The file name is refused when it holds a shell metacharacter. */
+static int xf_thumbnail_checked(const char *file_name) {
+    char cmd[512];
+    if (strpbrk(file_name, "\";'&|`$")) return -1;
+    snprintf(cmd, sizeof cmd, "mogrify -thumbnail 160x120 \"%s\"", file_name);
+    // ok: c-command-injection-local-input
+    return system(cmd);
+}
+
+static int xf_thumbnail(const char *file_name) {
+    char cmd[512];
+    snprintf(cmd, sizeof cmd, "mogrify -thumbnail 160x120 \"%s\"", file_name);
+    // ruleid: c-command-injection-local-input
+    return system(cmd);
+}
+
+static void xf_each_file(const char *file_name) {
+    xf_thumbnail_checked(file_name);
+    xf_thumbnail(file_name);
+}
+
+/* A third program: each argument goes through two functions. */
+int main(int argc, char **argv) {
+    int i;
+    for (i = 1; i < argc; i++) xf_each_file(argv[i]);
+    return 0;
+}

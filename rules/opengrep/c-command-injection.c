@@ -195,3 +195,141 @@ void fixed_argv_exec(int sock) {
     // ok: c-command-injection
     execl("/usr/bin/id", "id", name, NULL);
 }
+
+/* --- Flows across functions (Opengrep 2.1.0, --enable-interfile) --- */
+
+static void xf_sink(const char *value) {
+    char buf[512];
+    snprintf(buf, sizeof buf, "ping -c 1 %s", value);
+    /* Called by the function below with the request value: reported here, on the sink. */
+    // ruleid: c-command-injection
+    system(buf);
+}
+
+static void xf_sink_fixed_callers(const char *value) {
+    char buf[512];
+    snprintf(buf, sizeof buf, "ping -c 1 %s", value);
+    /* Every caller passes a fixed string. */
+    // ok: c-command-injection
+    system(buf);
+}
+
+static const char *xf_same(const char *value) {
+    return value;
+}
+
+static const char *xf_fixed(const char *value) {
+    return "localhost";
+}
+
+static const char *xf_request_value(void) {
+    return getenv("QUERY_STRING");
+}
+
+static void xf_build(char *out, size_t size, const char *value) {
+    snprintf(out, size, "ping -c 1 %s", value);
+}
+
+void xf_cgi(void) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    xf_sink(value);
+    xf_sink_fixed_callers("localhost");
+    /* The helper returns its argument. */
+    snprintf(buf, sizeof buf, "ping -c 1 %s", xf_same(value));
+    // ruleid: c-command-injection
+    system(buf);
+}
+
+void xf_cgi_fixed(void) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    /* The helper returns a fixed string. */
+    snprintf(buf, sizeof buf, "ping -c 1 %s", xf_fixed(value));
+    // ok: c-command-injection
+    system(buf);
+}
+
+void xf_cgi_returned(void) {
+    char buf[512];
+    /* The request value is read in a helper and returned. */
+    snprintf(buf, sizeof buf, "ping -c 1 %s", xf_request_value());
+    // ruleid: c-command-injection
+    system(buf);
+}
+
+void xf_cgi_built(void) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    /* The helper writes the request value into the buffer it is given. */
+    xf_build(buf, sizeof buf, value);
+    // ruleid: c-command-injection
+    system(buf);
+}
+
+void xf_cgi_checked(void) {
+    char buf[512];
+    const char *value = getenv("QUERY_STRING");
+    /* The value is refused when it holds a shell metacharacter. */
+    if (strpbrk(value, ";&|`$<>\"'\\\n")) return;
+    snprintf(buf, sizeof buf, "ping -c 1 %s", value);
+    // ok: c-command-injection
+    system(buf);
+}
+
+/* --- other network sources: named socket read(), Apache module, lwan --- */
+void named_socket_read(int client_sock, int config_fd) {
+    char cmd[256];
+    char conf[256];
+    read(client_sock, cmd, sizeof cmd - 1);
+    // ruleid: c-command-injection
+    system(cmd);
+    /* A descriptor nothing identifies as a connection. */
+    read(config_fd, conf, sizeof conf - 1);
+    // ok: c-command-injection
+    system(conf);
+}
+
+struct queue { int fd; };
+struct connection { struct queue q[2]; };
+
+void connection_struct_read(struct connection *cnx, struct queue *cfgq) {
+    char cmd[256];
+    char conf[256];
+    /* The descriptor is a field of a structure named after the connection. */
+    read(cnx->q[0].fd, cmd, sizeof cmd - 1);
+    // ruleid: c-command-injection
+    system(cmd);
+    read(cfgq->fd, conf, sizeof conf - 1);
+    // ok: c-command-injection
+    system(conf);
+}
+
+static int apache_handler(request_rec *r) {
+    char cmd[512];
+    snprintf(cmd, sizeof cmd, "/usr/bin/report %s", r->args);
+    // ruleid: c-command-injection
+    system(cmd);
+    snprintf(cmd, sizeof cmd, "/usr/bin/report %s", apr_table_get(r->headers_in, "X-Report"));
+    // ruleid: c-command-injection
+    system(cmd);
+    char own[512];
+    snprintf(own, sizeof own, "/usr/bin/report %s", r->server->server_hostname);
+    // ok: c-command-injection
+    system(own);
+    return 0;
+}
+
+void lwan_handler(struct lwan_request *request) {
+    char cmd[512];
+    snprintf(cmd, sizeof cmd, "/usr/bin/report %s", lwan_request_get_query_param(request, "name"));
+    // ruleid: c-command-injection
+    system(cmd);
+}
+
+void bio_read_command(BIO *bio) {
+    char cmd[256];
+    BIO_read(bio, cmd, sizeof cmd - 1);
+    // ruleid: c-command-injection
+    system(cmd);
+}

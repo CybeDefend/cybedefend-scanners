@@ -56,3 +56,50 @@ fun Route.magicLink() {
         call.respondText(url)
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class ResetFlowController(private val mailer: ResetFlowMailer, private val mailSender: JavaMailSender) {
+
+    // The link built from the Host header is handed to a private method and
+    // to another class, which send it.
+    @PostMapping("/flow/forgot")
+    fun forgot(request: HttpServletRequest, @RequestParam email: String) {
+        val link = "https://" + request.serverName + "/reset?token=" + tokens.create(email)
+        sendLink(email, link)
+        // The call to a function named like a mail sender is itself reported.
+        // ruleid: kotlin-host-header-link-poisoning
+        mailer.sendReset(email, link)
+    }
+
+    private fun sendLink(email: String, link: String) {
+        val message = SimpleMailMessage()
+        // ruleid: kotlin-host-header-link-poisoning
+        message.setText("Reset your password: " + link)
+        mailSender.send(message)
+    }
+
+    // The host comes from the configuration: nothing to report in the callee.
+    @PostMapping("/flow/forgot-fixed")
+    fun forgotFixed(@RequestParam email: String) {
+        val link = "https://" + props.publicHost + "/reset?token=" + tokens.create(email)
+        sendFixed(email, link)
+    }
+
+    private fun sendFixed(email: String, link: String) {
+        val message = SimpleMailMessage()
+        // ok: kotlin-host-header-link-poisoning
+        message.setText("Reset your password: " + link)
+        mailSender.send(message)
+    }
+}
+
+@Service
+class ResetFlowMailer(private val mailSender: JavaMailSender) {
+    fun sendReset(email: String, link: String) {
+        val message = SimpleMailMessage()
+        // ruleid: kotlin-host-header-link-poisoning
+        message.setText("Reset your password: " + link)
+        mailSender.send(message)
+    }
+}

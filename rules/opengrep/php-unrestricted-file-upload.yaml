@@ -15,6 +15,9 @@ rules:
       store uploads outside the web root, and in Laravel or Symfony validate the
       file (mimes or File constraints) and use store() or hashName().
     mode: taint
+    options:
+      taint_interfile: true
+      taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:
           - pattern: $_FILES[$FIELD]['name']
@@ -31,6 +34,22 @@ rules:
               - pattern: $FILE['name']
               - pattern: $FILE["name"]
     pattern-sanitizers:
+      # A validator called for its exception, its result unused
+      # (UrlSafetyChecker::assertSafe($url); $this->validatePath($path);): the
+      # code after it only runs with a value that passed.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VALFN($X, ...);
+              - pattern: $VALOBJ->$VALFN($X, ...);
+              - pattern: $VALCLS::$VALFN($X, ...);
+          - metavariable-regex:
+              metavariable: $VALFN
+              regex: ^(assert|ensure|validate|verify|guard)[A-Z_]\w*$
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^\$\w+$
+          - focus-metavariable: $X
       # The code checks the extension or the content before storing: a call to
       # one of these in a condition or an assignment that precedes the write.
       - patterns:
@@ -139,6 +158,11 @@ rules:
     pattern-sinks:
       - patterns:
           - pattern: move_uploaded_file($TMP, $DEST)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $DEST
+              regex: ^(?!\s*('[^']*'|"[^"$]*")\s*$)
           - focus-metavariable: $DEST
       - patterns:
           - pattern-either:
@@ -147,6 +171,11 @@ rules:
               - pattern: $DISK->putFileAs($DIR, $U, $DEST, ...)
               - pattern: Storage::putFileAs($DIR, $U, $DEST, ...)
               - pattern: $U->moveTo($DEST)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $DEST
+              regex: ^(?!\s*('[^']*'|"[^"$]*")\s*$)
           - focus-metavariable: $DEST
     metadata:
       cwe:

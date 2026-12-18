@@ -125,3 +125,125 @@ func r5Port(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResu
 	out, _ := exec.CommandContext(ctx, "sh", "-c", fmt.Sprintf("ss -ltn sport = :%d", port)).Output()
 	return mcp.NewToolResultText(string(out)), nil
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfMcpToolCommandInjectionAllowed = []string{"a", "b"}
+
+const xfMcpToolCommandInjectionPublicHost = "www.example.com"
+
+func xfMcpToolCommandInjectionSink(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-command-injection
+	exec.CommandContext(ctx, "bash", "-c", v).Run()
+}
+
+func xfMcpToolCommandInjectionToolA(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	xfMcpToolCommandInjectionSink(v, ctx)
+	return nil, nil
+}
+
+func xfMcpToolCommandInjectionIdent(v string) string { return v }
+
+func xfMcpToolCommandInjectionConst(v string) string { return "fixed" }
+
+func xfMcpToolCommandInjectionToolB(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	// ruleid: go-mcp-tool-command-injection
+	exec.CommandContext(ctx, "bash", "-c", xfMcpToolCommandInjectionIdent(v)).Run()
+	return nil, nil
+}
+
+func xfMcpToolCommandInjectionToolC(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	// ok: go-mcp-tool-command-injection
+	exec.CommandContext(ctx, "bash", "-c", xfMcpToolCommandInjectionConst(v)).Run()
+	return nil, nil
+}
+
+func xfMcpToolCommandInjectionClean(v string, ctx context.Context) {
+	if !slices.Contains(xfMcpToolCommandInjectionAllowed, v) {
+		return
+	}
+	// ok: go-mcp-tool-command-injection
+	exec.CommandContext(ctx, "bash", "-c", v).Run()
+}
+
+func xfMcpToolCommandInjectionToolD(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	xfMcpToolCommandInjectionClean(v, ctx)
+	return nil, nil
+}
+
+type xfMcpToolCommandInjectionService struct{}
+
+func (s *xfMcpToolCommandInjectionService) Run(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-command-injection
+	exec.CommandContext(ctx, "bash", "-c", v).Run()
+}
+
+func (s *xfMcpToolCommandInjectionService) Build(v string) string { return "x" + v }
+
+type xfMcpToolCommandInjectionRunner interface {
+	Do(v string, ctx context.Context)
+}
+
+type xfMcpToolCommandInjectionImpl struct{}
+
+func (xfMcpToolCommandInjectionImpl) Do(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-command-injection
+	exec.CommandContext(ctx, "bash", "-c", v).Run()
+}
+
+type xfMcpToolCommandInjectionAPI struct {
+	svc    *xfMcpToolCommandInjectionService
+	runner xfMcpToolCommandInjectionRunner
+	store  xfMcpToolCommandInjectionStore
+}
+
+func (a *xfMcpToolCommandInjectionAPI) toolE(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	a.svc.Run(v, ctx)
+	return nil, nil
+}
+
+func (a *xfMcpToolCommandInjectionAPI) toolH(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	a.runner.Do(v, ctx)
+	return nil, nil
+}
+
+func xfMcpToolCommandInjectionInner(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-command-injection
+	exec.CommandContext(ctx, "bash", "-c", v).Run()
+}
+
+func xfMcpToolCommandInjectionOuter(v string, ctx context.Context) {
+	xfMcpToolCommandInjectionInner(v, ctx)
+}
+
+func xfMcpToolCommandInjectionToolF(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	xfMcpToolCommandInjectionOuter(v, ctx)
+	return nil, nil
+}
+
+func (a *xfMcpToolCommandInjectionAPI) toolI(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(v)
+	if err != nil {
+		return nil, err
+	}
+	// ok: go-mcp-tool-command-injection
+	exec.CommandContext(ctx, "bash", "-c", row.Name).Run()
+	return nil, nil
+}
+
+func (a *xfMcpToolCommandInjectionAPI) toolJ(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	built := a.svc.Build(v)
+	// ruleid: go-mcp-tool-command-injection
+	exec.CommandContext(ctx, "bash", "-c", built).Run()
+	return nil, nil
+}

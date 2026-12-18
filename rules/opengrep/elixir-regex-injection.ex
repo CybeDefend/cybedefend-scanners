@@ -103,3 +103,79 @@ defmodule MyApp.ClausesRegexInjectionWorker do
     :noop
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.RegexInjectionFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.RegexInjectionFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-regex-injection
+    Regex.compile!(v)
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-regex-injection
+    Regex.compile!(v)
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-regex-injection
+    Regex.compile!(v)
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    RegexInjectionFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> RegexInjectionFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    RegexInjectionFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-regex-injection
+    Regex.compile!(v)
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.RegexInjectionFlow do
+  def run(conn, v) do
+    # ruleid: elixir-regex-injection
+    Regex.compile!(v)
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-regex-injection
+    Regex.compile!(v)
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-regex-injection
+    Regex.compile!(v)
+    conn
+  end
+end

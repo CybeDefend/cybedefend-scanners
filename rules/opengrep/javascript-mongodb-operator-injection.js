@@ -206,3 +206,92 @@ app.post("/r5/reviews/like", async (req, res) => {
   const review = await db.reviewsCollection.findOne({ _id: id });
   res.json(review);
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+async function xfSink(v, res) {
+  // ruleid: javascript-mongodb-operator-injection
+  await User.findOne({ username: v });
+}
+
+app.get("/xfA", async (req, res) => {
+  await xfSink(req.body.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", async (req, res) => {
+  // ruleid: javascript-mongodb-operator-injection
+  await User.findOne({ username: xfIdent(req.body.v) });
+});
+
+app.get("/xfC", async (req, res) => {
+  // ok: javascript-mongodb-operator-injection
+  await User.findOne({ username: xfConst(req.body.v) });
+});
+
+async function xfClean(v, res) {
+  const safe = String(v);
+  // ok: javascript-mongodb-operator-injection
+  await User.findOne({ username: safe });
+}
+
+app.get("/xfD", async (req, res) => {
+  await xfClean(req.body.v, res);
+});
+
+class XfRunner {
+  async run(v, res) {
+    // ruleid: javascript-mongodb-operator-injection
+    await User.findOne({ username: v });
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", async (req, res) => {
+  await xfRunner.run(req.body.v, res);
+});
+
+async function xfInner(v, res) {
+  // ruleid: javascript-mongodb-operator-injection
+  await User.findOne({ username: v });
+}
+async function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", async (req, res) => {
+  await xfOuter(req.body.v, res);
+});
+
+function xfRead(req) {
+  return req.body.v;
+}
+
+app.get("/xfG", async (req, res) => {
+  // ruleid: javascript-mongodb-operator-injection
+  await User.findOne({ username: xfRead(req) });
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", async (req, res) => {
+  xfLoad(req.body.v).then(async (pv) => {
+    // ruleid: javascript-mongodb-operator-injection
+    await User.findOne({ username: pv });
+  });
+});
+
+app.get("/xfQ", async (req, res) => {
+  Promise.resolve("fixed").then(async (pv) => {
+    // ok: javascript-mongodb-operator-injection
+    await User.findOne({ username: pv });
+  });
+});

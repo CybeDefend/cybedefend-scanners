@@ -146,7 +146,7 @@ def django_urljoin(request):
 
 
 def get_realm(name):
-    return name
+    return Realm.objects.get(string_id=name)
 
 
 @app.route("/login-reread")
@@ -407,3 +407,175 @@ def external_log(task_id):
     # A getter that hands back the request parameter.
     # ruleid: python-open-redirect
     return redirect(helper.get_callback_url(request.args.get("callback")))
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-open-redirect
+    return redirect(value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-open-redirect
+    return redirect(value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "/home"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("/home")
+    # The helper returns its argument.
+    # ruleid: python-open-redirect
+    redirect(_xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-open-redirect
+    redirect(_xf_fixed(v))
+    # The helper converts the value to a number.
+    # ok: python-open-redirect
+    redirect(_xf_number(v))
+    # The helper refuses a value outside a fixed list.
+    # ok: python-open-redirect
+    redirect(_xf_allowed(v))
+    return "done"
+
+
+def get_redirect_location(target, endpoint):
+    adapter = app.url_map.bind("www.example.com")
+    if not target or not adapter.allowed_methods(target):
+        target = url_for(endpoint)
+    return target
+
+
+@app.route("/xf/deleted", methods=["POST"])
+def xf_after_delete():
+    # The helper keeps the target only when it is a route of the application.
+    # ok: python-open-redirect
+    return redirect(get_redirect_location(request.form.get("next"), "index"))
+
+
+# --- The target is parsed and its host checked under another name ---
+
+
+@app.route("/oauth-authorized")
+def oauth_state_next():
+    state = jwt.decode(request.args["state"], "k", algorithms=["HS256"])
+    try:
+        next_url = state["next"][0] or url_for("index")
+    except (KeyError, IndexError):
+        next_url = url_for("index")
+    # ruleid: python-open-redirect
+    return redirect(next_url)
+
+
+@app.route("/oauth-authorized-checked")
+def oauth_state_next_checked():
+    state = jwt.decode(request.args["state"], "k", algorithms=["HS256"])
+    next_url = url_for("index")
+    if "next" in state and len(state["next"]) > 0:
+        parsed_uri = urlparse(state["next"][0])
+        if parsed_uri.netloc != request.host:
+            app.logger.warning("Got an invalid next URL: %s", parsed_uri.netloc)
+        else:
+            next_url = state["next"][0]
+    # ok: python-open-redirect
+    return redirect(next_url)
+
+
+@app.route("/back")
+def parsed_then_copied():
+    target = request.args.get("next")
+    parsed = urlparse(target)
+    if parsed.netloc and parsed.netloc != request.host:
+        target = "/"
+    destination = target
+    # ok: python-open-redirect
+    return redirect(destination)
+
+
+# Parsing the value without looking at its host checks nothing.
+@app.route("/back-unchecked")
+def parsed_not_checked():
+    target = request.args.get("next")
+    parsed = urlparse(target)
+    app.logger.info("redirecting to %s", parsed.path)
+    destination = target
+    # ruleid: python-open-redirect
+    return redirect(destination)
+
+
+# --- Django class-based views: the framework redirects to what the hook returns ---
+
+from django.urls import reverse
+from django.views.generic import FormView
+from django.views.generic.base import RedirectView
+from django.utils.http import url_has_allowed_host_and_scheme
+
+
+class ConfirmView(RedirectView):
+    def get_redirect_url(self, *args, **kwargs):
+        # ruleid: python-open-redirect
+        self.url = self.request.GET.get("next", reverse("index"))
+        return super().get_redirect_url(*args, **kwargs)
+
+
+class ConfirmFixedView(RedirectView):
+    def get_redirect_url(self, *args, **kwargs):
+        # ok: python-open-redirect
+        self.url = reverse("index")
+        return super().get_redirect_url(*args, **kwargs)
+
+
+class ProfileForm(FormView):
+    def get_success_url(self):
+        # ruleid: python-open-redirect
+        return self.request.POST.get("next")
+
+
+class ProfileCheckedForm(FormView):
+    def get_success_url(self):
+        target = self.request.POST.get("next", "")
+        if url_has_allowed_host_and_scheme(target, allowed_hosts={self.request.get_host()}):
+            # ok: python-open-redirect
+            return target
+        # ok: python-open-redirect
+        return reverse("profile")
+
+
+class ProfileTitleForm(FormView):
+    def get_form_title(self):
+        # Not a redirect hook.
+        # ok: python-open-redirect
+        return self.request.GET.get("title")
+
+
+class ConfirmSlashView(RedirectView):
+    def get_redirect_url(self, *args, **kwargs):
+        # A leading "/" is not enough: "//evil.example" is another host.
+        # ruleid: python-open-redirect
+        self.url = self.request.GET.get("next", reverse("index"))
+        if not self.url.startswith("/"):
+            self.url = reverse("index")
+        return super().get_redirect_url(*args, **kwargs)

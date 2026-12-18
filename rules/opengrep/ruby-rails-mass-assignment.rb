@@ -199,3 +199,29 @@ class ExtraRenderProbeController < ApplicationController
     render json: user
   end
 end
+
+# Attributes built by another method.
+class MassAssignmentBuilderFlowController < ApplicationController
+  def create
+    # ok: ruby-rails-mass-assignment
+    @conversation = Conversation.create!(conversation_params)
+    # ruleid: ruby-rails-mass-assignment
+    @note = Note.create!(note_params)
+  end
+
+  private
+
+  def conversation_params
+    additional_attributes = params[:additional_attributes]&.permit! || {}
+    status = params[:status].present? ? { status: params[:status] } : {}
+    {
+      inbox_id: @inbox.id,
+      additional_attributes: additional_attributes,
+      assignee_id: params[:assignee_id]
+    }.merge(status)
+  end
+
+  def note_params
+    params.require(:note).permit!
+  end
+end

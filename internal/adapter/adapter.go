@@ -71,6 +71,50 @@ type FallbackAdapter interface {
 	Fallback(exitCode int, output []byte) (alt Adapter, reason string, ok bool)
 }
 
+// DeadlineFallbackAdapter is an adapter whose run may never end, or may be
+// killed, on some sources, whatever bound the tool itself was given
+// (Opengrep: the cross-file analysis of one file can run on after its own
+// timeout, and a large repository can need more memory than the container
+// has). Its first run gets a share of the timeout; when that runs out, or
+// when a signal kills the tool (the kernel's out-of-memory killer), the
+// runner runs the adapter it names once, with what is left, and that run's
+// outcome is the Run's.
+type DeadlineFallbackAdapter interface {
+	Adapter
+	// DeadlineFallback returns the share of the timeout the first run gets,
+	// strictly between 0 and 1, the adapter to run when it runs out or is
+	// killed, and a fixed sentence for each case (they are logged: they name
+	// no rule or path).
+	DeadlineFallback() (share float64, alt Adapter, timedOut, killed string)
+}
+
+// EnvConfiguredAdapter is an adapter whose behaviour can be set by one of
+// the variables it forwards (adapter.EnvForwarder). The scanner calls
+// Configured once, before the run, with the tool's environment.
+type EnvConfiguredAdapter interface {
+	Adapter
+	// Configured returns the adapter to run and, when it chose for the
+	// user, a fixed sentence the scanner logs saying what and why (no path);
+	// or an error that names the variable and the values it accepts when its
+	// value is not one of them.
+	Configured(env map[string]string) (a Adapter, note string, err error)
+}
+
+// SupplementAdapter is an adapter whose run can succeed and still be
+// incomplete in a way a second run repairs (Opengrep: a rule whose cross-file
+// analysis ran out of time reports nothing, not even what it finds within one
+// file). The runner runs the supplement once, with what is left of the
+// timeout, and adds to the first run those of its results the adapter keeps.
+// A supplement that fails costs its own results only, never the run.
+type SupplementAdapter interface {
+	Adapter
+	// Supplement reads the SARIF of a run that succeeded. It returns the
+	// adapter to run once more, which results of that second run to add, and
+	// a fixed sentence saying why (it is logged: it names no rule or path),
+	// or false.
+	Supplement(l *sarif.Log) (alt Adapter, keep func(*sarif.Result) bool, reason string, ok bool)
+}
+
 // SBOMAdapter is an adapter whose tool can also describe the source's whole
 // package inventory as a CycloneDX JSON SBOM (trivy-fs): every package it
 // found, with or without an advisory, its licenses and the dependency graph,

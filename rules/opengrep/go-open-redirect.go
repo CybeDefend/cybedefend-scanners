@@ -189,7 +189,7 @@ func r5PrefixOnly(w http.ResponseWriter, r *http.Request) {
 	next := r.FormValue("next")
 	// A leading-slash test still lets //evil.example through.
 	if strings.HasPrefix(next, "/") {
-		// todoruleid: go-open-redirect
+		// ruleid: go-open-redirect
 		http.Redirect(w, r, next, http.StatusFound)
 	}
 }
@@ -299,4 +299,133 @@ func r5RedirectURI(c *gin.Context) {
 	}
 	// ruleid: go-open-redirect
 	c.Redirect(http.StatusTemporaryRedirect, target)
+}
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfOpenRedirectAllowed = []string{"a", "b"}
+
+const xfOpenRedirectPublicHost = "www.example.com"
+
+func xfOpenRedirectSink(v string, w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, v, http.StatusFound)
+}
+
+func xfOpenRedirectHandlerA(w http.ResponseWriter, r *http.Request) {
+	xfOpenRedirectSink(r.URL.Query().Get("v"), w, r)
+}
+
+func xfOpenRedirectIdent(v string) string { return v }
+
+func xfOpenRedirectConst(v string) string { return "fixed" }
+
+func xfOpenRedirectHandlerB(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, xfOpenRedirectIdent(r.URL.Query().Get("v")), http.StatusFound)
+}
+
+func xfOpenRedirectHandlerC(w http.ResponseWriter, r *http.Request) {
+	// ok: go-open-redirect
+	http.Redirect(w, r, xfOpenRedirectConst(r.URL.Query().Get("v")), http.StatusFound)
+}
+
+func xfOpenRedirectClean(v string, w http.ResponseWriter, r *http.Request) {
+	if !slices.Contains(xfOpenRedirectAllowed, v) {
+		return
+	}
+	// ok: go-open-redirect
+	http.Redirect(w, r, v, http.StatusFound)
+}
+
+func xfOpenRedirectHandlerD(w http.ResponseWriter, r *http.Request) {
+	xfOpenRedirectClean(r.URL.Query().Get("v"), w, r)
+}
+
+type xfOpenRedirectService struct{}
+
+func (s *xfOpenRedirectService) Run(v string, w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, v, http.StatusFound)
+}
+
+func (s *xfOpenRedirectService) Build(v string) string { return "x" + v }
+
+type xfOpenRedirectRunner interface {
+	Do(v string, w http.ResponseWriter, r *http.Request)
+}
+
+type xfOpenRedirectImpl struct{}
+
+func (xfOpenRedirectImpl) Do(v string, w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, v, http.StatusFound)
+}
+
+type xfOpenRedirectAPI struct {
+	svc    *xfOpenRedirectService
+	runner xfOpenRedirectRunner
+	store  xfOpenRedirectStore
+}
+
+func (a *xfOpenRedirectAPI) handleE(w http.ResponseWriter, r *http.Request) {
+	a.svc.Run(r.URL.Query().Get("v"), w, r)
+}
+
+func (a *xfOpenRedirectAPI) handleH(w http.ResponseWriter, r *http.Request) {
+	a.runner.Do(r.URL.Query().Get("v"), w, r)
+}
+
+func xfOpenRedirectInner(v string, w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, v, http.StatusFound)
+}
+
+func xfOpenRedirectOuter(v string, w http.ResponseWriter, r *http.Request) {
+	xfOpenRedirectInner(v, w, r)
+}
+
+func xfOpenRedirectHandlerF(w http.ResponseWriter, r *http.Request) {
+	xfOpenRedirectOuter(r.URL.Query().Get("v"), w, r)
+}
+
+func (a *xfOpenRedirectAPI) handleI(w http.ResponseWriter, r *http.Request) {
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(r.URL.Query().Get("v"))
+	if err != nil {
+		return
+	}
+	// ok: go-open-redirect
+	http.Redirect(w, r, row.Name, http.StatusFound)
+}
+
+func (a *xfOpenRedirectAPI) handleJ(w http.ResponseWriter, r *http.Request) {
+	built := a.svc.Build(r.URL.Query().Get("v"))
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, built, http.StatusFound)
+}
+
+// A helper that reads the request for the handlers.
+func xfOpenRedirectParam(r *http.Request) string { return r.URL.Query().Get("v") }
+
+func (a *xfOpenRedirectAPI) param(r *http.Request) (string, error) {
+	return r.URL.Query().Get("v"), nil
+}
+
+func xfOpenRedirectHandlerG(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, xfOpenRedirectParam(r), http.StatusFound)
+}
+
+func (a *xfOpenRedirectAPI) handleK(w http.ResponseWriter, r *http.Request) {
+	v, _ := a.param(r)
+	// ruleid: go-open-redirect
+	http.Redirect(w, r, v, http.StatusFound)
+}
+
+// A function that returns an *http.Response works on an outgoing request.
+func xfOpenRedirectForward(r *http.Request) (*http.Response, error) {
+	// ok: go-open-redirect
+	http.Redirect(w, r, r.URL.Query().Get("v"), http.StatusFound)
+	return nil, nil
 }

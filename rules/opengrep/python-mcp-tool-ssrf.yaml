@@ -18,34 +18,54 @@ rules:
       private, loopback and link-local addresses after DNS resolution.
     mode: taint
     options:
+      taint_interfile: true
+      taint_assume_safe_functions: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - patterns:
           - pattern-either:
-              - pattern: |
-                  @$SRV.$DEC(...)
-                  def $F(...):
-                    ...
-              - pattern: |
-                  @$SRV.$DEC
-                  def $F(...):
-                    ...
-              - pattern: |
-                  @$DEC(...)
-                  def $F(...):
-                    ...
-              - pattern: |
-                  @$DEC
-                  def $F(...):
-                    ...
-          # MCP servers (mcp, FastMCP: tool, call_tool, and the resource and
-          # prompt handlers, whose URI parts and arguments the client sends
-          # too), agent frameworks whose
-          # tool arguments the model fills in (LangChain and CrewAI tool,
-          # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
-          - metavariable-regex:
-              metavariable: $DEC
-              regex: ^(tool|call_tool|tool_plain|function_tool|resource|read_resource|prompt|get_prompt)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          @$SRV.$DEC(...)
+                          def $F(...):
+                            ...
+                      - pattern: |
+                          @$SRV.$DEC
+                          def $F(...):
+                            ...
+                      - pattern: |
+                          @$DEC(...)
+                          def $F(...):
+                            ...
+                      - pattern: |
+                          @$DEC
+                          def $F(...):
+                            ...
+                  # MCP servers (mcp, FastMCP: tool, call_tool, and the resource and
+                  # prompt handlers, whose URI parts and arguments the client sends
+                  # too), agent frameworks whose
+                  # tool arguments the model fills in (LangChain and CrewAI tool,
+                  # OpenAI Agents function_tool, Pydantic AI tool and tool_plain).
+                  - metavariable-regex:
+                      metavariable: $DEC
+                      regex: ^(tool|call_tool|tool_plain|function_tool|resource|read_resource|prompt|get_prompt)$
+              # Tools written as a class: LangChain and CrewAI BaseTool (_run,
+              # _arun), smolagents Tool (forward). The model fills in the
+              # arguments of these methods too.
+              - patterns:
+                  - pattern-inside: |
+                      class $TOOLCLASS(..., $TOOLBASE, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: $TOOLBASE
+                      regex: ^(\w+\.)*(\w*BaseTool|StructuredTool|Tool)$
+                  - pattern: |
+                      def $F(self, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^(_run|_arun|forward)$
           - pattern-either:
               - patterns:
                   - pattern-either:
@@ -75,6 +95,59 @@ rules:
               regex: ^(?!(self|cls|ctx|context|run_context|wrapper)$)
           - focus-metavariable: $PARAM
     pattern-sanitizers:
+      # The name of a module that carried a request value into one of the
+      # pass-through calls listed under pattern-propagators is cleared at its
+      # next use, so that os.path.join(BASE, "fixed") stays clean after
+      # os.path.join(BASE, value).
+      - by-side-effect: true
+        pattern-either:
+          - patterns:
+              - pattern: os
+              - pattern-either:
+                  - pattern-inside: os.path.$PASSATTR
+                  - pattern-inside: os.fspath(...)
+                  - pattern-inside: os.fsdecode(...)
+                  - pattern-inside: os.fsencode(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: posixpath
+                  - pattern: ntpath
+                  - pattern: pathlib
+                  - pattern: urllib
+                  - pattern: simplejson
+                  - pattern: ujson
+                  - pattern: orjson
+                  - pattern: base64
+                  - pattern: binascii
+                  - pattern: codecs
+                  - pattern: zlib
+                  - pattern: gzip
+                  - pattern: bz2
+                  - pattern: lzma
+                  - pattern: shlex
+                  - pattern: textwrap
+                  - pattern: werkzeug
+                  - pattern: markupsafe
+                  - pattern: numpy
+                  - pattern: np
+                  - pattern: pandas
+                  - pattern: pd
+              - pattern-inside: $PASSMODULE.$PASSATTR
+      # The same for a function called by its bare name (str, Path, unquote):
+      # with fixed arguments its result is a constant.
+      - patterns:
+          - pattern-either:
+              - pattern: $PASSNAME("...")
+              - pattern: $PASSNAME("...", "...")
+              - pattern: $PASSNAME("...", "...", "...")
+              - patterns:
+                  - pattern: $PASSNAME($PASSNUMBER)
+                  - metavariable-regex:
+                      metavariable: $PASSNUMBER
+                      regex: ^-?\d+$
+          - metavariable-regex:
+              metavariable: $PASSNAME
+              regex: ^(?:str|repr|bytes|bytearray|format|list|tuple|dict|set|frozenset|sorted|reversed|iter|next|enumerate|zip|map|filter|getattr|deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode|Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)$
       - exact: true
         pattern-either:
           - pattern: int(...)
@@ -148,16 +221,6 @@ rules:
           - metavariable-regex:
               metavariable: $E
               regex: ^(?:[fF]?[rR]?["'](?:https?|wss?)://[^/{}"'%?#\\]+[/?#]|[fF]?[rR]?["']/|[fF]["']\{(?:[A-Z][A-Z0-9_]*|(?:settings|config|conf|self|cls)\.[\w.]+|\w+\[["'][A-Z_]+["']\])\}[/?]|(?:[A-Z][A-Z0-9_]*|(?:settings|config|conf|self|cls)\.[\w.]+)\s*\+|urllib\.parse\.urljoin\(\s*(?:[A-Z][A-Z0-9_]*|["']https?://|self\.))
-      # The result of the application's own helper functions (a plain
-      # lower-case name or a self method): the analysis does not follow them,
-      # and they usually build a value from fixed parts. Builtins and path or
-      # URL functions that pass their argument through are not in this list.
-      - exact: true
-        patterns:
-          - pattern: $HELPER(...)
-          - metavariable-regex:
-              metavariable: $HELPER
-              regex: ^(?!(str|repr|bytes|format|list|tuple|dict|set|sorted|reversed|join|abspath|realpath|normpath|expanduser|expandvars|dirname|relpath|joinpath|fspath|unquote|unquote_plus|quote|urljoin|urlunparse|urlunsplit|urlencode|dedent|getattr|open|aopen|remove|unlink|rmdir|rename|rmtree|copy|copyfile|copy2|copytree|move|listdir|scandir|urlopen|urlretrieve|request|fetch|get|post)$)(?!.*(valid|verif|check|ensure|assert|allow|safe|secure|sanitiz|confine|restrict|within))([a-z_]\w*|self(\.\w+)+)$
       # The host is read into a variable (or the parsed URL kept), then
       # compared with an allowlist before the request is sent.
       - by-side-effect: true
@@ -192,6 +255,64 @@ rules:
               regex: ^(netloc|hostname|host)$
           - focus-metavariable: $URL
     pattern-propagators:
+      # taint_assume_safe_functions: a function of the application is followed
+      # through its body, and a call the analysis cannot resolve returns no
+      # request data. The calls below pass the request value on.
+      # A method of the value itself (strip, get, decode...).
+      - patterns:
+          - pattern: $PASSFN(...)
+          - metavariable-pattern:
+              metavariable: $PASSFN
+              pattern: $PASSOBJ.$PASSMETHOD
+          # A method that changes the receiver in place or writes a log line
+          # returns nothing of it: its result is not the value.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*(append|extend|insert|appendleft|add|update|remove|discard|clear|sort|reverse|write|writelines|info|debug|warning|warn|error|exception|critical|log)$)
+          # request.args.get(...) and the like are sources already; marking
+          # them here would taint the whole request (or self) object.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+          # .get() has its own entry below: marked through the name of the
+          # method, a chain of dictionary lookups (a.get(...).get(...)) makes
+          # the analysis of one function run for minutes.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*get$)
+        from: $PASSOBJ
+        to: $PASSFN
+      # value.get(...): the result of the call carries what the receiver
+      # carries.
+      - patterns:
+          - pattern: $GETCALL
+          - metavariable-pattern:
+              metavariable: $GETCALL
+              pattern: $GETOBJ.get(...)
+          # request.args.get(...) and the like are sources already.
+          - metavariable-regex:
+              metavariable: $GETOBJ
+              regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+        from: $GETOBJ
+        to: $GETCALL
+      # A builtin, a standard-library function or a library constructor that
+      # returns its argument in another form (a class of the application is
+      # followed through its own __init__), and a string built from the value
+      # (format, join, replace). The engine marks the result of a call it
+      # cannot resolve through the name of the function.
+      - patterns:
+          - pattern-either:
+              - pattern: $PASSFN(..., $PASSARG, ...)
+              - pattern: $PASSFN(..., $PASSKEY=$PASSARG, ...)
+              - pattern: $PASSFN(..., **$PASSARG, ...)
+              - pattern: $PASSFN(..., *$PASSARG, ...)
+              - pattern: $PASSFN($PASSITEM for $PASSLOOP in $PASSARG)
+              - pattern: $PASSFN($PASSITEM for $PASSLOOP in $PASSARG if $PASSCOND)
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?:(?:str|repr|bytes|bytearray|format|list|tuple|dict|set|frozenset|sorted|reversed|iter|next|enumerate|zip|map|filter|getattr|deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode|Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|(?:os\.path|posixpath|ntpath|path|pathlib|urllib|urllib2|urllib\.parse|urllib\.request|parse|urlparse|json|simplejson|ujson|orjson|rapidjson|yaml|base64|binascii|codecs|zlib|gzip|bz2|lzma|re|regex|shlex|html|ast|copy|six|textwrap|unicodedata|encoding|jwt|jose\.jwt|msgpack|toml|django\.utils\.\w+|werkzeug\.\w+|markupsafe)\.(?:deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode)|[\w.]+\.(?:Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|[\s\S]*\.(?:format|format_map|join|replace))$
+        from: $PASSARG
+        to: $PASSFN
       # A list keeps the taint of the values added to it.
       - patterns:
           - pattern: $LIST.$ADD(..., $ITEM)
@@ -200,6 +321,19 @@ rules:
               regex: ^(append|extend|insert|appendleft)$
         from: $ITEM
         to: $LIST
+      # A text or byte buffer keeps what is written to it (read back with
+      # getvalue()).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $BUFFER = io.StringIO(...)
+                  ...
+              - pattern-inside: |
+                  $BUFFER = io.BytesIO(...)
+                  ...
+          - pattern: $BUFFER.write($ITEM)
+        from: $ITEM
+        to: $BUFFER
       # The engine does not follow taint through a slice (value[1:], value[:n])
       # on its own: carry it from the last assignment of the sliced variable to
       # the variable that receives the slice.

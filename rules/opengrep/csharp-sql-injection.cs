@@ -429,3 +429,287 @@ public class LegacyCounterHandler
     cmd.ExecuteNonQuery();
   }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class SqlInjectionFlowController : Controller
+    {
+        private readonly ISqlInjectionService _sqlInjectionService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + value + "'", _connection);
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _sqlInjectionService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _sqlInjectionService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + same + "'", _connection);
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + constant + "'", _connection);
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + number + "'", _connection);
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _sqlInjectionService.FindRecord(input);
+            // ok: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + record.Name + "'", _connection);
+            return Ok();
+        }
+    }
+
+    public interface ISqlInjectionService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class SqlInjectionService : ISqlInjectionService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + value + "'", _connection);
+        }
+
+        public void Forward(string value)
+        {
+            SqlInjectionHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + key + "'", _connection);
+            return new Record();
+        }
+    }
+
+    public static class SqlInjectionHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + value + "'", _connection);
+        }
+    }
+}
+
+// Known limits of the cross-method analysis (Opengrep 2.1.0).
+namespace CrossMethodLimits
+{
+    public class LimitsController : Controller
+    {
+        private readonly SqlConnection _connection;
+
+        // An extension method called on the request value is not followed.
+        public IActionResult ViaExtension(string input)
+        {
+            input.RunAsQuery(_connection);
+            return Ok();
+        }
+
+        // The body of a property accessor is not analysed.
+        public string Current
+        {
+            get
+            {
+                var id = Request.Query["id"];
+                // todoruleid: csharp-sql-injection
+                var cmd = new SqlCommand("SELECT Name FROM Users WHERE Id = " + id, _connection);
+                return (string)cmd.ExecuteScalar();
+            }
+        }
+    }
+
+    public static class QueryExtensions
+    {
+        public static void RunAsQuery(this string value, SqlConnection connection)
+        {
+            // todoruleid: csharp-sql-injection
+            var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + value + "'", connection);
+        }
+    }
+}
+
+// --- Sinks written with an object initializer: new T(args) { Property = value } ---
+public class ObjectInitializerController : Controller
+{
+    private readonly SqlConnection _connection;
+
+    public IActionResult Find(string name)
+    {
+        // ruleid: csharp-sql-injection
+        var cmd = new SqlCommand("SELECT * FROM Users WHERE Name = '" + name + "'", _connection) { CommandTimeout = 30 };
+        // ok: csharp-sql-injection
+        var safe = new SqlCommand("SELECT * FROM Users WHERE Name = @name", _connection) { CommandTimeout = 30 };
+        safe.Parameters.AddWithValue("@name", name);
+        return Ok();
+    }
+}
+
+// --- Values that travel through a builder, a collection or a one-line helper ---
+public class PropagationShapesController : Controller
+{
+    private readonly SqlConnection _connection;
+
+    public IActionResult AppendLine(string name)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("SELECT * FROM Users WHERE Name = '" + name + "'");
+        // ruleid: csharp-sql-injection
+        new SqlCommand(sb.ToString(), _connection).ExecuteReader();
+        var fixedSb = new StringBuilder();
+        fixedSb.AppendLine("SELECT * FROM Users WHERE Name = @name");
+        // ok: csharp-sql-injection
+        new SqlCommand(fixedSb.ToString(), _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult AppendChain(string name)
+    {
+        var sb = new StringBuilder();
+        sb.Append("SELECT * FROM Users WHERE Name = '").Append(name).Append("'");
+        // ruleid: csharp-sql-injection
+        new SqlCommand(sb.ToString(), _connection).ExecuteReader();
+        var fixedSb = new StringBuilder();
+        fixedSb.Append("SELECT * FROM Users ").Append("WHERE Name = @name");
+        // ok: csharp-sql-injection
+        new SqlCommand(fixedSb.ToString(), _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult LinkedListAndQueue(string name)
+    {
+        var list = new LinkedList<string>();
+        list.AddLast(name);
+        // ruleid: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Name = '" + list.Last.Value + "'", _connection).ExecuteReader();
+        var constants = new LinkedList<string>();
+        constants.AddLast("admin");
+        // ok: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Name = '" + constants.Last.Value + "'", _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult DictionaryTryGetValue(string name)
+    {
+        var values = new Dictionary<string, string>();
+        values.TryAdd("name", name);
+        values.TryGetValue("name", out var found);
+        // ruleid: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Name = '" + found + "'", _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult ExpressionBodiedHelper(string name)
+    {
+        // ruleid: csharp-sql-injection
+        new SqlCommand(ByName(name), _connection).ExecuteReader();
+        // ok: csharp-sql-injection
+        new SqlCommand(ByFixedName(name), _connection).ExecuteReader();
+        // ok: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Id = " + ParseId(name), _connection).ExecuteReader();
+        // ok: csharp-sql-injection
+        new SqlCommand(BlockConstant(name), _connection).ExecuteReader();
+        return Ok();
+    }
+
+    private string ByName(string name) => "SELECT * FROM Users WHERE Name = '" + name + "'";
+
+    private string ByFixedName(string name) => "SELECT * FROM Users WHERE Name = @name";
+
+    private int ParseId(string id) => int.Parse(id);
+
+    private string BlockConstant(string name)
+    {
+        return "SELECT * FROM Users WHERE Name = @name";
+    }
+}
+
+public class QueueAndJoinController : Controller
+{
+    private readonly SqlConnection _connection;
+
+    public IActionResult Queue(string name)
+    {
+        var pending = new Queue<string>();
+        pending.Enqueue(name);
+        // ruleid: csharp-sql-injection
+        new SqlCommand("SELECT * FROM Users WHERE Name = '" + pending.Dequeue() + "'", _connection).ExecuteReader();
+        return Ok();
+    }
+
+    public IActionResult Join(string[] names)
+    {
+        var sb = new StringBuilder("SELECT * FROM Users WHERE Name IN (");
+        sb.AppendJoin(",", names);
+        // ruleid: csharp-sql-injection
+        new SqlCommand(sb.ToString() + ")", _connection).ExecuteReader();
+        var fixedSb = new StringBuilder("SELECT * FROM Users WHERE Name IN (");
+        fixedSb.AppendJoin(",", new[] { "@a", "@b" });
+        // ok: csharp-sql-injection
+        new SqlCommand(fixedSb.ToString() + ")", _connection).ExecuteReader();
+        return Ok();
+    }
+}

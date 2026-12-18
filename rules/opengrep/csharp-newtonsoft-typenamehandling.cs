@@ -80,3 +80,88 @@ public class Adv5NewtonsoftTypenamehandlingController : Controller
     // ruleid: csharp-newtonsoft-typenamehandling
     var s = new JsonSerializerSettings(); s.TypeNameHandling = TypeNameHandling.Auto; return Ok(JsonConvert.DeserializeObject(json, s)); }
 }
+
+// Binders that let Json.NET resolve the name, then check the outer type only.
+public class OuterTypeBinder : DefaultSerializationBinder
+{
+  public override Type BindToType(string assemblyName, string typeName)
+  {
+    // ruleid: csharp-newtonsoft-typenamehandling
+    var type = base.BindToType(assemblyName, typeName);
+    if (!IsSupported(type)) throw new NotSupportedException(typeName);
+    return type;
+  }
+
+  private static bool IsSupported(Type type) => type.Namespace == "Shop.Models";
+}
+
+public class LookupBinder : ISerializationBinder
+{
+  public Type BindToType(string assemblyName, string typeName)
+  {
+    // ruleid: csharp-newtonsoft-typenamehandling
+    var type = Type.GetType(typeName + ", " + assemblyName);
+    if (type == null || type.Namespace != "Shop.Models") throw new NotSupportedException(typeName);
+    return type;
+  }
+
+  public void BindToName(Type serializedType, out string assemblyName, out string typeName)
+  {
+    assemblyName = serializedType.Assembly.FullName;
+    typeName = serializedType.FullName;
+  }
+}
+
+// The same binder once it checks the generic arguments too.
+public class GenericAwareBinder : DefaultSerializationBinder
+{
+  public override Type BindToType(string assemblyName, string typeName)
+  {
+    // ok: csharp-newtonsoft-typenamehandling
+    var type = base.BindToType(assemblyName, typeName);
+    Verify(type);
+    return type;
+  }
+
+  private static void Verify(Type type)
+  {
+    if (type.Namespace != "Shop.Models") throw new NotSupportedException(type.FullName);
+    if (type.IsGenericType)
+    {
+      foreach (var argument in type.GetGenericArguments())
+      {
+        Verify(argument);
+      }
+    }
+  }
+}
+
+// An exact list of full names, compared before the name is resolved.
+public class ExactNameBinder : DefaultSerializationBinder
+{
+  private static readonly HashSet<string> Known = new() { "Shop.Models.Order" };
+
+  public override Type BindToType(string assemblyName, string typeName)
+  {
+    if (!Known.Contains(typeName)) throw new NotSupportedException(typeName);
+    // ok: csharp-newtonsoft-typenamehandling
+    return base.BindToType(assemblyName, typeName);
+  }
+}
+
+// The resolved type must be one of an exact set of types.
+public class TypeSetBinder : DefaultSerializationBinder
+{
+  private static readonly HashSet<Type> Allowed = new() { typeof(Order), typeof(List<Order>) };
+
+  public override Type BindToType(string assemblyName, string typeName)
+  {
+    // ok: csharp-newtonsoft-typenamehandling
+    var type = base.BindToType(assemblyName, typeName);
+    if (!Allowed.Contains(type))
+    {
+      throw new NotSupportedException(typeName);
+    }
+    return type;
+  }
+}

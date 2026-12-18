@@ -426,3 +426,222 @@ class Extra_java_open_redirect {
         response.sendRedirect("/search?q=" + request.getParameter("q") + "&page=" + request.getParameter("page"));
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class OpenRedirectFlowController {
+    private OpenRedirectFlowService service;
+    private HttpServletResponse resp;
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        OpenRedirectFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody OpenRedirectFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        OpenRedirectFlowForm form = new OpenRedirectFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-open-redirect
+        resp.sendRedirect(form.getValue());
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-open-redirect
+        resp.sendRedirect(built);
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-open-redirect
+        resp.sendRedirect(fixed);
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        OpenRedirectFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-open-redirect
+        resp.sendRedirect(record.getLabel());
+    }
+}
+
+class OpenRedirectFlowService {
+    private OpenRedirectFlowDao dao;
+    private OpenRedirectFlowRepository repository;
+    private HttpServletResponse resp;
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        OpenRedirectFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-open-redirect
+        resp.sendRedirect(labelOf(record));
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(OpenRedirectFlowRecord record) throws Exception {
+        // ok: java-open-redirect
+        resp.sendRedirect(record.getLabel());
+    }
+
+    private String labelOf(OpenRedirectFlowRecord record) {
+        return record.getLabel();
+    }
+
+    OpenRedirectFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-open-redirect
+        resp.sendRedirect(key);
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-open-redirect
+        resp.sendRedirect(key);
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(OpenRedirectFlowForm form) throws Exception {
+        // ruleid: java-open-redirect
+        resp.sendRedirect(form.getValue());
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-open-redirect
+        resp.sendRedirect(String.valueOf(n));
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-open-redirect
+        resp.sendRedirect(v);
+    }
+}
+
+class OpenRedirectFlowDao {
+    private HttpServletResponse resp;
+
+    void exec(String v) throws Exception {
+        // ruleid: java-open-redirect
+        resp.sendRedirect(v);
+    }
+}
+
+interface OpenRedirectFlowRepository {
+    OpenRedirectFlowRecord findByKey(String key);
+}
+
+class OpenRedirectFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class OpenRedirectFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}
+
+// --- A query string split into a map of lists by a helper of the project ---
+class OpenRedirectQueryMap {
+    static java.util.Map<String, java.util.List<String>> splitQuery(String query) throws Exception {
+        java.util.Map<String, java.util.List<String>> pairs = new java.util.LinkedHashMap<>();
+        for (String pair : query.split("&")) {
+            int idx = pair.indexOf("=");
+            String key = java.net.URLDecoder.decode(pair.substring(0, idx), "UTF-8");
+            if (!pairs.containsKey(key)) {
+                pairs.put(key, new java.util.LinkedList<String>());
+            }
+            String value = java.net.URLDecoder.decode(pair.substring(idx + 1), "UTF-8");
+            pairs.get(key).add(value);
+        }
+        return pairs;
+    }
+
+    public void login(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        java.util.Map<String, java.util.List<String>> qs = splitQuery(request.getQueryString());
+        // ruleid: java-open-redirect
+        response.sendRedirect(qs.get("redirectUrl").get(0));
+    }
+}
+
+// --- Stapler and WebFlux functional responses ---
+
+class OpenRedirectStaplerAndWebFlux {
+    public HttpResponse doFinish(StaplerRequest request) {
+        String target = request.getParameter("from");
+        // ruleid: java-open-redirect
+        return new HttpRedirect(target);
+    }
+
+    public HttpResponse doHome(StaplerRequest request) {
+        String target = request.getParameter("from");
+        // ok: java-open-redirect
+        return new HttpRedirect(request.getContextPath() + "/");
+    }
+
+    public Mono<ServerResponse> next(ServerRequest request) {
+        String target = request.queryParam("next").orElse("/");
+        // ruleid: java-open-redirect
+        return ServerResponse.temporaryRedirect(URI.create(target)).build();
+    }
+}

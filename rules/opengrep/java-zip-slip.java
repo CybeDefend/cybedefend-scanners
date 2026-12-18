@@ -225,3 +225,66 @@ class Extra_java_zip_slip {
         }
     }
 }
+
+// --- Flows across methods (inter-procedural analysis) ---
+
+class HelperUnzip {
+    // Paths.get with a single argument
+    void extractWithPathsGet(ZipInputStream zis, String dir) throws Exception {
+        ZipEntry entry = zis.getNextEntry();
+        Path out = Paths.get(dir + "/" + entry.getName());
+        // ruleid: java-zip-slip
+        Files.copy(zis, out);
+        // ok: java-zip-slip
+        Files.copy(zis, Paths.get("/srv/extract/fixed.bin"));
+        // Known limit: the directory joined to the entry name inside Paths.get
+        // is marked too, so a later write under it alone is reported.
+        // todook: java-zip-slip
+        Files.copy(zis, new File(dir, "manifest.txt").toPath());
+    }
+
+    // a helper writes the entry: the finding is reported in the helper
+    void extract(ZipInputStream zis, String dir) throws Exception {
+        ZipEntry entry = zis.getNextEntry();
+        write(zis, new File(dir, entry.getName()));
+        writeFlat(zis, new File(dir, new File(entry.getName()).getName()));
+    }
+
+    private void write(ZipInputStream zis, File target) throws Exception {
+        // ruleid: java-zip-slip
+        try (FileOutputStream out = new FileOutputStream(target)) {
+            zis.transferTo(out);
+        }
+    }
+
+    private void writeFlat(ZipInputStream zis, File target) throws Exception {
+        // ok: java-zip-slip
+        try (FileOutputStream out = new FileOutputStream(target)) {
+            zis.transferTo(out);
+        }
+    }
+}
+
+// --- Other archive libraries (junrar, zip4j, commons-compress 7z) ---
+class ZipSlipOtherArchives {
+    void rar(FileHeader fh, File destination) throws Exception {
+        File f = new File(destination, fh.getFileName());
+        // ruleid: java-zip-slip
+        f.createNewFile();
+    }
+
+    void sevenZ(SevenZArchiveEntry entry, File destination) throws Exception {
+        File f = new File(destination, entry.getName());
+        // ruleid: java-zip-slip
+        FileUtils.forceMkdir(f);
+    }
+
+    void rarChecked(FileHeader fh, File destination) throws Exception {
+        File f = new File(destination, fh.getFileName());
+        if (!f.getCanonicalPath().startsWith(destination.getCanonicalPath() + File.separator)) {
+            throw new IllegalStateException("outside destination");
+        }
+        // ok: java-zip-slip
+        f.createNewFile();
+    }
+}

@@ -43,3 +43,43 @@ void header_length(const struct pkt *p) {
     char *page = alloca(PAGE_SIZE * 2);
     use(copy, name, fixed, one, page);
 }
+
+/* --- macros that expand to alloca(), and variable-length arrays --- */
+void macro_forms(const char *arg, const struct pkt *p) {
+    /* strdupa() of a string: nothing tells how long it can be; reported
+       copies of configuration values and file names were noise. */
+    // ok: c-alloca-variable-size
+    char *copy = strdupa(arg);
+    // ruleid: c-alloca-variable-size
+    char *head = strndupa(arg, p->len);
+    // ruleid: c-alloca-variable-size
+    guint8 *raw = g_alloca(p->len);
+    // ruleid: c-alloca-variable-size
+    Item *items = g_newa(Item, p->count);
+    // ok: c-alloca-variable-size
+    char *lit = strdupa("fixed");
+    // ok: c-alloca-variable-size
+    Item *eight = g_newa(Item, 8);
+    use(copy, head, raw, items, lit, eight);
+}
+
+void vla_from_input(const char *arg, const unsigned char *hdr) {
+    size_t n = strlen(arg);
+    // ruleid: c-alloca-variable-size
+    char name[n + 1];
+    int count = atoi(arg);
+    // ruleid: c-alloca-variable-size
+    int values[count];
+    // ok: c-alloca-variable-size
+    char fixed[64];
+    // ok: c-alloca-variable-size
+    char line[MAXNAME + 1];
+    use(name, values, fixed, line);
+}
+
+void vla_bounded_elsewhere(int rows) {
+    /* The size is a parameter: nothing here says it was read from input. */
+    // ok: c-alloca-variable-size
+    double grid[rows];
+    use(grid);
+}

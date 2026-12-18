@@ -121,3 +121,66 @@ char *label_for(const char *pattern_text, int code) {
     char *b = my_maprintf("%" PRId64, (int64_t)code);
     return a ? a : b;
 }
+
+/* --- GLib structured logging: the value after the "MESSAGE" key is a format --- */
+void structured_log(const char *message, int tid) {
+    // ruleid: c-format-string-non-literal
+    g_log_structured("app", G_LOG_LEVEL_WARNING, "MESSAGE", message, "THREAD_ID", "%d", tid);
+    // ok: c-format-string-non-literal
+    g_log_structured("app", G_LOG_LEVEL_WARNING, "MESSAGE", "%s", message, "THREAD_ID", "%d", tid);
+    // ok: c-format-string-non-literal
+    g_log_structured("app", G_LOG_LEVEL_WARNING, "CODE_FUNC", message, "MESSAGE", "started");
+}
+
+/* --- printf-style functions of libraries: GLib, czmq, Lua, Python C API, curl --- */
+void library_printf_styles(const char *message, GError **error, lua_State *L, void *zsock) {
+    // ruleid: c-format-string-non-literal
+    g_warning(message);
+    // ruleid: c-format-string-non-literal
+    g_set_error(error, 1, 2, message);
+    // ruleid: c-format-string-non-literal
+    luaL_error(L, message);
+    // ruleid: c-format-string-non-literal
+    zsock_connect(zsock, message);
+    // ruleid: c-format-string-non-literal
+    PyErr_Format(PyExc_ValueError, message);
+    // ruleid: c-format-string-non-literal
+    curl_msnprintf(buf, sizeof buf, message);
+    // ok: c-format-string-non-literal
+    g_warning("%s", message);
+    // ok: c-format-string-non-literal
+    g_set_error(error, 1, 2, "%s", message);
+    // ok: c-format-string-non-literal
+    luaL_error(L, "bad argument: %s", message);
+    // ok: c-format-string-non-literal
+    zsock_connect(zsock, "tcp://127.0.0.1:%d", 5555);
+}
+
+/* --- hiredis: the command is a printf-style format --- */
+void redis_commands(redisContext *ctx, redisAsyncContext *ac, const char *command) {
+    // ruleid: c-format-string-non-literal
+    redisCommand(ctx, command);
+    // ruleid: c-format-string-non-literal
+    redisAsyncCommand(ac, on_reply, NULL, command);
+    // ok: c-format-string-non-literal
+    redisCommand(ctx, "GET %s", command);
+}
+
+/* --- Apache httpd logging, GLib error prefixes, Tcl --- */
+void module_logging(request_rec *r, server_rec *s, GError **err, Tcl_Obj *obj, const char *msg) {
+    // ruleid: c-format-string-non-literal
+    ap_log_rerror(APLOG_MARK, APLOG_ERR, 0, r, msg);
+    // ruleid: c-format-string-non-literal
+    ap_log_error(APLOG_MARK, APLOG_WARNING, 0, s, msg);
+    // ruleid: c-format-string-non-literal
+    g_prefix_error(err, msg);
+    // ruleid: c-format-string-non-literal
+    Tcl_AppendPrintfToObj(obj, msg);
+    // ok: c-format-string-non-literal
+    ap_log_rerror(APLOG_MARK, APLOG_ERR, 0, r, "%s", msg);
+    // ok: c-format-string-non-literal
+    g_prefix_error(err, "%s: ", msg);
+    /* Not glibc error(): a project function with the same name and arity. */
+    // ok: c-format-string-non-literal
+    error(r, 500, msg);
+}

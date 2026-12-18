@@ -114,3 +114,211 @@ function adv5_c7() {
 function adv5_c8() {
   // ruleid: php-tainted-code-injection
   $o = new $_GET['class'](); }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedCodeInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+}
+
+class TaintedCodeInjectionFlowController
+{
+    use TaintedCodeInjectionFlowTrait;
+
+    private TaintedCodeInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedCodeInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedCodeInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-code-injection
+        call_user_func($v, 'arg');
+    }
+}
+
+function tainted_code_injection_flow_function($v)
+{
+    // ruleid: php-tainted-code-injection
+    call_user_func($v, 'arg');
+}
+
+tainted_code_injection_flow_function($_POST['value']);
+
+// A closure written in place is applied to request data: the data does not
+// choose the code.
+class CodeInjectionClosureFlowController
+{
+    public function search(Request $request)
+    {
+        $tags = CodeInjectionClosureFlowSet::fromValues($request->input('tags'), CodeInjectionTagOption::class);
+        $ops = CodeInjectionClosureFlowSet::fromSequence($request->input('sequence'));
+        return CodeInjectionClosureFlowSet::apply($request->input('callback'), $request->input('tags'));
+    }
+}
+
+class CodeInjectionClosureFlowSet
+{
+    public static function fromValues(array $values, string $class): array
+    {
+        // ok: php-tainted-code-injection
+        return array_map(fn($val) => new $class($val), $values);
+    }
+
+    public static function fromSequence(string $sequence): array
+    {
+        $parts = explode(',', $sequence);
+        // ok: php-tainted-code-injection
+        return array_filter(array_map(function ($val) { return trim($val); }, $parts));
+    }
+
+    public static function apply($callback, array $values): array
+    {
+        // ruleid: php-tainted-code-injection
+        return array_map($callback, $values);
+    }
+}
+
+// Laravel: a path segment handed to the controller action names the class
+// the container builds.
+class CodeEmbedsController extends Controller
+{
+    public function show(string $embedKey, int $page)
+    {
+        // ruleid: php-tainted-code-injection
+        $embed = app(str_replace('.', '\\', $embedKey));
+        // ok: php-tainted-code-injection
+        $pager = app(Paginator::class, ['page' => $page]);
+        return $embed->render();
+    }
+
+    public function update(string $embedKey)
+    {
+        $class = str_replace('.', '\\', $embedKey);
+        if (! in_array($class, [VideoEmbed::class, MapEmbed::class], true)) {
+            abort(404);
+        }
+        // ok: php-tainted-code-injection
+        return app($class)->save();
+    }
+
+    public function store(StoreEmbedRequest $request)
+    {
+        // ruleid: php-tainted-code-injection
+        return resolve($request->type)->save();
+    }
+
+    public function preview(string $embedKey)
+    {
+        $class = str_replace('.', '\\', $embedKey);
+        if (! is_a($class, EmbedContract::class, true)) {
+            throw new \Exception("$class is not an embed");
+        }
+        // ok: php-tainted-code-injection
+        return app($class)->render();
+    }
+}
+
+class CodeEmbedFactory
+{
+    public function build(string $embedKey)
+    {
+        // ok: php-tainted-code-injection
+        return app($embedKey);
+    }
+}

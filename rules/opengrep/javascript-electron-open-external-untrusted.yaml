@@ -15,6 +15,8 @@ rules:
       protocol is in an allowlist (usually "https:" and "mailto:"), and never
       hand renderer input to shell.openPath.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:
@@ -55,6 +57,42 @@ rules:
               - pattern: $LIST.includes($VAL)
               - pattern: $LIST.has($VAL)
           - focus-metavariable: $VAL
+      # Pass 3: the same allowlist in a guard that combines several checks
+      # and leaves (if (!name || !ALLOWED.includes(name)) return ...).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) && $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA || !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s).*\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - by-side-effect: true
         patterns:
           - pattern: $CHECK($VAL, ...)
@@ -62,6 +100,34 @@ rules:
               metavariable: $CHECK
               regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*$
           - focus-metavariable: $VAL
+      # Pass 3: the same validator in a guard that combines several checks
+      # and leaves (if (!name || !isValidName(name)) throw ...). Opengrep joins
+      # the path that skips the check, so what follows the guard is checked.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$CHECK($VAL, ...)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$CHECK($VAL, ...) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$CHECK($VAL, ...)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$CHECK($VAL, ...) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s).*\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(\w+\.)*(is|check|validate|assert|ensure|verify)\w*$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - patterns:
           - pattern: $FN(...)
           - metavariable-regex:
@@ -74,6 +140,15 @@ rules:
           - metavariable-regex:
               metavariable: $PREFIX
               regex: ^(https://|mailto:)[^/]*[/?#]?
+    pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
     pattern-sinks:
       - patterns:
           - pattern-either:

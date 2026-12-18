@@ -79,12 +79,14 @@ export function Json() {
 // ---- Adversarial cases (evasions and their safe twins)
 import { marked } from "marked";
 
+// A component's props are not a source: the rule needs a value read from the
+// URL, and what the parent passes is not visible here (same as Article above).
 export function Comment({ html, text, user }) {
   return (
     <div>
-      {/* ruleid: javascript-react-xss */}
+      {/* ok: javascript-react-xss */}
       <div dangerouslySetInnerHTML={{ __html: html }} />
-      {/* ruleid: javascript-react-xss */}
+      {/* ok: javascript-react-xss */}
       <div dangerouslySetInnerHTML={{ __html: marked(text) }} />
       {/* ok: javascript-react-xss */}
       <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }} />
@@ -92,7 +94,7 @@ export function Comment({ html, text, user }) {
       <div dangerouslySetInnerHTML={{ __html: "<b>static</b>" }} />
       {/* ok: javascript-react-xss */}
       <div>{text}</div>
-      {/* ruleid: javascript-react-xss */}
+      {/* ok: javascript-react-xss */}
       <a href={user.website}>site</a>
       {/* ok: javascript-react-xss */}
       <a href={`/users/${user.id}`}>profile</a>
@@ -100,4 +102,72 @@ export function Comment({ html, text, user }) {
       <a href="https://example.com">x</a>
     </div>
   );
+}
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, el) {
+  // ruleid: javascript-react-xss
+  return <div dangerouslySetInnerHTML={{ __html: v }} />;
+}
+
+export function XfViewA() {
+  const [params] = useSearchParams();
+  return xfSink(params.get("html"), el);
+}
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+export function XfViewB() {
+  const [params] = useSearchParams();
+  // ruleid: javascript-react-xss
+  return <div dangerouslySetInnerHTML={{ __html: xfIdent(params.get("html")) }} />;
+}
+
+export function XfViewC() {
+  const [params] = useSearchParams();
+  // ok: javascript-react-xss
+  return <div dangerouslySetInnerHTML={{ __html: xfConst(params.get("html")) }} />;
+}
+
+function xfClean(v, el) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-react-xss
+  return <div dangerouslySetInnerHTML={{ __html: safe }} />;
+}
+
+export function XfViewD() {
+  const [params] = useSearchParams();
+  return xfClean(params.get("html"), el);
+}
+
+class XfRunner {
+  run(v, el) {
+    // ruleid: javascript-react-xss
+    return <div dangerouslySetInnerHTML={{ __html: v }} />;
+  }
+}
+const xfRunner = new XfRunner();
+
+export function XfViewE() {
+  const [params] = useSearchParams();
+  return xfRunner.run(params.get("html"), el);
+}
+
+function xfInner(v, el) {
+  // ruleid: javascript-react-xss
+  return <div dangerouslySetInnerHTML={{ __html: v }} />;
+}
+function xfOuter(v, el) {
+  return xfInner(v, el);
+}
+
+export function XfViewF() {
+  const [params] = useSearchParams();
+  return xfOuter(params.get("html"), el);
 }

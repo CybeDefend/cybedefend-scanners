@@ -14,6 +14,8 @@ rules:
       instead of composing a shell string, or reject values outside a strict
       allowlist.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:
@@ -23,6 +25,16 @@ rules:
                   - pattern-inside: |
                       $MT main(int $AC, char *$AV[], ...) { ... }
               - pattern: $AV[$I]
+          # main hands the whole argument vector to another function, which
+          # reads the arguments itself.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $MT main(int $AC, char **$AV, ...) { ... }
+                  - pattern-inside: |
+                      $MT main(int $AC, char *$AV[], ...) { ... }
+              - pattern: $PARSE(..., $AV, ...)
+              - focus-metavariable: $AV
           - pattern: optarg
       - by-side-effect: only
         patterns:
@@ -89,6 +101,15 @@ rules:
           - metavariable-regex:
               metavariable: $CHECK
               regex: (?i)^\w*(valid|allowed|allowlist|whitelist|is_safe|safe_name|sanitiz|escape|quote)\w*$
+          - focus-metavariable: $VAL
+      # A test of the value against a fixed set of characters (the shell
+      # metacharacters, or the characters a name may hold).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strpbrk($VAL, "...")
+              - pattern: strspn($VAL, "...")
+              - pattern: strcspn($VAL, "...")
           - focus-metavariable: $VAL
       - patterns:
           - pattern: $ESC(...)

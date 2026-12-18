@@ -83,3 +83,39 @@ def build_context(request):
     # ok: python-django-mass-assignment
     context.update(**request.GET.dict())
     return context
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-django-mass-assignment
+    return Profile.objects.create(**value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-django-mass-assignment
+    return Profile.objects.create(**value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return {"name": "fixed"}
+
+
+def xf_caller(request):
+    v = request.POST.dict()
+    _xf_sink(v)
+    _xf_sink_fixed_callers({"name": "fixed"})
+    # The helper returns its argument.
+    # ruleid: python-django-mass-assignment
+    Profile.objects.create(**_xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-django-mass-assignment
+    Profile.objects.create(**_xf_fixed(v))
+    return "done"

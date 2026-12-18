@@ -18,6 +18,7 @@ rules:
       loopback and link-local addresses after DNS resolution.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - patterns:
@@ -25,10 +26,10 @@ rules:
               # MCP TypeScript SDK: McpServer.tool / registerTool callbacks and
               # (a block-bodied arrow function matches the function forms)
               # the low-level CallToolRequestSchema handler (request.params.arguments).
-              - pattern: $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY)
-              - pattern: $SERVER.tool($NAME, ..., ($ARGS, ...) => $BODY)
-              - pattern: $SERVER.tool($NAME, ..., async function ($ARGS, ...) { ... })
-              - pattern: $SERVER.tool($NAME, ..., function ($ARGS, ...) { ... })
+              - pattern: $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY, ...)
+              - pattern: $SERVER.tool($NAME, ..., ($ARGS, ...) => $BODY, ...)
+              - pattern: $SERVER.tool($NAME, ..., async function ($ARGS, ...) { ... }, ...)
+              - pattern: $SERVER.tool($NAME, ..., function ($ARGS, ...) { ... }, ...)
               - pattern: $SERVER.registerTool($NAME, $SPEC, async ($ARGS, ...) => $BODY)
               - pattern: $SERVER.registerTool($NAME, $SPEC, ($ARGS, ...) => $BODY)
               - pattern: $SERVER.registerTool($NAME, $SPEC, async function ($ARGS, ...) { ... })
@@ -54,6 +55,16 @@ rules:
                   new DynamicTool({..., func: async function ($ARGS, ...) { ... }, ...})
               - pattern: |
                   tool(async function ($ARGS, ...) { ... }, {...})
+              # A handler declared apart from its registration, typed with the
+              # SDK's callback type: const read: ToolCallback<...> = async (args) => ...
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'const $TOOLFN: $TOOLCB = async ($ARGS, ...) => $BODY'
+                      - pattern: 'const $TOOLFN: $TOOLCB = ($ARGS, ...) => $BODY'
+                      - pattern: 'const $TOOLFN: $TOOLCB = async function ($ARGS, ...) { ... }'
+                  - metavariable-regex:
+                      metavariable: $TOOLCB
+                      regex: ^ToolCallback\b
           - focus-metavariable: $ARGS
     pattern-sanitizers:
       - pattern: parseInt(...)
@@ -75,6 +86,45 @@ rules:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
           - focus-metavariable: $VAL
+      # Pass 3: the same allowlist in a guard that combines several checks
+      # and leaves (if (!name || !ALLOWED.includes(name)) return ...).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) && $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA || !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s).*\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - pattern: encodeURIComponent(...)
       - by-side-effect: true
         patterns:
@@ -150,6 +200,15 @@ rules:
           - metavariable-regex:
               metavariable: $OBJ
               regex: (^[A-Z][A-Z0-9_]*$|^this$|^this\.|.*([Bb]ase|BASE|[Cc]onf|CONF|process\.env|[Ee]ndpoint|[Ss]ettings|[Oo]ptions))
+    pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
     pattern-sinks:
       - patterns:
           - pattern-either:

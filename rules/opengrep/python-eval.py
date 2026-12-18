@@ -101,6 +101,13 @@ async def with_dep(db=Depends(get_db), limit: int = 10):
 
 
 def helper(expr):
+    # Reached from cross_function() below with a request value: the finding
+    # is reported here, on the sink.
+    # ruleid: python-eval
+    return eval(expr)
+
+
+def helper_never_called_with_request_data(expr):
     # A plain function parameter is not a request input.
     # ok: python-eval
     return eval(expr)
@@ -113,8 +120,8 @@ def from_config(settings):
 
 def cross_function():
     expr = request.args["q"]
-    # Interprocedural flow is out of reach of this rule.
-    # todoruleid: python-eval
+    # The call itself is not a finding; the sink inside helper() is.
+    # ok: python-eval
     return helper(expr)
 
 
@@ -221,3 +228,76 @@ def streamlit_page():
     # A number widget returns a number.
     # ok: python-eval
     streamlit.write(eval("2 * %f" % amount))
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-eval
+    return eval(value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-eval
+    return eval(value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-eval
+    eval(_xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-eval
+    eval(_xf_fixed(v))
+    # The helper converts the value to a number.
+    # ok: python-eval
+    eval(_xf_number(v))
+    # The helper refuses a value outside a fixed list.
+    # ok: python-eval
+    eval(_xf_allowed(v))
+    return "done"
+
+
+# --- js2py runs the string as JavaScript that can import Python modules ---
+
+
+@app.route("/cnl/addcrypted2", methods=["POST"])
+def js2py_eval():
+    import js2py
+
+    jk = request.form["jk"]
+    # ruleid: python-eval
+    return js2py.eval_js(f"{jk} f()")
+
+
+@app.route("/cnl/fixed-script")
+def js2py_fixed_script():
+    import js2py
+
+    # ok: python-eval
+    return js2py.eval_js("function f() { return 1 } f()")

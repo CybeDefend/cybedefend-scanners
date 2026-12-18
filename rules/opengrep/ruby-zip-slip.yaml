@@ -15,6 +15,8 @@ rules:
       File::SEPARATOR, or keep only File.basename(name); also skip symbolic
       link entries.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:
@@ -59,6 +61,19 @@ rules:
                   - pattern: $E.header.linkname
                   - pattern: $E.name
     pattern-sanitizers:
+      # A request parameter the action overwrote with a checked value
+      # (params[:sort] = sanitize_sort(params[:sort])) holds that value from
+      # then on; an overwrite built on the raw value (params[:q] =
+      # params[:q].strip) does not count.
+      - patterns:
+          - pattern-inside: |
+              params[$PRWKEY] = $PRWVALUE
+              ...
+          - pattern-not-inside: params[$PRWKEY] = $PRWVALUE
+          - metavariable-regex:
+              metavariable: $PRWVALUE
+              regex: ^(?!params\b)
+          - pattern: params[$PRWKEY]
       - pattern: File.basename(...)
       - pattern: Pathname.new(...).basename
       - patterns:
@@ -98,6 +113,11 @@ rules:
               - pattern: FileUtils.cp($SRC, $P, ...)
               - pattern: FileUtils.mv($SRC, $P, ...)
               - pattern: FileUtils.ln_s($T, $P, ...)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $P
     # Test suites extract archives they built themselves.
     paths:

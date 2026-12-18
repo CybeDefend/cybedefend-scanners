@@ -14,8 +14,10 @@ and the usual validation, escaping and allowlist checks stop that flow. The
 other rules report an API or a setting that is unsafe whatever the input. A
 `security-severity` of 7 or more blocks under the default policy, so those
 rules favour precision: each was run on real open-source applications and its
-false positives became `ok:` cases in its test file. The taint analysis stays
-within one function; a flow through another function is not reported.
+false positives became `ok:` cases in its test file. The taint rules set
+`options.taint_interfile` and the scanner runs Opengrep 2.2 with
+`--enable-interfile`: a value is followed into the functions it is passed to
+and back from the ones that return it, in the same file or in another one.
 
 ERB, EEx and HEEx templates are not parsed as Ruby or Elixir, so the three
 template rules (`ruby-rails-erb-*`, `elixir-phoenix-heex-raw-output`) read the
@@ -697,16 +699,64 @@ cannot make a match backtrack.
 
 Read these before you rely on a clean scan.
 
-- **One function at a time.** The taint analysis does not leave the function
-  where the request value is read. A value handed to a helper, stored in a
-  field, returned by another method or read back from a database is not
-  followed. This is the main cause of missed vulnerabilities: on the public
-  CVEs we replayed, most misses were flows across functions or files (see the
-  table below). Opengrep's intra-file option (`--taint-intrafile`) was tried on
-  the Java and C rules and left off: it added three true findings on eight
-  Java repositories, but also two blocking false positives, one more timeout
-  and up to 25 % of scan time, and on C it changed no finding and added stack
-  overflows.
+- **Across functions, but not everywhere.** A value is followed through the
+  functions of the scanned code that Opengrep can resolve, three calls deep.
+  It is not followed through a function stored in a field, a table or a
+  variable, a callback, dynamic dispatch on a configuration object, an
+  interface whose implementation is chosen at run time, a value stored and
+  read back later (a database, a session, a queue), or a call the engine
+  cannot resolve: a Kotlin extension receiver, a C# extension method or
+  expression-bodied method, a Rust path call `module::f()`, an Elixir
+  `GenServer.call`, a CommonJS `require` from TypeScript, a C function with no
+  prototype in an included header. A library function is not entered: the
+  rules list the standard ones that pass a value on.
+- **Whole objects.** An object built from a request value is tainted as a
+  whole, so a method that returns an unrelated field of it can be reported.
+  This is the main source of the false positives that remain on real
+  applications (see below).
+- **Code the cross-file analysis skips.** A few shapes are analysed within one
+  function but not across files, and their findings are lost with
+  `--enable-interfile`: a Scalatra route written in the body of a class, a
+  Swift computed property (`var body: some View`), a Java field initialiser
+  in a class with no request source, and a Java bean filled by setters whose
+  getter omits `this.`. They are kept as `todoruleid:` cases.
+- **The working directory is the root.** Opengrep builds its call graph from
+  the directory it runs in and leaves out the files outside it, as well as
+  the files a `tsconfig.json` excludes. The scanner runs it from the root of
+  the source; run it the same way by hand.
+- **Time and memory.** Cross-file analysis costs three to ten times the scan
+  time of the same rules within one function, and 1.5 to 4.5 GB of memory on
+  repositories of a few thousand files. Some TypeScript monorepos take far
+  more: directus needs 10 to 15 GB with the JavaScript rules alone, and the
+  peak varies by half from one run to the next with the same rules. Give the
+  scanner's container room for it. The scanner gives each rule 300
+  seconds of it (`--interfile-timeout`). A rule that runs out reports nothing
+  at all, so the scanner runs those rules a second time one file at a time
+  and adds their findings. On a few files the cross-file analysis does not
+  stop at that bound and runs until it is killed (dropbear's
+  `libtomcrypt/src/ciphers/anubis.c`, with any taint rule): the run with
+  `--enable-interfile` therefore gets two thirds of the scan's timeout, and
+  when it uses them up, or when the process is killed (the container's memory
+  limit), the scanner runs every rule one file at a time with the rest. Those
+  findings stay within one function. Below 4 GB of memory the scanner runs
+  them that way from the start (`OPENGREP_INTERFILE` unset or `auto`): on the
+  rules' own test files, 34 seconds in 2 GB, against 100 for a cross-file run
+  killed there and run again. `OPENGREP_INTERFILE=true` or `false` forces
+  one mode.
+- **Opengrep 2.2 and Go decoders.** Since 2.2 a function that copies a value
+  into a struct (`json.Unmarshal`, `schema.Decoder.Decode`,
+  `mapstructure.Decode`) no longer passes the taint on when it is given the
+  request field itself (`json.Unmarshal([]byte(req.Body), &in)`,
+  `decoder.Decode(&in, r.Form)`). The Go rules treat the filled struct as a
+  source in those calls instead. A request value that a callback returns as
+  it reads it (`return c.Query("x")` in a `ReplaceAllStringFunc` callback) is
+  no longer followed: read into a variable first, it is.
+- **Test code.** Most rules skip test directories (`*_test.go` and `testdata`
+  in Go, `spec` and `test` in Ruby, `tests` and `benches` in Rust). Helpers of
+  a test suite that live elsewhere (gitea's `models/unittest`) are scanned:
+  leaving such a package out of the Go call graph doubled the cost of every
+  taint rule. The Go SSRF, path traversal and XSS rules skip a function that
+  takes a `*testing.T` or `testing.TB`.
 - **Known request sources only.** A source is a request accessor of a
   framework the rule names. A value that arrives through an application's own
   context wrapper, a message queue, a file, an Android `Intent` (outside
@@ -719,10 +769,10 @@ Read these before you rely on a clean scan.
 - **Validation in another file.** A value checked by a model rule, a
   middleware or a schema declared elsewhere is still reported, because the
   check is not visible from the function.
-- **Parsers.** Scala 3 files written without braces are not parsed. The
-  arguments of Rust macros (`format!`, `html!`) are not followed. C macros are
-  not expanded, and code in inactive `#if`/`#else` branches is analysed as if
-  it ran. Very large Swift, Kotlin and TypeScript files can exceed the per-file
+- **Parsers.** In Rust macros, `format!("{}", name)` is followed; a method
+  call as an argument, an inline `{name}`, a named argument and `html!` are
+  not. C macros are not expanded, so a sink behind a macro is not seen, and
+  code in inactive `#if`/`#else` branches is analysed as if it ran. Very large Swift, Kotlin and TypeScript files can exceed the per-file
   timeout, and a rule that times out on a file reports nothing for it.
 - **Templates.** ERB, EEx and HEEx are matched as text, inside one output tag.
   HAML and Slim templates are not covered. The two non-blocking template rules
@@ -741,52 +791,137 @@ Read these before you rely on a clean scan.
 
 ## How the rules were tested
 
-Every rule has an annotated test file: about 5,200 lines the rule must report
-and 5,600 it must not, among them the false positives found on real code and
-adversarial cases (aliases, wrappers, reassignments, look-alike safe calls).
-`opengrep scan --test` passes on all of them; 77 known misses and 21 known
-false positives are kept as `todoruleid:` / `todook:` cases, so they stay
-visible.
+Every rule has an annotated test file: about 7,000 lines the rule must report
+and 7,000 it must not, among them the false positives found on real code,
+adversarial cases (aliases, wrappers, reassignments, look-alike safe calls)
+and flows through helper functions (a sink in the callee, a value returned
+unchanged, a constant returned, a value validated in the callee).
+`opengrep scan --test --enable-interfile` passes on all of them; 139 known
+misses and 32 known false positives are kept as `todoruleid:` / `todook:`
+cases, so they stay visible.
 
 Beyond the unit cases, the rules went through five kinds of checks.
 
-**Real vulnerabilities, before and after the fix.** For 349 public CVEs across
-the thirteen languages, the rules were run on the vulnerable revision and on
-the fixed one. A rule counts only if it reports the vulnerable code and stops
-reporting once it is fixed.
+**Real vulnerabilities, before and after the fix.** The rules are run on the
+vulnerable revision of a public CVE and on the fixed one. A rule counts only
+if it reports the vulnerable code and stops reporting once it is fixed.
 
-| Language | CVEs detected |
-|---|---|
-| Go and Rust | 40 of 69 |
-| Java | 22 of 46 |
-| PHP | 18 of 51 |
-| Ruby | 6 of 30 |
-| JavaScript and TypeScript | 5 of 60 |
-| C# | 4 of 22 |
-| C and C++ | 4 of 25 |
-| Elixir | 3 of 11 |
-| Kotlin and Scala | 3 of 27 |
-| Swift | 0 of 8 |
+When the rules were written, within one function, they detected 105 of 349
+CVEs. For the move to cross-file analysis a new sample of 394 CVEs was
+replayed twice: with the rules as they were, within one function, and with
+the current rules and `--enable-interfile`. The sample leans on recent
+advisories of libraries, where the input is an API parameter and not a
+request, so its rates are lower than the first sample's; what it shows is the
+difference between the two columns.
 
-Most of the misses are flows that cross a function or a file, or logic flaws.
+| Language | CVEs replayed | Within one function | Across files |
+|---|---|---|---|
+| Java | 77 | 8 | 10 |
+| Rust | 62 | 0 | 1 |
+| C# | 37 | 2 | 7 |
+| Go | 34 | 0 | 2 |
+| Ruby | 30 | 0 | 3 |
+| Python | 25 | 7 | 10 |
+| C and C++ | 25 | 0 | 2 |
+| PHP | 24 | 3 | 3 |
+| JavaScript and TypeScript | 20 | 0 | 0 |
+| Scala | 16 | 0 | 0 |
+| Elixir | 16 | 3 | 4 |
+| Kotlin | 15 | 4 | 4 |
+| Swift | 13 | 1 | 1 |
+| Total | 394 | 28 | 47 |
+
+No CVE detected before is
+lost, except one PHP finding that matched its CVE by coincidence. The misses
+that were read are logic flaws and incomplete validators, inputs that are not
+a request (a stored value, a protocol message, a library parameter), and the
+call shapes listed under [Limits](#limits).
+
+**Third pass, on Opengrep 2.2.** The rules were tuned again, language by
+language, on a new set of CVEs, and then replayed on a second set that had
+never been looked at while tuning (the « held out » columns). The counts are
+of the CVEs whose vulnerable code is within the rules' reach: a request input
+of an application reaching a sink they know; a library's API parameter, a
+logic flaw or a fix in another language are left out. « Before » is the rule
+set as it was after the move to cross-file analysis.
+
+| Language | Tuning set, before | Tuning set, after | Held out, before | Held out, after |
+|---|---|---|---|---|
+| PHP | 15 / 81 | 21 / 81 | 1 / 21 | 1 / 21 |
+| Python | 22 / 47 | 26 / 47 | 1 / 16 | 1 / 16 |
+| JavaScript and TypeScript | 9 / 25 | 13 / 25 | 3 / 15 | 3 / 15 |
+| C and C++ | 8 / 40 | 11 / 40 | 0 / 12 | 0 / 12 |
+| Java | 18 / 39 | 20 / 39 | 2 / 11 | 2 / 11 |
+| Go | 10 / 29 | 12 / 29 | 7 / 16 | 7 / 16 |
+| Kotlin | 4 / 9 | 6 / 9 | 0 / 5 | 0 / 5 |
+| C# | 11 / 26 | 11 / 26 | 3 / 29 | 3 / 29 |
+| Ruby | 6 / 49 | 6 / 49 | 1 / 20 | 1 / 20 |
+| Elixir | 5 / 22 | 5 / 22 | 0 / 4 | 0 / 4 |
+| Scala | 3 / 6 | 3 / 6 | | |
+| Swift | 2 / 4 | 2 / 4 | | |
+| Rust | 2 / 16 | 2 / 16 | 0 / 16 (not sorted) | 0 / 16 (not sorted) |
+| Total | 115 / 393 | 138 / 393 | 18 / 165 | 18 / 165 |
+
+The held-out sets gained nothing: what the tuning added is real (each CVE was
+read before and after its fix) but narrow, and the misses that remain are
+mostly beyond a rule (see [Limits](#limits)): a value stored and read back,
+a library parameter, a call through an interface or a registry, a whole
+object tainted, a validator in another function. Two regressions the
+held-out sets showed (a C# validator and a PHP propagator that cleared too
+much) were fixed, which brought those two CVEs back. On the OWASP Benchmark
+(Java) the rules now report 91.3 % of the vulnerable cases (86.1 % before),
+every injection category at 100 %, and 15.9 % of the safe twins (15.0 %);
+Juliet C# goes from 1,422 to 1,431 cases. On real applications the blocking
+findings went down: gitea from 41 to 37, strapi from 13 to 3, Kavita from 18
+to 5, Radarr from 13 to 11, wordpress-seo from 5 to 2. A few false positives
+were added where the protection is out of the rule's sight: an SSRF guard
+registered at start-up (bitwarden, 2), a proxy whose host comes from the
+configuration (casdoor, 1), a Django form validated before the value is used
+(MobSF, 1).
+
+**Fourth pass.** A last pass aimed only at named gaps: framework inputs
+(Sidekiq::Web and Sinatra extensions, StimulusReflex, ABP application
+services), sinks (JCR-SQL2, Pimcore `setCondition`, QuaZip and JUCE archive
+entries), fixes the rules did not recognise, and the false positives above.
+It found 7 more CVEs in the tuning sets (mapfish XXE, C1 CMS deserialization,
+siyuan, SignalK, saltcorn, lobe-chat, sidekiq-unique-jobs) and lost one whose
+« fixed » revision is the vulnerable revision of another CVE (mxhq). On new
+held-out CVEs it found one more (Sidekiq CVE-2023-1892, 3 of 14 in Ruby and
+PHP) and the same as before elsewhere (XXE 8 of 16, JavaScript and Go 1 of
+13, C 1 of 3). The casdoor proxy and four gitea test helpers are no longer
+reported; `setCondition` adds blocking findings in Pimcore's own admin
+controllers. Rules for stored cross-site scripting (a database field printed
+without escaping) were tried for PHP and dropped: 10 of 116 tuning CVEs, none
+of 42 held out, and mostly false positives on real applications, because the
+value reaches the view through the framework, which the engine does not
+follow; the CVE fixes in Python, Ruby and JavaScript showed no database read
+before the output at all.
 
 **Benchmarks and deliberately vulnerable applications.**
 
-| Target | Result |
-|---|---|
-| OWASP Benchmark (Java) | 86 % of the vulnerable cases reported; 50 to 67 % of the safe twins of the injection categories reported too |
-| OWASP Benchmark (Python) | command injection 84 %, cross-site scripting 70 %, open redirect 92 % |
-| Juliet C# (3,740 files) | every intraprocedural variant of the web sources reported for command, SQL, LDAP, XPath, path, redirect, XSS, reflection and code injection; no finding in a `Good` method |
-| Juliet C | each of the four taint classes reports 152 to 304 cases each |
-| OWASP Juice Shop | 11 of 17 documented code flaws |
-| DVWA and a second vulnerable PHP application | 33 of 45 |
-| Rails SQL injection reference queries | 34 of 35 |
-| RailsGoat | 15 of 22 |
-| Vulnerable Android applications | 16 of 23, plus 23 SQLite injections, all true |
-| Vulnerable Go applications | 16 of 21 |
-| play-webgoat (Scala) | 11 of 14 |
-| Vulnerable iOS applications | 6 of 11 |
-| Vulnerable Phoenix application | 2 of 5 |
+| Target | Within one function | Across files |
+|---|---|---|
+| OWASP Benchmark (Java), vulnerable cases reported | 86.1 % | 86.1 % |
+| OWASP Benchmark (Java), safe twins reported | 33.4 % | 15.0 % |
+| OWASP Benchmark (Python), vulnerable cases reported | 54 % | 52 % |
+| OWASP Benchmark (Python), safe twins reported | 9 % | 8 % |
+| Juliet C#, web sources (1,665 cases) | 801 | 1,380 |
+| Juliet C, a subset of 919 files, findings in `bad` code | 57 | 75 (none in `good` code) |
+| WebGoat (findings) | 50 | 70, among them 10 more SQL injections through helpers |
+| java-sec-code (findings) | 41 | 50, the 9 gained all true |
+| OWASP Juice Shop (findings) | 50 | 41: 9 are in files its `tsconfig.json` excludes |
+| govwa, go-dvwa (findings) | 12, 2 | 13, 3: one more SQL injection each |
+| DVWA (findings) | 54 | 58 |
+| RailsGoat (findings) | 20 | 22, both gained true |
+| Rails SQL injection reference queries | 34 of 35 | 34 of 35 |
+| play-webgoat (Scala) | 11 of 14 | 11 of 14 |
+| Vulnerable Android and iOS applications | unchanged | unchanged |
+| Vulnerable Phoenix application (findings) | 3 | 4, the one gained true |
+
+On the Java OWASP Benchmark, following the value into the helper halves the
+safe twins reported without losing a vulnerable case. The Python one loses
+nine vulnerable cases that go through a method of an object the engine does
+not resolve.
 
 **False positives on real applications.** Each rule was run on large
 open-source applications of its language, and every finding at 7 or above was
@@ -794,6 +929,16 @@ read. A false positive became an `ok:` case and a change in the rule. For the
 rules whose sink is rare in applications (argument injection, archive
 extraction, template output), the findings were read on a wider sample of
 public code instead.
+
+The cross-file analysis was measured the same way on about 65 applications: every
+finding at 7 or above that it added or removed was read with its trace. It
+adds true findings (among them 8 path traversals and SSRFs in JeecgBoot, 5
+SSRFs and file reads in jellyfin, 4 LDAP injections in livy and CMAK, an SSRF
+in calibre-web and one in memos) and it added false positives, which were
+fixed in the rules where a rule could tell (each is now an `ok:` case).
+About 30 remain, nearly all for one reason: an object built from a
+request value is tainted as a whole. They are in casdoor, memos, jellyfin,
+roundcubemail, forem, hexpm, nacos, tolgee, lighttpd and civetweb.
 
 **Repositories the rules had never seen.** 48 repositories were set aside and
 never used to tune a rule. Each change to the rule set is scanned against them
@@ -804,9 +949,22 @@ non-blocking template rules and findings on files that previously timed out.
 **Performance.** The old and new rule sets are timed back to back on the
 same machine on large repositories (monorepos of several thousand files per
 language), and a change that adds timeouts or scan time is reworked or
-dropped. Rule shapes that defeat Opengrep's file pre-filter (a regular
+dropped. Cross-file analysis is the exception, accepted for what it finds:
+on an 8-core machine redmine goes from 5 to 26 seconds, mastodon from 19 to
+73, calibre-web from 13 to 93, forem from 27 to 113 and roundcubemail from 21
+to 211, with 1.5 to 4.5 GB of memory instead of 1. The third pass costs
+more again on some languages, measured back to back on a quiet machine:
+the Go rules take 14 % more CPU on gitea (908 s instead of 796, 3.4 GB), the
+JavaScript ones 15 % more on strapi, the Java ones about 30 % more on nacos
+(the XML external entity rule alone goes from 6 to 83 s there), C# 15 to 37 %
+and PHP about 40 % on small Laravel applications. Python got cheaper: MobSF
+went from 1,368 s, 9.4 GB and six rules out of time to 563 s, 5 GB and none. Rule shapes that defeat Opengrep's file pre-filter (a regular
 expression on a receiver name, a call pattern with no literal name) were
-rewritten with explicit names for that reason.
+rewritten with explicit names for that reason. The same applies to a rule
+with many branches: each `metavariable-regex` multiplies the alternatives of
+the pre-filter, and past a bound Opengrep drops it and runs the rule on every
+file. `java-xxe-unsafe-parser` hit it; rewritten without them, it takes 2.9
+seconds alone on nacos instead of 60.
 
 ## Layout
 
@@ -826,5 +984,10 @@ server reads the severity) and `metadata.license: Apache-2.0`.
 files. Opengrep's own rule tests run in the image (integration suite):
 
 ```
-opengrep scan --test rules/opengrep
+opengrep scan --test --enable-interfile rules/opengrep
 ```
+
+Run it from the repository's root or from the rules' directory: the test
+files must be under the working directory to be part of the cross-file graph.
+Without `--enable-interfile` the cases that go through a helper function are
+missed and the command fails.

@@ -116,3 +116,199 @@ class Extra_java_jndi_injection {
         return new javax.naming.InitialContext().lookup("java:comp/env/jdbc/main");
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class JndiInjectionFlowController {
+    private JndiInjectionFlowService service;
+    
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        JndiInjectionFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody JndiInjectionFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        JndiInjectionFlowForm form = new JndiInjectionFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-jndi-injection
+        new InitialContext().lookup(form.getValue());
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-jndi-injection
+        new InitialContext().lookup(built);
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-jndi-injection
+        new InitialContext().lookup(fixed);
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        JndiInjectionFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-jndi-injection
+        new InitialContext().lookup(record.getLabel());
+    }
+}
+
+class JndiInjectionFlowService {
+    private JndiInjectionFlowDao dao;
+    private JndiInjectionFlowRepository repository;
+    
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        JndiInjectionFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-jndi-injection
+        new InitialContext().lookup(labelOf(record));
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(JndiInjectionFlowRecord record) throws Exception {
+        // ok: java-jndi-injection
+        new InitialContext().lookup(record.getLabel());
+    }
+
+    private String labelOf(JndiInjectionFlowRecord record) {
+        return record.getLabel();
+    }
+
+    JndiInjectionFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-jndi-injection
+        new InitialContext().lookup(key);
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-jndi-injection
+        new InitialContext().lookup(key);
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(JndiInjectionFlowForm form) throws Exception {
+        // ruleid: java-jndi-injection
+        new InitialContext().lookup(form.getValue());
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-jndi-injection
+        new InitialContext().lookup(String.valueOf(n));
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-jndi-injection
+        new InitialContext().lookup(v);
+    }
+}
+
+class JndiInjectionFlowDao {
+    
+
+    void exec(String v) throws Exception {
+        // ruleid: java-jndi-injection
+        new InitialContext().lookup(v);
+    }
+}
+
+interface JndiInjectionFlowRepository {
+    JndiInjectionFlowRecord findByKey(String key);
+}
+
+class JndiInjectionFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class JndiInjectionFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}
+
+// --- RMI registry and JMX addresses ---
+
+class JndiInjectionRmiAndJmx {
+    @GetMapping("/rmi")
+    public Object rmi(@RequestParam String address) throws Exception {
+        // ruleid: java-jndi-injection
+        return Naming.lookup(address);
+    }
+
+    @GetMapping("/jmx")
+    public Object jmx(@RequestParam String address) throws Exception {
+        // ruleid: java-jndi-injection
+        return JMXConnectorFactory.connect(new JMXServiceURL(address));
+    }
+
+    @GetMapping("/jmx-fixed")
+    public Object jmxFixed(@RequestParam String label) throws Exception {
+        // ok: java-jndi-injection
+        return JMXConnectorFactory.connect(new JMXServiceURL("service:jmx:rmi:///jndi/rmi://localhost:9010/jmxrmi"));
+    }
+}

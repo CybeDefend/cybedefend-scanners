@@ -18,6 +18,8 @@ rules:
       ALLOWED) instead of copying its text.
     mode: taint
     options:
+      taint_interfile: true
+      taint_assume_safe_functions: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:
@@ -28,7 +30,7 @@ rules:
                   - pattern: self.request.$ATTR
               - metavariable-regex:
                   metavariable: $ATTR
-                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content)$
+                  regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content|full_path|path_qs|rel_url|uri|subpath)$
           - patterns:
               - pattern-either:
                   - pattern: flask.request.$METHOD(...)
@@ -36,7 +38,7 @@ rules:
                   - pattern: self.request.$METHOD(...)
               - metavariable-regex:
                   metavariable: $METHOD
-                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart)$
+                  regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart|get_args|get_form|get_query_args|get_cookie|get_header|get_full_path|get_full_path_info)$
           - patterns:
               - pattern-inside: |
                   @$APP.$ROUTE(...)
@@ -44,7 +46,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -67,7 +69,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -89,7 +91,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -111,7 +113,7 @@ rules:
                     ...
               - metavariable-regex:
                   metavariable: $ROUTE
-                  regex: ^(route|get|post|put|patch|delete|api_route|websocket)$
+                  regex: ^(route|get|post|put|patch|delete|head|options|api_route|websocket)$
               - metavariable-regex:
                   metavariable: $APP
                   regex: ^(?!(mock|unittest\.mock|patch|pytest(\..*)?|responses|respx|httpretty|requests_mock|mocker)$)
@@ -134,6 +136,138 @@ rules:
           - pattern: 'self.get_cookie(...)'
           # URL keyword arguments of a Django class-based view.
           - pattern: 'self.kwargs'
+          # Tornado: the URL groups of the matched route, and the JSON body a
+          # Jupyter API handler reads.
+          - pattern: 'self.path_kwargs'
+          - pattern: 'self.path_args'
+          - pattern: 'self.get_json_body(...)'
+          # Gradio: the parameters of a function registered as an event
+          # handler or as the function of an interface hold the values of the
+          # components in the browser.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      def $GRFN(...):
+                        ...
+                      ...
+                      $GRCOMP.$GREVENT($GRFN, ...)
+                  - pattern-inside: |
+                      def $GRFN(...):
+                        ...
+                      ...
+                      $GRCOMP.$GREVENT(fn=$GRFN, ...)
+                  - pattern-inside: |
+                      with $GRCTX:
+                        ...
+                        $GRCOMP.$GREVENT($GRFN, ...)
+                  - pattern-inside: |
+                      with $GRCTX:
+                        ...
+                        $GRCOMP.$GREVENT(fn=$GRFN, ...)
+              - metavariable-regex:
+                  metavariable: $GREVENT
+                  regex: ^(click|change|submit|input|select|upload|blur|release|load|Interface|ChatInterface|TabbedInterface)$
+              - pattern-inside: |
+                  import gradio
+                  ...
+              - pattern: |
+                  def $GRFN(..., $GRPARAM, ...):
+                    ...
+              - focus-metavariable: $GRPARAM
+          # The request object under any parameter name, recognised by its
+          # type annotation (Starlette, FastAPI, Sanic, Django, aiohttp, Flask).
+          - patterns:
+              - pattern-inside: |
+                  def $REQFN(..., $REQOBJ: $REQTYPE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $REQTYPE
+                  regex: ^([\w.]+\.)?(Request|HttpRequest|HTTPServerRequest|WSGIRequest|ASGIRequest|request)$
+              - pattern-either:
+                  - patterns:
+                      - pattern: $REQOBJ.$ATTR
+                      - metavariable-regex:
+                          metavariable: $ATTR
+                          regex: ^(args|form|values|json|data|files|cookies|headers|view_args|GET|POST|COOKIES|META|FILES|body|query_params|path_params|params|matchdict|json_body|query_string|query|forms|match_info|arguments|query_arguments|body_arguments|query_args|raw_args|text|content|full_path|path_qs|rel_url|uri|subpath)$
+                  - patterns:
+                      - pattern: $REQOBJ.$METHOD(...)
+                      - metavariable-regex:
+                          metavariable: $METHOD
+                          regex: ^(get_json|get_data|json|body|form|stream|read|post|text|multipart|get_args|get_form|get_query_args|get_cookie|get_header|get_full_path|get_full_path_info)$
+          # Flask-RESTful and Flask-RESTX: the arguments a RequestParser reads
+          # from the request.
+          - pattern: flask_restful.reqparse.RequestParser(...).parse_args(...)
+          - pattern: flask_restx.reqparse.RequestParser(...).parse_args(...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $RQPARSER = flask_restful.reqparse.RequestParser(...)
+                      ...
+                  - pattern-inside: |
+                      $RQPARSER = flask_restx.reqparse.RequestParser(...)
+                      ...
+              - pattern: $RQPARSER.parse_args(...)
+          # A URL keyword argument of a Django or Django REST framework view:
+          # a function that carries a view decorator, or the verb method of a
+          # class-based view. Identifiers (pk, id, *_id) are left out: the URL
+          # converter or the lookup that follows makes them numbers.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      @$VIEWDECO(...)
+                      def $DJVIEW(request, ..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO
+                      def $DJVIEW(request, ..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO(...)
+                      def $DJVIEW(request, ..., $PARAM=$DJDEFAULT, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO
+                      def $DJVIEW(request, ..., $PARAM=$DJDEFAULT, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO(...)
+                      def $DJVIEW(request, ..., $PARAM: str, ...):
+                        ...
+                  - pattern-inside: |
+                      @$VIEWDECO
+                      def $DJVIEW(request, ..., $PARAM: str, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $VIEWDECO
+                  regex: ^([\w.]+\.)?(api_view|login_required|permission_required|user_passes_test|staff_member_required|require_http_methods|require_GET|require_POST|require_safe|csrf_exempt|csrf_protect|ensure_csrf_cookie|never_cache|cache_page|xframe_options_exempt|xframe_options_sameorigin|sensitive_post_parameters)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|args|kwargs|pk|id|uuid|format|\w+_(id|pk|uuid))$)
+              - focus-metavariable: $PARAM
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $DJCLASS(...):
+                        ...
+                        def $DJVERB(self, request, ..., $PARAM, ...):
+                          ...
+                  - pattern-inside: |
+                      class $DJCLASS(...):
+                        ...
+                        def $DJVERB(self, request, ..., $PARAM=$DJDEFAULT, ...):
+                          ...
+                  - pattern-inside: |
+                      class $DJCLASS(...):
+                        ...
+                        def $DJVERB(self, request, ..., $PARAM: str, ...):
+                          ...
+              - metavariable-regex:
+                  metavariable: $DJVERB
+                  regex: ^(get|post|put|patch|delete|head|list|retrieve|create|update|partial_update|destroy)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|cls|request|req|args|kwargs|pk|id|uuid|format|\w+_(id|pk|uuid))$)
+              - focus-metavariable: $PARAM
           # A message read from a WebSocket client (Starlette, FastAPI, aiohttp,
           # websockets, Django Channels).
           - pattern: $WS.receive_text(...)
@@ -154,6 +288,75 @@ rules:
           - pattern: 'req.get_param_as_json(...)'
           - pattern: 'req.get_media(...)'
           - pattern: 'req.get_header(...)'
+          - pattern: 'req.get_json(...)'
+          - pattern: 'req.get_body(...)'
+          - pattern: 'req.route_params'
+          - pattern: 'req.get_cookie_values(...)'
+          - pattern: 'req.query_string'
+          - pattern: 'req.relative_uri'
+          # Falcon responders: the fields of the URI template are passed after
+          # req and resp.
+          - patterns:
+              - pattern-inside: |
+                  def $RESPONDER(self, req, resp, ..., $PARAM, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $RESPONDER
+                  regex: ^on_(get|post|put|patch|delete|head|options)(_\w+)?$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(args|kwargs)$)
+              - focus-metavariable: $PARAM
+          # http.server: the request line, the headers and the body of a
+          # BaseHTTPRequestHandler subclass (do_GET, do_POST).
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-inside: |
+                          class $STDHANDLER(..., $STDBASE, ...):
+                            ...
+                      - metavariable-regex:
+                          metavariable: $STDBASE
+                          regex: ^([\w.]+\.)?\w*HTTPRequestHandler$
+                  - patterns:
+                      - pattern-inside: |
+                          def $DOVERB(self):
+                            ...
+                      - metavariable-regex:
+                          metavariable: $DOVERB
+                          regex: ^do_(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$
+              - pattern-either:
+                  - pattern: self.path
+                  - pattern: self.headers
+                  - pattern: self.rfile
+          # Django Channels consumers: the message a websocket client sends.
+          - patterns:
+              - pattern-inside: |
+                  class $CONSUMER(..., $CONSUMERBASE, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $CONSUMERBASE
+                  regex: ^([\w.]+\.)?\w*Consumer$
+              - pattern-either:
+                  - pattern-inside: |
+                      def $RECEIVE(self, ..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      def $RECEIVE(self, ..., $PARAM=$RECEIVEDEFAULT, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $RECEIVE
+                  regex: ^(receive|receive_json|websocket_receive)$
+              - metavariable-regex:
+                  metavariable: $PARAM
+                  regex: ^(?!(self|args|kwargs)$)
+              - focus-metavariable: $PARAM
+          # AWS Chalice: the request object is an attribute of the application.
+          - patterns:
+              - pattern: $CHALICE.current_request.$CHALICEATTR
+              - metavariable-regex:
+                  metavariable: $CHALICEATTR
+                  regex: ^(query_params|json_body|uri_params|headers|raw_body)$
           - pattern: 'event["queryStringParameters"]'
           - pattern: 'event.get("queryStringParameters", ...)'
           - pattern: 'event["multiValueQueryStringParameters"]'
@@ -172,15 +375,68 @@ rules:
                       ...
               - metavariable-regex:
                   metavariable: $BASE
-                  regex: ^(tornado\.web\.)?(RequestHandler|\w+Handler)$
+                  regex: ^([\w.]+\.)?(RequestHandler|\w+Handler|Resource|MethodView|\w+Resource)$
               - metavariable-regex:
                   metavariable: $VERB
-                  regex: ^(get|post|put|patch|delete)$
+                  regex: ^(get|post|put|patch|delete|head|options)$
               - metavariable-regex:
                   metavariable: $PARAM
                   regex: ^(?!(self|request|args|kwargs)$)
               - focus-metavariable: $PARAM
     pattern-sanitizers:
+      # The name of a module that carried a request value into one of the
+      # pass-through calls listed under pattern-propagators is cleared at its
+      # next use, so that os.path.join(BASE, "fixed") stays clean after
+      # os.path.join(BASE, value).
+      - by-side-effect: true
+        pattern-either:
+          - patterns:
+              - pattern: os
+              - pattern-either:
+                  - pattern-inside: os.path.$PASSATTR
+                  - pattern-inside: os.fspath(...)
+                  - pattern-inside: os.fsdecode(...)
+                  - pattern-inside: os.fsencode(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: posixpath
+                  - pattern: ntpath
+                  - pattern: pathlib
+                  - pattern: urllib
+                  - pattern: simplejson
+                  - pattern: ujson
+                  - pattern: orjson
+                  - pattern: base64
+                  - pattern: binascii
+                  - pattern: codecs
+                  - pattern: zlib
+                  - pattern: gzip
+                  - pattern: bz2
+                  - pattern: lzma
+                  - pattern: shlex
+                  - pattern: textwrap
+                  - pattern: werkzeug
+                  - pattern: markupsafe
+                  - pattern: numpy
+                  - pattern: np
+                  - pattern: pandas
+                  - pattern: pd
+              - pattern-inside: $PASSMODULE.$PASSATTR
+      # The same for a function called by its bare name (str, Path, unquote):
+      # with fixed arguments its result is a constant.
+      - patterns:
+          - pattern-either:
+              - pattern: $PASSNAME("...")
+              - pattern: $PASSNAME("...", "...")
+              - pattern: $PASSNAME("...", "...", "...")
+              - patterns:
+                  - pattern: $PASSNAME($PASSNUMBER)
+                  - metavariable-regex:
+                      metavariable: $PASSNUMBER
+                      regex: ^-?\d+$
+          - metavariable-regex:
+              metavariable: $PASSNAME
+              regex: ^(?:str|repr|bytes|bytearray|format|list|tuple|dict|set|frozenset|sorted|reversed|iter|next|enumerate|zip|map|filter|getattr|deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode|Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)$
       - exact: true
         pattern-either:
           - pattern: int(...)
@@ -208,6 +464,64 @@ rules:
               - pattern: $X.isalnum()
           - focus-metavariable: $X
     pattern-propagators:
+      # taint_assume_safe_functions: a function of the application is followed
+      # through its body, and a call the analysis cannot resolve returns no
+      # request data. The calls below pass the request value on.
+      # A method of the value itself (strip, get, decode...).
+      - patterns:
+          - pattern: $PASSFN(...)
+          - metavariable-pattern:
+              metavariable: $PASSFN
+              pattern: $PASSOBJ.$PASSMETHOD
+          # A method that changes the receiver in place or writes a log line
+          # returns nothing of it: its result is not the value.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*(append|extend|insert|appendleft|add|update|remove|discard|clear|sort|reverse|write|writelines|info|debug|warning|warn|error|exception|critical|log)$)
+          # request.args.get(...) and the like are sources already; marking
+          # them here would taint the whole request (or self) object.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+          # .get() has its own entry below: marked through the name of the
+          # method, a chain of dictionary lookups (a.get(...).get(...)) makes
+          # the analysis of one function run for minutes.
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?![\s\S]*\.\s*get$)
+        from: $PASSOBJ
+        to: $PASSFN
+      # value.get(...): the result of the call carries what the receiver
+      # carries.
+      - patterns:
+          - pattern: $GETCALL
+          - metavariable-pattern:
+              metavariable: $GETCALL
+              pattern: $GETOBJ.get(...)
+          # request.args.get(...) and the like are sources already.
+          - metavariable-regex:
+              metavariable: $GETOBJ
+              regex: ^(?!(?:flask\.)?(?:request|req|self|cls|streamlit|st)\b[^()]*$)
+        from: $GETOBJ
+        to: $GETCALL
+      # A builtin, a standard-library function or a library constructor that
+      # returns its argument in another form (a class of the application is
+      # followed through its own __init__), and a string built from the value
+      # (format, join, replace). The engine marks the result of a call it
+      # cannot resolve through the name of the function.
+      - patterns:
+          - pattern-either:
+              - pattern: $PASSFN(..., $PASSARG, ...)
+              - pattern: $PASSFN(..., $PASSKEY=$PASSARG, ...)
+              - pattern: $PASSFN(..., **$PASSARG, ...)
+              - pattern: $PASSFN(..., *$PASSARG, ...)
+              - pattern: $PASSFN($PASSITEM for $PASSLOOP in $PASSARG)
+              - pattern: $PASSFN($PASSITEM for $PASSLOOP in $PASSARG if $PASSCOND)
+          - metavariable-regex:
+              metavariable: $PASSFN
+              regex: ^(?:(?:str|repr|bytes|bytearray|format|list|tuple|dict|set|frozenset|sorted|reversed|iter|next|enumerate|zip|map|filter|getattr|deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode|Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|(?:os\.path|posixpath|ntpath|path|pathlib|urllib|urllib2|urllib\.parse|urllib\.request|parse|urlparse|json|simplejson|ujson|orjson|rapidjson|yaml|base64|binascii|codecs|zlib|gzip|bz2|lzma|re|regex|shlex|html|ast|copy|six|textwrap|unicodedata|encoding|jwt|jose\.jwt|msgpack|toml|django\.utils\.\w+|werkzeug\.\w+|markupsafe)\.(?:deepcopy|copy|join|abspath|realpath|normpath|normcase|expanduser|expandvars|dirname|relpath|joinpath|fspath|fsdecode|fsencode|splitext|unquote|unquote_plus|unquote_to_bytes|quote|quote_plus|urljoin|urlunparse|urlunsplit|urlencode|urlparse|urlsplit|urldefrag|parse_qs|parse_qsl|loads|load|dumps|literal_eval|safe_load|b64decode|b64encode|urlsafe_b64decode|urlsafe_b64encode|standard_b64decode|b32decode|b16decode|a85decode|b85decode|decodebytes|encodebytes|unhexlify|hexlify|a2b_base64|a2b_hex|fromhex|decompress|decode|encode|dedent|indent|sub|subn|split|rsplit|match|search|fullmatch|findall|finditer|normalize|ensure_str|ensure_text|ensure_binary|force_str|force_text|force_bytes|smart_str|smart_text|smart_bytes|to_text|to_bytes|to_str|to_native|to_unicode)|[\w.]+\.(?:Path|PurePath|PosixPath|PurePosixPath|WindowsPath|PureWindowsPath|URL|Request|PreparedRequest|DataFrame|Series|Template|Markup|MIMEText|MIMEMultipart|MIMEApplication|EmailMessage|EmailMultiAlternatives|Message|StringIO|BytesIO|TextIOWrapper|OrderedDict|defaultdict|Counter|ChainMap|MultiDict|ImmutableMultiDict|CombinedMultiDict|QueryDict|TypeAdapter|HumanMessage|SystemMessage|AIMessage|ChatMessage|PromptTemplate|ChatPromptTemplate)|[\s\S]*\.(?:format|format_map|join|replace))$
+        from: $PASSARG
+        to: $PASSFN
       # A list keeps the taint of the values added to it.
       - patterns:
           - pattern: $LIST.$ADD(..., $ITEM)
@@ -216,6 +530,19 @@ rules:
               regex: ^(append|extend|insert|appendleft)$
         from: $ITEM
         to: $LIST
+      # A text or byte buffer keeps what is written to it (read back with
+      # getvalue()).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $BUFFER = io.StringIO(...)
+                  ...
+              - pattern-inside: |
+                  $BUFFER = io.BytesIO(...)
+                  ...
+          - pattern: $BUFFER.write($ITEM)
+        from: $ITEM
+        to: $BUFFER
       # The engine does not follow taint through a slice (value[1:], value[:n])
       # on its own: carry it from the last assignment of the sliced variable to
       # the variable that receives the slice.

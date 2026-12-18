@@ -76,3 +76,56 @@ def more_regex():
     # ruleid: python-regex-injection
     fifth = re.findall(cut, "some text")
     return str([first, second, third, fourth, fifth])
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-regex-injection
+    return re.search(value, "alice")
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-regex-injection
+    return re.search(value, "alice")
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "^a"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("^a")
+    # The helper returns its argument.
+    # ruleid: python-regex-injection
+    re.search(_xf_same(v), "alice")
+    # The helper returns a fixed value.
+    # ok: python-regex-injection
+    re.search(_xf_fixed(v), "alice")
+    # The helper converts the value to a number.
+    # ok: python-regex-injection
+    re.search(_xf_number(v), "alice")
+    # The helper refuses a value outside a fixed list.
+    # ok: python-regex-injection
+    re.search(_xf_allowed(v), "alice")
+    return "done"

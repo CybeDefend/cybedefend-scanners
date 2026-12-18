@@ -210,3 +210,62 @@ struct BundleInstaller {
         return url
     }
 }
+
+// --- Flows that cross a function or a type (cross-file analysis) ---
+final class FlowUnpacker {
+    let fileManager = FileManager.default
+
+    func unpackAll(zipURL: URL, destination: URL) throws {
+        let archive = try Archive(url: zipURL, accessMode: .read)
+        for entry in archive {
+            // The entry path is handed to a method of the same type and to a
+            // top-level function.
+            try self.write(archive, entry, entry.path, destination)
+            try flowExtract(archive, entry, entry.path, destination)
+        }
+    }
+
+    func write(_ archive: Archive, _ entry: Entry, _ path: String, _ destination: URL) throws {
+        // ruleid: swift-archive-extract-path-traversal
+        _ = try archive.extract(entry, to: destination.appendingPathComponent(path))
+    }
+}
+
+func flowExtract(_ archive: Archive, _ entry: Entry, _ path: String, _ destination: URL) throws {
+    // ruleid: swift-archive-extract-path-traversal
+    _ = try archive.extract(entry, to: destination.appendingPathComponent(path))
+}
+
+// --- A reader of the application's own, iterated as (entry, data) pairs ---
+final class TarReader: Sequence {
+    func extractContents(to directory: URL) throws {
+        let fm = FileManager.default
+        for (entry, data) in self {
+            guard let p = entry.path else { continue }
+            let target = directory.appending(path: p)
+            // ruleid: swift-archive-extract-path-traversal
+            try data.write(to: target, options: .atomic)
+        }
+    }
+
+    func extractChecked(to directory: URL) throws {
+        for (entry, data) in self {
+            guard let p = entry.path else { continue }
+            let target = directory.appending(path: p).standardizedFileURL
+            guard target.path.hasPrefix(directory.standardizedFileURL.path + "/") else { continue }
+            // ok: swift-archive-extract-path-traversal
+            try data.write(to: target, options: .atomic)
+        }
+    }
+
+    // Not an extraction: the entries of a listing, written under fixed names.
+    func exportListing(to directory: URL) throws {
+        var index = 0
+        for (entry, data) in self {
+            index += 1
+            let target = directory.appending(path: "entry-\(index).bin")
+            // ok: swift-archive-extract-path-traversal
+            try data.write(to: target, options: .atomic)
+        }
+    }
+}

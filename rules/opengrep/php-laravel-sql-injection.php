@@ -94,3 +94,128 @@ class Adv5LaravelController
     // ok: php-laravel-sql-injection
     return User::whereRaw('name = ?', [$request->name])->get(); }
 }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait LaravelSqlInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-laravel-sql-injection
+        DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+    }
+}
+
+class LaravelSqlInjectionFlowController
+{
+    use LaravelSqlInjectionFlowTrait;
+
+    private LaravelSqlInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-laravel-sql-injection
+        DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-laravel-sql-injection
+        DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-laravel-sql-injection
+        DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-laravel-sql-injection
+        DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        LaravelSqlInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-laravel-sql-injection
+        DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class LaravelSqlInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-laravel-sql-injection
+        DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-laravel-sql-injection
+        DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-laravel-sql-injection
+        DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+    }
+}
+
+function laravel_sql_injection_flow_function($v)
+{
+    // ruleid: php-laravel-sql-injection
+    DB::select("SELECT * FROM posts WHERE title LIKE '%$v%'");
+}
+
+laravel_sql_injection_flow_function($_POST['value']);

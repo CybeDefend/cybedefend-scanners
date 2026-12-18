@@ -516,3 +516,243 @@ app.post("/fixed/destination", async (req, res) => {
   const r = await axios({ url: API_BASE + "/items", method: req.body.method, data: req.body.item });
   res.json(r.data);
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+async function xfSink(v, res) {
+  // ruleid: javascript-ssrf
+  await fetch(v);
+}
+
+app.get("/xfA", async (req, res) => {
+  await xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", async (req, res) => {
+  // ruleid: javascript-ssrf
+  await fetch(xfIdent(req.query.v));
+});
+
+app.get("/xfC", async (req, res) => {
+  // ok: javascript-ssrf
+  await fetch(xfConst(req.query.v));
+});
+
+async function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-ssrf
+  await fetch(safe);
+}
+
+app.get("/xfD", async (req, res) => {
+  await xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  async run(v, res) {
+    // ruleid: javascript-ssrf
+    await fetch(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", async (req, res) => {
+  await xfRunner.run(req.query.v, res);
+});
+
+async function xfInner(v, res) {
+  // ruleid: javascript-ssrf
+  await fetch(v);
+}
+async function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", async (req, res) => {
+  await xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", async (req, res) => {
+  // ruleid: javascript-ssrf
+  await fetch(xfRead(req));
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", async (req, res) => {
+  xfLoad(req.query.v).then(async (pv) => {
+    // ruleid: javascript-ssrf
+    await fetch(pv);
+  });
+});
+
+app.get("/xfQ", async (req, res) => {
+  Promise.resolve("fixed").then(async (pv) => {
+    // ok: javascript-ssrf
+    await fetch(pv);
+  });
+});
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-ssrf
+  fetch(r.query.v);
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-ssrf
+  fetch(v);
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-ssrf
+  fetch(err.body);
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-ssrf
+  fetch(job.body);
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-ssrf
+  fetch(body.v);
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-ssrf
+  fetch(v);
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-ssrf
+  fetch(req.path);
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-ssrf
+    fetch(chunk.toString());
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-ssrf
+    fetch(it.v);
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-ssrf
+    fetch(it);
+  });
+});
+
+// Pass 2: a message received on a socket, the request of a gRPC call.
+io.on("connection", (socket) => {
+  socket.on("preview", async (target, ack) => {
+    // ruleid: javascript-ssrf
+    const r = await fetch(target);
+    ack(r.status);
+  });
+  socket.on("disconnect", async (reason) => {
+    // ok: javascript-ssrf
+    await fetch(reason);
+  });
+});
+
+function p2GrpcFetch(call, callback) {
+  // ruleid: javascript-ssrf
+  axios.get(call.request.url).then((r) => callback(null, r.data));
+}
+
+// Pass 2: the parameters of a NocoBase resource action.
+async function p2SendAction(ctx, next) {
+  const { values } = ctx.action.params;
+  // ruleid: javascript-ssrf
+  ctx.body = await axios.get(values.url);
+  await next();
+}
+
+async function p2JobAction(job, next) {
+  // ok: javascript-ssrf
+  await axios.get(job.action.params.url);
+  await next();
+}
+
+// axios.getUri(config) only builds the URL (for a log line); the request is sent later.
+async function p3LogTarget(ctx, next) {
+  const { values } = ctx.action.params;
+  const config = { url: values.url, method: "get" };
+  // ok: javascript-ssrf
+  const target = axios.getUri(config);
+  // ruleid: javascript-ssrf
+  ctx.body = await axios.request({ url: values.url });
+  await next();
+}
+
+// Pass 3: undici's request imported by name.
+const { request: undiciRequest, stream } = require("undici");
+const { request } = require("undici");
+
+app.get("/p3undici", async (req, res) => {
+  // ruleid: javascript-ssrf
+  const { body } = await request(req.query.target);
+  // ok: javascript-ssrf
+  await request("https://api.example.com/health");
+  res.send(await body.text());
+});
+
+// Pass 3: a Next.js route handler that keeps its context object whole.
+export async function GET(request, segment) {
+  const { host } = await segment.params;
+  // ruleid: javascript-ssrf
+  const upstream = await fetch(host);
+  // ok: javascript-ssrf
+  const status = await fetch(segment.statusUrl);
+  return new Response(await upstream.text());
+}
+
+// Pass 4: the host name resolved and its address tested, then the URL
+// fetched by name: the check does not hold for the request that is sent.
+const dns = require("dns");
+app.post("/p4/proxy", async (req, res) => {
+  const url = new URL(req.body.url);
+  const { address } = await dns.promises.lookup(url.hostname);
+  if (isPrivate(address)) {
+    return res.sendStatus(400);
+  }
+  // ruleid: javascript-ssrf
+  const upstream = await fetch(url.toString());
+  res.send(await upstream.text());
+});
+
+// Pass 4: an agent that refuses private addresses when it connects.
+const { useAgent } = require("request-filtering-agent");
+app.post("/p4/proxy-agent", async (req, res) => {
+  const url = req.body.url;
+  // ok: javascript-ssrf
+  const upstream = await fetch(url, { agent: useAgent(url) });
+  // ruleid: javascript-ssrf
+  const other = await fetch(url, { agent: keepAliveAgent });
+  res.send(await upstream.text() + await other.text());
+});

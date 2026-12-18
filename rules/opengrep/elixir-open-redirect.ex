@@ -158,3 +158,168 @@ defmodule MyAppWeb.GuardedOpenRedirectController do
     send_resp(conn, 204, "")
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.OpenRedirectFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.OpenRedirectFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: v)
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-open-redirect
+    redirect(conn, external: v)
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-open-redirect
+    redirect(conn, external: v)
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    OpenRedirectFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> OpenRedirectFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    OpenRedirectFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: v)
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.OpenRedirectFlow do
+  def run(conn, v) do
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: v)
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: v)
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-open-redirect
+    redirect(conn, external: v)
+    conn
+  end
+end
+
+# The context is followed: the target is a stored record.
+defmodule MyApp.ShortUrls do
+  def target!(code) do
+    MyApp.Repo.get_by!(MyApp.ShortUrl, code: code).target
+  end
+end
+
+# The request value only travels in the query string of a URL the server chose.
+defmodule MyAppWeb.RedirectQueryFlowController do
+  use MyAppWeb, :controller
+
+  def start(conn, %{"redirect_to" => redirect_to}) do
+    handle(conn, redirect_to)
+  end
+
+  def leave(conn, %{"redirect_to" => redirect_to}) do
+    leave_site(conn, redirect_to)
+  end
+
+  defp handle(conn, redirect_to) do
+    {:ok, %{"authorize_uri" => authorize_uri}} = MyApp.Teams.create_auth_request()
+
+    uri =
+      authorize_uri
+      |> URI.new!()
+      |> URI.append_query(URI.encode_query(%{"redirect_to" => redirect_to}))
+
+    # ok: elixir-open-redirect
+    redirect(conn, external: URI.to_string(uri))
+  end
+
+  defp leave_site(conn, redirect_to) do
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: redirect_to)
+  end
+end
+
+# The redirect URI of an OAuth client, checked by a function of the application.
+defmodule MyAppWeb.RedirectValidatedFlowController do
+  use MyAppWeb, :controller
+
+  def authorize(conn, params) do
+    with {:ok, client} <- MyApp.OAuth.fetch_client(params["client_id"]),
+         {:ok, redirect_uri} <- validate_redirect_uri(client, params["redirect_uri"]) do
+      # ok: elixir-open-redirect
+      redirect(conn, external: redirect_uri)
+    else
+      _ -> send_resp(conn, 400, "invalid request")
+    end
+  end
+
+  defp validate_redirect_uri(client, uri) do
+    if uri in client.redirect_uris, do: {:ok, uri}, else: {:error, :invalid_redirect_uri}
+  end
+end
+
+# A request value appended to a base the application chose stays on that host.
+defmodule MyAppWeb.RedirectConcatFlowController do
+  use MyAppWeb, :controller
+
+  def region(conn, %{"path" => path}) do
+    case MyApp.Regions.other_region_url(path) do
+      nil -> conn
+      # ok: elixir-open-redirect
+      url -> conn |> redirect(external: url) |> halt()
+    end
+  end
+
+  def host(conn, %{"host" => host}) do
+    url = MyApp.Regions.on_host(host)
+    # ruleid: elixir-open-redirect
+    redirect(conn, external: url)
+  end
+end
+
+defmodule MyApp.Regions do
+  def other_region_url(path) do
+    with {:ok, base} <- MyApp.Config.cloud_url() do
+      base <> path
+    else
+      _ -> nil
+    end
+  end
+
+  def on_host(host) do
+    "https://" <> host <> "/welcome"
+  end
+end

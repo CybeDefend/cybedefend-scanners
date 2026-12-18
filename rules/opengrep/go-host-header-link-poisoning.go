@@ -47,3 +47,105 @@ func invite(c *gin.Context) {
 	// ok: go-host-header-link-poisoning
 	c.JSON(200, gin.H{"url": url})
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfHostHeaderLinkPoisoningAllowed = []string{"a", "b"}
+
+const xfHostHeaderLinkPoisoningPublicHost = "www.example.com"
+
+func xfHostHeaderLinkPoisoningSink(v string, w http.ResponseWriter) {
+	// ruleid: go-host-header-link-poisoning
+	smtp.SendMail("localhost:25", nil, "noreply@example.com", []string{"a@example.com"}, []byte("https://"+v+"/reset"))
+}
+
+func xfHostHeaderLinkPoisoningHandlerA(w http.ResponseWriter, r *http.Request) {
+	xfHostHeaderLinkPoisoningSink(r.Host, w)
+}
+
+func xfHostHeaderLinkPoisoningIdent(v string) string { return v }
+
+func xfHostHeaderLinkPoisoningConst(v string) string { return "fixed" }
+
+func xfHostHeaderLinkPoisoningHandlerB(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-host-header-link-poisoning
+	smtp.SendMail("localhost:25", nil, "noreply@example.com", []string{"a@example.com"}, []byte("https://"+xfHostHeaderLinkPoisoningIdent(r.Host)+"/reset"))
+}
+
+func xfHostHeaderLinkPoisoningHandlerC(w http.ResponseWriter, r *http.Request) {
+	// ok: go-host-header-link-poisoning
+	smtp.SendMail("localhost:25", nil, "noreply@example.com", []string{"a@example.com"}, []byte("https://"+xfHostHeaderLinkPoisoningConst(r.Host)+"/reset"))
+}
+
+func xfHostHeaderLinkPoisoningClean(v string, w http.ResponseWriter) {
+	v = xfHostHeaderLinkPoisoningPublicHost
+	// ok: go-host-header-link-poisoning
+	smtp.SendMail("localhost:25", nil, "noreply@example.com", []string{"a@example.com"}, []byte("https://"+v+"/reset"))
+}
+
+func xfHostHeaderLinkPoisoningHandlerD(w http.ResponseWriter, r *http.Request) {
+	xfHostHeaderLinkPoisoningClean(r.Host, w)
+}
+
+type xfHostHeaderLinkPoisoningService struct{}
+
+func (s *xfHostHeaderLinkPoisoningService) Run(v string, w http.ResponseWriter) {
+	// ruleid: go-host-header-link-poisoning
+	smtp.SendMail("localhost:25", nil, "noreply@example.com", []string{"a@example.com"}, []byte("https://"+v+"/reset"))
+}
+
+func (s *xfHostHeaderLinkPoisoningService) Build(v string) string { return "x" + v }
+
+type xfHostHeaderLinkPoisoningRunner interface {
+	Do(v string, w http.ResponseWriter)
+}
+
+type xfHostHeaderLinkPoisoningImpl struct{}
+
+func (xfHostHeaderLinkPoisoningImpl) Do(v string, w http.ResponseWriter) {
+	// ruleid: go-host-header-link-poisoning
+	smtp.SendMail("localhost:25", nil, "noreply@example.com", []string{"a@example.com"}, []byte("https://"+v+"/reset"))
+}
+
+type xfHostHeaderLinkPoisoningAPI struct {
+	svc    *xfHostHeaderLinkPoisoningService
+	runner xfHostHeaderLinkPoisoningRunner
+	store  xfHostHeaderLinkPoisoningStore
+}
+
+func (a *xfHostHeaderLinkPoisoningAPI) handleE(w http.ResponseWriter, r *http.Request) {
+	a.svc.Run(r.Host, w)
+}
+
+func (a *xfHostHeaderLinkPoisoningAPI) handleH(w http.ResponseWriter, r *http.Request) {
+	a.runner.Do(r.Host, w)
+}
+
+func xfHostHeaderLinkPoisoningInner(v string, w http.ResponseWriter) {
+	// ruleid: go-host-header-link-poisoning
+	smtp.SendMail("localhost:25", nil, "noreply@example.com", []string{"a@example.com"}, []byte("https://"+v+"/reset"))
+}
+
+func xfHostHeaderLinkPoisoningOuter(v string, w http.ResponseWriter) {
+	xfHostHeaderLinkPoisoningInner(v, w)
+}
+
+func xfHostHeaderLinkPoisoningHandlerF(w http.ResponseWriter, r *http.Request) {
+	xfHostHeaderLinkPoisoningOuter(r.Host, w)
+}
+
+func (a *xfHostHeaderLinkPoisoningAPI) handleI(w http.ResponseWriter, r *http.Request) {
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(r.Host)
+	if err != nil {
+		return
+	}
+	// ok: go-host-header-link-poisoning
+	smtp.SendMail("localhost:25", nil, "noreply@example.com", []string{"a@example.com"}, []byte("https://"+row.Name+"/reset"))
+}
+
+func (a *xfHostHeaderLinkPoisoningAPI) handleJ(w http.ResponseWriter, r *http.Request) {
+	built := a.svc.Build(r.Host)
+	// ruleid: go-host-header-link-poisoning
+	smtp.SendMail("localhost:25", nil, "noreply@example.com", []string{"a@example.com"}, []byte("https://"+built+"/reset"))
+}

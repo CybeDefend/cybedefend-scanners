@@ -225,3 +225,150 @@ defmodule MyAppWeb.GuardedSqlInjectionController do
     send_resp(conn, 204, "")
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.SqlInjectionFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.SqlInjectionFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    SqlInjectionFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> SqlInjectionFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    SqlInjectionFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.SqlInjectionFlow do
+  def run(conn, v) do
+    # ruleid: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-sql-injection
+    Repo.query("SELECT * FROM users WHERE name = '#{v}'")
+    conn
+  end
+end
+
+# The query runs inside a counting call: the count is clean, the statement is not.
+defmodule MyAppWeb.SqlCountController do
+  use MyAppWeb, :controller
+
+  def index(conn, %{"owner" => owner, "id" => id}) do
+    # ruleid: elixir-sql-injection
+    total = length(Repo.query!("SELECT id FROM reports WHERE owner = '#{owner}'").rows)
+    # ok: elixir-sql-injection
+    mine = length(Repo.query!("SELECT id FROM reports WHERE owner_id = #{String.to_integer(id)}").rows)
+    json(conn, %{total: total, mine: mine})
+  end
+end
+
+# Absinthe resolvers: the arguments come from the client's GraphQL query.
+defmodule MyAppWeb.Resolvers.SqlReports do
+  def list_reports(_parent, %{"order" => order}, _resolution) do
+    # ruleid: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT * FROM reports ORDER BY #{order}", [])
+  end
+
+  def find_report(_parent, args, %{context: %{current_user: user}}) do
+    # ruleid: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT * FROM reports WHERE title = '#{args.title}'", [])
+    # ok: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT * FROM reports WHERE owner_id = $1", [user.id])
+  end
+
+  def bound_report(_parent, args, _resolution) do
+    # ok: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT * FROM reports WHERE title = $1", [args.title])
+  end
+
+  def format_report(report, column, opts) do
+    # ok: elixir-sql-injection
+    Ecto.Adapters.SQL.query(Repo, "SELECT #{column} FROM reports WHERE id = $1", [report.id])
+  end
+end
+
+# A value bound by a clause of `with` is the value on the right of the arrow.
+defmodule MyAppWeb.SqlWithController do
+  use MyAppWeb, :controller
+
+  def fetched(conn, params) do
+    with {:ok, q} <- Map.fetch(params, "q") do
+      # ruleid: elixir-sql-injection
+      Ecto.Adapters.SQL.query(Repo, "SELECT * FROM t WHERE a = '#{q}'", [])
+    end
+  end
+
+  def guarded(conn, params) do
+    with q when is_binary(q) <- params["q"] do
+      # ruleid: elixir-sql-injection
+      Ecto.Adapters.SQL.query(Repo, "SELECT * FROM t WHERE a = '#{q}'", [])
+    end
+  end
+
+  def matched(conn, params) do
+    with %{"q" => q} <- params do
+      # ruleid: elixir-sql-injection
+      Ecto.Adapters.SQL.query(Repo, "SELECT * FROM t WHERE a = '#{q}'", [])
+    end
+  end
+
+  def cast(conn, params) do
+    with {:ok, n} <- Ecto.Type.cast(:integer, params["n"]) do
+      # ok: elixir-sql-injection
+      Ecto.Adapters.SQL.query(Repo, "SELECT * FROM t LIMIT #{n}", [])
+    end
+  end
+end

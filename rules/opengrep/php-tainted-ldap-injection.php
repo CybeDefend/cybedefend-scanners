@@ -42,3 +42,128 @@ function adv5_l1($ds) {
 function adv5_l2($ds) {
   // ok: php-tainted-ldap-injection
   ldap_search($ds, 'dc=x', '(uid=' . ldap_escape($_POST['u'], '', LDAP_ESCAPE_FILTER) . ')'); }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedLdapInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-ldap-injection
+        ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+    }
+}
+
+class TaintedLdapInjectionFlowController
+{
+    use TaintedLdapInjectionFlowTrait;
+
+    private TaintedLdapInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-ldap-injection
+        ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-ldap-injection
+        ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-ldap-injection
+        ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-ldap-injection
+        ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedLdapInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-ldap-injection
+        ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedLdapInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-ldap-injection
+        ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-ldap-injection
+        ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-ldap-injection
+        ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+    }
+}
+
+function tainted_ldap_injection_flow_function($v)
+{
+    // ruleid: php-tainted-ldap-injection
+    ldap_list($this->conn, 'dc=example,dc=com', '(cn=' . $v . ')');
+}
+
+tainted_ldap_injection_flow_function($_POST['value']);

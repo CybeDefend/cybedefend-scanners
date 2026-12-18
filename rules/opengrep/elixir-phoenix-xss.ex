@@ -135,3 +135,79 @@ defmodule MyApp.ClausesPhoenixXssWorker do
     :noop
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.PhoenixXssFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.PhoenixXssFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-phoenix-xss
+    html(conn, "<h1>Hello #{v}</h1>")
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-phoenix-xss
+    html(conn, "<h1>Hello #{v}</h1>")
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-phoenix-xss
+    html(conn, "<h1>Hello #{v}</h1>")
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    PhoenixXssFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> PhoenixXssFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    PhoenixXssFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-phoenix-xss
+    html(conn, "<h1>Hello #{v}</h1>")
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.PhoenixXssFlow do
+  def run(conn, v) do
+    # ruleid: elixir-phoenix-xss
+    html(conn, "<h1>Hello #{v}</h1>")
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-phoenix-xss
+    html(conn, "<h1>Hello #{v}</h1>")
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-phoenix-xss
+    html(conn, "<h1>Hello #{v}</h1>")
+    conn
+  end
+end

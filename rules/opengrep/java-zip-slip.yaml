@@ -14,6 +14,8 @@ rules:
       resolved.startsWith(targetDir.normalize()) (or a canonical-path check)
       before opening the output stream, copying or creating directories.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern: (ZipEntry $E).getName()
       - pattern: (java.util.zip.ZipEntry $E).getName()
@@ -22,7 +24,31 @@ rules:
       - pattern: (ArchiveEntry $E).getName()
       - pattern: (ZipArchiveEntry $E).getName()
       - pattern: (TarArchiveEntry $E).getName()
+      # Other archive libraries: commons-compress 7z, cpio and ar entries,
+      # junrar and zip4j file headers.
+      - pattern: (SevenZArchiveEntry $E).getName()
+      - pattern: (CpioArchiveEntry $E).getName()
+      - pattern: (ArArchiveEntry $E).getName()
+      - pattern: (JarArchiveEntry $E).getName()
+      - pattern: (TarEntry $E).getName()
+      - pattern: (FileHeader $E).getFileName()
+      - pattern: (LocalFileHeader $E).getFileName()
+    pattern-propagators:
+      # The analysis reads x.get(key) as a read of the container x and drops
+      # the key, which loses Paths.get(name). Tying the result to the argument
+      # also marks the receiver, hence the sanitizer on the class name below.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: Paths.get($PFROM)
+              - pattern: java.nio.file.Paths.get($PFROM)
+        from: $PFROM
+        to: $PTO
     pattern-sanitizers:
+      - pattern: Paths
+        exact: true
+      - pattern: java.nio.file.Paths
+        exact: true
       # A resolver whose class or method name says it confines the path
       # (PathSafety.resolveEntry(dir, name), resolveSafely(dir, name)): its
       # result is trusted.
@@ -89,6 +115,9 @@ rules:
               - pattern: Files.move($SRC, $P, ...)
               - pattern: FileUtils.copyInputStreamToFile($IN, $P)
               - pattern: FileUtils.copyToFile($IN, $P)
+              - pattern: FileUtils.forceMkdir($P)
+              - pattern: FileUtils.forceMkdirParent($P)
+              - pattern: FileUtils.copy($IN, $P)
               - pattern: (File $P).mkdirs()
               - pattern: (File $P).mkdir()
               - pattern: (File $P).createNewFile()

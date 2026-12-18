@@ -5,7 +5,9 @@ rules:
     severity: ERROR
     message: >-
       Json.NET is configured with a TypeNameHandling other than None and no
-      SerializationBinder. With this setting the type metadata property of the JSON
+      SerializationBinder, or with a binder that still lets Json.NET resolve any
+      type name (base.BindToType, Type.GetType) without checking it against a
+      fixed set of types. With this setting the type metadata property of the JSON
       decides which .NET class is created, so whoever writes the JSON can
       instantiate dangerous framework types (known gadgets such as
       ObjectDataProvider) and run code on the server. Keep TypeNameHandling.None
@@ -35,6 +37,84 @@ rules:
           - pattern-not-inside: |
               $S.SerializationBinder = $B;
               ...
+      # A binder that lets Json.NET resolve the name and then checks the type
+      # it gets: the resolver also loads the generic arguments of the name
+      # (List`1[[gadget type]]) without asking the binder about them, so a
+      # check of the outer type alone lets a gadget through as an argument.
+      # A binder that looks at the generic arguments somewhere is left out.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $BC : DefaultSerializationBinder { ... }
+              - pattern-inside: |
+                  class $BC : DefaultSerializationBinder, $BI { ... }
+              - pattern-inside: |
+                  class $BC : ISerializationBinder { ... }
+              - pattern-inside: |
+                  class $BC : $BB, ISerializationBinder { ... }
+          - pattern-inside: |
+              $BRT BindToType(string $BAN, string $BTN) { ... }
+          - pattern-either:
+              - pattern: var $BTY = base.BindToType($BAN, $BTN);
+              - pattern: Type $BTY = base.BindToType($BAN, $BTN);
+              - pattern: $BTY = base.BindToType($BAN, $BTN);
+              - pattern: var $BTY = Type.GetType(...);
+              - pattern: Type $BTY = Type.GetType(...);
+              - pattern: $BTY = Type.GetType(...);
+          # The resolved type looked up in a set of exact types: a constructed
+          # generic type is only there if it was listed itself.
+          - pattern-not-inside: |
+              $BTY = $BRES;
+              ...
+              if (<... $BSET.Contains($BTY) ...>) $BTHEN;
+          - pattern-not-inside: |
+              var $BTY = $BRES;
+              ...
+              if (<... $BSET.Contains($BTY) ...>) $BTHEN;
+          - pattern-not-inside: |
+              Type $BTY = $BRES;
+              ...
+              if (<... $BSET.Contains($BTY) ...>) $BTHEN;
+          - pattern-not-inside: |
+              class $BC : $BX {
+                ...
+                $GR $GF(...) {
+                  ...
+                  <... $GT.GetGenericArguments() ...>;
+                  ...
+                }
+                ...
+              }
+          - pattern-not-inside: |
+              class $BC : $BX {
+                ...
+                $GR $GF(...) {
+                  ...
+                  <... $GT.GenericTypeArguments ...>;
+                  ...
+                }
+                ...
+              }
+          - pattern-not-inside: |
+              class $BC : $BX, $BY {
+                ...
+                $GR $GF(...) {
+                  ...
+                  <... $GT.GetGenericArguments() ...>;
+                  ...
+                }
+                ...
+              }
+          - pattern-not-inside: |
+              class $BC : $BX, $BY {
+                ...
+                $GR $GF(...) {
+                  ...
+                  <... $GT.GenericTypeArguments ...>;
+                  ...
+                }
+                ...
+              }
     paths:
       exclude:
         - "**/*Test*/**"

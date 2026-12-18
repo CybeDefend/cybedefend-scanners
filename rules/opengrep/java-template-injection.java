@@ -118,3 +118,203 @@ class Extra_java_template_injection {
         cfg.getTemplate("fixed.ftl").process(model, out);
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class TemplateInjectionFlowController {
+    private TemplateInjectionFlowService service;
+    private Configuration cfg;
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        TemplateInjectionFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody TemplateInjectionFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        TemplateInjectionFlowForm form = new TemplateInjectionFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-template-injection
+        new Template("t", new java.io.StringReader(form.getValue()), cfg);
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-template-injection
+        new Template("t", new java.io.StringReader(built), cfg);
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-template-injection
+        new Template("t", new java.io.StringReader(fixed), cfg);
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        TemplateInjectionFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-template-injection
+        new Template("t", new java.io.StringReader(record.getLabel()), cfg);
+    }
+}
+
+class TemplateInjectionFlowService {
+    private TemplateInjectionFlowDao dao;
+    private TemplateInjectionFlowRepository repository;
+    private Configuration cfg;
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        TemplateInjectionFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-template-injection
+        new Template("t", new java.io.StringReader(labelOf(record)), cfg);
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(TemplateInjectionFlowRecord record) throws Exception {
+        // ok: java-template-injection
+        new Template("t", new java.io.StringReader(record.getLabel()), cfg);
+    }
+
+    private String labelOf(TemplateInjectionFlowRecord record) {
+        return record.getLabel();
+    }
+
+    TemplateInjectionFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-template-injection
+        new Template("t", new java.io.StringReader(key), cfg);
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-template-injection
+        new Template("t", new java.io.StringReader(key), cfg);
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(TemplateInjectionFlowForm form) throws Exception {
+        // ruleid: java-template-injection
+        new Template("t", new java.io.StringReader(form.getValue()), cfg);
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-template-injection
+        new Template("t", new java.io.StringReader(String.valueOf(n)), cfg);
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-template-injection
+        new Template("t", new java.io.StringReader(v), cfg);
+    }
+}
+
+class TemplateInjectionFlowDao {
+    private Configuration cfg;
+
+    void exec(String v) throws Exception {
+        // ruleid: java-template-injection
+        new Template("t", new java.io.StringReader(v), cfg);
+    }
+}
+
+interface TemplateInjectionFlowRepository {
+    TemplateInjectionFlowRecord findByKey(String key);
+}
+
+class TemplateInjectionFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class TemplateInjectionFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}
+
+// --- Mustache, Handlebars, StringTemplate ---
+
+class TemplateInjectionOtherEngines {
+    @GetMapping("/handlebars")
+    public String handlebars(@RequestParam String tpl, Handlebars handlebars) throws Exception {
+        // ruleid: java-template-injection
+        return handlebars.compileInline(tpl).apply(new HashMap<String, Object>());
+    }
+
+    @GetMapping("/mustache")
+    public String mustache(@RequestParam String tpl, MustacheFactory factory) throws Exception {
+        StringWriter out = new StringWriter();
+        // ruleid: java-template-injection
+        factory.compile(new StringReader(tpl), "inline").execute(out, new HashMap<String, Object>());
+        return out.toString();
+    }
+
+    @GetMapping("/handlebars-named")
+    public String handlebarsNamed(@RequestParam String name, Handlebars handlebars) throws Exception {
+        Map<String, Object> model = new HashMap<>();
+        model.put("name", name);
+        // ok: java-template-injection
+        return handlebars.compileInline("Hello {{name}}").apply(model);
+    }
+}

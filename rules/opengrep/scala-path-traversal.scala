@@ -135,7 +135,10 @@ object StaticRoutes {
 class FileServlet extends ScalatraServlet {
   get("/raw") {
     val path = params("path")
-    // ruleid: scala-path-traversal
+    // Known limit: the inter-file analysis skips a statement written directly
+    // in a class body, which is where a Scalatra route lives. Found without
+    // --enable-interfile.
+    // todoruleid: scala-path-traversal
     new FileInputStream(path)
   }
 
@@ -233,5 +236,144 @@ class ExtraFileController @Inject() (cc: ControllerComponents) extends AbstractC
     val n = id.toLong
     // ok: scala-path-traversal
     Ok.sendFile(new File(baseDir, s"$n.pdf"))
+  }
+}
+
+class UploadController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  // the uploaded file is read from the temporary path chosen by the server
+  def importFile = Action(parse.multipartFormData) { request =>
+    val file = request.body.file("file").get
+    parseUpload(file)
+    Ok("")
+  }
+
+  private def parseUpload(file: MultipartFormData.FilePart[Files.TemporaryFile]): Unit = {
+    // ok: scala-path-traversal
+    val in = new FileInputStream(file.ref.path.toString)
+    // ruleid: scala-path-traversal
+    val copy = new FileOutputStream("/srv/uploads/" + file.filename)
+  }
+}
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+class PathFlowController @Inject() (cc: ControllerComponents, service: PathFlowService)
+    extends AbstractController(cc) {
+
+  // the sink is in a class of another file in a real project; the finding is
+  // reported where the value is used (PathFlowService.run)
+  def viaService(value: String) = Action {
+    service.run(value)
+    Ok("")
+  }
+
+  def viaPrivateMethod(value: String) = Action {
+    runLocal(decorate(value))
+    Ok("")
+  }
+
+  def valueBuiltByHelper(value: String) = Action {
+    val built = decorate(value)
+    // ruleid: scala-path-traversal
+    new FileInputStream("/srv/data/" + built)
+    Ok("")
+  }
+
+  def constantFromHelper(value: String) = Action {
+    val fixed = fixedValue(value)
+    // ok: scala-path-traversal
+    new FileInputStream("/srv/data/" + fixed)
+    Ok("")
+  }
+
+  def numberFromHelper(value: String) = Action {
+    val n = service.toNumber(value)
+    // ok: scala-path-traversal
+    new FileInputStream("/srv/data/" + n.toString)
+    Ok("")
+  }
+
+  private def decorate(v: String): String = v + "-suffix"
+
+  private def fixedValue(v: String): String = "fixed"
+
+  private def runLocal(v: String): Unit = {
+    // ruleid: scala-path-traversal
+    new FileInputStream("/srv/data/" + v)
+  }
+}
+
+class PathFlowService {
+  def run(v: String): Unit = {
+    // ruleid: scala-path-traversal
+    new FileInputStream("/srv/data/" + v)
+  }
+
+  def toNumber(v: String): Int = v.toInt
+
+  def neverCalledWithRequestData(v: String): Unit = {
+    // ok: scala-path-traversal
+    new FileInputStream("/srv/data/" + v)
+  }
+}
+
+// --- A project helper that builds the path from the request value ---
+object StaticFiles {
+  private def getSubPath(pathInfo: String, prefix: String): String =
+    pathInfo.substring(prefix.length)
+
+  private def getUserHome(id: String): String = "/srv/home"
+
+  def serve(request: Request, systemPath: String) = {
+    val relative = getSubPath(request.pathInfo, "/static")
+    // ruleid: scala-path-traversal
+    new FileInputStream(new File(systemPath, relative))
+  }
+
+  def home(request: Request) = {
+    val dir = getUserHome(request.pathInfo)
+    // ok: scala-path-traversal
+    new FileInputStream(new File(dir, "profile.json"))
+  }
+}
+
+// --- http4s: route and query parameter variables ---
+
+object FileNameParam extends QueryParamDecoderMatcher[String]("name")
+
+class Http4sFileRoutes(dir: String) {
+  def routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case GET -> Root / "files" / name =>
+      // ruleid: scala-path-traversal
+      StaticFile.fromFile(new File("/srv/app/files/" + name)).getOrElseF(NotFound())
+    case req @ GET -> Root / "users" / user / "docs" / doc =>
+      // ruleid: scala-path-traversal
+      val text = Source.fromFile(s"/srv/app/$user/$doc").mkString
+      Ok(text)
+    case GET -> Root / "read" :? FileNameParam(file) =>
+      // ruleid: scala-path-traversal
+      Ok(Files.readAllBytes(Paths.get("/srv/app/files", file)))
+    case GET -> Root / "report" / IntVar(id) =>
+      // ok: scala-path-traversal
+      Ok(Files.readAllBytes(Paths.get("/srv/app/reports", id.toString)))
+    case GET -> Root / "logo" =>
+      // ok: scala-path-traversal
+      StaticFile.fromFile(new File("/srv/app/logo.png")).getOrElseF(NotFound())
+  }
+
+  def authed: AuthedRoutes[User, IO] = AuthedRoutes.of[User, IO] {
+    case GET -> Root / "mine" / name as user =>
+      // ruleid: scala-path-traversal
+      Ok(Files.readAllBytes(Paths.get("/srv/app/files", name)))
+  }
+}
+
+// A route table kept in a val of the class body is analysed within the
+// function only, and its findings are lost with --enable-interfile.
+class Http4sValRoutes(dir: String) {
+  val routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case GET -> Root / "files" / name =>
+      // todoruleid: scala-path-traversal
+      StaticFile.fromFile(new File("/srv/app/files/" + name)).getOrElseF(NotFound())
   }
 }

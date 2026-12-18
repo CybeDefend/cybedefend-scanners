@@ -258,3 +258,347 @@ class Extra_java_xxe_unsafe_parser {
         return f.newDocumentBuilder().parse(in);
     }
 }
+
+// --- A JAXP implementation instantiated directly ---
+class XxeDirectImplementation {
+    public String transform(String xsl, String xml) throws Exception {
+        TransformerFactory tfactory = new net.sf.saxon.TransformerFactoryImpl();
+        // ruleid: java-xxe-unsafe-parser
+        Transformer transformer = tfactory.newTransformer(new StreamSource(new StringReader(xsl)));
+        StringWriter writer = new StringWriter();
+        transformer.transform(new StreamSource(new StringReader(xml)), new StreamResult(writer));
+        return writer.toString();
+    }
+
+    public String transformHardened(String xsl, String xml) throws Exception {
+        TransformerFactory tfactory = new net.sf.saxon.TransformerFactoryImpl();
+        tfactory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        tfactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        tfactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        // ok: java-xxe-unsafe-parser
+        Transformer transformer = tfactory.newTransformer(new StreamSource(new StringReader(xsl)));
+        StringWriter writer = new StringWriter();
+        transformer.transform(new StreamSource(new StringReader(xml)), new StreamResult(writer));
+        return writer.toString();
+    }
+}
+
+// --- The factory is a field, or comes from a helper of the class ---
+
+class XxeFactoryInField {
+    private final DocumentBuilderFactory factory;
+
+    XxeFactoryInField() {
+        factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+    }
+
+    Document parse(InputStream in) throws Exception {
+        // ruleid: java-xxe-unsafe-parser
+        return factory.newDocumentBuilder().parse(in);
+    }
+}
+
+class XxeFactoryInStaticField {
+    private static DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+
+    static Document parse(InputStream in) throws Exception {
+        // ruleid: java-xxe-unsafe-parser
+        DocumentBuilder builder = factory.newDocumentBuilder();
+        return builder.parse(in);
+    }
+}
+
+class XxeFactoryInFieldHardened {
+    private final DocumentBuilderFactory factory;
+
+    XxeFactoryInFieldHardened() throws Exception {
+        this.factory = DocumentBuilderFactory.newInstance();
+        this.factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    }
+
+    Document parse(InputStream in) throws Exception {
+        // ok: java-xxe-unsafe-parser
+        return factory.newDocumentBuilder().parse(in);
+    }
+}
+
+class XxeFactoryInStaticFieldHardened {
+    private static final SAXParserFactory factory = SAXParserFactory.newInstance();
+
+    static {
+        try {
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static void parse(InputStream in, DefaultHandler handler) throws Exception {
+        // ok: java-xxe-unsafe-parser
+        factory.newSAXParser().parse(in, handler);
+    }
+}
+
+class XxeFactoryFieldFromHardenedHelper {
+    private final DocumentBuilderFactory factory = createFactory();
+
+    private static DocumentBuilderFactory createFactory() {
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        try {
+            dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        } catch (ParserConfigurationException e) {
+            throw new IllegalStateException(e);
+        }
+        return dbf;
+    }
+
+    Document parse(InputStream in) throws Exception {
+        // ok: java-xxe-unsafe-parser
+        return factory.newDocumentBuilder().parse(in);
+    }
+}
+
+class XxeReaderInField {
+    private final SAXReader reader = new SAXReader();
+
+    org.dom4j.Document parse(InputStream in) throws Exception {
+        // ruleid: java-xxe-unsafe-parser
+        return reader.read(in);
+    }
+}
+
+class XxeReaderInFieldHardened {
+    private final SAXReader reader = new SAXReader();
+
+    XxeReaderInFieldHardened() throws Exception {
+        reader.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    }
+
+    org.dom4j.Document parse(InputStream in) throws Exception {
+        // ok: java-xxe-unsafe-parser
+        return reader.read(in);
+    }
+}
+
+class XxeFactoryFromHelper {
+    private XMLInputFactory newFactory() {
+        XMLInputFactory f = XMLInputFactory.newInstance();
+        f.setProperty(XMLInputFactory.IS_COALESCING, true);
+        return f;
+    }
+
+    private TransformerFactory plainFactory() {
+        return TransformerFactory.newInstance();
+    }
+
+    XMLStreamReader open(InputStream in) throws Exception {
+        // ok: java-xxe-unsafe-parser
+        return newFactory().createXMLStreamReader(in);
+    }
+
+    // A factory returned by a helper of the class is not followed: matching
+    // the helper's body from every call site costs about 30 seconds of CPU per
+    // large repository.
+    Transformer sheet(Source xsl) throws Exception {
+        // todoruleid: java-xxe-unsafe-parser
+        return plainFactory().newTransformer(xsl);
+    }
+
+    Transformer sheetLater(Source xsl) throws Exception {
+        TransformerFactory tf = plainFactory();
+        // todoruleid: java-xxe-unsafe-parser
+        return tf.newTransformer(xsl);
+    }
+
+    Transformer sheetHardened(Source xsl) throws Exception {
+        TransformerFactory tf = plainFactory();
+        tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        // ok: java-xxe-unsafe-parser
+        return tf.newTransformer(xsl);
+    }
+}
+
+// --- A schema Validator reads the DOCTYPE of the validated document ---
+
+class XxeSchemaValidator {
+    private Schema schema;
+
+    void check(InputStream in) throws Exception {
+        Validator validator = schema.newValidator();
+        // ruleid: java-xxe-unsafe-parser
+        validator.validate(new StreamSource(in));
+    }
+
+    void checkInline(InputStream xsd, InputStream in) throws Exception {
+        SchemaFactory sf = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        Validator validator = sf.newSchema(new StreamSource(xsd)).newValidator();
+        // ruleid: java-xxe-unsafe-parser
+        validator.validate(new StreamSource(in));
+    }
+
+    void checkRestricted(InputStream in) throws Exception {
+        Validator validator = schema.newValidator();
+        validator.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        validator.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        // ok: java-xxe-unsafe-parser
+        validator.validate(new StreamSource(in));
+    }
+
+    void checkParsedTree(Document document) throws Exception {
+        Validator validator = schema.newValidator();
+        // ok: java-xxe-unsafe-parser
+        validator.validate(new DOMSource(document));
+    }
+}
+
+class XxeSchemaValidatorHardenedFactory {
+    private final Schema schema;
+
+    XxeSchemaValidatorHardenedFactory(URL xsd) throws Exception {
+        SchemaFactory sf = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        sf.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        sf.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        schema = sf.newSchema(xsd);
+    }
+
+    void check(InputStream in) throws Exception {
+        Validator validator = schema.newValidator();
+        // ok: java-xxe-unsafe-parser
+        validator.validate(new StreamSource(in));
+    }
+}
+
+// --- GeoTools XSD parser (GML documents) ---
+
+class XxeGeoToolsParser {
+    private org.geotools.xsd.Parser createParser(Configuration configuration) {
+        // ruleid: java-xxe-unsafe-parser
+        final org.geotools.xsd.Parser parser = new org.geotools.xsd.Parser(configuration);
+        parser.setStrict(false);
+        return parser;
+    }
+
+    private org.geotools.xsd.Parser createSafeParser(Configuration configuration) {
+        // ok: java-xxe-unsafe-parser
+        final org.geotools.xsd.Parser parser = new org.geotools.xsd.Parser(configuration);
+        parser.setEntityResolver(NullEntityResolver.INSTANCE);
+        return parser;
+    }
+}
+
+// The GeoTools parser built in a helper: the configurations built with new
+// and handed to the helper are not the parser.
+class XxeGeoToolsParserFromHelper {
+    private static final Configuration GML_2 = new org.geotools.gml2.GMLConfiguration();
+    private final URIHandler cachingUrihandler = new CachingUriHandler();
+
+    Object parse(String gmlData) throws Exception {
+        final org.geotools.xsd.Parser parser = createParser(GML_2);
+        return parser.parse(new StringReader(gmlData));
+    }
+
+    private org.geotools.xsd.Parser createParser(final Configuration configuration) {
+        // ruleid: java-xxe-unsafe-parser
+        final org.geotools.xsd.Parser parser = new org.geotools.xsd.Parser(configuration);
+        parser.getURIHandlers().addFirst(this.cachingUrihandler);
+        return parser;
+    }
+}
+
+class XxeGeoToolsParserFromHelperFixed {
+    private static final Configuration GML_2 = new org.geotools.gml2.GMLConfiguration();
+    private final URIHandler cachingUrihandler = new CachingUriHandler();
+
+    Object parse(String gmlData) throws Exception {
+        final org.geotools.xsd.Parser parser = createParser(GML_2);
+        return parser.parse(new StringReader(gmlData));
+    }
+
+    private org.geotools.xsd.Parser createParser(final Configuration configuration) {
+        // ok: java-xxe-unsafe-parser
+        final org.geotools.xsd.Parser parser = new org.geotools.xsd.Parser(configuration);
+        parser.getURIHandlers().addFirst(this.cachingUrihandler);
+        parser.setEntityResolver(new EmptyEntityResolver());
+        return parser;
+    }
+}
+
+// --- An entity resolver set on the DocumentBuilder ---
+
+class XxeDocumentBuilderResolver {
+    Document parse(InputStream in, ErrorHandler handler) throws Exception {
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        // ruleid: java-xxe-unsafe-parser
+        DocumentBuilder db = dbf.newDocumentBuilder();
+        db.setErrorHandler(handler);
+        return db.parse(in);
+    }
+
+    Document parseWithResolver(InputStream in) throws Exception {
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        // ok: java-xxe-unsafe-parser
+        DocumentBuilder db = dbf.newDocumentBuilder();
+        db.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
+        return db.parse(in);
+    }
+
+    Document parseChained(InputStream in) throws Exception {
+        // ruleid: java-xxe-unsafe-parser
+        DocumentBuilder db = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        return db.parse(in);
+    }
+
+    Document parseChainedWithResolver(InputStream in) throws Exception {
+        // ok: java-xxe-unsafe-parser
+        DocumentBuilder db = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        db.setEntityResolver(new EmptyEntityResolver());
+        return db.parse(in);
+    }
+}
+
+// --- Where the schema factory of a Validator is ---
+
+class XxeSchemaFactoryInHelper {
+    void validate(Source xmlToValidate) throws Exception {
+        Validator validator = getEmbeddedSchema().newValidator();
+        // ruleid: java-xxe-unsafe-parser
+        validator.validate(xmlToValidate);
+    }
+
+    protected Schema getEmbeddedSchema() throws Exception {
+        SchemaFactory schemaFactory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        return schemaFactory.newSchema(new StreamSource(getClass().getResourceAsStream("/schema.xsd")));
+    }
+}
+
+class XxeSchemaFactoryInHelperHardened {
+    void validate(Source xmlToValidate) throws Exception {
+        Validator validator = getEmbeddedSchema().newValidator();
+        // ok: java-xxe-unsafe-parser
+        validator.validate(xmlToValidate);
+    }
+
+    protected Schema getEmbeddedSchema() throws Exception {
+        SchemaFactory schemaFactory = createSchemaFactory();
+        return schemaFactory.newSchema(new StreamSource(getClass().getResourceAsStream("/schema.xsd")));
+    }
+
+    protected SchemaFactory createSchemaFactory() throws Exception {
+        SchemaFactory factory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        return factory;
+    }
+}
+
+// The schema comes from a base class in another file: its factory is not in
+// sight, and may well be restricted there.
+class XxeSchemaFromBaseClass extends SchemaSupport {
+    List<String> validate(Source source) throws Exception {
+        final Validator validator = getXmlSchema(VERSION_LATEST).newValidator();
+        // ok: java-xxe-unsafe-parser
+        validator.validate(source);
+        return errors;
+    }
+}

@@ -149,3 +149,114 @@ class ExtraNaming(private val context: Context) {
         // ok: kotlin-jndi-injection
         context.lookup(properties.jndiName)
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class JndiInjectionFlowController(private val jndiInjectionService: JndiInjectionFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-jndi-injection
+        InitialContext().lookup(value)
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        jndiInjectionService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        jndiInjectionTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        jndiInjectionService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-jndi-injection
+        InitialContext().lookup(same)
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-jndi-injection
+        InitialContext().lookup(constant)
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-jndi-injection
+        InitialContext().lookup(number.toString())
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = jndiInjectionService.findRecord(input)
+        // ok: kotlin-jndi-injection
+        InitialContext().lookup(record.name)
+    }
+}
+
+@Service
+class JndiInjectionFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-jndi-injection
+        InitialContext().lookup(value)
+    }
+
+    suspend fun forward(value: String) {
+        JndiInjectionFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-jndi-injection
+        InitialContext().lookup(key)
+        return FlowRecord("stored")
+    }
+}
+
+object JndiInjectionFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-jndi-injection
+        InitialContext().lookup(value)
+    }
+}
+
+fun jndiInjectionTopLevel(value: String) {
+    // ruleid: kotlin-jndi-injection
+    InitialContext().lookup(value)
+}
+
+class FlowRecord(val name: String)

@@ -95,7 +95,7 @@ function sessionValue(Request $request)
 
 function helper($arg)
 {
-    // todoruleid: php-tainted-command-injection
+    // ruleid: php-tainted-command-injection
     exec('echo ' . $arg);
 }
 
@@ -215,3 +215,310 @@ function adv5_cj10() {
 function adv5_cj11() {
   // ok: php-tainted-command-injection
   if (preg_match('/^[a-z0-9]+$/', $_GET['host'])) { shell_exec('ping ' . $_GET['host']); } }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedCommandInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+}
+
+class TaintedCommandInjectionFlowController
+{
+    use TaintedCommandInjectionFlowTrait;
+
+    private TaintedCommandInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedCommandInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedCommandInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-command-injection
+        system("nslookup $v");
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-command-injection
+        system("nslookup $v");
+    }
+}
+
+function tainted_command_injection_flow_function($v)
+{
+    // ruleid: php-tainted-command-injection
+    system("nslookup $v");
+}
+
+tainted_command_injection_flow_function($_POST['value']);
+
+// October CMS, Winter CMS and ThinkPHP read the request through helper functions.
+function cmd_october_helpers()
+{
+    // ruleid: php-tainted-command-injection
+    system('convert ' . get('file') . ' out.png');
+    // ruleid: php-tainted-command-injection
+    system('convert ' . post('file') . ' out.png');
+    // ruleid: php-tainted-command-injection
+    system('convert ' . input('file') . ' out.png');
+    // ok: php-tainted-command-injection
+    system('convert ' . escapeshellarg(input('file')) . ' out.png');
+    // ok: php-tainted-command-injection
+    system('convert ' . get_option('thumbnail_source') . ' out.png');
+}
+
+// WordPress REST API callback: the request is read as an array or through get_param().
+function cmd_wp_rest_callback(WP_REST_Request $data)
+{
+    // ruleid: php-tainted-command-injection
+    exec('wkhtmltopdf ' . $data['url'] . ' /tmp/out.pdf');
+    // ruleid: php-tainted-command-injection
+    exec('wkhtmltopdf ' . $data->get_param('url') . ' /tmp/out.pdf');
+    // ok: php-tainted-command-injection
+    exec('wkhtmltopdf ' . escapeshellarg($data['url']) . ' /tmp/out.pdf');
+    // ok: php-tainted-command-injection
+    exec('wkhtmltopdf --page-size ' . absint($data['size']) . ' in.html /tmp/out.pdf');
+}
+
+function cmd_plain_array_argument(array $data)
+{
+    // ok: php-tainted-command-injection
+    exec('wkhtmltopdf ' . $data['url'] . ' /tmp/out.pdf');
+}
+
+// Symfony: a string argument of a routed action is a segment of the path.
+class CmdRouteArgumentController
+{
+    #[Route('/thumbs/{name}', name: 'thumb')]
+    public function thumb(string $name): Response
+    {
+        // ruleid: php-tainted-command-injection
+        system('convert /srv/img/' . $name . ' /srv/thumbs/out.png');
+        return new Response('ok');
+    }
+
+    #[Route('/pages/{page}/{name}', name: 'page')]
+    public function page(int $page, string $name): Response
+    {
+        // ok: php-tainted-command-injection
+        system('pdftk in.pdf cat ' . $page . ' output out.pdf');
+        // ok: php-tainted-command-injection
+        system('convert /srv/img/' . escapeshellarg($name) . ' /srv/thumbs/out.png');
+        return new Response('ok');
+    }
+
+    /**
+     * @Route("/old/{slug}")
+     */
+    public function old(string $slug)
+    {
+        // ruleid: php-tainted-command-injection
+        system('convert /srv/img/' . $slug . ' /srv/thumbs/out.png');
+    }
+
+    public function notRouted(string $name)
+    {
+        // ok: php-tainted-command-injection
+        system('convert /srv/img/' . $name . ' /srv/thumbs/out.png');
+    }
+}
+
+// CakePHP 2: the request data is a property of the request object.
+class CmdThemesController extends AppController
+{
+    public function admin_add()
+    {
+        $name = $this->request->data['Theme']['file']['name'];
+        // ruleid: php-tainted-command-injection
+        exec('unzip ' . TMP . $name);
+        // ok: php-tainted-command-injection
+        exec('unzip ' . escapeshellarg(TMP . $name));
+        // ruleid: php-tainted-command-injection
+        exec('convert ' . $this->params['url']['image']);
+    }
+}
+
+// The same property name in a class that is not a controller.
+class CmdThemeArchive
+{
+    private $params = ['image' => 'logo.png'];
+
+    public function cmdArchiveConvert()
+    {
+        // ok: php-tainted-command-injection
+        exec('convert ' . $this->params['image']);
+    }
+}
+
+// Request accessors of Zend Framework 1, CodeIgniter, ThinkPHP and Yii.
+class CmdLegacyFrameworkController extends Zend_Controller_Action
+{
+    public function convertAction()
+    {
+        // ruleid: php-tainted-command-injection
+        system('convert ' . $this->_getParam('file'));
+        // ruleid: php-tainted-command-injection
+        system('convert ' . $this->_request->getParam('file'));
+        // ruleid: php-tainted-command-injection
+        system('convert ' . $this->uri->segment(3));
+        // ruleid: php-tainted-command-injection
+        system('convert ' . I('get.file'));
+        // ruleid: php-tainted-command-injection
+        system('convert ' . request()->param('file'));
+        // ruleid: php-tainted-command-injection
+        system('convert ' . \Yii::$app->request->getQueryParam('file'));
+        // ok: php-tainted-command-injection
+        system('convert ' . escapeshellarg($this->_getParam('file')));
+        // ok: php-tainted-command-injection
+        system('convert ' . I('config.default_image'));
+    }
+}
+
+// Slim: route arguments of a route callable.
+$app->get('/thumbs/{name}', function ($request, $response, $args) {
+    // ruleid: php-tainted-command-injection
+    system('convert /srv/img/' . $args['name']);
+    // ok: php-tainted-command-injection
+    system('convert /srv/img/' . escapeshellarg($args['name']));
+    return $response;
+});
+
+function cmd_plain_args_array($options, $args)
+{
+    // ok: php-tainted-command-injection
+    system('convert /srv/img/' . $args['name']);
+}
+
+// A path quoted segment by segment, in place, before it reaches the shell.
+class CmdArchiveExtractor
+{
+    protected function cmdQuoteSegments($path)
+    {
+        $segments = explode('/', $path);
+        foreach ($segments as $key => $value) {
+            $segments[$key] = escapeshellarg($value);
+        }
+        return implode('/', $segments);
+    }
+
+    protected function cmdTrimSegments($path)
+    {
+        $segments = explode('/', $path);
+        foreach ($segments as $key => $value) {
+            $segments[$key] = trim($value);
+        }
+        return implode('/', $segments);
+    }
+
+    public function cmdExtractQuoted()
+    {
+        $source = $_POST['source'];
+        // ok: php-tainted-command-injection
+        exec('unzip -o ' . $this->cmdQuoteSegments($source));
+    }
+
+    public function cmdExtractTrimmed()
+    {
+        $source = $_POST['source'];
+        // ruleid: php-tainted-command-injection
+        exec('unzip -o ' . $this->cmdTrimSegments($source));
+    }
+}
+
+// A command run on a remote host over SSH.
+function cmd_remote_run($connection)
+{
+    // ruleid: php-tainted-command-injection
+    ssh2_exec($connection, 'ls ' . $_GET['dir']);
+    // ok: php-tainted-command-injection
+    ssh2_exec($connection, 'ls ' . escapeshellarg($_GET['dir']));
+}

@@ -370,3 +370,180 @@ class ExtraBack {
         response.sendRedirect(request.getHeader("X-Return-To"))
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class OpenRedirectFlowController(private val openRedirectService: OpenRedirectFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-open-redirect
+        response.sendRedirect(value)
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        openRedirectService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        openRedirectTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        openRedirectService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-open-redirect
+        response.sendRedirect(same)
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-open-redirect
+        response.sendRedirect(constant)
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-open-redirect
+        response.sendRedirect(number.toString())
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = openRedirectService.findRecord(input)
+        // ok: kotlin-open-redirect
+        response.sendRedirect(record.name)
+    }
+}
+
+@Service
+class OpenRedirectFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-open-redirect
+        response.sendRedirect(value)
+    }
+
+    suspend fun forward(value: String) {
+        OpenRedirectFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-open-redirect
+        response.sendRedirect(key)
+        return FlowRecord("stored")
+    }
+}
+
+object OpenRedirectFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-open-redirect
+        response.sendRedirect(value)
+    }
+}
+
+fun openRedirectTopLevel(value: String) {
+    // ruleid: kotlin-open-redirect
+    response.sendRedirect(value)
+}
+
+class FlowRecord(val name: String)
+
+// --- Findings read on a real application ---
+@RestController
+class ConsentController(private val frontend: FrontendUrlProvider) {
+
+    // The request values only go into the query string, percent-encoded by
+    // a helper of the application.
+    @GetMapping("/oauth2/authorize")
+    fun authorize(@RequestParam clientId: String, @RequestParam state: String): ResponseEntity<Void> {
+        return redirect(consentPageUrl(mapOf("client_id" to clientId, "state" to state)))
+    }
+
+    private fun consentPageUrl(params: Map<String, String?>): String {
+        val base = frontend.stableUrl.trimEnd('/')
+        return ConsentRedirects.appendQuery(base + "/consent", params.toList())
+    }
+
+    // Known false positive (Opengrep 2.1.0): the list of pairs is tainted as a
+    // whole, so the constant names keep the taint the encoder removed from
+    // the values.
+    private fun redirect(location: String): ResponseEntity<Void> {
+        // todook: kotlin-open-redirect
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(location)).build()
+    }
+
+    @GetMapping("/oauth2/error")
+    fun error(@RequestParam reason: String): ResponseEntity<Void> {
+        val target = ConsentRedirects.errorPage(frontend.stableUrl, reason)
+        // ok: kotlin-open-redirect
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(target)).build()
+    }
+}
+
+object ConsentRedirects {
+    fun appendQuery(url: String, params: List<Pair<String, String?>>): String {
+        val query = params.mapNotNull { (name, value) -> value?.let { "$name=${encodeQueryValue(it)}" } }
+        return url + "?" + query.joinToString("&")
+    }
+
+    fun errorPage(base: String, reason: String): String {
+        return base + "/error?reason=" + encodeQueryValue(reason)
+    }
+
+    fun encodeQueryValue(value: String): String {
+        return URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
+    }
+}
+
+@RestController
+class ScreenshotController(private val screenshots: ScreenshotStore) {
+
+    // `location` is a field of the entity, not the Location header.
+    @PostMapping("/screenshots")
+    fun upload(@RequestBody info: ScreenshotInfoDto) {
+        screenshots.save(info.location)
+    }
+}
+
+@Service
+class ScreenshotStore {
+    fun save(location: String?) {
+        val screenshot = Screenshot()
+        // ok: kotlin-open-redirect
+        screenshot.location = location
+    }
+}

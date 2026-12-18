@@ -761,3 +761,340 @@ async function destructuredUploadBodyBad(req, res) {
   const stream = fs.createReadStream(body.path);
   res.send(await consume(stream));
 }
+
+// The resolved path is checked against the base directory by a helper that
+// takes the base first (real case: a mock server's templated file path).
+const isPathInsideBase = (basePath, candidatePath) => {
+  const rel = path.relative(basePath, candidatePath);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+};
+app.get("/files/contained", (req, res) => {
+  const resolved = path.resolve(BASE_DIR, req.query.file);
+  if (!isPathInsideBase(BASE_DIR, resolved)) {
+    throw new Error("outside of the base directory");
+  }
+  // ok: javascript-path-traversal
+  fs.createReadStream(resolved).pipe(res);
+});
+app.get("/files/uncontained", (req, res) => {
+  const resolved = path.resolve(BASE_DIR, req.query.file);
+  // ruleid: javascript-path-traversal
+  fs.createReadStream(resolved).pipe(res);
+});
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(v);
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(xfIdent(req.query.v));
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-path-traversal
+  fs.readFileSync(xfConst(req.query.v));
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-path-traversal
+  fs.readFileSync(safe);
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(v);
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(xfRead(req));
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(pv);
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-path-traversal
+    fs.readFileSync(pv);
+  });
+});
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(r.query.v);
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(v);
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-path-traversal
+  fs.readFileSync(err.body);
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-path-traversal
+  fs.readFileSync(job.body);
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(body.v);
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(v);
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(req.path);
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(chunk.toString());
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(it.v);
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-path-traversal
+    fs.readFileSync(it);
+  });
+});
+
+// Pass 2: a message received on a socket, the request of a gRPC call.
+wss.on("connection", (ws) => {
+  ws.on("message", (data) => {
+    const m = JSON.parse(data);
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(m.v);
+  });
+  ws.on("close", (code) => {
+    // ok: javascript-path-traversal
+    fs.readFileSync(code);
+  });
+});
+
+io.on("connection", (socket) => {
+  socket.on("join", async (room, ack) => {
+    // ruleid: javascript-path-traversal
+    fs.readFileSync(room);
+  });
+});
+
+// any emitter is not a socket
+jobs.on("message", (m) => {
+  // ok: javascript-path-traversal
+  fs.readFileSync(m);
+});
+
+function p2GrpcGet(call, callback) {
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(call.request.name);
+}
+
+function p2Phone(call, number) {
+  // ok: javascript-path-traversal
+  fs.readFileSync(call.request.name);
+}
+
+// Pass 2: the input of a Backstage scaffolder action, the parameters of a
+// NocoBase resource action.
+const p2Action = createTemplateAction({
+  id: "docs:write",
+  async handler(ctx) {
+    const { target } = ctx.input;
+    // ruleid: javascript-path-traversal
+    fs.writeFileSync(`${ctx.workspacePath}/${target}`, "x");
+    // ok: javascript-path-traversal
+    fs.writeFileSync(`${ctx.workspacePath}/index.md`, "x");
+  },
+});
+
+const p2Task = createTask({
+  async handler(ctx) {
+    // ok: javascript-path-traversal
+    fs.writeFileSync(ctx.input.target, "x");
+  },
+});
+
+async function p2ListAction(ctx, next) {
+  const { filter } = ctx.action.params;
+  // ruleid: javascript-path-traversal
+  fs.readFileSync(filter.file);
+  await next();
+}
+
+// Pass 2: the extension of an uploaded name holds no separator.
+app.post("/p2ext", (req, res) => {
+  const ext = path.extname(req.body.name).toLowerCase();
+  // ok: javascript-path-traversal
+  fs.writeFileSync(path.join(UPLOADS, "avatar" + ext), req.body.data);
+  // ruleid: javascript-path-traversal
+  fs.writeFileSync(path.join(UPLOADS, req.body.name), "x");
+});
+
+// Pass 3: tRPC options object and h3 / Nuxt request helpers.
+export const p3Router = t.router({
+  file: t.procedure.input(z.string()).query(async (opts) => {
+    // ruleid: javascript-path-traversal
+    return fs.readFileSync("/data/" + opts.input, "utf8");
+  }),
+  version: t.procedure.input(z.string()).query(async (opts) => {
+    // ok: javascript-path-traversal
+    return fs.readFileSync("/data/" + opts.ctx.release + ".txt", "utf8");
+  }),
+});
+
+export default defineEventHandler(async (event) => {
+  const q = getQuery(event);
+  // ruleid: javascript-path-traversal
+  fs.readFileSync("/data/" + q.name, "utf8");
+  const settings = useRuntimeConfig(event);
+  // ok: javascript-path-traversal
+  return fs.readFileSync("/data/" + settings.banner, "utf8");
+});
+
+// Backstage's resolveSafeChildPath(base, path) throws when the path leaves base.
+app.post("/p3backstage", async (req, res) => {
+  const workspace = "/tmp/ws";
+  // ok: javascript-path-traversal
+  await fs.promises.writeFile(resolveSafeChildPath(workspace, req.body.file), "x");
+  // ruleid: javascript-path-traversal
+  await fs.promises.writeFile(`${workspace}/${req.body.file}`, "x");
+});
+
+// Pass 3: the file system module under another name, or required in place.
+const fileSystem = require("node:fs/promises");
+
+app.get("/p3fsalias", async (req, res) => {
+  // ruleid: javascript-path-traversal
+  res.send(await fileSystem.readFile(req.query.name, "utf8"));
+  // ruleid: javascript-path-traversal
+  require("fs").unlinkSync(req.query.name);
+  // ok: javascript-path-traversal
+  res.send(await fileSystem.readFile("/srv/static/index.html", "utf8"));
+});
+
+
+// Pass 3: the path of the request URL.
+app.use("/files", (req, res) => {
+  const fid = decodeURIComponent(req.path.substring(1));
+  // ruleid: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(UPLOADS, fid)));
+  // ok: javascript-path-traversal
+  res.send(fs.readFileSync(path.join(UPLOADS, path.basename(fid))));
+});
+
+// Pass 4: the containment check in a guard of several statements that
+// combines it with another test, and the name resolved in place.
+app.post("/p4/upload", (req, res) => {
+  const destinationDir = path.resolve(UPLOADS, `_${req.body.destination}`);
+  const resolvedBase = path.resolve(UPLOADS);
+  if (destinationDir !== resolvedBase && !destinationDir.startsWith(resolvedBase + path.sep)) {
+    res.status(400).json({ error: "invalid_destination" });
+    return;
+  }
+  // ok: javascript-path-traversal
+  fs.writeFileSync(path.join(destinationDir, "data.bin"), "x");
+});
+
+app.post("/p4/upload-unchecked", (req, res) => {
+  const destinationDir = path.resolve(UPLOADS, `_${req.body.destination}`);
+  const resolvedBase = path.resolve(UPLOADS);
+  if (destinationDir !== resolvedBase && !destinationDir.startsWith(resolvedBase + path.sep)) {
+    console.warn("outside of the upload folder");
+  }
+  // ruleid: javascript-path-traversal
+  fs.writeFileSync(path.join(destinationDir, "data.bin"), "x");
+});
+
+app.get("/p4/backup/:filename", (req, res) => {
+  const { filename } = req.params;
+  if (!isRoot || !(path.resolve(BACKUPS, filename).startsWith(BACKUPS + path.sep) && filename.endsWith(".zip"))) {
+    res.redirect("/admin/backup");
+    return;
+  }
+  // ok: javascript-path-traversal
+  res.download(path.join(BACKUPS, filename), filename);
+});
+
+app.get("/p4/backup-prefix/:filename", (req, res) => {
+  const { filename } = req.params;
+  if (!isRoot || !(filename.startsWith(BACKUP_PREFIX) && filename.endsWith(".zip"))) {
+    res.redirect("/admin/backup");
+    return;
+  }
+  // ruleid: javascript-path-traversal
+  res.download(path.join(BACKUPS, filename), filename);
+});

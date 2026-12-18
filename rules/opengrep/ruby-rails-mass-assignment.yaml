@@ -12,6 +12,8 @@ rules:
       over another user's records). List the allowed attributes explicitly with
       params.require(:user).permit(:name, :email) and pass that to the model.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:
@@ -28,6 +30,22 @@ rules:
           - pattern-not: params.slice(...).permit!
           - pattern-not: params.slice(...).to_unsafe_h
     pattern-sanitizers:
+      # A request parameter the action overwrote with a checked value
+      # (params[:sort] = sanitize_sort(params[:sort])) holds that value from
+      # then on; an overwrite built on the raw value (params[:q] =
+      # params[:q].strip) does not count.
+      - patterns:
+          - pattern-inside: |
+              params[$PRWKEY] = $PRWVALUE
+              ...
+          - pattern-not-inside: params[$PRWKEY] = $PRWVALUE
+          - metavariable-regex:
+              metavariable: $PRWVALUE
+              regex: ^(?!params\b)
+          - pattern: params[$PRWKEY]
+      # A hash written key by key assigns only the attributes it names, also when
+      # another method builds it and one of its values is a permit! sub-hash.
+      - pattern: "{..., $NAME => $ATTR, ...}"
       - pattern: $H.slice(...)
       - pattern: $H.permit(...)
       - pattern: $H[$KEY]
@@ -44,6 +62,11 @@ rules:
           - metavariable-regex:
               metavariable: $ATTRS
               regex: ^(?!\{|:)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $ATTRS
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $ATTRS
       # new / build: only on a model class or an association, not on a service object.
       - patterns:
@@ -57,9 +80,19 @@ rules:
           - metavariable-regex:
               metavariable: $ATTRS
               regex: ^(?!\{|:)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $ATTRS
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $ATTRS
       - patterns:
           - pattern: $RECORD.attributes = $ATTRS
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $ATTRS
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $ATTRS
     # Request sources only exist in application code: test suites are not scanned
     # (their large top-level blocks are slow to analyse and hold no request handling).

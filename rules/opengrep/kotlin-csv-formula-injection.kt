@@ -68,3 +68,114 @@ class ExportController(private val orderRepository: OrderRepository) {
         println(expr)
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class CsvFormulaInjectionFlowController(private val csvFormulaInjectionService: CsvFormulaInjectionFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-csv-formula-injection
+        writer.writeNext(arrayOf("Name", value))
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        csvFormulaInjectionService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        csvFormulaInjectionTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        csvFormulaInjectionService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-csv-formula-injection
+        writer.writeNext(arrayOf("Name", same))
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-csv-formula-injection
+        writer.writeNext(arrayOf("Name", constant))
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-csv-formula-injection
+        writer.writeNext(arrayOf("Name", number.toString()))
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = csvFormulaInjectionService.findRecord(input)
+        // ok: kotlin-csv-formula-injection
+        writer.writeNext(arrayOf("Name", record.name))
+    }
+}
+
+@Service
+class CsvFormulaInjectionFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-csv-formula-injection
+        writer.writeNext(arrayOf("Name", value))
+    }
+
+    suspend fun forward(value: String) {
+        CsvFormulaInjectionFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-csv-formula-injection
+        writer.writeNext(arrayOf("Name", key))
+        return FlowRecord("stored")
+    }
+}
+
+object CsvFormulaInjectionFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-csv-formula-injection
+        writer.writeNext(arrayOf("Name", value))
+    }
+}
+
+fun csvFormulaInjectionTopLevel(value: String) {
+    // ruleid: kotlin-csv-formula-injection
+    writer.writeNext(arrayOf("Name", value))
+}
+
+class FlowRecord(val name: String)

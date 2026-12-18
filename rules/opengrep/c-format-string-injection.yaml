@@ -14,6 +14,8 @@ rules:
       as an argument: printf("%s", value), syslog(LOG_ERR, "%s", value),
       snprintf(buf, sizeof buf, "%s", value).
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:
@@ -29,7 +31,33 @@ rules:
               - pattern: $WEBGET(...)
               - metavariable-regex:
                   metavariable: $WEBGET
-                  regex: ^(MHD_lookup_connection_value|evhttp_find_header|evhttp_request_get_uri|evhttp_uri_get_query|evhttp_uri_get_path|mg_get_header|mg_http_get_header)$
+                  regex: ^(MHD_lookup_connection_value|evhttp_find_header|evhttp_request_get_uri|evhttp_uri_get_query|evhttp_uri_get_path|mg_get_header|mg_http_get_header|evhttp_request_get_host|lwan_request_get_query_param|lwan_request_get_post_param|lwan_request_get_header|lwan_request_get_cookie|onion_request_get_query|onion_request_get_post|onion_request_get_header|onion_request_get_cookie|onion_request_get_path|onion_request_get_fullpath|soup_message_headers_get_one|soup_message_headers_get_list|u_map_get|u_map_get_case)$
+          # Apache module (request_rec) and nginx module (ngx_http_request_t):
+          # the fields the client fills in.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $RT $FN(..., request_rec *$REC, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., ngx_http_request_t *$REC, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: $REC->$FIELD
+                      - metavariable-regex:
+                          metavariable: $FIELD
+                          regex: ^(args|uri|unparsed_uri|path_info|the_request|request_line|exten)$
+                  - pattern: apr_table_get($REC->headers_in, ...)
+          # Ulfius callbacks: the URL, the body and the maps of a request.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $RT $FN(const struct _u_request *$UREQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(struct _u_request *$UREQ, ...) { ... }
+              - pattern: $UREQ->$UFIELD
+              - metavariable-regex:
+                  metavariable: $UFIELD
+                  regex: ^(http_url|url_path|binary_body|map_url|map_header|map_post_body|map_cookie)$
           - patterns:
               - pattern: mg_get_request_info($CONN)->$FIELD
               - metavariable-regex:
@@ -89,7 +117,18 @@ rules:
                       - pattern: $READ($SOCK, &$BUF[$OFF], ...)
                   - metavariable-regex:
                       metavariable: $READ
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
+              # read() on a descriptor whose name says it is a socket or a
+              # connection.
+              - patterns:
+                  - pattern-either:
+                      - pattern: read($NETFD, $BUF, ...)
+                      - pattern: read($NETFD, $BUF + $OFF, ...)
+                      - pattern: read($NETFD, ($CT)$BUF, ...)
+                      - pattern: read($NETFD, &$BUF[$OFF], ...)
+                  - metavariable-regex:
+                      metavariable: $NETFD
+                      regex: (?i)^[\w.>\[\]-]*(sock|conn|cnx|client|clnt|peer|netfd|remote)[\w.>\[\]-]*$
               - pattern: mg_get_var($DATA, $LEN, $NAME, $BUF, ...)
               - pattern: mg_get_cookie($CK, $NAME, $BUF, ...)
               - pattern: mg_http_get_var($QS, $NAME, $BUF, ...)
@@ -131,7 +170,7 @@ rules:
                   - pattern: $BUF[$IDX] = $VAL
                   - metavariable-regex:
                       metavariable: $RD2
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
           - focus-metavariable: $BUF
       - by-side-effect: only
         patterns:
@@ -170,6 +209,16 @@ rules:
                   - pattern-inside: |
                       $MT main(int $AC, char *$AV[], ...) { ... }
               - pattern: $AV[$I]
+          # main hands the whole argument vector to another function, which
+          # reads the arguments itself.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $MT main(int $AC, char **$AV, ...) { ... }
+                  - pattern-inside: |
+                      $MT main(int $AC, char *$AV[], ...) { ... }
+              - pattern: $PARSE(..., $AV, ...)
+              - focus-metavariable: $AV
           - pattern: optarg
           - pattern: getenv(...)
           - pattern: secure_getenv(...)
@@ -209,17 +258,51 @@ rules:
                   - pattern: $P1($FMT, ...)
                   - metavariable-regex:
                       metavariable: $P1
-                      regex: ^(std::)?(printf|vprintf|wprintf|vwprintf|warn|warnx|vwarn|vwarnx|g_print|g_printerr|g_error|g_warning|g_message|g_critical|g_debug|printw|FCGI_printf)$
+                      regex: ^(std::)?(printf|vprintf|wprintf|vwprintf|warn|warnx|vwarn|vwarnx|g_print|g_printerr|g_error|g_warning|g_message|g_critical|g_debug|printw|FCGI_printf|g_printf|g_info|g_strdup_printf|g_markup_printf_escaped|setproctitle|curl_mprintf|curl_maprintf|php_printf|zsys_error|zsys_warning|zsys_notice|zsys_info|zsys_debug|event_warnx|event_msgx|sqlite3_mprintf|PyUnicode_FromFormat|PySys_WriteStdout|PySys_WriteStderr|printk|Tcl_ObjPrintf|g_strdup_vprintf)$
               - patterns:
                   - pattern: $P2($OUT, $FMT, ...)
                   - metavariable-regex:
                       metavariable: $P2
-                      regex: ^(std::)?(fprintf|vfprintf|sprintf|vsprintf|dprintf|vdprintf|syslog|vsyslog|asprintf|vasprintf|fwprintf|err|errx|verr|verrx|g_strdup_printf|g_string_printf|g_string_append_printf|mg_printf|mg_printf_data|mg_http_printf_chunk|mg_xprintf|evbuffer_add_printf|BIO_printf|FCGX_FPrintF|FCGI_fprintf|ap_rprintf|wprintw)$
+                      regex: ^(std::)?(fprintf|vfprintf|sprintf|vsprintf|dprintf|vdprintf|syslog|vsyslog|asprintf|vasprintf|fwprintf|err|errx|verr|verrx|g_string_printf|g_string_append_printf|mg_printf|mg_printf_data|mg_http_printf_chunk|mg_xprintf|evbuffer_add_printf|BIO_printf|FCGX_FPrintF|FCGI_fprintf|ap_rprintf|wprintw|g_fprintf|g_sprintf|curl_mfprintf|zsock_connect|zsock_bind|zsock_attach|zsocket_connect|zsocket_bind|zstr_sendf|luaL_error|lua_pushfstring|PyErr_Format|zend_error|zend_throw_error|event_errx|apr_psprintf|ngx_sprintf|gzprintf|redisCommand|redisvCommand|redisAppendCommand|redisvAppendCommand|g_prefix_error|Tcl_AppendPrintfToObj|g_vasprintf)$
               - patterns:
                   - pattern: $P3($OUT, $SIZE, $FMT, ...)
                   - metavariable-regex:
                       metavariable: $P3
-                      regex: ^(std::)?(snprintf|vsnprintf|swprintf|g_snprintf|BIO_snprintf|ERR_raise_data|mg_ws_printf|mvprintw)$
+                      regex: ^(std::)?(snprintf|vsnprintf|swprintf|g_snprintf|BIO_snprintf|ERR_raise_data|mg_ws_printf|mvprintw|g_log|curl_msnprintf|apr_snprintf|ngx_snprintf|ngx_slprintf|php_error_docref|zend_throw_exception_ex|sqlite3_snprintf|g_error_new|spprintf|error|g_propagate_prefixed_error)$
+              # The format is the fourth argument.
+              - patterns:
+                  - pattern: $P4($OUT, $ARG2, $ARG3, $FMT, ...)
+                  - metavariable-regex:
+                      metavariable: $P4
+                      regex: ^(g_set_error|mvwprintw|ngx_log_error|redisAsyncCommand)$
+              # Apache httpd logging: the format follows APLOG_MARK, the
+              # level, the status and the server, request, connection or pool.
+              - patterns:
+                  - pattern: $APLOG(APLOG_MARK, $LEVEL, $STATUS, $CTX, $FMT, ...)
+                  - metavariable-regex:
+                      metavariable: $APLOG
+                      regex: ^(ap_log_error|ap_log_rerror|ap_log_cerror|ap_log_perror)$
+              # C++ string formatters of TensorFlow, Abseil/Chromium base, Qt
+              # and wxWidgets.
+              - pattern: strings::Printf($FMT, ...)
+              - pattern: StringPrintf($FMT, ...)
+              - pattern: base::StringPrintf($FMT, ...)
+              - pattern: QString::asprintf($FMT, ...)
+              - pattern: wxString::Format($FMT, ...)
+              - pattern: strings::Appendf($OUT, $FMT, ...)
+              - pattern: StringAppendF($OUT, $FMT, ...)
+              # A printf-style function of the project itself: its last named
+              # parameter is handed, with the va_list, to another function.
+              - patterns:
+                  - pattern-inside: |
+                      $WRT $WRAPPER(...) {
+                        ...
+                        va_start($AP, $FMT);
+                        ...
+                      }
+                  - pattern-either:
+                      - pattern: $VFORMAT(..., $FMT, $AP)
+                      - pattern: $VFORMAT(..., $FMT, $AP, $EXTRA)
           - metavariable-regex:
               metavariable: $FMT
               regex: ^(?!(L|u8|u|U)?")

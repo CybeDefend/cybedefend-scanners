@@ -17,6 +17,12 @@ rules:
       check the certificate inside verify_server_cert after the normal
       WebPkiServerVerifier has accepted it.
     patterns:
+      # A unit-test module (#[cfg(test)] mod tests { ... }) and a test file are
+      # not shipped: what they hard-code or switch off protects nothing.
+      - pattern-not-inside: |
+          mod tests { ... }
+      - pattern-not-inside: |
+          mod test { ... }
       - pattern-either:
           - pattern: $B.danger_accept_invalid_certs(true)
           - pattern: $B.danger_accept_invalid_hostnames(true)
@@ -53,6 +59,10 @@ rules:
         - "**/tests/**"
         - "**/examples/**"
         - "**/benches/**"
+        - "**/*_test.rs"
+        - "**/*_tests.rs"
+        - "**/e2e_test/**"
+        - "**/e2e_tests/**"
     metadata:
       cwe:
         - "CWE-295: Improper Certificate Validation"

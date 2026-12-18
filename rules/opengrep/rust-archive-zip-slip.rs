@@ -155,3 +155,38 @@ fn r5_tar_unpack_in(archive: &mut tar::Archive<File>, dest: &Path) -> io::Result
     }
     Ok(())
 }
+
+// --- An entry handed to a callback (sevenz-rust for_each_entries) ---
+
+fn r6_seven_z(seven: &mut ArchiveReader<File>, dest: &Path) -> Result<(), Error> {
+    seven.for_each_entries(|entry, reader| {
+        let dest_path = dest.join(entry.name());
+        // ruleid: rust-archive-zip-slip
+        let mut file = File::create(&dest_path)?;
+        std::io::copy(reader, &mut file)?;
+        Ok(true)
+    })?;
+    Ok(())
+}
+
+fn r6_seven_z_checked(seven: &mut ArchiveReader<File>, dest: &Path) -> Result<(), Error> {
+    seven.for_each_entries(|entry, reader| {
+        let dest_path = safe_join(dest, entry.name())?;
+        // ok: rust-archive-zip-slip
+        let mut file = File::create(&dest_path)?;
+        std::io::copy(reader, &mut file)?;
+        Ok(true)
+    })?;
+    Ok(())
+}
+
+// --- A directory entry is not an archive entry ---
+
+fn r7_clean_dir(dir: &Path) -> io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        // ok: rust-archive-zip-slip
+        std::fs::remove_file(entry.path())?;
+    }
+    Ok(())
+}

@@ -229,3 +229,142 @@ class ExtraFetchController @Inject() (cc: ControllerComponents, ws: WSClient)(im
     ws.url(config.get[String]("upstream.url")).get().map(r => Ok(r.body))
   }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+class SsrfFlowController @Inject() (cc: ControllerComponents, service: SsrfFlowService)
+    extends AbstractController(cc) {
+
+  // the sink is in a class of another file in a real project; the finding is
+  // reported where the value is used (SsrfFlowService.run)
+  def viaService(value: String) = Action {
+    service.run(value)
+    Ok("")
+  }
+
+  def viaPrivateMethod(value: String) = Action {
+    runLocal(decorate(value))
+    Ok("")
+  }
+
+  def valueBuiltByHelper(value: String) = Action {
+    val built = decorate(value)
+    // ruleid: scala-ssrf
+    Source.fromURL(built).mkString
+    Ok("")
+  }
+
+  def constantFromHelper(value: String) = Action {
+    val fixed = fixedValue(value)
+    // ok: scala-ssrf
+    Source.fromURL(fixed).mkString
+    Ok("")
+  }
+
+  def numberFromHelper(value: String) = Action {
+    val n = service.toNumber(value)
+    // ok: scala-ssrf
+    Source.fromURL(n.toString).mkString
+    Ok("")
+  }
+
+  private def decorate(v: String): String = v + "-suffix"
+
+  private def fixedValue(v: String): String = "fixed"
+
+  private def runLocal(v: String): Unit = {
+    // ruleid: scala-ssrf
+    Source.fromURL(v).mkString
+  }
+}
+
+class SsrfFlowService {
+  def run(v: String): Unit = {
+    // ruleid: scala-ssrf
+    Source.fromURL(v).mkString
+  }
+
+  def toNumber(v: String): Int = v.toInt
+
+  def neverCalledWithRequestData(v: String): Unit = {
+    // ok: scala-ssrf
+    Source.fromURL(v).mkString
+  }
+}
+
+// --- The request value lands in the path of a URL whose host the code chose ---
+class SsrfPathPartController @Inject() (cc: ControllerComponents, ws: WSClient, apiRoot: String)
+    extends AbstractController(cc) {
+  def comments(userId: String) = Action.async {
+    val path = s"/profile/$userId/comments"
+    // ok: scala-ssrf
+    ws.url(apiRoot + path).get().map(r => Ok(r.body))
+  }
+
+  def task(id: String) = Action.async {
+    // ok: scala-ssrf
+    ws.url(apiRoot + "/tasks/" + id).get().map(r => Ok(r.body))
+  }
+
+  def anywhere(target: String) = Action.async {
+    // ruleid: scala-ssrf
+    ws.url(target + "/tasks/" + "1").get().map(r => Ok(r.body))
+  }
+
+  def hostSuffix(domain: String) = Action.async {
+    val url = s"https://api.$domain/status"
+    // ruleid: scala-ssrf
+    ws.url(url).get().map(r => Ok(r.body))
+  }
+}
+
+class SsrfBaseAddress(ws: WSClient, base: String, cc: ControllerComponents) extends AbstractController(cc) {
+  def puzzle(id: String) = Action.async {
+    // ok: scala-ssrf
+    ws.url(s"${base}/api/puzzles/$id").get().map(r => Ok(r.body))
+  }
+
+  def apiBase(id: String) = Action.async {
+    val puzzlesApiBase = configuration.get[String]("puzzles.url")
+    // ok: scala-ssrf
+    ws.url(s"$puzzlesApiBase/api/puzzles/$id").get().map(r => Ok(r.body))
+  }
+
+  def anyTarget(target: String) = Action.async {
+    // ruleid: scala-ssrf
+    ws.url(s"$target/api/puzzles/1").get().map(r => Ok(r.body))
+  }
+}
+
+// --- http4s: route and query parameter variables ---
+
+object TargetParam extends QueryParamDecoderMatcher[String]("target")
+
+class Http4sProxyRoutes(client: Client[IO]) {
+  def routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case GET -> Root / "proxy" :? TargetParam(target) =>
+      // ruleid: scala-ssrf
+      val html = Source.fromURL(target).mkString
+      Ok(html)
+    case GET -> Root / "host" / host =>
+      // ruleid: scala-ssrf
+      val page = Source.fromURL(new URL("https://" + host + "/status")).mkString
+      Ok(page)
+    case GET -> Root / "status" / IntVar(code) =>
+      // ok: scala-ssrf
+      val page = Source.fromURL(new URL("https://status.example.com/" + code)).mkString
+      Ok(page)
+  }
+}
+
+class SsrfConfiguredBaseWithCall(ws: WSClient, cc: ControllerComponents) extends AbstractController(cc) {
+  def access(puzzleId: String) = Action.async {
+    // ok: scala-ssrf
+    ws.url(s"${Configuration.puzzlesApi.baseUrl.stripSuffix("/")}/v1/game/$puzzleId/access").get().map(r => Ok(r.body))
+  }
+
+  def anyHost(host: String) = Action.async {
+    // ruleid: scala-ssrf
+    ws.url(s"${host.stripSuffix("/")}/v1/game/1/access").get().map(r => Ok(r.body))
+  }
+}

@@ -132,3 +132,82 @@ function cutOut() {
   window.location.href = target;
 }
 
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, win) {
+  // ruleid: javascript-browser-open-redirect
+  window.location.href = v;
+}
+
+function xfEntryA() {
+  xfSink(new URLSearchParams(window.location.search).get("next"), win);
+}
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+function xfEntryB() {
+  // ruleid: javascript-browser-open-redirect
+  window.location.href = xfIdent(new URLSearchParams(window.location.search).get("next"));
+}
+
+function xfEntryC() {
+  // ok: javascript-browser-open-redirect
+  window.location.href = xfConst(new URLSearchParams(window.location.search).get("next"));
+}
+
+function xfClean(v, win) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-browser-open-redirect
+  window.location.href = safe;
+}
+
+function xfEntryD() {
+  xfClean(new URLSearchParams(window.location.search).get("next"), win);
+}
+
+class XfRunner {
+  run(v, win) {
+    // ruleid: javascript-browser-open-redirect
+    window.location.href = v;
+  }
+}
+const xfRunner = new XfRunner();
+
+function xfEntryE() {
+  xfRunner.run(new URLSearchParams(window.location.search).get("next"), win);
+}
+
+function xfInner(v, win) {
+  // ruleid: javascript-browser-open-redirect
+  window.location.href = v;
+}
+function xfOuter(v, win) {
+  return xfInner(v, win);
+}
+
+function xfEntryF() {
+  xfOuter(new URLSearchParams(window.location.search).get("next"), win);
+}
+
+async function xfLoad(v) {
+  return v;
+}
+
+function xfEntryP() {
+  xfLoad(new URLSearchParams(window.location.search).get("next")).then((pv) => {
+    // ruleid: javascript-browser-open-redirect
+    window.location.href = pv;
+  });
+}
+
+function xfEntryQ() {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-browser-open-redirect
+    window.location.href = pv;
+  });
+}

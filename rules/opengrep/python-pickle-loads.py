@@ -170,3 +170,110 @@ def sliced_cookie():
     payload = raw[len("v1:"):]
     # ruleid: python-pickle-loads
     return str(pickle.loads(base64.b64decode(payload)))
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-pickle-loads
+    return pickle.loads(value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-pickle-loads
+    return pickle.loads(value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return b"\x80\x04N."
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.data
+    _xf_sink(v)
+    _xf_sink_fixed_callers(b"\x80\x04N.")
+    # The helper returns its argument.
+    # ruleid: python-pickle-loads
+    pickle.loads(_xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-pickle-loads
+    pickle.loads(_xf_fixed(v))
+    return "done"
+
+
+# --- HTML escaping leaves the base64 text of a pickle intact ---
+
+
+@app.route("/restore-escaped")
+def html_escaped_pickle():
+    import html
+
+    blob = html.escape(request.args["state"])
+    # ruleid: python-pickle-loads
+    return str(pickle.loads(base64.urlsafe_b64decode(blob)))
+
+
+# --- Gradio: the parameters of an event handler come from the browser ---
+
+
+def gradio_cookie_to_dict(text):
+    raw = base64.b64decode(text.encode("utf-8"))
+    # ruleid: python-pickle-loads
+    return pickle.loads(raw)
+
+
+def gradio_app():
+    import gradio as gr
+
+    with gr.Blocks() as demo:
+        with gr.Row():
+            cookie_box = gr.Textbox()
+
+            def reload_cookie(persistent_cookie, state):
+                return gradio_cookie_to_dict(persistent_cookie)
+
+            # Not registered as a handler: its parameter is not known to
+            # come from the browser.
+            def read_cache(blob):
+                # ok: python-pickle-loads
+                return pickle.loads(blob)
+
+        demo.load(reload_cookie, inputs=[cookie_box], outputs=[cookie_box])
+    demo.launch()
+
+
+def gradio_interface():
+    import gradio as gr
+
+    def predict(blob):
+        # ruleid: python-pickle-loads
+        return pickle.loads(blob)
+
+    iface = gr.Interface(fn=predict, inputs="text", outputs="text")
+    iface.launch()
+
+
+# --- Other pickle-backed readers (pass 3 inventory) ---
+
+import shelve
+
+
+@app.route("/shelf")
+def read_shelf():
+    # ruleid: python-pickle-loads
+    with shelve.open(request.args["name"]) as shelf:
+        value = shelf.get("k")
+    # ruleid: python-pickle-loads
+    obj = dill.Unpickler(io.BytesIO(request.get_data())).load()
+    # ok: python-pickle-loads
+    with shelve.open("/var/lib/app/cache") as fixed:
+        other = fixed.get("k")
+    return str(value) + str(obj) + str(other)

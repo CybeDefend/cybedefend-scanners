@@ -14,6 +14,12 @@ rules:
       a 32-byte array that you then encode with
       Base64.getUrlEncoder().withoutPadding().
     mode: taint
+    options:
+      # Followed across the methods of a file, not across files: the
+      # inter-file analysis reads a field initialiser (static final String
+      # SECRET = ... new Random() ...) only in a class where a method also
+      # holds a source, and misses it otherwise.
+      taint_intrafile: true
     pattern-sources:
       - patterns:
           - pattern-either:
@@ -35,6 +41,24 @@ rules:
               - pattern: ThreadLocalRandom.current().nextBytes($BUF)
           - focus-metavariable: $BUF
         by-side-effect: true
+    pattern-sanitizers:
+      # A helper typed java.util.Random that its caller gives a SecureRandom
+      # (fill(secure, bytes)): what it produces is not predictable.
+      - patterns:
+          - pattern: $HELPER(..., $SR, ...)
+          - pattern-either:
+              - pattern-inside: |
+                  $SRT $SR = new SecureRandom(...);
+                  ...
+              - pattern-inside: |
+                  $SRT $SR = new java.security.SecureRandom(...);
+                  ...
+              - pattern-inside: |
+                  $SRT $SR = SecureRandom.$SRM(...);
+                  ...
+              - pattern-inside: |
+                  $SRT $SR = java.security.SecureRandom.$SRM(...);
+                  ...
     pattern-sinks:
       # 1. The value is stored under a name that says it is a secret.
       - patterns:

@@ -167,3 +167,24 @@ class ExtraHtmlController @Inject() (cc: ControllerComponents) extends AbstractC
     }.getOrElse(Ok(""))
   }
 }
+
+// --- Flows across methods (inter-procedural analysis) ---
+
+trait FormHelpers {
+  // the request value is read by a helper and escaped by another one
+  def text(name: String)(implicit request: HttpServletRequest): Html = {
+    // ok: scala-xss-raw-html
+    Html(s"""<input type="text" name="${escape(name)}" value="${escape(param(name))}">""")
+  }
+
+  def rawText(name: String)(implicit request: HttpServletRequest): Html = {
+    // ruleid: scala-xss-raw-html
+    Html(s"""<p>${param(name)}</p>""")
+  }
+
+  private def param(name: String)(implicit request: HttpServletRequest): String =
+    request.getParameter(name)
+
+  private def escape(value: String): String =
+    value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}

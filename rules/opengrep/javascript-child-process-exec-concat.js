@@ -313,3 +313,259 @@ app.post("/r5/ping-fixed", (req, res) => {
   // ok: javascript-child-process-exec-concat
   runShell("ping -c 2 127.0.0.1", (err, stdout) => res.send(stdout));
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + v);
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + xfIdent(req.query.v));
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + xfConst(req.query.v));
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + safe);
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + v);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + v);
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + xfRead(req));
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + pv);
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + pv);
+  });
+});
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + r.query.v);
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + v);
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + err.body);
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + job.body);
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + body.v);
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + v);
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + req.path);
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + chunk.toString());
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + it.v);
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + it);
+  });
+});
+
+// Pass 2: a message received on a socket, the request of a gRPC call.
+wss.on("connection", (ws) => {
+  ws.on("message", (data) => {
+    const m = JSON.parse(data);
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + m.v);
+  });
+  ws.on("close", (code) => {
+    // ok: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + code);
+  });
+});
+
+io.on("connection", (socket) => {
+  socket.on("join", async (room, ack) => {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("ping -c 1 " + room);
+  });
+});
+
+// any emitter is not a socket
+jobs.on("message", (m) => {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + m);
+});
+
+function p2GrpcGet(call, callback) {
+  // ruleid: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + call.request.name);
+}
+
+function p2Phone(call, number) {
+  // ok: javascript-child-process-exec-concat
+  cp.exec("ping -c 1 " + call.request.name);
+}
+
+// Pass 3: an MCP tool whose handler is followed by an options argument.
+server.tool(
+  "p3_inspect_ui",
+  P3DumpSchema.shape,
+  async (args, _extra) => {
+    // ruleid: javascript-child-process-exec-concat
+    await run(`adb -s ${args.device} shell uiautomator dump ${args.outputPath}`);
+    // ok: javascript-child-process-exec-concat
+    await run("adb devices -l");
+    return { content: [] };
+  },
+  { description: "Dump the UI hierarchy" }
+);
+
+// A TypeScript type guard checks the shape of the arguments, not their content.
+server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  if (!isSearchUsernameArgs(request.params.arguments)) {
+    throw new Error("Invalid arguments");
+  }
+  const { username } = request.params.arguments;
+  // ruleid: javascript-child-process-exec-concat
+  await execAsync(`docker run --rm maigret ${username}`);
+  if (!isValidUsername(username)) {
+    throw new Error("Invalid username");
+  }
+  // ok: javascript-child-process-exec-concat
+  await execAsync(`docker run --rm maigret ${username}`);
+});
+
+// A for...of loop that destructures each element: Opengrep does not see the
+// names it declares (they resolve as globals of the file), so the element is
+// not followed. A propagator to those names was tried and leaks the taint to
+// every other use of the same name in the file.
+app.get("/p3entries", (req, res) => {
+  for (const [opt, val] of Object.entries(req.query)) {
+    // todoruleid: javascript-child-process-exec-concat
+    cp.exec("echo " + opt + val);
+  }
+  for (const entry of Object.entries(req.query)) {
+    // ruleid: javascript-child-process-exec-concat
+    cp.exec("echo " + entry[0]);
+  }
+});
+
+// Pass 3: exec imported under another name.
+import { execSync as runSync } from "node:child_process";
+
+app.get("/p3alias", (req, res) => {
+  // ruleid: javascript-child-process-exec-concat
+  runSync("ls " + req.query.dir);
+  // ok: javascript-child-process-exec-concat
+  runSync("ls /tmp");
+});
+
+// Pass 3: a shell argv built in place for node-pty.
+const pty = require("node-pty");
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    const data = JSON.parse(message);
+    const shellCommand = `cd "${data.projectPath}" && codex`;
+    // ruleid: javascript-child-process-exec-concat
+    const shellArgs = process.platform === "win32" ? ["-Command", shellCommand] : ["-c", shellCommand];
+    pty.spawn(process.env.SHELL || "bash", shellArgs, { cwd: process.cwd() });
+    // ok: javascript-child-process-exec-concat
+    pty.spawn("bash", ["-c", "codex --version"], {});
+    // ok: javascript-child-process-exec-concat
+    pty.spawn("git", ["clone", data.repo], {});
+  });
+});

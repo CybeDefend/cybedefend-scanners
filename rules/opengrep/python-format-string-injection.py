@@ -79,3 +79,49 @@ def pretty_sql():
     # A formatter object whose format() takes no argument.
     # ok: python-format-string-injection
     return SqlScript(statement).format()
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-format-string-injection
+    return value.format(user=User("alice"))
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-format-string-injection
+    return value.format(user=User("alice"))
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "Hello {user.name}"
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("Hello {user.name}")
+    # The helper returns its argument.
+    # ruleid: python-format-string-injection
+    _xf_same(v).format(user=User("alice"))
+    # The helper returns a fixed value.
+    # ok: python-format-string-injection
+    _xf_fixed(v).format(user=User("alice"))
+    # The helper refuses a value outside a fixed list.
+    # ok: python-format-string-injection
+    _xf_allowed(v).format(user=User("alice"))
+    return "done"

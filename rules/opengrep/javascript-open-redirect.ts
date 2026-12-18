@@ -410,3 +410,169 @@ export async function callbackLocal(request: Request) {
   // ok: javascript-open-redirect
   return Response.redirect(new URL(next, request.url));
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-open-redirect
+  res.redirect(v);
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-open-redirect
+  res.redirect(xfIdent(req.query.v));
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-open-redirect
+  res.redirect(xfConst(req.query.v));
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-open-redirect
+  res.redirect(safe);
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-open-redirect
+    res.redirect(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-open-redirect
+  res.redirect(v);
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-open-redirect
+  res.redirect(xfRead(req));
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-open-redirect
+    res.redirect(pv);
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-open-redirect
+    res.redirect(pv);
+  });
+});
+
+// Pass 2: the request named by its place or its type, req.path, nested
+// destructuring, the body read from the stream, callbacks over a collection.
+app.get("/p2a", (r, res) => {
+  // ruleid: javascript-open-redirect
+  res.redirect(r.query.v);
+});
+
+app.post("/p2b", (_req, res) => {
+  const { v } = _req.body;
+  // ruleid: javascript-open-redirect
+  res.redirect(v);
+});
+
+// (err, res) is the callback of an HTTP client, not a handler
+upstream.get("/p2c", (err, res) => {
+  // ok: javascript-open-redirect
+  res.redirect(err.body);
+});
+
+function p2Worker(job, done, res) {
+  // ok: javascript-open-redirect
+  res.redirect(job.body);
+}
+
+app.post("/p2d", ({ body }, res) => {
+  // ruleid: javascript-open-redirect
+  res.redirect(body.v);
+});
+
+app.post("/p2e", (req, res) => {
+  const { params: { v }, body: data } = req;
+  // ruleid: javascript-open-redirect
+  res.redirect(v);
+});
+
+app.get("/p2f", (req, res) => {
+  // ruleid: javascript-open-redirect
+  res.redirect(req.path);
+});
+
+http.createServer((request, res) => {
+  request.on("data", (chunk) => {
+    // ruleid: javascript-open-redirect
+    res.redirect(chunk.toString());
+  });
+});
+
+app.post("/p2g", (req, res) => {
+  req.body.items.forEach((it) => {
+    // ruleid: javascript-open-redirect
+    res.redirect(it.v);
+  });
+});
+
+app.post("/p2h", (req, res) => {
+  ["a", "b"].forEach((it) => {
+    // ok: javascript-open-redirect
+    res.redirect(it);
+  });
+});
+
+function p2Typed(httpReq: Request, out: Response, res: any) {
+  // ruleid: javascript-open-redirect
+  res.redirect(httpReq.query.v as string);
+}
+
+async function p2Fastify(incoming: FastifyRequest<{ Querystring: { v: string } }>, res: any) {
+  // ruleid: javascript-open-redirect
+  res.redirect(incoming.query.v);
+}
+
+// a job description is not an HTTP request
+function p2Job(job: JobRequest, done: any, res: any) {
+  // ok: javascript-open-redirect
+  res.redirect(job.body);
+}

@@ -151,3 +151,270 @@ function adv5_scheme_test_in_place() {
 function adv5_host_pattern_in_place() {
   // ok: php-tainted-ssrf
   if (preg_match('/^[a-z0-9.]+\z/', $_GET['u'])) { $c = curl_init('http://' . $_GET['u']); } }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedSsrfFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+}
+
+class TaintedSsrfFlowController
+{
+    use TaintedSsrfFlowTrait;
+
+    private TaintedSsrfFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedSsrfFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedSsrfFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-ssrf
+        curl_init($v);
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-ssrf
+        curl_init($v);
+    }
+}
+
+function tainted_ssrf_flow_function($v)
+{
+    // ruleid: php-tainted-ssrf
+    curl_init($v);
+}
+
+tainted_ssrf_flow_function($_POST['value']);
+
+// A value read from the session with a request key is the session's value,
+// not the request's (the key only selects an entry the server stored).
+function ssrf_session_lookup_by_request_key()
+{
+    $key = preg_replace('![^a-z0-9.-]!i', '', $_GET['_u']);
+    if (empty($_SESSION['modcssurls'][$key])) {
+        exit;
+    }
+    $realurl = $_SESSION['modcssurls'][$key];
+    // ok: php-tainted-ssrf
+    $ch = curl_init($realurl);
+    // ok: php-tainted-ssrf
+    $ch = curl_init($_SESSION['feeds'][$_GET['feed']]);
+    // ruleid: php-tainted-ssrf
+    $ch = curl_init($_GET['feeds'][$_GET['feed']]);
+}
+
+// The request value only lands in the path of an address whose host is fixed.
+class SsrfKeyphraseClient
+{
+    const KEYPHRASE_DELETE_URL = 'https://api.example.com/v1/sites/%s/keyphrases/%s';
+
+    public function ssrfUntrack()
+    {
+        $id = $_POST['keyphraseID'];
+        // ok: php-tainted-ssrf
+        wp_remote_get(sprintf(self::KEYPHRASE_DELETE_URL, 12, $id));
+        // ok: php-tainted-ssrf
+        wp_remote_get(sprintf('https://api.example.com/v1/keyphrases/%s', $id));
+        $path = "/openai/suggestions/$id";
+        // ok: php-tainted-ssrf
+        wp_remote_post($this->base_url . $path);
+        // ruleid: php-tainted-ssrf
+        wp_remote_get(sprintf('%s/v1/keyphrases', $id));
+        // ruleid: php-tainted-ssrf
+        wp_remote_get(sprintf($this->template, $id));
+    }
+}
+
+// Other ways to hand a URL to an HTTP client.
+function ssrf_more_clients()
+{
+    $url = $_GET['feed'];
+    $ch = curl_init();
+    // ruleid: php-tainted-ssrf
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_URL => $url]);
+    // ok: php-tainted-ssrf
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_URL => 'https://api.example.com/feed', CURLOPT_USERAGENT => $_GET['ua']]);
+    // ruleid: php-tainted-ssrf
+    $soap = new SoapClient($_POST['wsdl']);
+    // ok: php-tainted-ssrf
+    $fixed = new SoapClient('https://api.example.com/service?wsdl', ['login' => $_POST['user']]);
+    // ruleid: php-tainted-ssrf
+    $tmp = download_url($url);
+}
+
+// A validated URL opened with a file function; the same after the resolved
+// address was checked against the private ranges.
+function ssrf_fetch_metadata()
+{
+    $url = filter_var($_GET['url'], FILTER_VALIDATE_URL);
+    if (!$url) {
+        exit;
+    }
+    // ruleid: php-tainted-ssrf
+    return file_get_contents($url);
+}
+
+function ssrf_fetch_metadata_checked()
+{
+    $url = filter_var($_GET['url'], FILTER_VALIDATE_URL);
+    $ip = gethostbyname(parse_url($url, PHP_URL_HOST));
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        exit;
+    }
+    // ok: php-tainted-ssrf
+    $ch = curl_init($url);
+    // ok: php-tainted-ssrf
+    return file_get_contents($url);
+}
+
+function ssrf_local_file()
+{
+    // ok: php-tainted-ssrf
+    return file_get_contents('/var/app/cache/' . basename($_GET['name']));
+}
+
+// A PSR-7 request handed to a client.
+function ssrf_psr7_request($client, $requestFactory)
+{
+    $url = $_GET['endpoint'];
+    // ruleid: php-tainted-ssrf
+    $response = $client->sendRequest(new \GuzzleHttp\Psr7\Request('GET', $url));
+    // ruleid: php-tainted-ssrf
+    $request = $requestFactory->createRequest('POST', $url);
+    // ok: php-tainted-ssrf
+    $fixed = $client->sendRequest(new \GuzzleHttp\Psr7\Request('GET', 'https://api.example.com/status', ['X-Id' => $url]));
+}
+
+// Symfony: a URL checked by the Url constraint, then copied by the Filesystem.
+class SsrfUploadFromUrl
+{
+    public function upload(\Symfony\Component\HttpFoundation\Request $request, $validator)
+    {
+        $url = $request->get('url', '');
+        $violations = $validator->validate($url, new Url());
+        if ($violations->count() !== 0) {
+            return null;
+        }
+        // ruleid: php-tainted-ssrf
+        $this->filesystem->copy($url, '/tmp/upload');
+    }
+
+    public function uploadChecked(\Symfony\Component\HttpFoundation\Request $request, $validator)
+    {
+        $url = $request->get('url', '');
+        $violations = $validator->validate($url, new Url());
+        if ($violations->count() !== 0) {
+            return null;
+        }
+        UrlSafetyChecker::assertSafe($url);
+        // ok: php-tainted-ssrf
+        $this->filesystem->copy($url, '/tmp/upload');
+    }
+}
+
+// A URL built by concatenation goes to the host its first part names.
+function ssrf_concatenated_urls($client)
+{
+    $base = 'https://api.example.com';
+    // ok: php-tainted-ssrf
+    wp_remote_get($base . '/items/' . $_GET['id']);
+    // ok: php-tainted-ssrf
+    curl_init('https://api.example.com/items/' . $_GET['id']);
+    // ruleid: php-tainted-ssrf
+    wp_remote_get($_GET['server'] . '/status');
+    // ruleid: php-tainted-ssrf
+    curl_init('https://' . $_GET['host']);
+    // ruleid: php-tainted-ssrf
+    $client->get('https://' . $_GET['host'] . '/api');
+}

@@ -16,6 +16,9 @@ rules:
       from a configured base URL (APP_URL, a parameter), and restrict the
       accepted hosts (Symfony trusted_hosts, Laravel TrustHosts).
     mode: taint
+    options:
+      taint_interfile: true
+      taint_assume_safe_indexes: true
     pattern-sources:
       - pattern-either:
           - patterns:

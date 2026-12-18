@@ -67,3 +67,15 @@ public class Adv5WeakRsaKeyController : Controller
     // ruleid: csharp-weak-rsa-key
     var r = RSA.Create(); r.KeySize = 1024; }
 }
+
+// --- Sinks written with an object initializer: new T(args) { Property = value } ---
+public class ObjectInitializerKeys
+{
+    public void Run()
+    {
+        // ruleid: csharp-weak-rsa-key
+        var weak = new RSACryptoServiceProvider(1024) { PersistKeyInCsp = false };
+        // ok: csharp-weak-rsa-key
+        var strong = new RSACryptoServiceProvider(3072) { PersistKeyInCsp = false };
+    }
+}

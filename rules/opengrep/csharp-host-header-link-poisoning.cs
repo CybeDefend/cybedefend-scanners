@@ -63,3 +63,54 @@ public class Adv5HostHeaderLinkPoisoningController : Controller
     // ok: csharp-host-header-link-poisoning
     var link = Url.Action("Reset", "Account", new { token = "abc" }, "https", _cfg["PublicHost"]); SendMail(email, link); return Ok(); }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class ResetFlowController : Controller
+    {
+        private readonly ResetMailer _mailer;
+
+        // The link built from the Host header is handed to a private method
+        // and to another class, which send it.
+        public async Task<IActionResult> Forgot(string email, string token)
+        {
+            var link = "https://" + Request.Host + "/reset?token=" + token;
+            await SendLink(email, link);
+            // The call to a method named like a mail sender is itself reported.
+            // ruleid: csharp-host-header-link-poisoning
+            await _mailer.SendReset(email, link);
+            return Ok();
+        }
+
+        private async Task SendLink(string email, string link)
+        {
+            // ruleid: csharp-host-header-link-poisoning
+            await _emailSender.SendEmailAsync(email, "Reset", "Open " + link);
+        }
+
+        // The host comes from the configuration: nothing to report in the callee.
+        public async Task<IActionResult> ForgotFixed(string email, string token)
+        {
+            var link = "https://" + _options.PublicHost + "/reset?token=" + token;
+            await SendFixed(email, link);
+            return Ok();
+        }
+
+        private async Task SendFixed(string email, string link)
+        {
+            // ok: csharp-host-header-link-poisoning
+            await _emailSender.SendEmailAsync(email, "Reset", "Open " + link);
+        }
+    }
+
+    public class ResetMailer
+    {
+        public async Task SendReset(string email, string link)
+        {
+            var message = new MimeMessage();
+            // ruleid: csharp-host-header-link-poisoning
+            message.Body = new TextPart("plain") { Text = "Open " + link };
+        }
+    }
+}

@@ -15,6 +15,8 @@ rules:
       program path and an argument array, and accept only values that match
       a strict allowlist (for example digits, or names from a fixed set).
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:
@@ -30,7 +32,33 @@ rules:
               - pattern: $WEBGET(...)
               - metavariable-regex:
                   metavariable: $WEBGET
-                  regex: ^(MHD_lookup_connection_value|evhttp_find_header|evhttp_request_get_uri|evhttp_uri_get_query|evhttp_uri_get_path|mg_get_header|mg_http_get_header)$
+                  regex: ^(MHD_lookup_connection_value|evhttp_find_header|evhttp_request_get_uri|evhttp_uri_get_query|evhttp_uri_get_path|mg_get_header|mg_http_get_header|evhttp_request_get_host|lwan_request_get_query_param|lwan_request_get_post_param|lwan_request_get_header|lwan_request_get_cookie|onion_request_get_query|onion_request_get_post|onion_request_get_header|onion_request_get_cookie|onion_request_get_path|onion_request_get_fullpath|soup_message_headers_get_one|soup_message_headers_get_list|u_map_get|u_map_get_case)$
+          # Apache module (request_rec) and nginx module (ngx_http_request_t):
+          # the fields the client fills in.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $RT $FN(..., request_rec *$REC, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(..., ngx_http_request_t *$REC, ...) { ... }
+              - pattern-either:
+                  - patterns:
+                      - pattern: $REC->$FIELD
+                      - metavariable-regex:
+                          metavariable: $FIELD
+                          regex: ^(args|uri|unparsed_uri|path_info|the_request|request_line|exten)$
+                  - pattern: apr_table_get($REC->headers_in, ...)
+          # Ulfius callbacks: the URL, the body and the maps of a request.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $RT $FN(const struct _u_request *$UREQ, ...) { ... }
+                  - pattern-inside: |
+                      $RT $FN(struct _u_request *$UREQ, ...) { ... }
+              - pattern: $UREQ->$UFIELD
+              - metavariable-regex:
+                  metavariable: $UFIELD
+                  regex: ^(http_url|url_path|binary_body|map_url|map_header|map_post_body|map_cookie)$
           - patterns:
               - pattern: mg_get_request_info($CONN)->$FIELD
               - metavariable-regex:
@@ -90,7 +118,18 @@ rules:
                       - pattern: $READ($SOCK, &$BUF[$OFF], ...)
                   - metavariable-regex:
                       metavariable: $READ
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
+              # read() on a descriptor whose name says it is a socket or a
+              # connection.
+              - patterns:
+                  - pattern-either:
+                      - pattern: read($NETFD, $BUF, ...)
+                      - pattern: read($NETFD, $BUF + $OFF, ...)
+                      - pattern: read($NETFD, ($CT)$BUF, ...)
+                      - pattern: read($NETFD, &$BUF[$OFF], ...)
+                  - metavariable-regex:
+                      metavariable: $NETFD
+                      regex: (?i)^[\w.>\[\]-]*(sock|conn|cnx|client|clnt|peer|netfd|remote)[\w.>\[\]-]*$
               - pattern: mg_get_var($DATA, $LEN, $NAME, $BUF, ...)
               - pattern: mg_get_cookie($CK, $NAME, $BUF, ...)
               - pattern: mg_http_get_var($QS, $NAME, $BUF, ...)
@@ -132,7 +171,7 @@ rules:
                   - pattern: $BUF[$IDX] = $VAL
                   - metavariable-regex:
                       metavariable: $RD2
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
           - focus-metavariable: $BUF
     pattern-propagators:
       - patterns:
@@ -169,6 +208,15 @@ rules:
           - metavariable-regex:
               metavariable: $CHECK
               regex: (?i)^\w*(valid|allowed|allowlist|whitelist|is_safe|safe_name|sanitiz|escape|quote)\w*$
+          - focus-metavariable: $VAL
+      # A test of the value against a fixed set of characters (the shell
+      # metacharacters, or the characters a name may hold).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: strpbrk($VAL, "...")
+              - pattern: strspn($VAL, "...")
+              - pattern: strcspn($VAL, "...")
           - focus-metavariable: $VAL
       - patterns:
           - pattern: $ESC(...)

@@ -17,13 +17,25 @@ rules:
       - pattern: System.Security.Cryptography.TripleDES.Create(...)
       - pattern: System.Security.Cryptography.RC2.Create(...)
       - pattern: new System.Security.Cryptography.DESCryptoServiceProvider(...)
+      - pattern: 'new System.Security.Cryptography.DESCryptoServiceProvider(...) { ... }'
+      - pattern: 'new System.Security.Cryptography.DESCryptoServiceProvider { ... }'
       - pattern: new System.Security.Cryptography.TripleDESCryptoServiceProvider(...)
+      - pattern: 'new System.Security.Cryptography.TripleDESCryptoServiceProvider(...) { ... }'
+      - pattern: 'new System.Security.Cryptography.TripleDESCryptoServiceProvider { ... }'
       - pattern: TripleDES.Create(...)
       - pattern: RC2.Create(...)
       - pattern: new DESCryptoServiceProvider(...)
+      - pattern: 'new DESCryptoServiceProvider(...) { ... }'
+      - pattern: 'new DESCryptoServiceProvider { ... }'
       - pattern: new TripleDESCryptoServiceProvider(...)
+      - pattern: 'new TripleDESCryptoServiceProvider(...) { ... }'
+      - pattern: 'new TripleDESCryptoServiceProvider { ... }'
       - pattern: new RC2CryptoServiceProvider(...)
+      - pattern: 'new RC2CryptoServiceProvider(...) { ... }'
+      - pattern: 'new RC2CryptoServiceProvider { ... }'
       - pattern: new TripleDESCng(...)
+      - pattern: 'new TripleDESCng(...) { ... }'
+      - pattern: 'new TripleDESCng { ... }'
       - pattern: $X.Mode = CipherMode.ECB
       - pattern: new $T { ..., Mode = CipherMode.ECB, ... }
       - pattern: $X.EncryptEcb(...)

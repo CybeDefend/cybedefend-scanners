@@ -68,3 +68,92 @@ app2.post("/forgot2", async (req, res) => {
   // ok: javascript-host-header-link-poisoning
   await mailer.sendMail({ to: user.email, html: `<a href="${link}">reset</a>` });
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+async function xfSink(v, res) {
+  // ruleid: javascript-host-header-link-poisoning
+  await transporter.sendMail({ to: "a@example.com", html: "https://" + v + "/reset" });
+}
+
+app.get("/xfA", async (req, res) => {
+  await xfSink(req.headers.host, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", async (req, res) => {
+  // ruleid: javascript-host-header-link-poisoning
+  await transporter.sendMail({ to: "a@example.com", html: "https://" + xfIdent(req.headers.host) + "/reset" });
+});
+
+app.get("/xfC", async (req, res) => {
+  // ok: javascript-host-header-link-poisoning
+  await transporter.sendMail({ to: "a@example.com", html: "https://" + xfConst(req.headers.host) + "/reset" });
+});
+
+async function xfClean(v, res) {
+  const safe = process.env.PUBLIC_HOST;
+  // ok: javascript-host-header-link-poisoning
+  await transporter.sendMail({ to: "a@example.com", html: "https://" + safe + "/reset" });
+}
+
+app.get("/xfD", async (req, res) => {
+  await xfClean(req.headers.host, res);
+});
+
+class XfRunner {
+  async run(v, res) {
+    // ruleid: javascript-host-header-link-poisoning
+    await transporter.sendMail({ to: "a@example.com", html: "https://" + v + "/reset" });
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", async (req, res) => {
+  await xfRunner.run(req.headers.host, res);
+});
+
+async function xfInner(v, res) {
+  // ruleid: javascript-host-header-link-poisoning
+  await transporter.sendMail({ to: "a@example.com", html: "https://" + v + "/reset" });
+}
+async function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", async (req, res) => {
+  await xfOuter(req.headers.host, res);
+});
+
+function xfRead(req) {
+  return req.headers.host;
+}
+
+app.get("/xfG", async (req, res) => {
+  // ruleid: javascript-host-header-link-poisoning
+  await transporter.sendMail({ to: "a@example.com", html: "https://" + xfRead(req) + "/reset" });
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", async (req, res) => {
+  xfLoad(req.headers.host).then(async (pv) => {
+    // ruleid: javascript-host-header-link-poisoning
+    await transporter.sendMail({ to: "a@example.com", html: "https://" + pv + "/reset" });
+  });
+});
+
+app.get("/xfQ", async (req, res) => {
+  Promise.resolve("fixed").then(async (pv) => {
+    // ok: javascript-host-header-link-poisoning
+    await transporter.sendMail({ to: "a@example.com", html: "https://" + pv + "/reset" });
+  });
+});

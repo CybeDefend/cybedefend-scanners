@@ -16,9 +16,48 @@ rules:
       (reqwest::redirect::Policy::none or a custom policy).
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-sources:
+      # warp: what a filter chain extracted from the request is handed to the
+      # closure of map / and_then / then.
+      - patterns:
+          - pattern-either:
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT, $WP2: $WT2| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT, $WP2: $WT2| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT, $WP2: $WT2| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT, $WP2: $WT2| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT, $WP2: $WT2, $WP3: $WT3| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WX: $WT, $WP2: $WT2, $WP3: $WT3| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT, $WP2: $WT2, $WP3: $WT3| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WX: $WT, $WP2: $WT2, $WP3: $WT3| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WX: $WT, $WP3: $WT3| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WX: $WT, $WP3: $WT3| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WX: $WT, $WP3: $WT3| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WX: $WT, $WP3: $WT3| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WP2: $WT2, $WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(|$WP1: $WT1, $WP2: $WT2, $WX: $WT| async move { ... })'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WP2: $WT2, $WX: $WT| $WBODY)'
+              - pattern: '$WFILTER.$WCOMB(move |$WP1: $WT1, $WP2: $WT2, $WX: $WT| async move { ... })'
+          - metavariable-regex:
+              metavariable: $WCOMB
+              regex: ^(map|and_then|then)$
+          - metavariable-regex:
+              metavariable: $WFILTER
+              regex: 'warp::'
+          - metavariable-regex:
+              metavariable: $WT
+              regex: ^(?!([ui](8|16|32|64|128|size)|f32|f64|bool|Uuid|uuid::Uuid)$)
+          - focus-metavariable: $WX
       - pattern-either:
           - patterns:
               - pattern-either:
@@ -27,7 +66,7 @@ rules:
                           fn $H(..., $P: $TY, ...) { ... }
                       - metavariable-regex:
                           metavariable: $TY
-                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra|poem|salvo)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(?!(reqwest|reqwest_middleware|aws_smithy_\w+|aws_sdk_\w+|ureq|surf|isahc|awc|hyper::client|hyper_util::client)::)(\w+::)*(Service)?Request(<.*>)?|&\s*(mut\s+)?((salvo|poem|salvo::http|poem::web)::)?Request|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
                   - patterns:
                       - pattern: |
                           #[$ATTR(...)]
@@ -69,6 +108,21 @@ rules:
           - metavariable-regex:
               metavariable: $N
               regex: '^([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)$'
+      # Parsing into an enum or another type of the program
+      # (FileType::from_str(&s), s.parse::<Format>()) leaves one of a fixed
+      # set of values. Types that keep the text (strings, paths, URLs, hosts,
+      # addresses, header and JSON values) are not a check.
+      - patterns:
+          - pattern-either:
+              - pattern: $X.parse::<$ENUMT>()
+              - pattern: $ENUMT::from_str(...)
+              - pattern: $ENUMT::try_from(...)
+          - metavariable-regex:
+              metavariable: $ENUMT
+              regex: '^([a-z_]\w*::)*[A-Z]\w*$'
+          - metavariable-regex:
+              metavariable: $ENUMT
+              regex: '^(?!([a-z_]\w*::)*(String|Str|PathBuf|Path|OsString|Utf8PathBuf|Url|Uri|Iri|IpAddr|Ipv4Addr|Ipv6Addr|SocketAddr|SocketAddrV4|SocketAddrV6|IpNet|Host|Domain\w*|ServerName|Authority|PathAndQuery|Scheme|HeaderValue|HeaderName|Value|Box|Cow|Vec|Arc|Rc|Option|Result|Bytes|ByteBuf|Regex|Name|Email\w*|Address\w*|Dn|Filter|Query|Command|Template|Html|Markup|Json|Mime)$)'
       - patterns:
           - pattern: "let $V: $N = $E;"
           - metavariable-regex:
@@ -165,8 +219,36 @@ rules:
                   - metavariable-regex:
                       metavariable: $M
                       regex: ^(fetch_one|fetch_all|fetch_optional|get_result|get_results|load|first|one|all|query_row|find_by_id|get_one)$
+              # A lookup by key (User::find_by_name) returns a stored record,
+              # not the key. A sanitizer on the call, or on an expression
+              # around it, would stop the analysis from entering a lookup
+              # function of the project, so what is cleaned is the variable
+              # that receives the record, where it is used.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          let $LV = <... $F(...) ...>;
+                          ...
+                      - pattern-inside: |
+                          let $LV: $LT = <... $F(...) ...>;
+                          ...
+                      - pattern-inside: |
+                          if let Some($LV) = <... $F(...) ...> { ... }
+                      - pattern-inside: |
+                          if let Ok($LV) = <... $F(...) ...> { ... }
+                  - pattern: $LV
+                  - metavariable-regex:
+                      metavariable: $F
+                      regex: ^([A-Z]\w*::)+(read|find|get|fetch|load|select|lookup|query)(_\w+)?$
+              # Used directly, without a variable to clean, the call itself
+              # is cleaned, and a lookup function of the project is then not
+              # entered.
               - patterns:
                   - pattern: $F(...)
+                  - pattern-not-inside: let $LV = <... $F(...) ...>;
+                  - pattern-not-inside: "let $LV: $LT = <... $F(...) ...>;"
+                  - pattern-not-inside: if let Some($LV) = <... $F(...) ...> { ... }
+                  - pattern-not-inside: if let Ok($LV) = <... $F(...) ...> { ... }
                   - metavariable-regex:
                       metavariable: $F
                       regex: ^([A-Z]\w*::)+(read|find|get|fetch|load|select|lookup|query)(_\w+)?$

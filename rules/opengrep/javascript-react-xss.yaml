@@ -15,6 +15,7 @@ rules:
       location.origin).protocol).
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_functions: true
     pattern-sources:
       - patterns:
@@ -152,6 +153,15 @@ rules:
               - pattern: $VAL.startsWith(...)
               - pattern: $RE.test($VAL)
           - focus-metavariable: $VAL
+    pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
     pattern-sinks:
       - patterns:
           - pattern-either:

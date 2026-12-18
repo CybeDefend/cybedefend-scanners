@@ -123,3 +123,56 @@ async def sanic_view(request):
 async def static_page():
     # ok: python-xss-html-response
     return HTMLResponse("<p>Static</p>")
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-xss-html-response
+    return HTMLResponse("<h1>Hello " + value + "</h1>")
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-xss-html-response
+    return HTMLResponse("<h1>Hello " + value + "</h1>")
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@api.get("/xf")
+def xf_caller(request: Request):
+    v = request.query_params["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-xss-html-response
+    HTMLResponse("<h1>Hello " + _xf_same(v) + "</h1>")
+    # The helper returns a fixed value.
+    # ok: python-xss-html-response
+    HTMLResponse("<h1>Hello " + _xf_fixed(v) + "</h1>")
+    # The helper converts the value to a number.
+    # ok: python-xss-html-response
+    HTMLResponse("<h1>Hello " + _xf_number(v) + "</h1>")
+    # The helper refuses a value outside a fixed list.
+    # ok: python-xss-html-response
+    HTMLResponse("<h1>Hello " + _xf_allowed(v) + "</h1>")
+    return "done"

@@ -134,3 +134,157 @@ func r5ReadNoteBase(ctx context.Context, request mcp.CallToolRequest) (*mcp.Call
 	data, _ := os.ReadFile(filepath.Join(notesDir, name))
 	return mcp.NewToolResultText(string(data)), nil
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfMcpToolPathTraversalAllowed = []string{"a", "b"}
+
+const xfMcpToolPathTraversalPublicHost = "www.example.com"
+
+func xfMcpToolPathTraversalSink(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-path-traversal
+	os.ReadFile(v)
+}
+
+func xfMcpToolPathTraversalToolA(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	xfMcpToolPathTraversalSink(v, ctx)
+	return nil, nil
+}
+
+func xfMcpToolPathTraversalIdent(v string) string { return v }
+
+func xfMcpToolPathTraversalConst(v string) string { return "fixed" }
+
+func xfMcpToolPathTraversalToolB(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	// ruleid: go-mcp-tool-path-traversal
+	os.ReadFile(xfMcpToolPathTraversalIdent(v))
+	return nil, nil
+}
+
+func xfMcpToolPathTraversalToolC(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	// ok: go-mcp-tool-path-traversal
+	os.ReadFile(xfMcpToolPathTraversalConst(v))
+	return nil, nil
+}
+
+func xfMcpToolPathTraversalClean(v string, ctx context.Context) {
+	if !slices.Contains(xfMcpToolPathTraversalAllowed, v) {
+		return
+	}
+	// ok: go-mcp-tool-path-traversal
+	os.ReadFile(v)
+}
+
+func xfMcpToolPathTraversalToolD(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	xfMcpToolPathTraversalClean(v, ctx)
+	return nil, nil
+}
+
+type xfMcpToolPathTraversalService struct{}
+
+func (s *xfMcpToolPathTraversalService) Run(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-path-traversal
+	os.ReadFile(v)
+}
+
+func (s *xfMcpToolPathTraversalService) Build(v string) string { return "x" + v }
+
+type xfMcpToolPathTraversalRunner interface {
+	Do(v string, ctx context.Context)
+}
+
+type xfMcpToolPathTraversalImpl struct{}
+
+func (xfMcpToolPathTraversalImpl) Do(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-path-traversal
+	os.ReadFile(v)
+}
+
+type xfMcpToolPathTraversalAPI struct {
+	svc    *xfMcpToolPathTraversalService
+	runner xfMcpToolPathTraversalRunner
+	store  xfMcpToolPathTraversalStore
+}
+
+func (a *xfMcpToolPathTraversalAPI) toolE(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	a.svc.Run(v, ctx)
+	return nil, nil
+}
+
+func (a *xfMcpToolPathTraversalAPI) toolH(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	a.runner.Do(v, ctx)
+	return nil, nil
+}
+
+func xfMcpToolPathTraversalInner(v string, ctx context.Context) {
+	// ruleid: go-mcp-tool-path-traversal
+	os.ReadFile(v)
+}
+
+func xfMcpToolPathTraversalOuter(v string, ctx context.Context) { xfMcpToolPathTraversalInner(v, ctx) }
+
+func xfMcpToolPathTraversalToolF(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	xfMcpToolPathTraversalOuter(v, ctx)
+	return nil, nil
+}
+
+func (a *xfMcpToolPathTraversalAPI) toolI(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(v)
+	if err != nil {
+		return nil, err
+	}
+	// ok: go-mcp-tool-path-traversal
+	os.ReadFile(row.Name)
+	return nil, nil
+}
+
+func (a *xfMcpToolPathTraversalAPI) toolJ(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	v := request.GetString("v", "")
+	built := a.svc.Build(v)
+	// ruleid: go-mcp-tool-path-traversal
+	os.ReadFile(built)
+	return nil, nil
+}
+
+// Pass 2: a typed handler registered through an adapter.
+type p2Export struct {
+	File string
+}
+
+func (e *p2Export) save() error {
+	// ruleid: go-mcp-tool-path-traversal
+	_, err := os.Create(e.File)
+	return err
+}
+
+func p2Register(srv *mcp.Server, tool *mcp.Tool) {
+	mcp.AddTool(srv, tool, adapt.Handler("export", func(in p2Export, w *os.File) error {
+		return in.save()
+	}))
+}
+
+type p2Report struct {
+	File string
+}
+
+func (r *p2Report) save() error {
+	// ok: go-mcp-tool-path-traversal
+	_, err := os.Create(r.File)
+	return err
+}
+
+// the same adapter outside a tool registration
+func p2Schedule(jobs *scheduler) {
+	jobs.Add("report", adapt.Handler("report", func(in p2Report, w *os.File) error {
+		return in.save()
+	}))
+}

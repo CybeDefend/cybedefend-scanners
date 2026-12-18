@@ -19,6 +19,8 @@ rules:
       generated code or SQL must run, run it in an isolated sandbox or with a
       read-only database role limited to the caller's data.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - pattern: $C.completions.create(...)
@@ -66,7 +68,7 @@ rules:
               - pattern: |
                   tool(async function ($ARGS, ...) { ... }, {...})
               - pattern: |
-                  $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY)
+                  $SERVER.tool($NAME, ..., async ($ARGS, ...) => $BODY, ...)
               - pattern: |
                   $SERVER.registerTool($NAME, $SPEC, async ($ARGS, ...) => $BODY)
               # The low-level MCP CallToolRequestSchema handler
@@ -88,6 +90,51 @@ rules:
               - pattern: $LIST.includes($VAL)
               - pattern: $LIST.has($VAL)
           - focus-metavariable: $VAL
+      # Pass 3: the same allowlist in a guard that combines several checks
+      # and leaves (if (!name || !ALLOWED.includes(name)) return ...).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) && $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA || !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s).*\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
+    pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
     pattern-sinks:
       - patterns:
           - pattern-either:

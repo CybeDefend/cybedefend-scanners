@@ -146,3 +146,135 @@ class ExtraRenderProbeController < ApplicationController
     render json: user
   end
 end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class RegexInjectionFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-regex-injection
+    Regexp.new(@loaded)
+  end
+
+  def record_set_by_filter
+    # ok: ruby-regex-injection
+    Regexp.new(@record.name)
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-regex-injection
+    Regexp.new(v)
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-regex-injection
+    Regexp.new(v)
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-regex-injection
+    Regexp.new(v)
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-regex-injection
+    Regexp.new(v)
+  end
+
+  def sink_in_service_object
+    RegexInjectionFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    RegexInjectionFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    RegexInjectionFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-regex-injection
+    Regexp.new(v)
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class RegexInjectionFlowService
+  def self.run(v)
+    # ruleid: ruby-regex-injection
+    Regexp.new(v)
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-regex-injection
+    Regexp.new(v)
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-regex-injection
+    Regexp.new(@value)
+  end
+end
+
+# A validator whose result is kept does not stop the request: the value
+# still reaches the pattern compiled inside it.
+class RegexSettingsController < ApplicationController
+  def update
+    settings = params[:settings]
+    errors = validate_patterns(settings)
+    render json: errors
+  end
+
+  def create
+    name = params[:name]
+    ensure_known_name!(name)
+    # ok: ruby-regex-injection
+    Regexp.new(name)
+  end
+
+  private
+
+  def validate_patterns(settings)
+    # ruleid: ruby-regex-injection
+    Regexp.new(settings[:excluded])
+  end
+end

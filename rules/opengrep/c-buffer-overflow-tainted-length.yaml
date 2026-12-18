@@ -14,6 +14,8 @@ rules:
       bytes actually received before the copy (if (len > sizeof dst || len >
       received) reject), or clamp it with a MIN() of those sizes.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - pattern-either:
           - patterns:
@@ -30,6 +32,13 @@ rules:
               - metavariable-regex:
                   metavariable: $WEBGET
                   regex: ^(MHD_lookup_connection_value|evhttp_find_header|evhttp_request_get_uri|evhttp_uri_get_query|evhttp_uri_get_path|mg_get_header|mg_http_get_header)$
+          # A value converted from network byte order was written by the
+          # peer: the length field of a packet or of a protocol header.
+          - patterns:
+              - pattern: $NTOH(...)
+              - metavariable-regex:
+                  metavariable: $NTOH
+                  regex: ^(ntohl|ntohs|ntohll|ntohq|be16toh|be32toh|be64toh|betoh16|betoh32|betoh64|g_ntohl|g_ntohs|GUINT16_FROM_BE|GUINT32_FROM_BE|GUINT64_FROM_BE|be16_to_cpu|be32_to_cpu|be64_to_cpu|__be16_to_cpu|__be32_to_cpu|__be64_to_cpu)$
           - patterns:
               - pattern: mg_get_request_info($CONN)->$FIELD
               - metavariable-regex:
@@ -84,7 +93,7 @@ rules:
                   - pattern: $READ($SOCK, $BUF, ...)
                   - metavariable-regex:
                       metavariable: $READ
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
               # A read into an offset of a plain local buffer. Limited to a
               # simple name: tainting a struct member here would make every
               # size later computed from that struct look attacker-chosen.
@@ -96,7 +105,21 @@ rules:
                       - pattern: $READ($SOCK, &$BUF[$OFF], ...)
                   - metavariable-regex:
                       metavariable: $READ
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|evbuffer_remove|evbuffer_copyout|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
+                  - metavariable-regex:
+                      metavariable: $BUF
+                      regex: ^\w+$
+              # read() on a descriptor whose name says it is a socket or a
+              # connection.
+              - patterns:
+                  - pattern-either:
+                      - pattern: read($NETFD, $BUF, ...)
+                      - pattern: read($NETFD, $BUF + $OFF, ...)
+                      - pattern: read($NETFD, ($CT)$BUF, ...)
+                      - pattern: read($NETFD, &$BUF[$OFF], ...)
+                  - metavariable-regex:
+                      metavariable: $NETFD
+                      regex: (?i)^[\w.>\[\]-]*(sock|conn|cnx|client|clnt|peer|netfd|remote)[\w.>\[\]-]*$
                   - metavariable-regex:
                       metavariable: $BUF
                       regex: ^\w+$
@@ -123,7 +146,7 @@ rules:
                   - pattern: $BUF[$IDX] = $VAL
                   - metavariable-regex:
                       metavariable: $RD2
-                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read)$
+                      regex: ^(recv|recvfrom|SSL_read|SSL_read_ex|SSL_peek|gnutls_record_recv|mbedtls_ssl_read|wolfSSL_read|mg_read|BIO_read|zmq_recv|nn_recv|bufferevent_read|g_socket_receive|g_input_stream_read|mbedtls_net_recv|tls_read|s2n_recv|wolfSSL_peek|SSL_peek_ex)$
           - focus-metavariable: $BUF
     pattern-sanitizers:
       - patterns:
@@ -144,6 +167,8 @@ rules:
               - pattern: $LEN >= $LIM
               - pattern: $LIM >= $LEN
           - focus-metavariable: $LEN
+      # The same difference of two pointers, each cast to an integer type.
+      - pattern: ($PTRINT)$ENDPTR - ($PTRINT)$STARTPTR
       - patterns:
           - pattern: $END - $START
           - metavariable-regex:
@@ -164,7 +189,55 @@ rules:
               - pattern: read($FD, $DST, $LEN)
               - pattern: recv($FD, $DST, $LEN, $FLAGS)
               - pattern: fread($DST, $SIZE, $LEN, $FILE)
+          # A block was allocated with exactly this length just before: the
+          # copy fills what was sized for it.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        $SIZED = $ALLOC(..., $LEN, ...);
+                        ...
+                    - pattern: |
+                        $SIZED = ($ALLOCT) $ALLOC(..., $LEN, ...);
+                        ...
+                    - pattern: |
+                        $DECLT $SIZED = $ALLOC(..., $LEN, ...);
+                        ...
+                    - pattern: |
+                        $DECLT $SIZED = ($ALLOCT) $ALLOC(..., $LEN, ...);
+                        ...
+                # An allocator only: "n = read(fd, buf, len)" is a copy.
+                - metavariable-regex:
+                    metavariable: $ALLOC
+                    regex: (?i)^(\w*alloc\w*|g_new0?|(g_)?memdup\d*)$
+          # The copied length, as written, was compared with a limit as one
+          # term of a sum: the copy stands in the branch where the sum fits.
+          - pattern-not-inside: |
+              if (<... $LEN ...> > $LIMIT) { ... } else { ... }
+          - pattern-not-inside: |
+              if (<... $LEN ...> >= $LIMIT) { ... } else { ... }
+          - pattern-not-inside: |
+              if (<... $LEN ...> > $LIMIT) { ... return ...; }
+              ...
+          - pattern-not-inside: |
+              if (<... $LEN ...> >= $LIMIT) { ... return ...; }
+              ...
+          - pattern-not-inside: |
+              if (<... $LEN ...> > $LIMIT) return ...;
+              ...
+          - pattern-not-inside: |
+              if (<... $LEN ...> >= $LIMIT) return ...;
+              ...
           - focus-metavariable: $LEN
+    # Unit tests and fuzz harnesses read their own fixtures: a copy there is
+    # not reachable by a peer.
+    paths:
+      exclude:
+        - "**/test/**"
+        - "**/tests/**"
+        - "**/testing/**"
+        - "**/unittest/**"
+        - "**/fuzz/**"
     metadata:
       cwe:
         - "CWE-805: Buffer Access with Incorrect Length Value"

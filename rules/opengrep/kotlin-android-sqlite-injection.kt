@@ -264,3 +264,41 @@ class NoteStore(private val db: SQLiteDatabase) {
         return db.rawQuery("SELECT * FROM notes WHERE _id IN ($marks)", ids.map { it.toString() }.toTypedArray())
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+class AndroidSqliteInjectionFlowActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val input = intent.getStringExtra("input")!!
+        // The Intent extra is handed to a method of the activity, to another
+        // class and to a top-level function.
+        openPrivate(input)
+        AndroidSqliteInjectionFlowWorker().open(input)
+        androidSqliteInjectionTopLevel(input)
+        val constant = constantValue(input)
+        // ok: kotlin-android-sqlite-injection
+        db.rawQuery("SELECT * FROM notes WHERE owner = '" + constant + "'", null)
+    }
+
+    private fun openPrivate(value: String) {
+        // ruleid: kotlin-android-sqlite-injection
+        db.rawQuery("SELECT * FROM notes WHERE owner = '" + value + "'", null)
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+}
+
+class AndroidSqliteInjectionFlowWorker {
+    fun open(value: String) {
+        // ruleid: kotlin-android-sqlite-injection
+        db.rawQuery("SELECT * FROM notes WHERE owner = '" + value + "'", null)
+    }
+}
+
+fun androidSqliteInjectionTopLevel(value: String) {
+    // ruleid: kotlin-android-sqlite-injection
+    db.rawQuery("SELECT * FROM notes WHERE owner = '" + value + "'", null)
+}

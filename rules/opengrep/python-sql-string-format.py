@@ -240,3 +240,121 @@ async def ws_search(websocket):
     # ok: python-sql-string-format
     cursor.execute("SELECT * FROM items WHERE name LIKE ?", ("%" + term + "%",))
     await websocket.send_text(str(cursor.fetchall()))
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    cursor = conn.cursor()
+    # ruleid: python-sql-string-format
+    return cursor.execute("SELECT * FROM users WHERE name = '%s'" % value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    cursor = conn.cursor()
+    # ok: python-sql-string-format
+    return cursor.execute("SELECT * FROM users WHERE name = '%s'" % value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    cursor = conn.cursor()
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-sql-string-format
+    cursor.execute("SELECT * FROM users WHERE name = '%s'" % _xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-sql-string-format
+    cursor.execute("SELECT * FROM users WHERE name = '%s'" % _xf_fixed(v))
+    # The helper converts the value to a number.
+    # ok: python-sql-string-format
+    cursor.execute("SELECT * FROM users WHERE name = '%s'" % _xf_number(v))
+    # The helper refuses a value outside a fixed list.
+    # ok: python-sql-string-format
+    cursor.execute("SELECT * FROM users WHERE name = '%s'" % _xf_allowed(v))
+    return "done"
+
+
+# --- Prisma Client Python: raw queries ---
+
+
+@api.get("/global/spend/logs")
+async def prisma_raw(api_key: str):
+    sql_query = "SELECT * FROM spend WHERE api_key = '" + api_key + "'"
+    # ruleid: python-sql-string-format
+    return await prisma_client.db.query_raw(sql_query)
+
+
+@api.get("/global/spend/logs-bound")
+async def prisma_raw_bound(api_key: str):
+    # ok: python-sql-string-format
+    return await prisma_client.db.query_raw("SELECT * FROM spend WHERE api_key = $1", api_key)
+
+
+@api.get("/global/spend/logs-keyword")
+async def prisma_raw_keyword(api_key: str):
+    sql_query = """SELECT * FROM spend WHERE api_key = '""" + api_key + """'"""
+    # ruleid: python-sql-string-format
+    first = await prisma_client.db.query_raw(query=sql_query)
+    # ok: python-sql-string-format
+    second = await prisma_client.db.query_raw(query="SELECT * FROM spend WHERE api_key = $1", values=[api_key])
+    return first, second
+
+
+# --- Raw SQL entry points of other libraries (pass 3 inventory) ---
+
+import duckdb
+
+
+@app.route("/other-sql")
+def other_sql():
+    name = request.args["name"]
+    query = "SELECT * FROM users WHERE name = '" + name + "'"
+    # ruleid: python-sql-string-format
+    peewee_db.execute_sql(query)
+    # ruleid: python-sql-string-format
+    duckdb.sql(query)
+    # ruleid: python-sql-string-format
+    lite = sqlite_utils_db.query(f"SELECT * FROM users WHERE name = '{name}'")
+    # ruleid: python-sql-string-format
+    click = clickhouse.command(f"ALTER TABLE users DELETE WHERE name = '{name}'")
+    # ok: python-sql-string-format
+    peewee_db.execute_sql("SELECT * FROM users WHERE name = ?", (name,))
+    # ok: python-sql-string-format
+    rows = orm_session.query(name)
+    return str(lite) + str(click) + str(rows)
+
+
+@api.get("/other-sql-async")
+async def other_sql_async(name: str):
+    query = "SELECT * FROM users WHERE name = '" + name + "'"
+    # ruleid: python-sql-string-format
+    rows = await database.fetch_all(query)
+    # ruleid: python-sql-string-format
+    one = await tortoise_conn.execute_query(query)
+    # ok: python-sql-string-format
+    bound = await database.fetch_all("SELECT * FROM users WHERE name = :name", {"name": name})
+    return str(rows) + str(one) + str(bound)

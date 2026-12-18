@@ -43,13 +43,35 @@ rules:
               - pattern: $REQ.getUriInfo().$GETTER(...)
               - pattern: (HttpRequest<?> $REQ).$GETTER(...)
               - pattern: (HttpRequest<$T> $REQ).$GETTER(...)
-              - pattern: (HttpRequest $REQ).$GETTER(...)
               - pattern: (HttpServerRequest $REQ).$GETTER(...)
               - pattern: (RoutingContext $REQ).$GETTER(...)
               - pattern: (RoutingContext $REQ).request().$GETTER(...)
               - pattern: (Context $REQ).$GETTER(...)
           - metavariable-regex:
               metavariable: $GETTER
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+      # A class named HttpRequest is a request received by the server in
+      # Micronaut and Armeria; elsewhere (java.net.http, Spring's client
+      # interceptors, a project's own HTTP client) it is a request the code
+      # sends. Without an import the name is taken as the server one.
+      - patterns:
+          - pattern: (HttpRequest $REQ).$HRGET(...)
+          - pattern-not-inside: |
+              import $HRPKG.HttpRequest;
+              ...
+          - metavariable-regex:
+              metavariable: $HRGET
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
+      - patterns:
+          - pattern: (HttpRequest $REQ).$HRGET(...)
+          - pattern-inside: |
+              import $HRPKG.HttpRequest;
+              ...
+          - metavariable-regex:
+              metavariable: $HRPKG
+              regex: ^(io\.micronaut\.http|com\.linecorp\.armeria\.common|io\.helidon\.\w+(\.\w+)*)$
+          - metavariable-regex:
+              metavariable: $HRGET
               regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getInputStream|getReader|getPathInfo|getPart|getParts|getQueryParameters|getPathParameters|getHeaderString|getRequestHeader|getRequestHeaders|getEntityStream|getParameters|getBody|getParam|params|getFormAttribute|formAttributes|getCookie|queryParam|queryParams|pathParam|pathParams|getBodyAsString|getBodyAsJson|getBodyAsJsonArray|body|bodyAsBytes|bodyAsClass|bodyAsInputStream|fileUploads|uploadedFile|uploadedFiles|formParam|formParams|formParamMap|queryParamMap|pathParamMap|header|headerMap|cookie|cookieMap|queryString)$
       - patterns:
           - pattern-either:
@@ -58,6 +80,12 @@ rules:
           - metavariable-regex:
               metavariable: $EVGET
               regex: ^(getBody|getQueryStringParameters|getMultiValueQueryStringParameters|getPathParameters|getHeaders|getMultiValueHeaders|getRawQueryString|getCookies)$
+      # Solon and Javalin: the other accessors of the request Context.
+      - patterns:
+          - pattern: (Context $REQ).$CTXGET(...)
+          - metavariable-regex:
+              metavariable: $CTXGET
+              regex: ^(param|paramValues|paramMap|paramsMap|path|pathNew|uri|url|file|files|bodyNew|bodyAsBytes|bodyAsStream|formParamMap|queryParamMap|uploadedFiles)$
       - pattern: (Cookie $COOKIE).getValue()
       - pattern: (Part $PART).getSubmittedFileName()
       - pattern: (MultipartFile $UPLOAD).getOriginalFilename()
@@ -101,19 +129,279 @@ rules:
               metavariable: $HTTP
               regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
           - focus-metavariable: $SRC
+      # Spring MVC binds the parameters of a handler method from the request
+      # without any annotation: a String, or a form object filled from the
+      # query string and the form fields. Parameters that carry an annotation
+      # other than those of the first pattern (@AuthenticationPrincipal,
+      # @SessionAttribute, a project's @CurrentUser) are resolved by the
+      # server and are left out, as are the types Spring supplies itself.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$MAP
+                  $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  @$MAP(...)
+                  $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^(GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping|Mapping)$
+          - pattern-not: |
+              $RET $METHOD(..., @$OTHERANN $TYPE $SRC, ...) { ... }
+          - pattern-not: |
+              $RET $METHOD(..., @$OTHERANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(\w+\.)*(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|UUID|BigDecimal|BigInteger|LocalDate|LocalDateTime|LocalTime|Instant|OffsetDateTime|ZonedDateTime|Date|Pageable|Sort|Locale|TimeZone|ZoneId|Model|ModelMap|ModelAndView|Map|Map<.*|RedirectAttributes|BindingResult|Errors|Principal|Authentication|\w*Authentication\w*|\w*Principal\w*|\w*UserDetails\w*|HttpSession|WebSession|SessionStatus|UriComponentsBuilder|HttpMethod|\w*Request|\w*Request<.*|\w*Response|\w*Response<.*|\w*Exchange|\w*Context|MultipartFile|MultipartFile\[\]|List<MultipartFile>|InputStream|OutputStream|Reader|Writer|\w*Exception|Throwable)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET $METHOD(..., @$ANN $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  $RET $METHOD(..., @$ANN(...) $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(ModelAttribute|Payload|DestinationVariable|Argument|Arguments|InputArgument)$
+          - focus-metavariable: $SRC
+      # A message taken from a queue, a topic or a WebSocket was written by
+      # another party: the parameters of a listener method.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$LISTENER
+                  $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+              - pattern: |
+                  @$LISTENER(...)
+                  $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $LISTENER
+              regex: ^(KafkaListener|KafkaHandler|JmsListener|RabbitListener|RabbitHandler|SqsListener|StreamListener|PulsarListener|MessageMapping|SubscribeMapping|ServiceActivator|Incoming|OnMessage|OnWebSocketMessage)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(String|byte\[\]|ConsumerRecord<.*|ConsumerRecords<.*|Message<.*|Message|TextMessage|BytesMessage|MapMessage|ObjectMessage|JsonNode|Map<.*|List<.*|\w*(Event|Message|Command|Dto|DTO|Payload|Request)\b)$
+          - focus-metavariable: $SRC
+      - pattern: (ConsumerRecord<$MK, $MV> $RECORD).value()
+      - pattern: (ConsumerRecord<$MK, $MV> $RECORD).key()
+      - pattern: (TextMessage $JMS).getText()
+      - pattern: (TextMessage $WS).getPayload()
+      - pattern: (BinaryMessage $WS).getPayload()
+      # gRPC: the request message of a service method.
+      - patterns:
+          - pattern: |
+              $RET $METHOD($REQTYPE $SRC, StreamObserver<$RESP> $OBSERVER) { ... }
+          - focus-metavariable: $SRC
+      # Spring WebFlux (functional endpoints and filters), Spring's WebRequest,
+      # multipart requests, Struts and JSF.
+      - patterns:
+          - pattern-either:
+              - pattern: (ServerRequest $REQ).$FLUXGET(...)
+              - pattern: (ServerHttpRequest $REQ).$FLUXGET(...)
+              - pattern: (ServerWebExchange $REQ).getRequest().$FLUXGET(...)
+              - pattern: (ServerWebExchange $REQ).$FLUXGET(...)
+              - pattern: (WebRequest $REQ).$FLUXGET(...)
+              - pattern: (NativeWebRequest $REQ).$FLUXGET(...)
+              - pattern: (MultipartHttpServletRequest $REQ).$FLUXGET(...)
+              - pattern: (FullHttpRequest $REQ).$FLUXGET(...)
+              - pattern: ServletActionContext.getRequest().$FLUXGET(...)
+          - metavariable-regex:
+              metavariable: $FLUXGET
+              regex: ^(queryParam|queryParams|pathVariable|pathVariables|bodyToMono|bodyToFlux|body|formData|multipartData|cookies|headers|getQueryParams|getFormData|getMultipartData|getURI|getPath|getHeaders|getCookies|getBody|getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaderValues|getHeaderNames|getFile|getFiles|getFileMap|getMultiFileMap|getFileNames|getQueryString|getPathInfo|uri|getUri|content)$
+      - pattern: $FACES.getExternalContext().getRequestParameterMap()
+      - pattern: $FACES.getExternalContext().getRequestHeaderMap()
+      - pattern: $FACES.getExternalContext().getRequestParameterValuesMap()
+      - pattern: (FilePart $UPLOAD).filename()
+      # RESTEasy's own request object.
+      - pattern: $REQ.getDecodedFormParameters()
+      - pattern: $REQ.getHttpRequest().getFormParameters()
+      # Netty: the request line and the decoded query of a server handler.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import io.netty.handler.codec.http.HttpRequest;
+                  ...
+              - pattern-inside: |
+                  import io.netty.handler.codec.http.*;
+                  ...
+          - pattern-either:
+              - pattern: (HttpRequest $REQ).uri()
+              - pattern: (HttpRequest $REQ).getUri()
+              - pattern: (HttpRequest $REQ).headers()
+      - pattern: (QueryStringDecoder $QSD).parameters()
+      - pattern: (QueryStringDecoder $QSD).path()
+      - pattern: (QueryStringDecoder $QSD).rawPath()
+      - pattern: (QueryStringDecoder $QSD).rawQuery()
+      # An Apache Thrift service: the arguments of the methods of a class that
+      # implements the generated Iface come from the remote caller.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $THRIFTIMPL implements $THRIFTSVC.Iface { ... }
+              - pattern-inside: |
+                  class $THRIFTIMPL implements $THRIFTSVC.AsyncIface { ... }
+          - pattern: |
+              $RET $METHOD(..., $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|AsyncMethodCallback<.*)$)
+          - focus-metavariable: $SRC
+      # The same when the class implements an interface derived from the
+      # generated one: every generated service method is declared to throw
+      # TException, and so is its override.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @Override
+                  $RET $METHOD(..., $TYPE $SRC, ...) throws TException { ... }
+              - pattern: |
+                  @Override
+                  $RET $METHOD(..., $TYPE $SRC, ...) throws org.apache.thrift.TException { ... }
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|AsyncMethodCallback<.*|(org\.apache\.thrift\.\w+\.)?T(Protocol|Transport|Processor|Message|Socket|ServerTransport)\w*|ServerContext)$)
+          - focus-metavariable: $SRC
+      # Struts 2 fills the properties of an action from the request
+      # parameters through their setters: a property read in the action is
+      # request data.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $ACTION extends $STRUTSBASE {
+                    ...
+                    public void $SETTER($FT $SP) { this.$F = $SP; }
+                    ...
+                  }
+              - pattern-inside: |
+                  class $ACTION implements $STRUTSBASE {
+                    ...
+                    public void $SETTER($FT $SP) { this.$F = $SP; }
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $STRUTSBASE
+              regex: ^(com\.opensymphony\.xwork2\.)?(ActionSupport|Action)$
+          - metavariable-regex:
+              metavariable: $FT
+              regex: ^(String|String\[\]|List<String>|Map<String,\s*\w+>|File)$
+          - pattern-either:
+              - pattern: this.$F
+              - pattern: $F
+          - pattern-not-inside: |
+              public void $SETTER($FT $SP) { ... }
+      # A SQL user-defined function (Hive, Flink, Spark, IoTDB): its arguments
+      # are the column values and the literals of the query that calls it.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $UDFCLASS extends $UDFBASE { ... }
+              - pattern-inside: |
+                  class $UDFCLASS implements $UDFBASE { ... }
+          - metavariable-regex:
+              metavariable: $UDFBASE
+              regex: ^(UDF|GenericUDF|GenericUDTF|ScalarFunction|TableFunction(<.*>)?|UDF\d+(<.*>)?)$
+          - pattern: |
+              $RET $UDFMETHOD(..., $TYPE $SRC, ...) { ... }
+          - metavariable-regex:
+              metavariable: $UDFMETHOD
+              regex: ^(evaluate|eval|process|call)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float)$)
+          - focus-metavariable: $SRC
+      - patterns:
+          - pattern: (UDFParameters $UDFP).$UDFGET(...)
+          - metavariable-regex:
+              metavariable: $UDFGET
+              regex: ^(getString|getStringOrDefault|getAttributes|getChildExpressions)$
+      # A REST resource whose request annotations sit on the interface it
+      # implements (JAX-RS, or an interface generated from an OpenAPI
+      # document): the String parameters of the overriding methods.
+      - patterns:
+          - pattern-inside: |
+              class $RESTIMPL implements $RESTIFACE { ... }
+          - metavariable-regex:
+              metavariable: $RESTIFACE
+              regex: ^(?!(Writable|Context|Http|Abstract|InputStream|ByteArray|Path|Url|File|Class|Servlet)\w*$)\w+(Resource|Api|RestService|RestApi)$
+          - pattern: |
+              @Override
+              $RET $METHOD(..., String $SRC, ...) { ... }
+          - focus-metavariable: $SRC
+      # Spring Security hands the name typed in the login form to these
+      # methods.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  $RET loadUserByUsername(String $SRC) { ... }
+              - pattern: |
+                  $RET retrieveUser(String $SRC, ...) { ... }
+          - focus-metavariable: $SRC
     options:
+      taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-propagators:
+      # An accessor of a request object (form.getName()). When the class is in
+      # the project the analysis reads the accessor's body, where a field read
+      # without "this." is not tied to the object, and the value is lost. The
+      # accessor result is tied back to the object, for an object received as
+      # a parameter, a loop variable or the result of another accessor. An object
+      # built in the method is left to the engine, which tracks each field
+      # set on it.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: $PFROM.$PGET()
+              - pattern: $PFROM.$PGA().$PGET()
+              - pattern: $PFROM.$PGA().$PGB().$PGET()
+          - pattern-either:
+              - pattern-inside: |
+                  $PRET $PMETH(..., $PTYPE $PFROM, ...) { ... }
+              - pattern-inside: |
+                  for ($PTYPE $PFROM : $PCOLL) ...
+              - pattern-inside: |
+                  $PTYPE $PFROM = $PSRC.$PGX();
+                  ...
+              # An object assembled by a builder (Lombok @Builder, protobuf):
+              # the class is often generated and its accessors have no body
+              # to read.
+              - pattern-inside: |
+                  $PTYPE $PFROM = $PBUILDER.build();
+                  ...
+          - metavariable-regex:
+              metavariable: $PGET
+              regex: ^(get|is)[A-Z]\w*$
+        from: $PFROM
+        to: $PTO
       - pattern: $SB.append($X)
         from: $X
         to: $SB
       - pattern: $SB.insert($I, $X)
         from: $X
         to: $SB
+      # Text accumulated by a java.util.Formatter.
+      - pattern: (Formatter $FMT).format($FMTSPEC, ..., $X, ...)
+        from: $X
+        to: $FMT
       - pattern: $COLL.add($X)
         from: $X
         to: $COLL
+      # The value of an Optional handed to a lambda.
+      - pattern: |
+          $OPTIONAL.ifPresent($OPTVAL -> ...)
+        from: $OPTIONAL
+        to: $OPTVAL
+      - pattern: |
+          $OPTIONAL.ifPresentOrElse($OPTVAL -> ..., ...)
+        from: $OPTIONAL
+        to: $OPTVAL
+      # A value added to a collection held in a map
+      # (params.get(key).add(value)) is found again when the map is read.
+      - pattern: $MAPOFLISTS.get($MK).add($X)
+        from: $X
+        to: $MAPOFLISTS
+      - pattern: $MAPOFLISTS.computeIfAbsent($MK, $MF).add($X)
+        from: $X
+        to: $MAPOFLISTS
     pattern-sanitizers:
       - pattern: Integer.valueOf(...)
       - pattern: Long.valueOf(...)
@@ -123,21 +411,80 @@ rules:
           - metavariable-regex:
               metavariable: $CONSTMAP
               regex: ^([A-Za-z_]\w*\.)*[A-Z][A-Z0-9_]+$
+      # Tests, conversions and library lookups: the result is not the request
+      # value.
       - patterns:
           - pattern: $OBJ.$LOOKUP(...)
           - metavariable-regex:
               metavariable: $LOOKUP
-              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|fromString|find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|getPropertyValue|getInitParameter|getMessage|expandString|queryOne|queryList|queryFirst|queryIterator|queryCount|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
+              regex: ^(parseInt|parseLong|parseDouble|parseBoolean|fromString|getOne|getReference|getProperty|getPropertyValue|getInitParameter|getMessage|expandString|getSingleResult|getResultList|uniqueResult|contains\w*|equals\w*|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|length|size|indexOf|compareTo\w*)$
         exact: true
+      # A typed lookup by class and key (session.get(Plugin.class, name),
+      # entityManager.find(User.class, id), client.fetch(Theme.class, name))
+      # returns the stored record, not the key.
       - patterns:
-          - pattern: $OBJ.$GETTER($KEY, ...)
+          - pattern: $OBJ.$TYPEDGET($RECORDCLASS.class, $RECORDKEY, ...)
+          - metavariable-regex:
+              metavariable: $TYPEDGET
+              regex: ^(get|fetch|find|load|getReference|byId|findById|getById)$
+      # A lookup by key (repository, DAO, cache) returns a stored record, not
+      # the key. A sanitizer on the call itself would stop the analysis from
+      # entering a lookup method of the project, so what is cleaned is the
+      # statement or expression that receives the record.
+      - patterns:
+          - pattern-either:
+              - pattern: $LV = $OBJ.$LOOKUP(...)
+              - pattern: $LT $LV = $OBJ.$LOOKUP(...);
+              - pattern: $OBJ.$LOOKUP(...).$LCHAIN(...)
+              - pattern: ($LCAST) $OBJ.$LOOKUP(...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|select\w*By[A-Z]\w*|selectOne|selectList|selectPage|selectCount|selectBatchIds|queryOne|queryList|queryFirst|queryIterator|queryCount)$
+        exact: true
+      # Passed directly as an argument (save(repository.findByName(name))),
+      # there is no variable to clean: the call itself is, and a lookup
+      # method of the project is then not entered.
+      - patterns:
+          - pattern: $OBJ.$LOOKUP(...)
+          - pattern-either:
+              - pattern-inside: $LOUTER.$LOUTERM(..., $OBJ.$LOOKUP(...), ...)
+              - pattern-inside: $LOUTERM(..., $OBJ.$LOOKUP(...), ...)
+              - pattern-inside: new $LOUTERC(..., $OBJ.$LOOKUP(...), ...)
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|select\w*By[A-Z]\w*|selectOne|selectList|selectPage|selectCount|selectBatchIds|queryOne|queryList|queryFirst|queryIterator|queryCount)$
+        exact: true
+      # Same for a getter that takes a key (config.getString(key),
+      # service.getUser(id)).
+      - patterns:
+          - pattern-either:
+              - pattern: $LV = $OBJ.$GETTER($KEY, ...)
+              - pattern: $LT $LV = $OBJ.$GETTER($KEY, ...);
+              - pattern: $OBJ.$GETTER($KEY, ...).$LCHAIN(...)
+              - pattern: ($LCAST) $OBJ.$GETTER($KEY, ...)
           - metavariable-regex:
               metavariable: $GETTER
-              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$)[A-Z]\w*$
-          - pattern-not: $JSONBODY.asJsonObject().$GETTER(...)
-          - pattern-not: ParamUtil.$GETTER(...)
-          - pattern-not: $JSONBODY.getBodyAsJson().$GETTER(...)
-          - pattern-not: (JsonObject $JSONBODY).$GETTER(...)
+              regex: ^get(?!(Parameter|ParameterValues|ParameterMap|Header|Headers|Cookies|Part|Parts|Bytes|Chars|Decoder|UrlDecoder|MimeDecoder|InputStream|Reader|OriginalFilename|SubmittedFileName|ForObject|ForEntity|Value|File|Content|Connection|Param|Params|Parameters|QueryParameters|PathParameters|FormAttribute|Cookie|HeaderString|RequestHeader|RequestHeaders|Body|BodyAsString|BodyAsJson|BodyAsJsonArray|EntityStream|First|Abs)$|\w*(Param|Parameter|Header|Cookie|Query)\w*$)[A-Z]\w*$
+          - pattern-not: $LV = $JSONBODY.asJsonObject().$GETTER(...)
+          - pattern-not: $LT $LV = $JSONBODY.asJsonObject().$GETTER(...);
+          - pattern-not: $JSONBODY.asJsonObject().$GETTER(...).$LCHAIN(...)
+          - pattern-not: ($LCAST) $JSONBODY.asJsonObject().$GETTER(...)
+          - pattern-not: $LV = ParamUtil.$GETTER(...)
+          - pattern-not: $LT $LV = ParamUtil.$GETTER(...);
+          - pattern-not: ParamUtil.$GETTER(...).$LCHAIN(...)
+          - pattern-not: ($LCAST) ParamUtil.$GETTER(...)
+          - pattern-not: $LV = $JSONBODY.getBodyAsJson().$GETTER(...)
+          - pattern-not: $LT $LV = $JSONBODY.getBodyAsJson().$GETTER(...);
+          - pattern-not: $JSONBODY.getBodyAsJson().$GETTER(...).$LCHAIN(...)
+          - pattern-not: ($LCAST) $JSONBODY.getBodyAsJson().$GETTER(...)
+          - pattern-not: $LV = (JsonObject $JSONBODY).$GETTER(...)
+          - pattern-not: $LT $LV = (JsonObject $JSONBODY).$GETTER(...);
+          - pattern-not: (JsonObject $JSONBODY).$GETTER(...).$LCHAIN(...)
+          - pattern-not: ($LCAST) (JsonObject $JSONBODY).$GETTER(...)
+          - pattern-not: $LV = (UDFParameters $UDFBODY).$GETTER(...)
+          - pattern-not: $LT $LV = (UDFParameters $UDFBODY).$GETTER(...);
+          - pattern-not: (UDFParameters $UDFBODY).$GETTER(...).$LCHAIN(...)
+          - pattern-not: ($LCAST) (UDFParameters $UDFBODY).$GETTER(...)
         exact: true
     pattern-sinks:
       - patterns:
@@ -153,6 +500,9 @@ rules:
               - pattern: Ognl.getValue($E, ...)
               - pattern: Ognl.setValue($E, ...)
               - pattern: MVEL.eval($E, ...)
+              # QLExpress, and the expression facade of hutool.
+              - pattern: (ExpressRunner $QL).execute($E, ...)
+              - pattern: ExpressionUtil.eval($E, ...)
               - pattern: MVEL.compileExpression($E, ...)
               - pattern: MVEL.executeExpression($E, ...)
               - pattern: (JexlEngine $J).createExpression($E, ...)
@@ -169,8 +519,42 @@ rules:
               - pattern: new GroovyShell(...).parse($E, ...)
               - pattern: (GroovyClassLoader $G).parseClass($E, ...)
               - pattern: Eval.me($E)
+              # Janino compiles the text it is given as Java source.
+              - pattern: (SimpleCompiler $JANINO).cook($E)
+              - pattern: (ClassBodyEvaluator $JANINO).cook($E)
+              - pattern: (ScriptEvaluator $JANINO).cook($E)
+              - pattern: (ExpressionEvaluator $JANINO).cook($E)
+              - pattern: new ExpressionEvaluator().cook($E)
+              - pattern: new ScriptEvaluator().cook($E)
               - pattern: Velocity.evaluate($CTX, $W, $TAG, $E)
               - pattern: (VelocityEngine $V).evaluate($CTX, $W, $TAG, $E)
+              # Struts 2 evaluates these strings as OGNL.
+              - pattern: TextParseUtil.translateVariables($E, ...)
+              - pattern: TextParseUtil.translateVariables($OPEN, $E, ...)
+              - pattern: (ValueStack $VS).findValue($E, ...)
+              - pattern: (ValueStack $VS).findString($E, ...)
+              - pattern: (ValueStack $VS).setValue($E, ...)
+              - pattern: (OgnlUtil $OU).getValue($E, ...)
+              - pattern: (OgnlUtil $OU).setValue($E, ...)
+              - pattern: (OgnlUtil $OU).compile($E, ...)
+              # BeanShell, Rhino, GraalVM, Aviator and JShell.
+              - pattern: (bsh.Interpreter $BSH).eval($E, ...)
+              - pattern: new bsh.Interpreter(...).eval($E, ...)
+              - patterns:
+                  - pattern-inside: |
+                      import bsh.Interpreter;
+                      ...
+                  - pattern: (Interpreter $BSH).eval($E, ...)
+              - pattern: $RHINO.evaluateString($SCOPE, $E, ...)
+              - pattern: $RHINO.compileString($E, $SRCNAME, $LINE, $SEC)
+              - pattern: (org.graalvm.polyglot.Context $GRAAL).eval($LANG, $E)
+              - pattern: Source.create($LANG, $E)
+              - pattern: Source.newBuilder($LANG, $E, ...)
+              - pattern: AviatorEvaluator.execute($E, ...)
+              - pattern: AviatorEvaluator.compile($E, ...)
+              - pattern: (AviatorEvaluatorInstance $AV).execute($E, ...)
+              - pattern: (AviatorEvaluatorInstance $AV).compile($E, ...)
+              - pattern: (JShell $JSHELL).eval($E)
           - focus-metavariable: $E
     metadata:
       cwe:

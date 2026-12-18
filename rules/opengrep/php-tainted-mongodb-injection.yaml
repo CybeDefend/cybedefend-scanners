@@ -16,14 +16,39 @@ rules:
       with is_string() before querying, and never build $where from input.
     mode: taint
     options:
+      taint_interfile: true
+      taint_assume_safe_indexes: true
       taint_assume_safe_functions: true
     pattern-sources:
+      # The request superglobals. An entry the code overwrites
+      # ($_POST['file'] = $dir . basename($_POST['file'])) holds what was
+      # written to it afterwards, and the analysis follows that value instead.
+      - patterns:
+          - pattern-either:
+              - pattern: $_GET
+              - pattern: $_POST
+              - pattern: $_REQUEST
+              - pattern: $_COOKIE
+          - pattern-not-inside: $_GET[$SGKEY]
+          - pattern-not-inside: $_POST[$SGKEY]
+          - pattern-not-inside: $_REQUEST[$SGKEY]
+          - pattern-not-inside: $_COOKIE[$SGKEY]
+      - patterns:
+          - pattern: $SUPERGLOBAL[$SGKEY]
+          - metavariable-regex:
+              metavariable: $SUPERGLOBAL
+              regex: ^\$_(GET|POST|REQUEST|COOKIE)$
+          - pattern-not-inside: |
+              $SUPERGLOBAL[$SGKEY] = $SGVALUE;
+              ...
+      - patterns:
+          - pattern-inside: $SUPERGLOBAL[$SGKEY] = $SGVALUE;
+          - pattern: $SUPERGLOBAL[$SGKEY]
+          - metavariable-regex:
+              metavariable: $SUPERGLOBAL
+              regex: ^\$_(GET|POST|REQUEST|COOKIE)$
       - label: REQUEST
         pattern-either:
-          - pattern: $_GET
-          - pattern: $_POST
-          - pattern: $_REQUEST
-          - pattern: $_COOKIE
           - pattern: file_get_contents('php://input')
           - pattern: file_get_contents("php://input")
           - pattern: getallheaders()
@@ -154,18 +179,27 @@ rules:
                       metavariable: $R
                       regex: ^(\$request|\$req|\$this->request|request\(\))$
     pattern-propagators:
+      # A value pushed onto an array (array_push($parts, $x), array_unshift)
+      # is an element of that array.
+      - patterns:
+          - pattern-either:
+              - pattern: array_push($TO, ..., $FROM, ...)
+              - pattern: array_unshift($TO, ..., $FROM, ...)
+        from: $FROM
+        to: $TO
+        by-side-effect: true
       - patterns:
           - pattern: $CALL
           - metavariable-regex:
               metavariable: $CALL
-              regex: (?s)^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)\s*\(
+              regex: (?s)^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|pathinfo|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)\s*\(
           - metavariable-pattern:
               metavariable: $CALL
               patterns:
                 - pattern: $FN(..., $FROM, ...)
                 - metavariable-regex:
                     metavariable: $FN
-                    regex: ^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)$
+                    regex: ^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|pathinfo|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)$
                 - pattern-not-inside: intval(...)
                 - pattern-not-inside: floatval(...)
                 - pattern-not-inside: absint(...)
@@ -226,7 +260,7 @@ rules:
                     - pattern: remove_query_arg($KEYS, $INNER(..., $FROM, ...))
                 - metavariable-regex:
                     metavariable: $INNER
-                    regex: ^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)$
+                    regex: ^\\?(trim|ltrim|rtrim|chop|strtolower|strtoupper|mb_strtolower|mb_strtoupper|ucfirst|lcfirst|ucwords|sprintf|vsprintf|implode|join|explode|str_replace|str_ireplace|substr|mb_substr|str_pad|strrev|nl2br|wordwrap|strtr|substr_replace|strstr|stristr|strrchr|str_split|mb_str_split|chunk_split|preg_replace|preg_split|base64_decode|urldecode|rawurldecode|html_entity_decode|htmlspecialchars_decode|stripslashes|stripcslashes|json_decode|json_encode|gzinflate|gzuncompress|gzdecode|hex2bin|mb_convert_encoding|iconv|utf8_decode|utf8_encode|strval|array_merge|array_merge_recursive|array_replace|array_values|array_keys|array_filter|array_slice|array_unique|array_reverse|array_pop|array_shift|array_column|array_combine|array_flip|current|reset|end|realpath|dirname|pathinfo|parse_url|parse_str|wp_unslash|stripslashes_deep|sanitize_text_field|esc_url_raw|untrailingslashit|trailingslashit|filter_var|collect|data_get|Arr::get|Str::lower|Str::upper|Str::title|Str::trim|Str::replace|Str::substr|Str::limit|Str::of|Str::after|Str::before|Str::between|Str::finish|Str::start|storage_path|public_path|base_path|resource_path|app_path|database_path|config_path|lang_path|url|Storage::path|path_join|wp_normalize_path)$
         from: $FROM
         to: $CALL
       - patterns:
@@ -244,7 +278,26 @@ rules:
         from: $FROM
         to: $CALL
     pattern-sanitizers:
-      - pattern-either:
+      # A validator called for its exception, its result unused
+      # (UrlSafetyChecker::assertSafe($url); $this->validatePath($path);): the
+      # code after it only runs with a value that passed.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $VALFN($X, ...);
+              - pattern: $VALOBJ->$VALFN($X, ...);
+              - pattern: $VALCLS::$VALFN($X, ...);
+          - metavariable-regex:
+              metavariable: $VALFN
+              regex: ^(assert|ensure|validate|verify|guard)[A-Z_]\w*$
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^\$\w+$
+          - focus-metavariable: $X
+      # exact: the value these return is clean, but a sink called inside them
+      # (count($db->query(...)), (bool) $db->query(...)) still receives its argument.
+      - exact: true
+        pattern-either:
           - pattern: intval(...)
           - pattern: floatval(...)
           - pattern: boolval(...)
@@ -254,15 +307,44 @@ rules:
           - pattern: (float) $X
           - pattern: (string) $X
           - pattern: (bool) $X
-          - pattern: count(...)
-          - pattern: strlen(...)
-          - pattern: isset(...)
-          - pattern: empty(...)
           - pattern: new ObjectId(...)
           - pattern: new MongoDB\BSON\ObjectId(...)
           - pattern: new \MongoDB\BSON\ObjectId(...)
           - pattern: filter_var($V, FILTER_VALIDATE_INT, ...)
           - pattern: filter_var($V, FILTER_VALIDATE_EMAIL, ...)
+      # (a second entry: a match nested in another match of the same entry is dropped)
+      - exact: true
+        pattern-either:
+          - pattern: count(...)
+          - pattern: strlen(...)
+          - pattern: isset(...)
+          - pattern: empty(...)
+      # The same calls around a plain value or a request read
+      # ((int) $request->query->get('id')): nothing inside them can be a sink,
+      # and the engine does not apply an exact sanitizer around a source call.
+      - patterns:
+          - pattern-either:
+              - pattern: intval($X, ...)
+              - pattern: floatval($X)
+              - pattern: boolval($X)
+              - pattern: strval($X, ...)
+              - pattern: (int) $X
+              - pattern: (integer) $X
+              - pattern: (float) $X
+              - pattern: (string) $X
+              - pattern: (bool) $X
+              - pattern: count($X, ...)
+              - pattern: strlen($X)
+              - pattern: isset($X)
+              - pattern: empty($X)
+              - pattern: new ObjectId($X, ...)
+              - pattern: new MongoDB\BSON\ObjectId($X, ...)
+              - pattern: new \MongoDB\BSON\ObjectId($X, ...)
+              - pattern: filter_var($X, FILTER_VALIDATE_INT, ...)
+              - pattern: filter_var($X, FILTER_VALIDATE_EMAIL, ...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: '^(?:[^()]|\((?:\s*(?:''[^'']*''|"[^"$]*"|-?\d+|null|true|false|[A-Z_][A-Z0-9_:]*)\s*,?)*\))*$'
       - by-side-effect: true
         patterns:
           - pattern-either:
@@ -282,6 +364,11 @@ rules:
               - pattern: "[..., \"\\$where\" => $CODE, ...]"
               - pattern: new MongoDB\BSON\Javascript($CODE, ...)
               - pattern: new \MongoDB\BSON\Javascript($CODE, ...)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $CODE
+              regex: ^(?!\s*('[^']*'|"[^"$]*")\s*$)
           - focus-metavariable: $CODE
       - requires: ARRAYABLE
         patterns:
@@ -296,6 +383,11 @@ rules:
           - metavariable-regex:
               metavariable: $COLL
               regex: (?i)^(\$this->)?\$?\w*(coll|mongo)\w*(->\w+)*$|^\$\w*db\w*->\w+$|^\$\w*(client|mongo)\w*->\w+->\w+$
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $FILTER
+              regex: ^(?!\s*('[^']*'|"[^"$]*")\s*$)
           - focus-metavariable: $FILTER
     metadata:
       cwe:

@@ -173,3 +173,92 @@ app.post("/chat4", async (req, res) => {
   const r = await generateText({ model, system: "Answer as " + req.query.role, prompt: req.body.q });
   res.json(r);
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+async function xfSink(v, res) {
+  // ruleid: javascript-llm-prompt-injection-system-message
+  await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: v }] });
+}
+
+app.get("/xfA", async (req, res) => {
+  await xfSink(req.body.persona, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", async (req, res) => {
+  // ruleid: javascript-llm-prompt-injection-system-message
+  await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: xfIdent(req.body.persona) }] });
+});
+
+app.get("/xfC", async (req, res) => {
+  // ok: javascript-llm-prompt-injection-system-message
+  await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: xfConst(req.body.persona) }] });
+});
+
+async function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-llm-prompt-injection-system-message
+  await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: safe }] });
+}
+
+app.get("/xfD", async (req, res) => {
+  await xfClean(req.body.persona, res);
+});
+
+class XfRunner {
+  async run(v, res) {
+    // ruleid: javascript-llm-prompt-injection-system-message
+    await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: v }] });
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", async (req, res) => {
+  await xfRunner.run(req.body.persona, res);
+});
+
+async function xfInner(v, res) {
+  // ruleid: javascript-llm-prompt-injection-system-message
+  await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: v }] });
+}
+async function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", async (req, res) => {
+  await xfOuter(req.body.persona, res);
+});
+
+function xfRead(req) {
+  return req.body.persona;
+}
+
+app.get("/xfG", async (req, res) => {
+  // ruleid: javascript-llm-prompt-injection-system-message
+  await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: xfRead(req) }] });
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", async (req, res) => {
+  xfLoad(req.body.persona).then(async (pv) => {
+    // ruleid: javascript-llm-prompt-injection-system-message
+    await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: pv }] });
+  });
+});
+
+app.get("/xfQ", async (req, res) => {
+  Promise.resolve("fixed").then(async (pv) => {
+    // ok: javascript-llm-prompt-injection-system-message
+    await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: pv }] });
+  });
+});

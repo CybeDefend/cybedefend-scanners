@@ -96,3 +96,92 @@ app2.get("/xp2", (req, res) => {
   // ok: javascript-xpath-injection
   res.json(xpath.select("//user[@active='1']", doc));
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, res) {
+  // ruleid: javascript-xpath-injection
+  xpath.select("//u[@n='" + v + "']", doc);
+}
+
+app.get("/xfA", (req, res) => {
+  xfSink(req.query.v, res);
+});
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+app.get("/xfB", (req, res) => {
+  // ruleid: javascript-xpath-injection
+  xpath.select("//u[@n='" + xfIdent(req.query.v) + "']", doc);
+});
+
+app.get("/xfC", (req, res) => {
+  // ok: javascript-xpath-injection
+  xpath.select("//u[@n='" + xfConst(req.query.v) + "']", doc);
+});
+
+function xfClean(v, res) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-xpath-injection
+  xpath.select("//u[@n='" + safe + "']", doc);
+}
+
+app.get("/xfD", (req, res) => {
+  xfClean(req.query.v, res);
+});
+
+class XfRunner {
+  run(v, res) {
+    // ruleid: javascript-xpath-injection
+    xpath.select("//u[@n='" + v + "']", doc);
+  }
+}
+const xfRunner = new XfRunner();
+
+app.get("/xfE", (req, res) => {
+  xfRunner.run(req.query.v, res);
+});
+
+function xfInner(v, res) {
+  // ruleid: javascript-xpath-injection
+  xpath.select("//u[@n='" + v + "']", doc);
+}
+function xfOuter(v, res) {
+  return xfInner(v, res);
+}
+
+app.get("/xfF", (req, res) => {
+  xfOuter(req.query.v, res);
+});
+
+function xfRead(req) {
+  return req.query.v;
+}
+
+app.get("/xfG", (req, res) => {
+  // ruleid: javascript-xpath-injection
+  xpath.select("//u[@n='" + xfRead(req) + "']", doc);
+});
+
+async function xfLoad(v) {
+  return v;
+}
+
+app.get("/xfP", (req, res) => {
+  xfLoad(req.query.v).then((pv) => {
+    // ruleid: javascript-xpath-injection
+    xpath.select("//u[@n='" + pv + "']", doc);
+  });
+});
+
+app.get("/xfQ", (req, res) => {
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-xpath-injection
+    xpath.select("//u[@n='" + pv + "']", doc);
+  });
+});

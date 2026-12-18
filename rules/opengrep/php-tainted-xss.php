@@ -197,3 +197,169 @@ function adv5_html_response(Request $request) {
   // ruleid: php-tainted-xss
   return Response::make('<p>Unknown user ' . $request->get('username') . '</p>');
 }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedXssFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+}
+
+class TaintedXssFlowController
+{
+    use TaintedXssFlowTrait;
+
+    private TaintedXssFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedXssFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedXssFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-xss
+        echo 'Hello ' . $v;
+    }
+}
+
+function tainted_xss_flow_function($v)
+{
+    // ruleid: php-tainted-xss
+    echo 'Hello ' . $v;
+}
+
+tainted_xss_flow_function($_POST['value']);
+
+// October CMS / Winter CMS partial: get() reads the query string.
+?>
+<!-- ruleid: php-tainted-xss -->
+<input name="search" value="<?= get('search') ?>" type="text">
+<!-- ok: php-tainted-xss -->
+<input name="search" value="<?= e(get('search')) ?>" type="text">
+<?php
+// WordPress: add_query_arg() without a URL argument returns the current request URL.
+function xss_wp_pagination_link()
+{
+    // ruleid: php-tainted-xss
+    echo '<a href="' . add_query_arg('paged', 2) . '">Next</a>';
+    // ruleid: php-tainted-xss
+    echo '<a href="' . remove_query_arg('filter') . '">Reset</a>';
+    // ok: php-tainted-xss
+    echo '<a href="' . esc_url(add_query_arg('paged', 2)) . '">Next</a>';
+    // ok: php-tainted-xss
+    echo '<a href="' . add_query_arg('paged', 2, admin_url('edit.php')) . '">Next</a>';
+}
+
+// Roundcube: input helper and its HTML-escaping helper.
+function xss_roundcube_host()
+{
+    // ruleid: php-tainted-xss
+    echo '<p>Connecting to ' . rcube_utils::get_input_value('_host', rcube_utils::INPUT_POST) . '</p>';
+    // ok: php-tainted-xss
+    echo '<p>Connecting to ' . rcube::Q($_POST['_host']) . '</p>';
+}
+
+// A group captured with a wildcard is a piece of the subject; a group of
+// digits followed by a wildcard outside it is not.
+function xss_preg_match_groups()
+{
+    preg_match('/([0-9]+\.[0-9.]+).*$/', $_GET['oldver'], $version);
+    // ok: php-tainted-xss
+    echo "<input type='hidden' name='oldver' value='" . $version[1] . "' />";
+    preg_match('#^/page/(.+)$#', $_GET['path'], $page);
+    // todoruleid: php-tainted-xss
+    echo "<h1>" . $page[1] . "</h1>";
+}

@@ -140,3 +140,150 @@ class ReportController extends AbstractController
     $qb->select('r')->from('App\\Entity\\Report', 'r')->where('r.owner = :v')->setParameter('v', $request->query->get('v'));
     return $qb->getQuery()->getResult(); }
 }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait SymfonyDoctrineSqlInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-symfony-doctrine-sql-injection
+        $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+    }
+}
+
+class SymfonyDoctrineSqlInjectionFlowController
+{
+    use SymfonyDoctrineSqlInjectionFlowTrait;
+
+    private SymfonyDoctrineSqlInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-symfony-doctrine-sql-injection
+        $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-symfony-doctrine-sql-injection
+        $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-symfony-doctrine-sql-injection
+        $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-symfony-doctrine-sql-injection
+        $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        SymfonyDoctrineSqlInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-symfony-doctrine-sql-injection
+        $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class SymfonyDoctrineSqlInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-symfony-doctrine-sql-injection
+        $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-symfony-doctrine-sql-injection
+        $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-symfony-doctrine-sql-injection
+        $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+    }
+}
+
+function symfony_doctrine_sql_injection_flow_function($v)
+{
+    // ruleid: php-symfony-doctrine-sql-injection
+    $this->conn->executeStatement('DELETE FROM product WHERE name = ' . $v);
+}
+
+symfony_doctrine_sql_injection_flow_function($_POST['value']);
+
+// Symfony form: the query object is filled from the submitted form.
+class DoctrineFormSearchController extends AbstractController
+{
+    public function searchByForm(Request $request, Connection $conn)
+    {
+        $query = new ReportQuery();
+        $form = $this->createForm(ReportSearchType::class, $query);
+        $form->handleRequest($request);
+        // ruleid: php-symfony-doctrine-sql-injection
+        $conn->executeQuery("SELECT * FROM report WHERE title LIKE '%" . $query->getTerm() . "%'");
+        // ok: php-symfony-doctrine-sql-injection
+        $conn->executeQuery("SELECT * FROM report WHERE title LIKE ?", ['%' . $query->getTerm() . '%']);
+    }
+
+    public function searchDefaults(Connection $conn)
+    {
+        $query = new ReportQuery();
+        // ok: php-symfony-doctrine-sql-injection
+        $conn->executeQuery("SELECT * FROM report ORDER BY " . $query->getDefaultOrder());
+    }
+}

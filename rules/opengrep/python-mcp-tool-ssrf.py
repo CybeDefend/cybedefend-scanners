@@ -177,3 +177,95 @@ def fetch_scheme_checked(url: str) -> str:
         return "https only"
     # ruleid: python-mcp-tool-ssrf
     return requests.get(url, timeout=5).text
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-mcp-tool-ssrf
+    return requests.get(value, timeout=10)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-mcp-tool-ssrf
+    return requests.get(value, timeout=10)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "https://api.example.com/status"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@mcp.tool()
+def xf_caller(v: str) -> str:
+    _xf_sink(v)
+    _xf_sink_fixed_callers("https://api.example.com/status")
+    # The helper returns its argument.
+    # ruleid: python-mcp-tool-ssrf
+    requests.get(_xf_same(v), timeout=10)
+    # The helper returns a fixed value.
+    # ok: python-mcp-tool-ssrf
+    requests.get(_xf_fixed(v), timeout=10)
+    # The helper converts the value to a number.
+    # ok: python-mcp-tool-ssrf
+    requests.get(_xf_number(v), timeout=10)
+    # The helper refuses a value outside a fixed list.
+    # ok: python-mcp-tool-ssrf
+    requests.get(_xf_allowed(v), timeout=10)
+    return "done"
+
+
+# --- Tools written as a class: the model fills in the arguments of _run / forward ---
+
+from crewai.tools import BaseTool
+from smolagents import Tool
+
+
+class ScrapeTool(BaseTool):
+    name: str = "scrape"
+
+    def _run(self, website_url: str) -> str:
+        # ruleid: python-mcp-tool-ssrf
+        return requests.get(website_url, timeout=15).text
+
+    def describe(self, website_url: str) -> str:
+        # Not the method the framework calls with the model's arguments.
+        # ok: python-mcp-tool-ssrf
+        return requests.get(website_url, timeout=15).text
+
+
+class VisitTool(Tool):
+    name = "visit"
+
+    def forward(self, url: str) -> str:
+        # ruleid: python-mcp-tool-ssrf
+        return requests.get(url, timeout=15).text
+
+
+class FixedTool(BaseTool):
+    def _run(self, topic: str) -> str:
+        # ok: python-mcp-tool-ssrf
+        return requests.get("https://api.example.com/news", params={"q": topic}, timeout=15).text
+
+
+class Loader:
+    def _run(self, url: str) -> str:
+        # Not a tool class.
+        # ok: python-mcp-tool-ssrf
+        return requests.get(url, timeout=15).text

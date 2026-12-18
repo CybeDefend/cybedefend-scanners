@@ -116,3 +116,189 @@ class Adv5SymfonyController extends AbstractController
     // ok: php-symfony-open-redirect
     return $this->redirect('/account?tab=' . urlencode($request->query->get('tab'))); }
 }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait SymfonyOpenRedirectFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-symfony-open-redirect
+        return new RedirectResponse($v);
+    }
+}
+
+class SymfonyOpenRedirectFlowController
+{
+    use SymfonyOpenRedirectFlowTrait;
+
+    private SymfonyOpenRedirectFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-symfony-open-redirect
+        return new RedirectResponse($v);
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-symfony-open-redirect
+        return new RedirectResponse($v);
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-symfony-open-redirect
+        return new RedirectResponse($v);
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-symfony-open-redirect
+        return new RedirectResponse($v);
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        SymfonyOpenRedirectFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-symfony-open-redirect
+        return new RedirectResponse($v);
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class SymfonyOpenRedirectFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-symfony-open-redirect
+        return new RedirectResponse($v);
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-symfony-open-redirect
+        return new RedirectResponse($v);
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-symfony-open-redirect
+        return new RedirectResponse($v);
+    }
+}
+
+function symfony_open_redirect_flow_function($v)
+{
+    // ruleid: php-symfony-open-redirect
+    return new RedirectResponse($v);
+}
+
+symfony_open_redirect_flow_function($_POST['value']);
+
+// A redirect to a local path that the code writes itself stays on the site.
+class OpenRedirectLocalPathSymfonyController extends AbstractController
+{
+    public function reset(Request $request)
+    {
+        $token = $request->query->get('token');
+        if ($token === '') {
+            // ok: php-symfony-open-redirect
+            return $this->redirect("/reset/{$token}");
+        }
+        // ok: php-symfony-open-redirect
+        return new RedirectResponse('/reset/' . $token);
+    }
+}
+
+// Redirecting to the path of the request: "//host/path" names another host.
+class RedirectTrailingSlashController extends AbstractController
+{
+    public function removeTrailingSlash(Request $request)
+    {
+        // ruleid: php-symfony-open-redirect
+        return new RedirectResponse(rtrim($request->getRequestUri(), ' '));
+    }
+
+    public function removeTrailingSlashSafe(Request $request)
+    {
+        // ok: php-symfony-open-redirect
+        return new RedirectResponse('/' . ltrim($request->getRequestUri(), '/'));
+    }
+}
+
+// Silverstripe: the return URL of dev/build, checked to be on this site or not.
+class DatabaseAdmin extends Controller
+{
+    public function build()
+    {
+        if (isset($_GET['returnURL'])) {
+            // ruleid: php-symfony-open-redirect
+            $this->redirect($_GET['returnURL']);
+        }
+    }
+
+    public function buildChecked()
+    {
+        $url = $this->getReturnURL();
+        if ($url) {
+            // ok: php-symfony-open-redirect
+            $this->redirect($url);
+        }
+    }
+
+    protected function getReturnURL()
+    {
+        $url = $this->request->getVar('returnURL');
+        if (empty($url) || !Director::is_site_url($url)) {
+            return null;
+        }
+        return Director::absoluteURL($url, true);
+    }
+}

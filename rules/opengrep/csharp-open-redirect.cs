@@ -75,6 +75,24 @@ namespace Samples
             return Redirect(GetNextUrl(tenant, id));
         }
 
+        // The helper is followed into its body: it returns a route of this application.
+        private string GetNextUrl(string tenant, string id)
+        {
+            return Url.Action("Step", "Wizard", new { tenant, id });
+        }
+
+        public IActionResult NextRaw(string tenant, string next)
+        {
+            // ruleid: csharp-open-redirect
+            return Redirect(GetRawNext(tenant, next));
+        }
+
+        // A helper named like a lookup that hands the request value back.
+        private string GetRawNext(string tenant, string next)
+        {
+            return next;
+        }
+
         public IActionResult FixedPath(string id)
         {
             // ok: csharp-open-redirect
@@ -362,4 +380,145 @@ public class LegacyRedirectHandler
     // ok: csharp-open-redirect
     router.Redirect(req.Params.Get("next"));
   }
+}
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class OpenRedirectFlowController : Controller
+    {
+        private readonly IOpenRedirectService _openRedirectService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-open-redirect
+            var result = Redirect(value);
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _openRedirectService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _openRedirectService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-open-redirect
+            var result = Redirect(same);
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-open-redirect
+            var result = Redirect(constant);
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-open-redirect
+            var result = Redirect(number);
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _openRedirectService.FindRecord(input);
+            // ok: csharp-open-redirect
+            var result = Redirect(record.Name);
+            return Ok();
+        }
+    }
+
+    public interface IOpenRedirectService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class OpenRedirectService : IOpenRedirectService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-open-redirect
+            var result = Redirect(value);
+        }
+
+        public void Forward(string value)
+        {
+            OpenRedirectHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-open-redirect
+            var result = Redirect(key);
+            return new Record();
+        }
+    }
+
+    public static class OpenRedirectHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-open-redirect
+            var result = Redirect(value);
+        }
+    }
+}
+
+// --- Sinks written with an object initializer: new T(args) { Property = value } ---
+public class ObjectInitializerController : Controller
+{
+    public IActionResult Leave(string returnUrl)
+    {
+        // ruleid: csharp-open-redirect
+        return new RedirectResult(returnUrl) { Permanent = true };
+    }
+
+    public IActionResult Home()
+    {
+        // ok: csharp-open-redirect
+        return new RedirectResult("/home") { Permanent = true };
+    }
 }

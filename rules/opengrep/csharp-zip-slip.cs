@@ -152,3 +152,104 @@ public class Adv5ZipSlipController : Controller
       // ok: csharp-zip-slip
       entry.ExtractToFile(file, true); } }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+public class CrossMethodExtractor
+{
+    // The entry name is handed to another method, and to another class.
+    public void ExtractAll(string zipPath, string target)
+    {
+        using var archive = ZipFile.OpenRead(zipPath);
+        foreach (var entry in archive.Entries)
+        {
+            WriteEntry(entry, target, entry.FullName);
+            EntryWriter.Write(entry, target, entry.FullName);
+            WriteFlat(entry, target, entry.FullName);
+        }
+    }
+
+    private void WriteEntry(ZipArchiveEntry entry, string target, string name)
+    {
+        var dest = Path.Combine(target, name);
+        // ruleid: csharp-zip-slip
+        entry.ExtractToFile(dest, true);
+    }
+
+    // The called method keeps the file name only.
+    private void WriteFlat(ZipArchiveEntry entry, string target, string name)
+    {
+        var dest = Path.Combine(target, Path.GetFileName(name));
+        // ok: csharp-zip-slip
+        entry.ExtractToFile(dest, true);
+    }
+}
+
+public static class EntryWriter
+{
+    public static void Write(ZipArchiveEntry entry, string target, string name)
+    {
+        var dest = Path.Combine(target, name);
+        // ruleid: csharp-zip-slip
+        entry.ExtractToFile(dest, true);
+    }
+}
+
+// --- The full path compared in place with the target directory ---
+public class InPlaceCheckedExtractor
+{
+    public void Extract(ZipArchive archive, string destination)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var target = Path.Combine(destination, entry.FullName);
+            if (!Path.GetFullPath(target).StartsWith(Path.GetFullPath(destination) + Path.DirectorySeparatorChar))
+            {
+                throw new IOException("Entry is outside the target dir");
+            }
+            // ok: csharp-zip-slip
+            entry.ExtractToFile(target, true);
+        }
+    }
+
+    public void ExtractUnchecked(ZipArchive archive, string destination)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var target = Path.Combine(destination, entry.FullName);
+            var full = Path.GetFullPath(target);
+            // ruleid: csharp-zip-slip
+            entry.ExtractToFile(target, true);
+        }
+    }
+}
+
+// --- The folder is taken from the entry path before that path is checked ---
+public class FolderBeforeCheckExtractor
+{
+    public void Extract(ZipArchive archive, string destination)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var fullPath = Path.Combine(destination, entry.FullName);
+            var directoryName = Path.GetDirectoryName(fullPath);
+            if (!Path.GetFullPath(fullPath).StartsWith(Path.GetFullPath(destination) + Path.DirectorySeparatorChar))
+            {
+                throw new IOException("Entry is outside the target dir");
+            }
+            // ok: csharp-zip-slip
+            Directory.CreateDirectory(directoryName);
+            entry.ExtractToFile(fullPath, true);
+        }
+    }
+
+    public void ExtractNoCheck(ZipArchive archive, string destination)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var fullPath = Path.Combine(destination, entry.FullName);
+            var directoryName = Path.GetDirectoryName(fullPath);
+            // ruleid: csharp-zip-slip
+            Directory.CreateDirectory(directoryName);
+        }
+    }
+}

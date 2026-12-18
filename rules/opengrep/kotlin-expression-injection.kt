@@ -168,3 +168,114 @@ class ExtraExpressions(private val parser: SpelExpressionParser) {
         return parser.parseExpression("items.?[price > #min]").getValue(context)
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class ExpressionInjectionFlowController(private val expressionInjectionService: ExpressionInjectionFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-expression-injection
+        parser.parseExpression(value).value
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        expressionInjectionService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        expressionInjectionTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        expressionInjectionService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-expression-injection
+        parser.parseExpression(same).value
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-expression-injection
+        parser.parseExpression(constant).value
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-expression-injection
+        parser.parseExpression(number.toString()).value
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = expressionInjectionService.findRecord(input)
+        // ok: kotlin-expression-injection
+        parser.parseExpression(record.name).value
+    }
+}
+
+@Service
+class ExpressionInjectionFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-expression-injection
+        parser.parseExpression(value).value
+    }
+
+    suspend fun forward(value: String) {
+        ExpressionInjectionFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-expression-injection
+        parser.parseExpression(key).value
+        return FlowRecord("stored")
+    }
+}
+
+object ExpressionInjectionFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-expression-injection
+        parser.parseExpression(value).value
+    }
+}
+
+fun expressionInjectionTopLevel(value: String) {
+    // ruleid: kotlin-expression-injection
+    parser.parseExpression(value).value
+}
+
+class FlowRecord(val name: String)

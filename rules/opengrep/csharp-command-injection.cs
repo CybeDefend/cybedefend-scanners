@@ -68,6 +68,37 @@ namespace Samples
             return Ok();
         }
 
+        public IActionResult AppendedArguments(string options)
+        {
+            var psi = new ProcessStartInfo("/usr/bin/ffmpeg") { UseShellExecute = false };
+            psi.Arguments = "-i input.mkv";
+            // ruleid: csharp-command-injection
+            psi.Arguments += " " + options;
+            Process.Start(psi);
+            return Ok();
+        }
+
+        public async Task<IActionResult> CliWrapString(string repo)
+        {
+            // ruleid: csharp-command-injection
+            await Cli.Wrap("git").WithArguments("clone " + repo).ExecuteAsync();
+            return Ok();
+        }
+
+        public async Task<IActionResult> CliWrapArray(string repo)
+        {
+            // ok: csharp-command-injection
+            await Cli.Wrap("git").WithArguments(new[] { "clone", "--", repo }).ExecuteAsync();
+            return Ok();
+        }
+
+        public async Task<IActionResult> CliWrapTool(string tool)
+        {
+            // ruleid: csharp-command-injection
+            await Cli.Wrap(tool).ExecuteAsync();
+            return Ok();
+        }
+
         public IActionResult Constant()
         {
             // ok: csharp-command-injection
@@ -150,4 +181,196 @@ public class Adv5CommandInjectionController : Controller
   [HttpGet] public IActionResult Adv5Cmd7(string tool) {
     // ruleid: csharp-command-injection
     var psi = new ProcessStartInfo { FileName = tool, UseShellExecute = true }; Process.Start(psi); return Ok(); }
+}
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class CommandInjectionFlowController : Controller
+    {
+        private readonly ICommandInjectionService _commandInjectionService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + value);
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _commandInjectionService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _commandInjectionService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + same);
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + constant);
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + number);
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _commandInjectionService.FindRecord(input);
+            // ok: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + record.Name);
+            return Ok();
+        }
+    }
+
+    public interface ICommandInjectionService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class CommandInjectionService : ICommandInjectionService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + value);
+        }
+
+        public void Forward(string value)
+        {
+            CommandInjectionHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + key);
+            return new Record();
+        }
+    }
+
+    public static class CommandInjectionHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-command-injection
+            Process.Start("cmd.exe", "/c ping " + value);
+        }
+    }
+}
+
+// --- Sinks written with an object initializer: new T(args) { Property = value } ---
+public class ObjectInitializerController : Controller
+{
+    public IActionResult Convert(string tool, string args)
+    {
+        // ruleid: csharp-command-injection
+        var psi = new ProcessStartInfo(tool) { UseShellExecute = false, RedirectStandardOutput = true };
+        // ruleid: csharp-command-injection
+        var psi2 = new ProcessStartInfo("convert", args) { UseShellExecute = false };
+        // ok: csharp-command-injection
+        var psi3 = new ProcessStartInfo("convert", "-version") { UseShellExecute = false };
+        return Ok();
+    }
+}
+
+// --- A value kept in a field by a constructor and used by another method ---
+// (jellyfin CVE-2023-48702: the path of the encoder goes into a validator
+// object, whose method starts it). The engine does not follow a field set in
+// a constructor into the other methods of the object.
+public class EncoderPathController : Controller
+{
+    public IActionResult Update(string path)
+    {
+        var validator = new EncoderValidator(path);
+        return Ok(validator.ValidateVersion());
+    }
+
+    public IActionResult ViaInterface(string path)
+    {
+        IEncoderProbe probe = new EncoderProbe();
+        return Ok(probe.Probe(path));
+    }
+}
+
+public class EncoderValidator
+{
+    private readonly string _encoderPath;
+
+    public EncoderValidator(string encoderPath)
+    {
+        _encoderPath = encoderPath;
+    }
+
+    public bool ValidateVersion()
+    {
+        // todoruleid: csharp-command-injection
+        Process.Start(_encoderPath, "-version");
+        return true;
+    }
+}
+
+public interface IEncoderProbe
+{
+    bool Probe(string path);
+}
+
+// The only implementation of the interface is followed.
+public class EncoderProbe : IEncoderProbe
+{
+    public bool Probe(string path)
+    {
+        // ruleid: csharp-command-injection
+        Process.Start(path, "-version");
+        return true;
+    }
 }

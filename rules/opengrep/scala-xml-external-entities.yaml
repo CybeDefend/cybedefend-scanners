@@ -36,6 +36,43 @@ rules:
               ...
               $F.setEntityResolver($RESOLVER)
               ...
+      # A factory kept in a member of a class, an object or a package object
+      # (val saxFactory = SAXParserFactory.newInstance) and never configured
+      # there: the parsers are created from it in other methods or in other
+      # files. A value that is used later in the same block is left to the
+      # patterns below, which report the parser it creates.
+      - patterns:
+          - pattern-either:
+              - pattern: val $F = $FACTORY.$NEW(...)
+              - pattern: val $F = $FACTORY.$NEW
+              - pattern: "val $F: $FT = $FACTORY.$NEW(...)"
+              - pattern: "val $F: $FT = $FACTORY.$NEW"
+          - metavariable-regex:
+              metavariable: $FACTORY
+              regex: ^(javax\.xml\.parsers\.)?(SAXParserFactory|DocumentBuilderFactory)$
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^(newInstance|newDefaultInstance|newNSInstance|newDefaultNSInstance)$
+          - pattern-not-inside: |
+              val $F = $ANYINIT
+              ...
+              <... $F ...>
+              ...
+          - pattern-not-inside: |
+              val $F = $ANYINIT
+              ...
+              val $OTHER = <... $F ...>
+              ...
+          - pattern-not-inside: |
+              val $F = $ANYINIT
+              ...
+              lazy val $OTHER = <... $F ...>
+              ...
+          - pattern-not-inside: |
+              val $F = $ANYINIT
+              ...
+              var $OTHER = <... $F ...>
+              ...
       # A protection switched off, or external entities switched on, explicitly.
       - pattern: $XMLFACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false)
       - pattern: $XMLFACTORY.setFeature("http://xml.org/sax/features/external-general-entities", true)

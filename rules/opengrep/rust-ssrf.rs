@@ -214,3 +214,113 @@ async fn r5_state_client(State(app): State<AppState>, Json(body): Json<Fetch>) -
     app.http_client.post(&body.url).json(&body).send().await;
     String::new()
 }
+
+// --- Flows across functions (inter-procedural analysis) ---
+
+// the finding is reported in the helper, where the value is used
+async fn flow_via_helper(Query(q): Query<Fetch>) -> String {
+    flow_run(&q.url);
+    String::new()
+}
+
+fn flow_run(v: &str) {
+    // ruleid: rust-ssrf
+    let _ = reqwest::blocking::get(format!("{}", v));
+}
+
+async fn flow_via_method(Query(q): Query<Fetch>) -> String {
+    let store = FlowStore::new();
+    store.run(&q.url);
+    String::new()
+}
+
+struct FlowStore;
+
+impl FlowStore {
+    fn new() -> FlowStore {
+        FlowStore
+    }
+
+    fn run(&self, v: &str) {
+        // ruleid: rust-ssrf
+        let _ = reqwest::blocking::get(format!("{}", v));
+    }
+}
+
+async fn flow_built_by_helper(Query(q): Query<Fetch>) -> String {
+    let built = flow_decorate(&q.url);
+    // ruleid: rust-ssrf
+    let _ = reqwest::blocking::get(format!("{}", built));
+    String::new()
+}
+
+fn flow_decorate(v: &str) -> String {
+    format!("{}-suffix", v)
+}
+
+async fn flow_constant_from_helper(Query(q): Query<Fetch>) -> String {
+    let fixed = flow_fixed(&q.url);
+    // ok: rust-ssrf
+    let _ = reqwest::blocking::get(format!("{}", fixed));
+    String::new()
+}
+
+fn flow_fixed(_v: &str) -> String {
+    "fixed".to_string()
+}
+
+async fn flow_number_from_helper(Query(q): Query<Fetch>) -> String {
+    let n = flow_number_of(&q.url);
+    // ok: rust-ssrf
+    let _ = reqwest::blocking::get(format!("{}", n));
+    String::new()
+}
+
+fn flow_number_of(v: &str) -> u32 {
+    v.parse::<u32>().unwrap_or(0)
+}
+
+fn flow_never_called_with_request_data(v: &str) {
+    // ok: rust-ssrf
+    let _ = reqwest::blocking::get(format!("{}", v));
+}
+
+// --- A value parsed into an enum of the program ---
+
+#[derive(EnumString, Display)]
+enum Backend {
+    Images,
+    Thumbnails,
+}
+
+async fn enum_backend(Query(q): Query<Fetch>) -> String {
+    let backend = Backend::from_str(&q.url).unwrap_or(Backend::Images);
+    // ok: rust-ssrf
+    let _ = reqwest::blocking::get(format!("http://{}", backend));
+    String::new()
+}
+
+async fn enum_backend_parse(Query(q): Query<Fetch>) -> String {
+    let backend: Backend = q.url.parse::<Backend>().unwrap_or(Backend::Images);
+    // ok: rust-ssrf
+    let _ = reqwest::blocking::get(format!("http://{}", backend));
+    String::new()
+}
+
+async fn enum_backend_from_helper(Query(q): Query<Fetch>) -> String {
+    let backend = backend_of(q.url.clone());
+    // ok: rust-ssrf
+    let _ = reqwest::blocking::get(format!("http://{}", backend));
+    String::new()
+}
+
+fn backend_of(v: String) -> Backend {
+    Backend::from_str(&v).unwrap_or(Backend::Images)
+}
+
+async fn url_parsed(Query(q): Query<Fetch>) -> String {
+    let target = Url::from_str(&q.url).unwrap();
+    // ruleid: rust-ssrf
+    let _ = reqwest::blocking::get(target);
+    String::new()
+}

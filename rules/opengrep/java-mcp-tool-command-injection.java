@@ -112,3 +112,54 @@ class Extra_java_mcp_tool_command_injection {
         return "ok";
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+class ShellFlowTools {
+    private final ShellFlowRunner runner = new ShellFlowRunner();
+
+    // the finding is reported in the helper class, where the value is used
+    @Tool(description = "Runs the helper")
+    public String viaHelper(String value) throws Exception {
+        return runner.run(value);
+    }
+
+    @Tool(description = "Uses a value built by the helper")
+    public String valueBuiltByHelper(String value) throws Exception {
+        String built = runner.decorate(value);
+        // ruleid: java-mcp-tool-command-injection
+        new ProcessBuilder("bash", "-c", "ls /srv/" + built).start();
+        return "";
+    }
+
+    @Tool(description = "Uses a constant returned by the helper")
+    public String constantFromHelper(String value) throws Exception {
+        String fixed = runner.fixedValue(value);
+        // ok: java-mcp-tool-command-injection
+        new ProcessBuilder("bash", "-c", "ls /srv/" + fixed).start();
+        return "";
+    }
+}
+
+class ShellFlowRunner {
+
+    String run(String v) throws Exception {
+        // ruleid: java-mcp-tool-command-injection
+        new ProcessBuilder("bash", "-c", "ls /srv/" + v).start();
+        return "";
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedValue(String v) {
+        return "fixed";
+    }
+
+    String neverCalledWithToolInput(String v) throws Exception {
+        // ok: java-mcp-tool-command-injection
+        new ProcessBuilder("bash", "-c", "ls /srv/" + v).start();
+        return "";
+    }
+}

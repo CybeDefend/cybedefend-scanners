@@ -17,9 +17,61 @@ rules:
       type.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
     pattern-sources:
+      # Spring MVC / WebFlux: a String parameter of a mapped handler that
+      # carries no annotation is bound from the query string or the form.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$MAPANN(...)
+                  fun $F(..., $SRC: $STRT, ...) { ... }
+              - pattern-inside: |
+                  @$MAPANN(...)
+                  fun $F(..., $SRC: $STRT, ...): $RT { ... }
+              - pattern-inside: |
+                  @$MAPANN(...)
+                  fun $F(..., $SRC: $STRT, ...) = $BODY
+              - pattern-inside: |
+                  @$MAPANN(...)
+                  fun $F(..., $SRC: $STRT, ...): $RT = $BODY
+              - pattern-inside: |
+                  @$MAPANN
+                  fun $F(..., $SRC: $STRT, ...) { ... }
+              - pattern-inside: |
+                  @$MAPANN
+                  fun $F(..., $SRC: $STRT, ...): $RT { ... }
+              - pattern-inside: |
+                  @$MAPANN
+                  fun $F(..., $SRC: $STRT, ...) = $BODY
+              - pattern-inside: |
+                  @$MAPANN
+                  fun $F(..., $SRC: $STRT, ...): $RT = $BODY
+          - metavariable-regex:
+              metavariable: $MAPANN
+              regex: ^(GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping)$
+          - metavariable-regex:
+              metavariable: $STRT
+              regex: ^(String\??|(List|Set|Array|Collection)<String\??>\??|MultipartFile\??|Map<String, ?String\??>\??)$
+          - pattern-not-inside: |
+              fun $F(..., @$OTHERANN $SRC: $STRT, ...) { ... }
+          - pattern-not-inside: |
+              fun $F(..., @$OTHERANN(...) $SRC: $STRT, ...) { ... }
+          - pattern-not-inside: |
+              fun $F(..., @$OTHERANN $SRC: $STRT, ...): $RT { ... }
+          - pattern-not-inside: |
+              fun $F(..., @$OTHERANN(...) $SRC: $STRT, ...): $RT { ... }
+          - pattern-not-inside: |
+              fun $F(..., @$OTHERANN $SRC: $STRT, ...) = $BODY
+          - pattern-not-inside: |
+              fun $F(..., @$OTHERANN(...) $SRC: $STRT, ...) = $BODY
+          - pattern-not-inside: |
+              fun $F(..., @$OTHERANN $SRC: $STRT, ...): $RT = $BODY
+          - pattern-not-inside: |
+              fun $F(..., @$OTHERANN(...) $SRC: $STRT, ...): $RT = $BODY
+          - pattern: $SRC
       - patterns:
           - pattern-either:
               - pattern: |
@@ -104,9 +156,16 @@ rules:
           - pattern: $CTX.pathParam($KEY)
           - pattern: $CTX.formParam($KEY)
           - pattern: $CTX.pathVariable($KEY)
-          - pattern: $CTX.awaitBody<$T>()
-          - pattern: $CTX.awaitBodyOrNull<$T>()
-          - pattern: $CTX.bodyToMono<$T>()
+          # The body of the request handled (ServerRequest). A WebClient chain
+          # ends with the same call: that is the answer of an outbound call.
+          - patterns:
+              - pattern-either:
+                  - pattern: $CTX.awaitBody<$T>()
+                  - pattern: $CTX.awaitBodyOrNull<$T>()
+                  - pattern: $CTX.bodyToMono<$T>()
+              - metavariable-regex:
+                  metavariable: $CTX
+                  regex: ^[A-Za-z_]\w*$
           - pattern: $CTX.awaitFormData()
           - pattern: $CTX.bodyAsClass<$T>()
           - pattern: $CTX.request().getParam(...)
@@ -182,8 +241,50 @@ rules:
               regex: ^(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch)$
           - focus-metavariable: $SRC
     pattern-propagators:
-      - pattern: $SB.append($X)
-        from: $X
+      # Scope functions on a nullable value: id?.let { ... it ... },
+      # id?.also { x -> ... }. The engine follows id.let { } but not the
+      # safe-call form.
+      - patterns:
+          - pattern-inside: $FROM?.$SCOPEFN { ... }
+          - metavariable-regex:
+              metavariable: $SCOPEFN
+              regex: ^(let|also|forEach|map|mapNotNull|flatMap|filter|onEach|takeIf|takeUnless)$
+          - pattern: $TO
+          - metavariable-regex:
+              metavariable: $TO
+              regex: ^it$
+        from: $FROM
+        to: $TO
+      - patterns:
+          - pattern: $FROM?.$SCOPEFN { $TO -> ... }
+          - metavariable-regex:
+              metavariable: $SCOPEFN
+              regex: ^(let|also|forEach|map|mapNotNull|flatMap|filter|onEach|takeIf|takeUnless)$
+        from: $FROM
+        to: $TO
+      # The receiver of run / with / apply is `this` in the block.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $FROM.$RECVFN { ... }
+              - pattern-inside: $FROM?.$RECVFN { ... }
+          - metavariable-regex:
+              metavariable: $RECVFN
+              regex: ^(run|apply)$
+          - pattern: $TO
+          - metavariable-regex:
+              metavariable: $TO
+              regex: ^this$
+        from: $FROM
+        to: $TO
+      # StringBuilder: append alone or in a chain, appendLine, insert.
+      - patterns:
+          - pattern-either:
+              - pattern: $SB.$APPEND(..., $FROM, ...)
+              - pattern: $SB. ... .$APPEND(..., $FROM, ...)
+          - metavariable-regex:
+              metavariable: $APPEND
+              regex: ^(append|appendLine|appendln|insert)$
+        from: $FROM
         to: $SB
       - pattern: |
           val $OUT = buildString {
@@ -193,6 +294,142 @@ rules:
           }
         from: $X
         to: $OUT
+      - pattern: |
+          val $OUT = buildString {
+            ...
+            appendLine($X)
+            ...
+          }
+        from: $X
+        to: $OUT
+      # A helper of the same class written as an expression
+      # (fun full(p: String) = base + p): the engine follows its parameters
+      # into the body but loses the value it returns. Helpers that clean,
+      # check or convert are left out by name and by body.
+      - patterns:
+          - pattern-either:
+              - pattern: $EBF(..., $FROM, ...)
+          - pattern-either:
+              - pattern-inside: |
+                  class $EBC(...) {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC(...) {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  object $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  object $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $EBF
+              regex: (?i)^(?!.*(sanitiz|sanitis|escap|encod|valid|clean|safe|check|verify|allow|permit|quote|hash|digest|normaliz|canonical|is[A-Z]|has[A-Z]|count|size|exists|parse|to(Int|Long|Uuid|Boolean|Double)))
+          - metavariable-regex:
+              metavariable: $EBB
+              regex: (?is)^(?!.*(\.to(Int|Long|Short|Double|Float|Boolean|BigDecimal|UUID)(OrNull)?\(|UUID\.fromString|\.name\b|\.fileName\b|Regex|matches\(|escape|encode|sanitiz|\.length\b|\.size\b|\.count\(|\.contains\(|\.startsWith\(|==|!=))
+          - metavariable-pattern:
+              metavariable: $EBB
+              patterns:
+                # Only handed to another helper of the file: the engine follows
+                # that call itself and knows what it returns.
+                - pattern-either:
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-not-inside: $EBG(..., $EBP, ...)
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-inside: $EBO.$EBM(..., $EBP, ...)
+        from: $FROM
+        to: $EBF
+      # The same helper called through this, its value assigned:
+      #   val path = this.full(name)
+      - patterns:
+          - pattern-either:
+              - pattern: $EBTO = this.$EBF(..., $FROM, ...)
+              - pattern: val $EBTO = this.$EBF(..., $FROM, ...)
+              - pattern: var $EBTO = this.$EBF(..., $FROM, ...)
+          - pattern-either:
+              - pattern-inside: |
+                  class $EBC(...) {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC(...) {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  class $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  object $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...) = $EBB
+                    ...
+                  }
+              - pattern-inside: |
+                  object $EBC {
+                    ...
+                    fun $EBF(..., $EBP: $EBPT, ...): $EBRT = $EBB
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $EBF
+              regex: (?i)^(?!.*(sanitiz|sanitis|escap|encod|valid|clean|safe|check|verify|allow|permit|quote|hash|digest|normaliz|canonical|is[A-Z]|has[A-Z]|count|size|exists|parse|to(Int|Long|Uuid|Boolean|Double)))
+          - metavariable-regex:
+              metavariable: $EBB
+              regex: (?is)^(?!.*(\.to(Int|Long|Short|Double|Float|Boolean|BigDecimal|UUID)(OrNull)?\(|UUID\.fromString|\.name\b|\.fileName\b|Regex|matches\(|escape|encode|sanitiz|\.length\b|\.size\b|\.count\(|\.contains\(|\.startsWith\(|==|!=))
+          - metavariable-pattern:
+              metavariable: $EBB
+              patterns:
+                # Only handed to another helper of the file: the engine follows
+                # that call itself and knows what it returns.
+                - pattern-either:
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-not-inside: $EBG(..., $EBP, ...)
+                    - patterns:
+                        - pattern: $EBP
+                        - pattern-inside: $EBO.$EBM(..., $EBP, ...)
+        from: $FROM
+        to: $EBTO
     pattern-sanitizers:
       - pattern: $X.toInt()
       - pattern: $X.toLong()
@@ -210,12 +447,42 @@ rules:
           - pattern: $OBJ.$LOOKUP(...)
           - metavariable-regex:
               metavariable: $LOOKUP
-              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference|getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
+              regex: ^(getProperty|contains\w*|equals|startsWith|endsWith|matches|isEmpty|isBlank|hashCode|indexOf|compareTo)$
           # The regular-expression test cleans its operand by side effect
           # (below); a value sanitizer on the same call would switch that off.
           - pattern-not: $OBJ.matches(...)
           - pattern-not-regex: (?i)\b[\w.]*(allow|white|permit|valid|safe|known|trusted|supported|accepted)\w*\.contains\b
         exact: true
+      # A record looked up by key is stored data, not the request value that
+      # selected it. The call itself is left alone so that the flow into the
+      # looked-up function is still followed; only its result is cleaned.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  val $LOOKEDUP = $OBJ.$LOOKUP(...)
+                  ...
+              - pattern-inside: |
+                  val $LOOKEDUP = $OBJ.$LOOKUP(...) ?: $LKELSE
+                  ...
+              - pattern-inside: |
+                  val $LOOKEDUP = $OBJ.$LOOKUP(...).$LKUNWRAP(...)
+                  ...
+              - pattern-inside: |
+                  val $LOOKEDUP = $OBJ.$LOOKUP(...)!!
+                  ...
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference)$
+          - pattern: $LOOKEDUP
+        by-side-effect: true
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $OBJ.$LOOKUP(...).$LKFIELD
+              - pattern: $OBJ.$LOOKUP(...)?.$LKFIELD
+          - metavariable-regex:
+              metavariable: $LOOKUP
+              regex: ^(find\w*|load(?!(Class|As|All)$)[A-Z]\w*|lookup\w*|retrieve\w*|exists\w*|count\w*|get\w*By[A-Z]\w*|getOne|getReference)$
       # Membership in an allowlist: the code after the test only sees a listed value.
       - patterns:
           - pattern-either:

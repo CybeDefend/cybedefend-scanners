@@ -85,3 +85,34 @@ def listing(archive, report):
     # ok: python-zip-slip
     with open(report, "w") as out:
         out.write("\n".join(names))
+
+
+# --- member names of an ar archive (arpy) ---
+import arpy
+
+
+def is_path_traversal(name):
+    return ".." in name or name.startswith("/")
+
+
+def ar_extract_replaced(src, dst):
+    ar = arpy.Archive(src)
+    ar.read_all_headers()
+    for member, val in ar.archived_files.items():
+        # Removing "../" once leaves "....//" as "../".
+        filtered = member.decode("utf-8", "ignore").replace("../", "").replace("..\\", "")
+        out = Path(dst) / filtered
+        # ruleid: python-zip-slip
+        out.write_bytes(val.read())
+
+
+def ar_extract_checked(src, dst):
+    ar = arpy.Archive(src)
+    ar.read_all_headers()
+    for member, val in ar.archived_files.items():
+        filtered = member.decode("utf-8", "ignore")
+        if is_path_traversal(filtered):
+            continue
+        out = Path(dst) / filtered
+        # ok: python-zip-slip
+        out.write_bytes(val.read())

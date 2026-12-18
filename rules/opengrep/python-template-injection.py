@@ -108,3 +108,82 @@ def more_templates():
     # ruleid: python-template-injection
     third = render_template_string(cut)
     return first + second + third
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    # ruleid: python-template-injection
+    return render_template_string("<h1>Hello " + value + "</h1>")
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    # ok: python-template-injection
+    return render_template_string("<h1>Hello " + value + "</h1>")
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "fixed"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def _xf_allowed(value):
+    if value not in XF_ALLOWED:
+        raise ValueError(value)
+    return value
+
+
+@app.route("/xf")
+def xf_caller():
+    v = request.args["v"]
+    _xf_sink(v)
+    _xf_sink_fixed_callers("fixed")
+    # The helper returns its argument.
+    # ruleid: python-template-injection
+    render_template_string("<h1>Hello " + _xf_same(v) + "</h1>")
+    # The helper returns a fixed value.
+    # ok: python-template-injection
+    render_template_string("<h1>Hello " + _xf_fixed(v) + "</h1>")
+    # The helper converts the value to a number.
+    # ok: python-template-injection
+    render_template_string("<h1>Hello " + _xf_number(v) + "</h1>")
+    # The helper refuses a value outside a fixed list.
+    # ok: python-template-injection
+    render_template_string("<h1>Hello " + _xf_allowed(v) + "</h1>")
+    return "done"
+
+
+# --- Other engines and keyword forms (pass 3 inventory) ---
+
+import bottle
+from genshi.template import MarkupTemplate
+
+
+@app.route("/engines")
+def other_engines():
+    source = request.args["tpl"]
+    # ruleid: python-template-injection
+    a = render_template_string(source=source)
+    # ruleid: python-template-injection
+    b = MakoTemplate(text=source).render()
+    # ruleid: python-template-injection
+    c = bottle.template(source, name="x")
+    # ruleid: python-template-injection
+    d = MarkupTemplate(source).generate().render()
+    # ruleid: python-template-injection
+    e = Environment().compile_expression(source)()
+    # ok: python-template-injection
+    f = bottle.template("hello {{name}}", name=source)
+    # ok: python-template-injection
+    g = MakoTemplate(text="hello ${name}").render(name=source)
+    return a + b + c + d + str(e) + f + g

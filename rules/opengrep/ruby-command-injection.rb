@@ -122,8 +122,8 @@ class ConvertController < ApplicationController
   end
 
   def run_tool(arg)
-    # Intraprocedural analysis: the request value arrives through another method.
-    # todoruleid: ruby-command-injection
+    # The request value arrives through another method (followed since Opengrep 2.1).
+    # ruleid: ruby-command-injection
     system("tool #{arg}")
   end
 
@@ -369,5 +369,200 @@ class ExtraAttachment < ApplicationRecord
     # The temporary path is chosen by the server.
     # ok: ruby-command-injection
     system("clamscan #{file.path}")
+  end
+end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class CommandInjectionFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-command-injection
+    system("convert #{@loaded} out.png")
+  end
+
+  def record_set_by_filter
+    # ok: ruby-command-injection
+    system("convert #{@record.name} out.png")
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-command-injection
+    system("convert #{v} out.png")
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-command-injection
+    system("convert #{v} out.png")
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-command-injection
+    system("convert #{v} out.png")
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-command-injection
+    system("convert #{v} out.png")
+  end
+
+  def sink_in_service_object
+    CommandInjectionFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    CommandInjectionFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    CommandInjectionFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-command-injection
+    system("convert #{v} out.png")
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class CommandInjectionFlowService
+  def self.run(v)
+    # ruleid: ruby-command-injection
+    system("convert #{v} out.png")
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-command-injection
+    system("convert #{v} out.png")
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-command-injection
+    system("convert #{@value} out.png")
+  end
+end
+
+# Shapes the cross-file analysis of Opengrep 2.1 does not follow yet.
+class CommandInjectionLimitsFlowController < ApplicationController
+  def convert
+    CommandInjectionLimitsFlowRunner.run(params[:file])
+  end
+
+  def configure
+    job = CommandInjectionLimitsFlowJob.new
+    job.target = params[:target]
+    job.perform
+  end
+
+  def scoped
+    CommandInjectionLimitsFlowRecord.archived_by(params[:tool])
+  end
+end
+
+class CommandInjectionLimitsFlowRunner
+  # A class method that builds the object and calls it: new(...).call is not resolved.
+  def self.run(file)
+    new(file).call
+  end
+
+  def initialize(file)
+    @file = file
+  end
+
+  def call
+    # todoruleid: ruby-command-injection
+    system("convert #{@file} out.png")
+  end
+end
+
+class CommandInjectionLimitsFlowJob
+  # The value arrives through a generated attribute writer.
+  attr_accessor :target
+
+  def perform
+    # todoruleid: ruby-command-injection
+    system("ping -c 1 #{target}")
+  end
+end
+
+class CommandInjectionLimitsFlowRecord < ApplicationRecord
+  # The body of a scope is a lambda: its argument is not bound to the caller's.
+  scope :archived_by, lambda { |tool|
+    # todoruleid: ruby-command-injection
+    system("#{tool} --archive")
+    all
+  }
+end
+
+# Action Cable: a channel action receives the message sent by the browser.
+class CmdSpeechChannel < ApplicationCable::Channel
+  def subscribed
+    # ruleid: ruby-command-injection
+    system("notify #{params[:room]}")
+  end
+
+  def speak(data)
+    # ruleid: ruby-command-injection
+    system("say #{data['message']}")
+    # ok: ruby-command-injection
+    system("say", data['message'])
+  end
+end
+
+# The same method shape in a class that is not a channel.
+class CmdSpeechWorker
+  def speak(data)
+    # ok: ruby-command-injection
+    system("say #{data['message']}")
+  end
+end
+
+# GraphQL-Ruby mutation: its keyword arguments are the client's input.
+module Mutations
+  class CmdConvertUpload < BaseMutation
+    def resolve(path:, format: "png")
+      # ruleid: ruby-command-injection
+      system("convert #{path} out.#{format}")
+      # ok: ruby-command-injection
+      system("convert", path, "out.png")
+    end
   end
 end

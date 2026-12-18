@@ -17,6 +17,8 @@ rules:
       parse it with URI.create and allow only the hosts and schemes the tool
       needs, refusing private, loopback and link-local addresses.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:
@@ -56,7 +58,46 @@ rules:
                       metavariable: $T
                       regex: ^(?!(int|long|short|byte|double|float|boolean|char|Integer|Long|Short|Byte|Double|Float|Boolean|BigDecimal|BigInteger|UUID|Instant|LocalDate|LocalDateTime|Duration|ToolContext|McpSyncServerExchange|McpAsyncServerExchange|McpTransportContext|McpSyncRequestContext|McpAsyncRequestContext|McpMeta|McpProgressToken)$)
           - focus-metavariable: $P
+    pattern-propagators:
+      # An accessor of a request object (form.getName()). When the class is in
+      # the project the analysis reads the accessor's body, where a field read
+      # without "this." is not tied to the object, and the value is lost. The
+      # accessor result is tied back to the object, for an object received as
+      # a parameter, a loop variable or the result of another accessor. An object
+      # built in the method is left to the engine, which tracks each field
+      # set on it.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: $PFROM.$PGET()
+              - pattern: $PFROM.$PGA().$PGET()
+              - pattern: $PFROM.$PGA().$PGB().$PGET()
+          - pattern-either:
+              - pattern-inside: |
+                  $PRET $PMETH(..., $PTYPE $PFROM, ...) { ... }
+              - pattern-inside: |
+                  for ($PTYPE $PFROM : $PCOLL) ...
+              - pattern-inside: |
+                  $PTYPE $PFROM = $PSRC.$PGX();
+                  ...
+          - metavariable-regex:
+              metavariable: $PGET
+              regex: ^(get|is)[A-Z]\w*$
+        from: $PFROM
+        to: $PTO
     pattern-sanitizers:
+      # The value of a query parameter added through a URI builder
+      # (builder.queryParam("q", expr)) is encoded into the query string: the
+      # host comes from what the builder was started with, which stays
+      # followed.
+      - patterns:
+          - pattern-either:
+              - pattern: $UB.queryParam($QK, $QV)
+              - pattern: $UB.addQueryParameter($QK, $QV)
+              - pattern: $UB.addEncodedQueryParameter($QK, $QV)
+              - pattern: $UB.setQueryParameter($QK, $QV)
+              - pattern: $UB.addParameter($QK, $QV)
+          - focus-metavariable: $QV
       - patterns:
           - pattern: $PARSE(...)
           - metavariable-regex:
@@ -120,6 +161,52 @@ rules:
               - pattern: (java.net.URL $U).openStream()
               - pattern: URI.create($U).toURL()
               - pattern: java.net.URI.create($U).toURL()
+              # A java.net.URI turned into a URL and opened.
+              - patterns:
+                  - pattern-either:
+                      - pattern: ($URITYPE $U).toURL().openConnection(...)
+                      - pattern: ($URITYPE $U).toURL().openStream()
+                      - pattern: ($URITYPE $U).toURL().getContent(...)
+                  - metavariable-regex:
+                      metavariable: $URITYPE
+                      regex: ^(java\.net\.)?URI$
+              # A data source that fetches the URL when it is read.
+              - pattern: new URLDataSource($U)
+              - pattern: new javax.activation.URLDataSource($U)
+              - pattern: new jakarta.activation.URLDataSource($U)
+              # Request builders of Apache HttpClient 4 and 5.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $HCB.$HCVERB($U)
+                      - pattern: $HCB.create($HCMETHOD, $U)
+                      - pattern: $HCB.$HCVERB().setUri($U)
+                  - metavariable-regex:
+                      metavariable: $HCB
+                      regex: ^(org\.apache\.[\w.]+\.)?(ClassicRequestBuilder|SimpleRequestBuilder|AsyncRequestBuilder|RequestBuilder|SimpleHttpRequest)$
+                  - metavariable-regex:
+                      metavariable: $HCVERB
+                      regex: ^(get|post|put|patch|delete|head|options)$
+              # Unirest, Hutool HttpUtil and HttpRequest, AsyncHttpClient, Feign,
+              # Spring RequestEntity.
+              - patterns:
+                  - pattern-either:
+                      - pattern: Unirest.$LVERB($U)
+                      - pattern: HttpRequest.$LVERB($U)
+                      - pattern: RequestEntity.$LVERB($U, ...)
+                  - metavariable-regex:
+                      metavariable: $LVERB
+                      regex: ^(get|post|put|patch|delete|head|options)$
+              - patterns:
+                  - pattern: HttpUtil.$HUFN($U, ...)
+                  - metavariable-regex:
+                      metavariable: $HUFN
+                      regex: ^(get|post|createGet|createPost|downloadString|downloadFile|downloadBytes|downloadFileFromUrl|download)$
+              - patterns:
+                  - pattern: $AHC.$AHCPREP($U)
+                  - metavariable-regex:
+                      metavariable: $AHCPREP
+                      regex: ^prepare(Get|Post|Put|Patch|Delete|Head|Options)$
+              - pattern: $FEIGN.target($FEIGNAPI.class, $U)
               - patterns:
                   - pattern: $R.$HTTP($U, ...)
                   - metavariable-regex:

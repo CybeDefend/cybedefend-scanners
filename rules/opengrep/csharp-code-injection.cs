@@ -117,3 +117,128 @@ public class ParsedFormulaHandler
     var a = compiler.CompileAssemblyFromSource(cp, "class F { static int Run() { return " + req.QueryString["expr"] + "; } }");
   }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class CodeInjectionFlowController : Controller
+    {
+        private readonly ICodeInjectionService _codeInjectionService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-code-injection
+            var html = Engine.Razor.RunCompile(value, "preview", null, new { Name = "x" });
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _codeInjectionService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _codeInjectionService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-code-injection
+            var html = Engine.Razor.RunCompile(same, "preview", null, new { Name = "x" });
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-code-injection
+            var html = Engine.Razor.RunCompile(constant, "preview", null, new { Name = "x" });
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-code-injection
+            var html = Engine.Razor.RunCompile(number, "preview", null, new { Name = "x" });
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _codeInjectionService.FindRecord(input);
+            // ok: csharp-code-injection
+            var html = Engine.Razor.RunCompile(record.Name, "preview", null, new { Name = "x" });
+            return Ok();
+        }
+    }
+
+    public interface ICodeInjectionService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class CodeInjectionService : ICodeInjectionService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-code-injection
+            var html = Engine.Razor.RunCompile(value, "preview", null, new { Name = "x" });
+        }
+
+        public void Forward(string value)
+        {
+            CodeInjectionHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-code-injection
+            var html = Engine.Razor.RunCompile(key, "preview", null, new { Name = "x" });
+            return new Record();
+        }
+    }
+
+    public static class CodeInjectionHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-code-injection
+            var html = Engine.Razor.RunCompile(value, "preview", null, new { Name = "x" });
+        }
+    }
+}

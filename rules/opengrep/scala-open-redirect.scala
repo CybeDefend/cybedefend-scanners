@@ -119,8 +119,12 @@ object RedirectRoutes {
 }
 
 class OldServlet extends ScalatraServlet {
+
   get("/out") {
-    // ruleid: scala-open-redirect
+    // Known limit: the inter-file analysis skips a statement written directly
+    // in a class body, which is where a Scalatra route lives. Found without
+    // --enable-interfile.
+    // todoruleid: scala-open-redirect
     redirect(params("url"))
   }
 
@@ -259,5 +263,18 @@ class ExtraRedirectServlet(dest: String) extends HttpServlet {
   override def doPost(req: HttpServletRequest, resp: HttpServletResponse): Unit = {
     // ruleid: scala-open-redirect
     resp.sendRedirect(req.getParameter("next"))
+  }
+}
+
+class CommentsController @Inject() (cc: ControllerComponents) extends AbstractController(cc) {
+  // local path with a quoted string inside an interpolation
+  def afterComment(owner: String, id: String, pull: Boolean) = Action {
+    // ok: scala-open-redirect
+    Redirect(s"/${owner}/${if (pull) "pull" else "issues"}/$id#comment")
+  }
+
+  def afterLogin(next: String, pull: Boolean) = Action {
+    // ruleid: scala-open-redirect
+    Redirect(s"${next}/${if (pull) "pull" else "issues"}")
   }
 }

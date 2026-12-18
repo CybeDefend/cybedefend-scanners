@@ -64,3 +64,128 @@ function adv5_cors4() {
   $same = $o === $site;
   // ruleid: php-tainted-cors-origin
   if (!$same) { header("Access-Control-Allow-Origin: " . $o); } }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedCorsOriginFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-cors-origin
+        header('Access-Control-Allow-Origin: ' . $v);
+    }
+}
+
+class TaintedCorsOriginFlowController
+{
+    use TaintedCorsOriginFlowTrait;
+
+    private TaintedCorsOriginFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-cors-origin
+        header('Access-Control-Allow-Origin: ' . $v);
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-cors-origin
+        header('Access-Control-Allow-Origin: ' . $v);
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-cors-origin
+        header('Access-Control-Allow-Origin: ' . $v);
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-cors-origin
+        header('Access-Control-Allow-Origin: ' . $v);
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedCorsOriginFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-cors-origin
+        header('Access-Control-Allow-Origin: ' . $v);
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedCorsOriginFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-cors-origin
+        header('Access-Control-Allow-Origin: ' . $v);
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-cors-origin
+        header('Access-Control-Allow-Origin: ' . $v);
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-cors-origin
+        header('Access-Control-Allow-Origin: ' . $v);
+    }
+}
+
+function tainted_cors_origin_flow_function($v)
+{
+    // ruleid: php-tainted-cors-origin
+    header('Access-Control-Allow-Origin: ' . $v);
+}
+
+tainted_cors_origin_flow_function($_POST['value']);

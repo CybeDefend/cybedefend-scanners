@@ -86,3 +86,49 @@ def openai_tool_sql(question, conn):
     conn.execute(f"SELECT * FROM orders WHERE status = '{args['status']}'")
     # ok: python-llm-output-sql-injection
     conn.execute("SELECT * FROM orders WHERE status = ?", (args["status"],))
+
+
+# --- Flows across functions (Opengrep 2.1.0, --enable-interfile) ---
+
+
+def _xf_sink(value):
+    # Called by xf_caller() with a request value: reported here, on the sink.
+    cur = sqlite3.connect("app.db").cursor()
+    # ruleid: python-llm-output-sql-injection
+    return cur.execute(value)
+
+
+def _xf_sink_fixed_callers(value):
+    # Every caller passes a fixed value.
+    cur = sqlite3.connect("app.db").cursor()
+    # ok: python-llm-output-sql-injection
+    return cur.execute(value)
+
+
+def _xf_same(value):
+    return value
+
+
+def _xf_fixed(value):
+    return "SELECT 1"
+
+
+def _xf_number(value):
+    return str(int(value))
+
+
+def xf_caller(question, conn: sqlite3.Connection):
+    v = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": question}]).choices[0].message.content
+    cur = sqlite3.connect("app.db").cursor()
+    _xf_sink(v)
+    _xf_sink_fixed_callers("SELECT 1")
+    # The helper returns its argument.
+    # ruleid: python-llm-output-sql-injection
+    cur.execute(_xf_same(v))
+    # The helper returns a fixed value.
+    # ok: python-llm-output-sql-injection
+    cur.execute(_xf_fixed(v))
+    # The helper converts the value to a number.
+    # ok: python-llm-output-sql-injection
+    cur.execute(_xf_number(v))
+    return "done"

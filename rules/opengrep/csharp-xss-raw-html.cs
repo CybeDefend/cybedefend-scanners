@@ -176,3 +176,154 @@ public class LegacyGreetingHandler
     log.Write("<p>Hello " + req.QueryString["who"] + "</p>");
   }
 }
+
+// --- Flows that cross a method or a class (cross-file analysis) ---
+namespace CrossMethodSamples
+{
+    public class XssRawHtmlFlowController : Controller
+    {
+        private readonly IXssRawHtmlService _xssRawHtmlService;
+
+        // The request value is handed to a private method of the controller.
+        public IActionResult ViaPrivateMethod(string input)
+        {
+            RunPrivate(input);
+            return Ok();
+        }
+
+        private void RunPrivate(string value)
+        {
+            // ruleid: csharp-xss-raw-html
+            ViewBag.Bio = new HtmlString(value);
+        }
+
+        // The request value is handed to an injected service, declared by its interface.
+        public IActionResult ViaService(string input)
+        {
+            _xssRawHtmlService.Apply(input);
+            return Ok();
+        }
+
+        // Two calls deep: controller -> service -> static helper.
+        public IActionResult ViaTwoCalls(string input)
+        {
+            _xssRawHtmlService.Forward(input);
+            return Ok();
+        }
+
+        // A helper that returns its argument keeps the taint.
+        public IActionResult ViaIdentity(string input)
+        {
+            var same = Unchanged(input);
+            // ruleid: csharp-xss-raw-html
+            ViewBag.Bio = new HtmlString(same);
+            return Ok();
+        }
+
+        private static string Unchanged(string s)
+        {
+            return s;
+        }
+
+        // A helper that returns a constant, whatever it was given, drops it.
+        public IActionResult ViaConstant(string input)
+        {
+            var constant = Constant(input);
+            // ok: csharp-xss-raw-html
+            ViewBag.Bio = new HtmlString(constant);
+            return Ok();
+        }
+
+        private static string Constant(string s)
+        {
+            return "fixed";
+        }
+
+        // The called method converts the value to a number first.
+        public IActionResult ViaParsed(string input)
+        {
+            RunParsed(input);
+            return Ok();
+        }
+
+        private void RunParsed(string value)
+        {
+            var number = int.Parse(value);
+            // ok: csharp-xss-raw-html
+            ViewBag.Bio = new HtmlString(number);
+        }
+
+        // The record the service looked up is stored data, but the flow into the
+        // lookup itself is followed.
+        public IActionResult ViaLookup(string input)
+        {
+            var record = _xssRawHtmlService.FindRecord(input);
+            // ok: csharp-xss-raw-html
+            ViewBag.Bio = new HtmlString(record.Name);
+            return Ok();
+        }
+    }
+
+    public interface IXssRawHtmlService
+    {
+        void Apply(string value);
+        void Forward(string value);
+        Record FindRecord(string key);
+    }
+
+    public class XssRawHtmlService : IXssRawHtmlService
+    {
+        public void Apply(string value)
+        {
+            // ruleid: csharp-xss-raw-html
+            ViewBag.Bio = new HtmlString(value);
+        }
+
+        public void Forward(string value)
+        {
+            XssRawHtmlHelper.Run(value);
+        }
+
+        public Record FindRecord(string key)
+        {
+            // ruleid: csharp-xss-raw-html
+            ViewBag.Bio = new HtmlString(key);
+            return new Record();
+        }
+    }
+
+    public static class XssRawHtmlHelper
+    {
+        public static void Run(string value)
+        {
+            // ruleid: csharp-xss-raw-html
+            ViewBag.Bio = new HtmlString(value);
+        }
+    }
+}
+
+// --- Web Forms page: the upload goes through a method of the page ---
+public partial class Browser : System.Web.UI.Page
+{
+    protected void Page_Load(object sender, EventArgs e)
+    {
+        var uploadedFile = HttpContext.Current.Request.Files[0];
+        this.UploadFile(uploadedFile);
+        this.UploadFileEncoded(uploadedFile);
+    }
+
+    private void UploadFile(HttpPostedFile file)
+    {
+        var fileName = Path.GetFileName(file.FileName).Trim();
+        var fileUrl = "/portals/0/" + fileName;
+        // ruleid: csharp-xss-raw-html
+        this.Response.Write($"{{\"uploaded\": 1, \"fileName\": \"{fileName}\", \"url\": \"{fileUrl}\"}}");
+    }
+
+    private void UploadFileEncoded(HttpPostedFile file)
+    {
+        var fileName = Path.GetFileName(file.FileName).Trim();
+        // ok: csharp-xss-raw-html
+        this.Response.Write($"{{\"uploaded\": 1, \"fileName\": {HttpUtility.JavaScriptStringEncode(fileName, addDoubleQuotes: true)}}}");
+    }
+}

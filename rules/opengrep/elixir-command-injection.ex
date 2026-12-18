@@ -190,3 +190,158 @@ defmodule MyAppWeb.ExtraCommandController do
     text(conn, out)
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.CommandInjectionFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.CommandInjectionFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-command-injection
+    System.cmd("sh", ["-c", "ping -c 1 " <> v])
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-command-injection
+    System.cmd("sh", ["-c", "ping -c 1 " <> v])
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-command-injection
+    System.cmd("sh", ["-c", "ping -c 1 " <> v])
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    CommandInjectionFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> CommandInjectionFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    CommandInjectionFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-command-injection
+    System.cmd("sh", ["-c", "ping -c 1 " <> v])
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.CommandInjectionFlow do
+  def run(conn, v) do
+    # ruleid: elixir-command-injection
+    System.cmd("sh", ["-c", "ping -c 1 " <> v])
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-command-injection
+    System.cmd("sh", ["-c", "ping -c 1 " <> v])
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-command-injection
+    System.cmd("sh", ["-c", "ping -c 1 " <> v])
+    conn
+  end
+end
+
+# More shapes across functions: what the cross-file analysis of Opengrep 2.1
+# follows (ruleid) and what it does not follow yet (todoruleid).
+defmodule MyAppWeb.CommandShapesFlowController do
+  use MyAppWeb, :controller
+
+  def run(conn, %{"cmd" => cmd}) do
+    MyApp.CommandShapesFlowWorker.fetch(cmd)
+    MyApp.CommandShapesFlowJob.run(%MyApp.CommandShapesFlowJob{cmd: cmd})
+    MyApp.CommandShapesFlowJob.run_opts(cmd: cmd)
+    MyApp.CommandShapesFlowJob.run_map(%{cmd: cmd})
+
+    # ruleid: elixir-command-injection
+    shell = fn c -> System.shell(c) end
+    shell.(cmd)
+
+    {:ok, trimmed} = MyApp.CommandShapesFlowJob.normalize(cmd)
+    # ruleid: elixir-command-injection
+    System.shell(trimmed)
+
+    with {:ok, again} <- MyApp.CommandShapesFlowJob.normalize(cmd) do
+      # todoruleid: elixir-command-injection
+      System.shell(again)
+    end
+
+    json(conn, %{})
+  end
+end
+
+defmodule MyApp.CommandShapesFlowWorker do
+  use GenServer
+
+  def fetch(cmd), do: GenServer.call(__MODULE__, {:fetch, cmd})
+
+  # A message sent to a process is not a call the analysis can follow.
+  def handle_call({:fetch, cmd}, _from, state) do
+    # todoruleid: elixir-command-injection
+    {:reply, System.shell(cmd), state}
+  end
+end
+
+defmodule MyApp.CommandShapesFlowJob do
+  defstruct [:cmd]
+
+  # A value taken out of a struct in the function head.
+  def run(%__MODULE__{cmd: cmd}) do
+    # todoruleid: elixir-command-injection
+    System.shell(cmd)
+  end
+
+  # A value read from a keyword list of options.
+  def run_opts(opts) do
+    # todoruleid: elixir-command-injection
+    System.shell(Keyword.fetch!(opts, :cmd))
+  end
+
+  def run_map(%{cmd: cmd}) do
+    # ruleid: elixir-command-injection
+    System.shell(cmd)
+  end
+
+  def normalize(cmd) do
+    {:ok, String.trim(cmd)}
+  end
+end
+
+defmodule MyAppWeb.CmdToolsController do
+  use MyAppWeb, :controller
+
+  def run(conn, %{"cmd" => cmd, "name" => name}) do
+    # ruleid: elixir-command-injection
+    Porcelain.shell(cmd)
+    # ruleid: elixir-command-injection
+    MuonTrap.cmd(cmd, [])
+    # ok: elixir-command-injection
+    MuonTrap.cmd("convert", [name, "out.png"])
+    json(conn, %{})
+  end
+end

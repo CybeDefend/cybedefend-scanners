@@ -15,6 +15,8 @@ rules:
       path.resolve(target) + path.sep, or keep only path.basename(name); also
       skip symbolic link entries.
     mode: taint
+    options:
+      taint_interfile: true
     # The entry objects are the parameters of the archive libraries' callbacks; their
     # name and path fields carry the entry name. Matching the parameter (and not every
     # expression inside the callback) keeps the rule fast on large files.
@@ -201,12 +203,24 @@ rules:
               - pattern: $X.startsWith(...)
               - pattern: $X.includes("..")
               - pattern: $X.indexOf("..")
+              # Pass 4: the parent segment written with its separator
+              - pattern: $X.includes("../")
+              - pattern: $X.indexOf("../")
               - pattern: path.isAbsolute($X)
               - pattern: path.relative($BASE, $X)
           - metavariable-regex:
               metavariable: $X
               regex: ^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)?$
           - focus-metavariable: $X
+    pattern-propagators:
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
     pattern-sinks:
       - patterns:
           - pattern-either:

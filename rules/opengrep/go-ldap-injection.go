@@ -90,8 +90,8 @@ func crossFunction(w http.ResponseWriter, r *http.Request) {
 }
 
 func lookup(user string) {
-	// Opengrep's taint analysis is intraprocedural: the request value passed in by crossFunction is not followed.
-	// todoruleid: go-ldap-injection
+	// With --enable-interfile the request value passed in by crossFunction is followed into lookup.
+	// ruleid: go-ldap-injection
 	conn.Search(ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+user+")", nil, nil))
 }
 
@@ -111,4 +111,131 @@ func r5LoginEscaped(w http.ResponseWriter, r *http.Request, conn *ldap.Conn) {
 	// ok: go-ldap-injection
 	req := ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, filter, []string{"dn"}, nil)
 	conn.Search(req)
+}
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfLdapInjectionAllowed = []string{"a", "b"}
+
+const xfLdapInjectionPublicHost = "www.example.com"
+
+func xfLdapInjectionSink(v string, w http.ResponseWriter) {
+	// ruleid: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+v+")", nil, nil)
+}
+
+func xfLdapInjectionHandlerA(w http.ResponseWriter, r *http.Request) {
+	xfLdapInjectionSink(r.URL.Query().Get("v"), w)
+}
+
+func xfLdapInjectionIdent(v string) string { return v }
+
+func xfLdapInjectionConst(v string) string { return "fixed" }
+
+func xfLdapInjectionHandlerB(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+xfLdapInjectionIdent(r.URL.Query().Get("v"))+")", nil, nil)
+}
+
+func xfLdapInjectionHandlerC(w http.ResponseWriter, r *http.Request) {
+	// ok: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+xfLdapInjectionConst(r.URL.Query().Get("v"))+")", nil, nil)
+}
+
+func xfLdapInjectionClean(v string, w http.ResponseWriter) {
+	if !slices.Contains(xfLdapInjectionAllowed, v) {
+		return
+	}
+	// ok: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+v+")", nil, nil)
+}
+
+func xfLdapInjectionHandlerD(w http.ResponseWriter, r *http.Request) {
+	xfLdapInjectionClean(r.URL.Query().Get("v"), w)
+}
+
+type xfLdapInjectionService struct{}
+
+func (s *xfLdapInjectionService) Run(v string, w http.ResponseWriter) {
+	// ruleid: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+v+")", nil, nil)
+}
+
+func (s *xfLdapInjectionService) Build(v string) string { return "x" + v }
+
+type xfLdapInjectionRunner interface {
+	Do(v string, w http.ResponseWriter)
+}
+
+type xfLdapInjectionImpl struct{}
+
+func (xfLdapInjectionImpl) Do(v string, w http.ResponseWriter) {
+	// ruleid: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+v+")", nil, nil)
+}
+
+type xfLdapInjectionAPI struct {
+	svc    *xfLdapInjectionService
+	runner xfLdapInjectionRunner
+	store  xfLdapInjectionStore
+}
+
+func (a *xfLdapInjectionAPI) handleE(w http.ResponseWriter, r *http.Request) {
+	a.svc.Run(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfLdapInjectionAPI) handleH(w http.ResponseWriter, r *http.Request) {
+	a.runner.Do(r.URL.Query().Get("v"), w)
+}
+
+func xfLdapInjectionInner(v string, w http.ResponseWriter) {
+	// ruleid: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+v+")", nil, nil)
+}
+
+func xfLdapInjectionOuter(v string, w http.ResponseWriter) { xfLdapInjectionInner(v, w) }
+
+func xfLdapInjectionHandlerF(w http.ResponseWriter, r *http.Request) {
+	xfLdapInjectionOuter(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfLdapInjectionAPI) handleI(w http.ResponseWriter, r *http.Request) {
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(r.URL.Query().Get("v"))
+	if err != nil {
+		return
+	}
+	// ok: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+row.Name+")", nil, nil)
+}
+
+func (a *xfLdapInjectionAPI) handleJ(w http.ResponseWriter, r *http.Request) {
+	built := a.svc.Build(r.URL.Query().Get("v"))
+	// ruleid: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+built+")", nil, nil)
+}
+
+// A helper that reads the request for the handlers.
+func xfLdapInjectionParam(r *http.Request) string { return r.URL.Query().Get("v") }
+
+func (a *xfLdapInjectionAPI) param(r *http.Request) (string, error) {
+	return r.URL.Query().Get("v"), nil
+}
+
+func xfLdapInjectionHandlerG(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+xfLdapInjectionParam(r)+")", nil, nil)
+}
+
+func (a *xfLdapInjectionAPI) handleK(w http.ResponseWriter, r *http.Request) {
+	v, _ := a.param(r)
+	// ruleid: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+v+")", nil, nil)
+}
+
+// A function that returns an *http.Response works on an outgoing request.
+func xfLdapInjectionForward(r *http.Request) (*http.Response, error) {
+	// ok: go-ldap-injection
+	ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+r.URL.Query().Get("v")+")", nil, nil)
+	return nil, nil
 }

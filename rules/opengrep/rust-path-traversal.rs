@@ -2,6 +2,7 @@
 use actix_files::NamedFile;
 use actix_web::{get, web, HttpRequest, HttpResponse};
 use axum::extract::{Multipart, Path, Query};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path as FsPath, PathBuf};
 use tokio::fs::File;
@@ -154,16 +155,21 @@ async fn config_file(state: web::Data<AppState>) -> String {
     fs::read_to_string(&state.config.template_path).unwrap()
 }
 
-// helper without request input
+// helper that a handler calls with request input (through_helper below): the
+// finding is reported here, where the file is opened
 fn read_local(name: &str) -> String {
-    // ok: rust-path-traversal
+    // ruleid: rust-path-traversal
     fs::read_to_string(name).unwrap()
 }
 
-// Known limit: a flow through another function is not followed.
 async fn through_helper(Query(d): Query<Download>) -> String {
-    // todoruleid: rust-path-traversal
     read_local(&d.file)
+}
+
+// helper that no handler calls with request input
+fn read_fixture(name: &str) -> String {
+    // ok: rust-path-traversal
+    fs::read_to_string(name).unwrap()
 }
 
 // ---- Adversarial cases ----
@@ -209,4 +215,169 @@ async fn r5_open_options(Path(name): Path<String>) -> String {
 async fn r5_uuid(Path(id): Path<uuid::Uuid>) -> Vec<u8> {
     // ok: rust-path-traversal
     std::fs::read(format!("/srv/data/{}.bin", id)).unwrap_or_default()
+}
+
+// --- Flows across functions (inter-procedural analysis) ---
+
+// the finding is reported in the helper, where the value is used
+async fn flow_via_helper(Query(q): Query<Download>) -> String {
+    flow_run(&q.file);
+    String::new()
+}
+
+fn flow_run(v: &str) {
+    // ruleid: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", v));
+}
+
+async fn flow_via_method(Query(q): Query<Download>) -> String {
+    let store = FlowStore::new();
+    store.run(&q.file);
+    String::new()
+}
+
+struct FlowStore;
+
+impl FlowStore {
+    fn new() -> FlowStore {
+        FlowStore
+    }
+
+    fn run(&self, v: &str) {
+        // ruleid: rust-path-traversal
+        let _ = fs::read_to_string(format!("/srv/data/{}", v));
+    }
+}
+
+async fn flow_built_by_helper(Query(q): Query<Download>) -> String {
+    let built = flow_decorate(&q.file);
+    // ruleid: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", built));
+    String::new()
+}
+
+fn flow_decorate(v: &str) -> String {
+    format!("{}-suffix", v)
+}
+
+async fn flow_constant_from_helper(Query(q): Query<Download>) -> String {
+    let fixed = flow_fixed(&q.file);
+    // ok: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", fixed));
+    String::new()
+}
+
+fn flow_fixed(_v: &str) -> String {
+    "fixed".to_string()
+}
+
+async fn flow_number_from_helper(Query(q): Query<Download>) -> String {
+    let n = flow_number_of(&q.file);
+    // ok: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", n));
+    String::new()
+}
+
+fn flow_number_of(v: &str) -> u32 {
+    v.parse::<u32>().unwrap_or(0)
+}
+
+fn flow_never_called_with_request_data(v: &str) {
+    // ok: rust-path-traversal
+    let _ = fs::read_to_string(format!("/srv/data/{}", v));
+}
+
+// --- hyper, tonic and other servers whose handler receives the whole request ---
+
+async fn hyper_static(req: hyper::Request<hyper::body::Incoming>) -> std::io::Result<Vec<u8>> {
+    let requested = req.uri().path();
+    let path = format!("/srv/www{}", requested);
+    // ruleid: rust-path-traversal
+    std::fs::read(path)
+}
+
+fn afire_static(req: Request, data_dir: &str) -> std::io::Result<Vec<u8>> {
+    let requested = req.path.replace("/..", "");
+    let path = format!("{}{}", data_dir, requested);
+    // ruleid: rust-path-traversal
+    std::fs::read(&path)
+}
+
+fn afire_static_checked(req: Request, data_dir: &str) -> std::io::Result<Vec<u8>> {
+    let requested = safe_path(req.path.to_owned());
+    let path = format!("{}{}", data_dir, requested);
+    // ok: rust-path-traversal
+    std::fs::read(&path)
+}
+
+fn afire_static_inline(req: Request, data_dir: &str) -> std::io::Result<Vec<u8>> {
+    // A method call written as a format! argument is not followed by the parser.
+    let path = format!("{}{}", data_dir, req.path.replace("/..", ""));
+    // todoruleid: rust-path-traversal
+    std::fs::read(&path)
+}
+
+fn client_request(req: reqwest::Request) -> std::io::Result<Vec<u8>> {
+    // ok: rust-path-traversal
+    std::fs::read(req.url().path())
+}
+
+// --- A request the program itself builds and sends is not an input ---
+
+fn sign_outgoing<B>(request: &mut http::Request<B>, key_dir: &str) -> std::io::Result<Vec<u8>> {
+    let key_id = request.uri().host().unwrap_or("default");
+    // ok: rust-path-traversal
+    std::fs::read(format!("{}/{}.pem", key_dir, key_id))
+}
+
+fn sdk_request(request: aws_smithy_runtime_api::http::Request, cache: &str) -> std::io::Result<Vec<u8>> {
+    // ok: rust-path-traversal
+    std::fs::read(format!("{}{}", cache, request.uri()))
+}
+
+async fn tonic_read(request: tonic::Request<ReadFileRequest>) -> std::io::Result<Vec<u8>> {
+    let name = request.into_inner().name;
+    let path = format!("/srv/data/{}", name);
+    // ruleid: rust-path-traversal
+    std::fs::read(path)
+}
+
+// --- A value bound by a match arm on an enum variant (Opengrep 2.2.0) ---
+
+enum FileCommand {
+    Read(String),
+    Nothing,
+}
+
+async fn match_variant(Query(params): Query<HashMap<String, String>>) -> String {
+    let command = FileCommand::Read(params.get("file").cloned().unwrap_or_default());
+    match command {
+        // ruleid: rust-path-traversal
+        FileCommand::Read(name) => std::fs::read_to_string(name).unwrap_or_default(),
+        FileCommand::Nothing => String::new(),
+    }
+}
+
+// --- Salvo and Poem handlers take the request by reference ---
+
+#[handler]
+async fn salvo_download(req: &mut Request, res: &mut Response) {
+    let name = req.query::<String>("file").unwrap_or_default();
+    // ruleid: rust-path-traversal
+    let data = std::fs::read(format!("/srv/files/{}", name)).unwrap_or_default();
+    res.write_body(data).ok();
+}
+
+#[handler]
+async fn poem_download(req: &Request) -> Vec<u8> {
+    let name = req.uri().path().trim_start_matches("/files/").to_string();
+    // ruleid: rust-path-traversal
+    std::fs::read(format!("/srv/files/{}", name)).unwrap_or_default()
+}
+
+#[handler]
+async fn poem_query(poem::web::Query(params): poem::web::Query<HashMap<String, String>>) -> Vec<u8> {
+    let name = params.get("file").cloned().unwrap_or_default();
+    // ruleid: rust-path-traversal
+    std::fs::read(name).unwrap_or_default()
 }

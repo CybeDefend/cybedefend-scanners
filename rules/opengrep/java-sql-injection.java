@@ -339,3 +339,331 @@ class Extra_java_sql_injection {
         search.update(q, "x");
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class SqlInjectionFlowController {
+    private SqlInjectionFlowService service;
+    private JdbcTemplate jdbcTemplate;
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        SqlInjectionFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody SqlInjectionFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        SqlInjectionFlowForm form = new SqlInjectionFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + form.getValue() + "'");
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + built + "'");
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + fixed + "'");
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        SqlInjectionFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + record.getLabel() + "'");
+    }
+}
+
+class SqlInjectionFlowService {
+    private SqlInjectionFlowDao dao;
+    private SqlInjectionFlowRepository repository;
+    private JdbcTemplate jdbcTemplate;
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        SqlInjectionFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + labelOf(record) + "'");
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(SqlInjectionFlowRecord record) throws Exception {
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + record.getLabel() + "'");
+    }
+
+    private String labelOf(SqlInjectionFlowRecord record) {
+        return record.getLabel();
+    }
+
+    SqlInjectionFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + key + "'");
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + key + "'");
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(SqlInjectionFlowForm form) throws Exception {
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + form.getValue() + "'");
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + String.valueOf(n) + "'");
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + v + "'");
+    }
+}
+
+class SqlInjectionFlowDao {
+    private JdbcTemplate jdbcTemplate;
+
+    void exec(String v) throws Exception {
+        // ruleid: java-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM items WHERE owner = '" + v + "'");
+    }
+}
+
+interface SqlInjectionFlowRepository {
+    SqlInjectionFlowRecord findByKey(String key);
+}
+
+class SqlInjectionFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class SqlInjectionFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}
+
+// --- Login name handed over by Spring Security, PostgreSQL COPY ---
+class SqlInjectionUserDetailsService {
+    private java.sql.Connection connection;
+
+    public Object loadUserByUsername(String username) throws Exception {
+        java.sql.Statement st = connection.createStatement();
+        // ruleid: java-sql-injection
+        return st.executeQuery("select * from users where name = '" + username + "'");
+    }
+
+    public Object loadUserByUsernameBound(String username) throws Exception {
+        // ok: java-sql-injection
+        java.sql.PreparedStatement ps = connection.prepareStatement("select * from users where name = ?");
+        ps.setString(1, username);
+        return ps.executeQuery();
+    }
+
+    public void export(@RequestParam String columns, CopyManager copyManager, java.io.OutputStream out) throws Exception {
+        // ruleid: java-sql-injection
+        copyManager.copyOut("COPY (select " + columns + " from datapoint) TO STDOUT", out);
+    }
+}
+
+// --- Query manager with a language argument, text built by a Formatter ---
+class SqlInjectionQueryManager {
+    public Object search(@RequestParam String orderField, QueryManager queryManager) throws Exception {
+        Formatter f = new Formatter();
+        f.format("select doc.name from Doc doc order by doc.%s", orderField);
+        // ruleid: java-sql-injection
+        return queryManager.createQuery(f.toString(), Query.HQL).execute();
+    }
+
+    public Object searchFixed(@RequestParam String name, QueryManager queryManager) throws Exception {
+        // ok: java-sql-injection
+        return queryManager.createQuery("select doc.name from Doc doc where doc.name = :name", Query.HQL)
+                .bindValue("name", name).execute();
+    }
+
+    public Object cypher(@RequestParam String label, TransactionContext tx) {
+        // ruleid: java-sql-injection
+        return tx.run("MATCH (n:" + label + ") RETURN n").list();
+    }
+
+    public Object cypherFixed(@RequestParam String name, TransactionContext tx) {
+        // ok: java-sql-injection
+        return tx.run("MATCH (n:Person {name: $name}) RETURN n", Map.of("name", name)).list();
+    }
+}
+
+// --- Every character outside a short list is removed ---
+class SqlInjectionAllowListStrip {
+    public Object status(@RequestParam String pattern, Statement stmt) throws SQLException {
+        String safePattern = pattern.replaceAll("[^a-zA-Z0-9_%]", "");
+        // ok: java-sql-injection
+        return stmt.executeQuery("SHOW GLOBAL STATUS LIKE '" + safePattern + "'");
+    }
+
+    public Object statusQuoteKept(@RequestParam String pattern, Statement stmt) throws SQLException {
+        String trimmed = pattern.replaceAll("[^a-zA-Z0-9_%' ]", "");
+        // ruleid: java-sql-injection
+        return stmt.executeQuery("SHOW GLOBAL STATUS LIKE '" + trimmed + "'");
+    }
+}
+
+// --- Struts 2: the properties of an action are request parameters ---
+
+class SqlInjectionStrutsAction extends ActionSupport {
+    private String customer;
+    private String region;
+    private DataSource dataSource;
+
+    public void setCustomer(String customer) { this.customer = customer; }
+
+    public void setDataSource(DataSource dataSource) { this.dataSource = dataSource; }
+
+    public String execute() throws Exception {
+        try (Connection c = dataSource.getConnection(); Statement st = c.createStatement()) {
+            // ruleid: java-sql-injection
+            st.executeQuery("SELECT * FROM orders WHERE customer = '" + customer + "'");
+            // ok: java-sql-injection
+            st.executeQuery("SELECT * FROM orders WHERE region = '" + region + "'");
+        }
+        return SUCCESS;
+    }
+}
+
+class SqlInjectionPlainBean extends ReportBase {
+    private String customer;
+    private DataSource dataSource;
+
+    public void setCustomer(String customer) { this.customer = customer; }
+
+    public void run() throws Exception {
+        try (Connection c = dataSource.getConnection(); Statement st = c.createStatement()) {
+            // ok: java-sql-injection
+            st.executeQuery("SELECT * FROM orders WHERE customer = '" + customer + "'");
+        }
+    }
+}
+
+// --- GraphQL arguments (Spring for GraphQL, Netflix DGS) ---
+
+class SqlInjectionGraphQl {
+    private JdbcTemplate jdbcTemplate;
+
+    @QueryMapping
+    public List<Map<String, Object>> books(@Argument String author) {
+        // ruleid: java-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM books WHERE author = '" + author + "'");
+    }
+
+    @DgsQuery
+    public List<Map<String, Object>> shows(@InputArgument String title) {
+        // ruleid: java-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM shows WHERE title = '" + title + "'");
+    }
+
+    @DgsQuery
+    public List<Map<String, Object>> showsBound(@InputArgument String title) {
+        // ok: java-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM shows WHERE title = ?", title);
+    }
+}
+
+// --- A request wrapper of the project read through a keyed getter ---
+
+class SqlRequestWrapper {
+    private HttpServletRequest request;
+
+    SqlRequestWrapper(HttpServletRequest request) {
+        this.request = request;
+    }
+
+    String getTheParameter(String name) {
+        return request.getParameter(name);
+    }
+
+    String getSetting(String key) {
+        return "fixed";
+    }
+}
+
+class SqlInjectionThroughRequestWrapper {
+    void run(HttpServletRequest request, Statement st) throws Exception {
+        SqlRequestWrapper wrapper = new SqlRequestWrapper(request);
+        String name = wrapper.getTheParameter("name");
+        // ruleid: java-sql-injection
+        st.executeQuery("SELECT * FROM t WHERE n = '" + name + "'");
+        String setting = wrapper.getSetting("name");
+        // ok: java-sql-injection
+        st.executeQuery("SELECT * FROM t WHERE n = '" + setting + "'");
+    }
+}

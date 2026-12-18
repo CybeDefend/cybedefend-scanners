@@ -14,25 +14,26 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/cybedefend-scanner ./cmd/cybedefend-scanner
 
 # The Opengrep release binary, checked against the sha256 GitHub publishes
-# for each asset of https://github.com/opengrep/opengrep/releases/tag/v1.33.1
+# for each asset of https://github.com/opengrep/opengrep/releases/tag/v2.2.0
 FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS opengrep
 # Runs on the build machine; downloads the target platform's binary.
 ARG TARGETOS TARGETARCH
 ENV GOOS=${TARGETOS} GOARCH=${TARGETARCH}
-ARG OPENGREP_VERSION=v1.33.1
-ARG OPENGREP_SHA256_AMD64=46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808
-ARG OPENGREP_SHA256_ARM64=d1433f63a90b8bc0b6ad4b498a13b372b856ce9a754a43484ba4920fe2d76dcf
+ARG OPENGREP_VERSION=v2.2.0
+ARG OPENGREP_SHA256_AMD64=c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74
+ARG OPENGREP_SHA256_ARM64=135a399a546e555f386dec49fd66ccd4a569245d0e304b0109974c98d97470ca
 RUN set -eu; \
     case "${TARGETARCH:-amd64}" in \
-      amd64) asset=opengrep_manylinux_x86; sum="${OPENGREP_SHA256_AMD64}" ;; \
-      arm64) asset=opengrep_manylinux_aarch64; sum="${OPENGREP_SHA256_ARM64}" ;; \
+      amd64) asset=opengrep_linux_x86; sum="${OPENGREP_SHA256_AMD64}" ;; \
+      arm64) asset=opengrep_linux_aarch64; sum="${OPENGREP_SHA256_ARM64}" ;; \
       *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     wget -q -O /tmp/opengrep "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/${asset}"; \
     echo "${sum}  /tmp/opengrep" | sha256sum -c -; \
     install -m 0755 /tmp/opengrep /out-opengrep
 
-# Opengrep's release binary is linked against glibc.
+# Opengrep's release binary is statically linked and needs no library from
+# the base.
 # debian:bookworm-slim (multi-arch index)
 FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
 COPY --from=opengrep /out-opengrep /usr/local/bin/opengrep
@@ -44,13 +45,10 @@ COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md /usr/share/licenses/cybedefend-scanne
 COPY licenses/go /usr/share/licenses/cybedefend-scanners/go/
 COPY licenses/opengrep /usr/share/licenses/cybedefend-scanners/opengrep/
 COPY rules/opengrep /opt/cybedefend-scanners/rules/opengrep
-# The release binary is a one-file bundle that unpacks itself (244 MB) under
-# XDG_CACHE_HOME, then runs from there. Unpacked once here, root-owned and
-# read-only for uid 65532: a run writes none of it, and a noexec tmpfs at
-# /tmp/cybedefend-scanner (Docker's --tmpfs default) does not stop it.
-ENV XDG_CACHE_HOME=/opt/cybedefend-scanners/opengrep-cache
-RUN XDG_CACHE_HOME=/opt/cybedefend-scanners/opengrep-cache opengrep --version > /dev/null \
-    && chmod -R a+rX,go-w /opt/cybedefend-scanners/opengrep-cache
+# Since 2.0 the release binary is one static executable: it unpacks nothing
+# and needs no cache directory. Run once here so that a binary that cannot
+# start on this base fails the build, not the first scan.
+RUN opengrep --version > /dev/null
 # The default --out (/tmp/cybedefend-scanner/results.sarif) is written by uid
 # 65532, with the tools' HOME and TMPDIR under it: those three empty
 # directories only are handed to it, nothing recursive.

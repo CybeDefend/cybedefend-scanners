@@ -130,3 +130,99 @@ defmodule MyAppWeb.GuardedUnsafeReflectionController do
     send_resp(conn, 204, "")
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.UnsafeReflectionFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.UnsafeReflectionFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-unsafe-reflection
+    apply(Module.concat([v]), :run, [])
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-unsafe-reflection
+    apply(Module.concat([v]), :run, [])
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-unsafe-reflection
+    apply(Module.concat([v]), :run, [])
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    UnsafeReflectionFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> UnsafeReflectionFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    UnsafeReflectionFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-unsafe-reflection
+    apply(Module.concat([v]), :run, [])
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.UnsafeReflectionFlow do
+  def run(conn, v) do
+    # ruleid: elixir-unsafe-reflection
+    apply(Module.concat([v]), :run, [])
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-unsafe-reflection
+    apply(Module.concat([v]), :run, [])
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-unsafe-reflection
+    apply(Module.concat([v]), :run, [])
+    conn
+  end
+end
+
+# A LiveView written as several clauses: what the socket holds is server state.
+defmodule MyAppWeb.ReflectionClausesLive do
+  use MyAppWeb, :live_view
+
+  def handle_event("validate", %{"tokens" => tokens}, socket) do
+    {:noreply, assign(socket, :tokens, tokens)}
+  end
+
+  def handle_event("sign_in", _, socket) do
+    api = socket.assigns.api
+    # ok: elixir-unsafe-reflection
+    {:noreply, assign(socket, :result, apply(api, :sign_in, []))}
+  end
+
+  def handle_event("run", %{"module" => module}, socket) do
+    # ruleid: elixir-unsafe-reflection
+    {:noreply, assign(socket, :result, apply(String.to_existing_atom(module), :run, []))}
+  end
+end

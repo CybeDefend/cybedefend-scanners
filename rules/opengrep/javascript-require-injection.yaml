@@ -13,6 +13,7 @@ rules:
       instead of loading it by name.
     mode: taint
     options:
+      taint_interfile: true
       taint_assume_safe_indexes: true
     pattern-sources:
       - patterns:
@@ -29,6 +30,7 @@ rules:
               - pattern: $REQ.files
               - pattern: $REQ.querystring
               - pattern: $REQ.nextUrl
+              - pattern: $REQ.path
               - pattern: $REQ.param(...)
               - pattern: $REQ.header(...)
               - pattern: $REQ.query(...)
@@ -77,6 +79,21 @@ rules:
               metavariable: $P
               regex: ^(params|searchParams|url)$
           - focus-metavariable: $P
+      # Pass 3: the same handlers when they keep the props or the context
+      # object whole (Page(props) ... await props.searchParams,
+      # GET(request, context) ... context.params).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $H(..., $PROPS, ...) { ... }
+              - pattern-inside: |
+                  function $H(..., $PROPS: $PT, ...) { ... }
+          - metavariable-regex:
+              metavariable: $H
+              regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loader|action|clientLoader|clientAction|load|generateMetadata|Page|[A-Z]\w*Page)$
+          - pattern-either:
+              - pattern: $PROPS.searchParams
+              - pattern: $PROPS.params
       - patterns:
           - pattern-either:
               - pattern: |
@@ -156,6 +173,44 @@ rules:
               metavariable: $IN
               regex: ^(input|rawInput)$
           - focus-metavariable: $IN
+      # Pass 3: tRPC procedures that take the whole options object
+      # (.query(async (opts) => ... opts.input ...)).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $PROC.input(...).$TRPCM(($TRPCOPTS) => $TRPCBODY)
+              - pattern-inside: $PROC.input(...).$TRPCM(async ($TRPCOPTS) => $TRPCBODY)
+              - pattern-inside: $PROC.input(...).$TRPCM(function ($TRPCOPTS) { ... })
+              - pattern-inside: $PROC.input(...).$TRPCM(async function ($TRPCOPTS) { ... })
+          - metavariable-regex:
+              metavariable: $TRPCM
+              regex: ^(query|mutation|subscription)$
+          - pattern-either:
+              - pattern: $TRPCOPTS.input
+              - pattern: $TRPCOPTS.rawInput
+      # Pass 3: h3 / Nitro / Nuxt server routes read the request through helpers.
+      - patterns:
+          - pattern-either:
+              - pattern: getQuery($H3EVENT)
+              - pattern: readBody($H3EVENT)
+              - pattern: readRawBody($H3EVENT, ...)
+              - pattern: readFormData($H3EVENT)
+              - pattern: readMultipartFormData($H3EVENT)
+              - pattern: getRouterParams($H3EVENT, ...)
+              - pattern: getRouterParam($H3EVENT, ...)
+              - pattern: getRequestHeaders($H3EVENT)
+              - pattern: getRequestHeader($H3EVENT, ...)
+              - pattern: getHeader($H3EVENT, ...)
+              - pattern: getHeaders($H3EVENT)
+              - pattern: getCookie($H3EVENT, ...)
+              - pattern: parseCookies($H3EVENT)
+              - pattern: getValidatedQuery($H3EVENT, ...)
+              - pattern: readValidatedBody($H3EVENT, ...)
+          - pattern-either:
+              - pattern-inside: defineEventHandler(...)
+              - pattern-inside: eventHandler(...)
+              - pattern-inside: defineCachedEventHandler(...)
+              - pattern-inside: defineWebSocketHandler(...)
+              - pattern-inside: defineLazyEventHandler(...)
       # next/headers: request headers and cookies in the App Router.
       - patterns:
           - pattern-either:
@@ -201,9 +256,171 @@ rules:
               regex: ^(query|body|params|headers|cookies|files|file)$
           - focus-metavariable: $P
       - patterns:
-          - pattern-regex: '@(?:Query|Body|Param|Headers|UploadedFiles?|Args|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
+          - pattern-regex: '@(?:Query|Body|Param|Headers|HostParam|UploadedFiles?|Args?|MessageBody|Payload)\((?!(?:[^()]|\([^()]*\))*Parse(?:Int|Float|Bool|UUID|Enum|Date)Pipe)(?:[^()]|\([^()]*\))*\)\s+(?:(?:public|private|protected|readonly)\s+)*(\w+)'
           - focus-metavariable: $1
+      # The request named by its place or by its type, whatever it is called:
+      # (r, res) => ..., function handler(httpReq: Request) { ... }.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          function $HF($REQ, $RES, ...) { ... }
+                      - pattern-inside: |
+                          function ($REQ, $RES, ...) { ... }
+                      - pattern-inside: |
+                          ($REQ, $RES, ...) => $HBODY
+                  - metavariable-regex:
+                      metavariable: $RES
+                      regex: ^_?(res|response|reply|resp)$
+                  # (err, res) is the callback of an HTTP client
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(?!(_?err|_?error|e|er|ex|exception|_|__|req|request)$)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          function $HF(..., $REQ: $REQTYPE, ...) { ... }
+                      - pattern-inside: |
+                          function (..., $REQ: $REQTYPE, ...) { ... }
+                      - pattern-inside: |
+                          (..., $REQ: $REQTYPE, ...) => $HBODY
+                  - metavariable-regex:
+                      metavariable: $REQTYPE
+                      regex: ^(\w+\.)?(Request|FastifyRequest|NextRequest|NextApiRequest|IncomingMessage|Http2ServerRequest|RequestWith\w+|\w*(Auth\w*|Authenticated|Custom|Typed|App|Api|Extended|User|Session|Express)Request)(<[\s\S]*>)?$
+                  - metavariable-regex:
+                      metavariable: $REQ
+                      regex: ^(?!(req|request)$)
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.url
+              - pattern: $REQ.originalUrl
+              - pattern: $REQ.payload
+              - pattern: $REQ.querystring
+              - pattern: $REQ.nextUrl
+              - pattern: $REQ.path
+              - pattern: $REQ.param(...)
+              - pattern: $REQ.header(...)
+              - pattern: $REQ.json()
+              - pattern: $REQ.formData()
+              - pattern: $REQ.text()
+      # A message received on a socket: ws.on("message", (data) => ...),
+      # socket.on("join", (room, ack) => ...) with socket.io.
+      - patterns:
+          - pattern-either:
+              - pattern: $SOCK.on("$SEVT", ($SMSG, ...) => $HBODY)
+              - pattern: $SOCK.on("$SEVT", async ($SMSG, ...) => $HBODY)
+              - pattern: $SOCK.on("$SEVT", function ($SMSG, ...) { ... })
+              - pattern: $SOCK.on("$SEVT", async function ($SMSG, ...) { ... })
+          - metavariable-regex:
+              metavariable: $SOCK
+              regex: ^(ws|socket|websocket|webSocket|sock|client|conn|connection|call)$
+          - metavariable-regex:
+              metavariable: $SEVT
+              regex: ^(?!(error|close|open|connect|connection|disconnect|disconnecting|end|drain|timeout|ping|pong|ready|listening|upgrade|unexpected-response|reconnect\w*|connect_error)$)
+          - metavariable-regex:
+              metavariable: $SMSG
+              regex: ^(?!(_?err|_?error|e|er|ex|reason|code)$)
+          - focus-metavariable: $SMSG
+      # The request of a gRPC call: (call, callback) => ... call.request
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $HF($CALL, $GCB, ...) { ... }
+              - pattern-inside: |
+                  function ($CALL, $GCB, ...) { ... }
+              - pattern-inside: |
+                  ($CALL, $GCB, ...) => $HBODY
+              - pattern-inside: |
+                  $HF($CALL, $GCB, ...) { ... }
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: ^call$
+          - metavariable-regex:
+              metavariable: $GCB
+              regex: ^(callback|cb)$
+          - pattern: $CALL.request
+      # The input of a Backstage scaffolder action, filled in by the user of
+      # the template: createTemplateAction({ async handler(ctx) { ctx.input } })
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  createTemplateAction({..., async handler($ACTX, ...) { ... }, ...})
+              - pattern-inside: |
+                  createTemplateAction({..., handler($ACTX, ...) { ... }, ...})
+              - pattern-inside: |
+                  createTemplateAction({..., handler: async ($ACTX, ...) => $HBODY, ...})
+          - pattern: $ACTX.input
+      # The parameters of a NocoBase resource action: ctx.action.params
+      - patterns:
+          - pattern-either:
+              - pattern: $ACTX.action.params
+              - pattern: $ACTX.action?.params
+          - metavariable-regex:
+              metavariable: $ACTX
+              regex: ^(ctx|context)$
+      # The path of the URL: req.path (Express, Hapi), ctx.path (Koa).
+      - patterns:
+          - pattern: $REQ.path
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|ctx\.request|ctx\.req|c\.req)$
+      # ({ body, params }, res) => ... and const { params: { id }, body: data } = req
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  function ({..., $P, ...}, $RES, ...) { ... }
+              - pattern: |
+                  ({..., $P, ...}, $RES, ...) => $HBODY
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^(res|response|reply)$
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(params|query|body|headers|cookies)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern: 'const {..., $K: $V, ...} = $REQ'
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request|ctx\.req)$
+          - metavariable-regex:
+              metavariable: $K
+              regex: ^(query|body|params|headers|cookies)$
+          - focus-metavariable: $V
+      # The body read from the request stream: req.on("data", (chunk) => ...)
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.on("data", ($CHUNK, ...) => $HBODY)
+              - pattern: $REQ.on("data", function ($CHUNK, ...) { ... })
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request)$
+          - focus-metavariable: $CHUNK
     pattern-propagators:
+      # an element of a collection reaches the callback that visits it:
+      # names.forEach((n) => open(n)), items.map(async (it) => load(it.url))
+      - patterns:
+          - pattern-either:
+              - pattern: $HARR.$HOF(($HEL, ...) => $HOFBODY, ...)
+              - pattern: $HARR.$HOF(function ($HEL, ...) { ... }, ...)
+          - metavariable-regex:
+              metavariable: $HOF
+              regex: ^(forEach|map|filter|flatMap|some|every|find|findIndex|findLast)$
+        from: $HARR
+        to: $HEL
+      # what a promise resolves to reaches the callback of its then():
+      # load(req.query.id).then((row) => run(row))
+      - pattern: $PROM.then(($PVAL, ...) => ...)
+        from: $PROM
+        to: $PVAL
+      - pattern: $PROM.then(function ($PVAL, ...) { ... })
+        from: $PROM
+        to: $PVAL
       # a value stored in a collection and read back (parts.push(x);
       # parts.join(" "), m.set(k, x); m.get(k))
       - pattern: $COLL.push(..., $ITEM, ...)
@@ -290,7 +507,7 @@ rules:
                           <... $CHECK($REQ.$P.$F, ...) ...> ? $THEN : $ELSE
                   - metavariable-regex:
                       metavariable: $CHECK
-                      regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
+                      regex: (?i)^(?!(\w+\.)*is(?!\w*(valid|safe|allowed|trusted|permitted))\w*(args|arguments|params|parameters|input|payload|request|body|options|opts|dto|shape|type|schema)$)(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
       # A hex or base64 digest of the value carries no injection.
       - pattern: $HASH.digest(...)
       - pattern: Math.$FN(...)
@@ -304,6 +521,35 @@ rules:
               metavariable: $RE
               regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
           - focus-metavariable: $VAL
+      # Pass 3: the same test in a guard that combines several checks and
+      # leaves (if (name.includes(":") || !re.test(name)) throw ...): Opengrep
+      # joins the path that skips the test, so what follows the guard is
+      # taken as checked here.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$RE.test($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$RE.test($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$RE.test($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$RE.test($VAL) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s).*\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $RE
+              regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - by-side-effect: true
         patterns:
           - pattern-either:
@@ -314,16 +560,86 @@ rules:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
           - focus-metavariable: $VAL
+      # Pass 3: the same allowlist in a guard that combines several checks
+      # and leaves (if (!name || !ALLOWED.includes(name)) return ...).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.includes($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.includes($VAL) && $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA || !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$LIST.has($VAL)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$LIST.has($VAL) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s).*\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - by-side-effect: true
         patterns:
           - pattern: $CHECK($VAL, ...)
           - metavariable-regex:
               metavariable: $CHECK
-              regex: (?i)^(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
+              regex: (?i)^(?!(\w+\.)*is(?!\w*(valid|safe|allowed|trusted|permitted))\w*(args|arguments|params|parameters|input|payload|request|body|options|opts|dto|shape|type|schema)$)(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
           - metavariable-regex:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
           - focus-metavariable: $VAL
+      # Pass 3: the same validator in a guard that combines several checks
+      # and leaves (if (!name || !isValidName(name)) throw ...). Opengrep joins
+      # the path that skips the check, so what follows the guard is checked.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$CHECK($VAL, ...)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$CHECK($VAL, ...) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$CHECK($VAL, ...)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$CHECK($VAL, ...) && $GA) $GUARDBODY
+                  ...
+          # the guard leaves: it throws or returns
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s).*\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(?!(\w+\.)*is(?!\w*(valid|safe|allowed|trusted|permitted))\w*(args|arguments|params|parameters|input|payload|request|body|options|opts|dto|shape|type|schema)$)(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^(?!.*\.(host|hostname|origin|protocol)$)
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
       - by-side-effect: true
         patterns:
           - pattern-either:

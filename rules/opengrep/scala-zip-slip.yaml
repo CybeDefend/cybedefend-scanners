@@ -14,6 +14,8 @@ rules:
       unless the result still starts with the target directory
       (target.toPath.normalize.startsWith(dir)).
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       - patterns:
           - pattern-either:
@@ -22,6 +24,18 @@ rules:
           - metavariable-regex:
               metavariable: $E
               regex: (?i)^\w*(entry|ze|je|tarEntry|zipEntry|jarEntry|archiveEntry)$
+    pattern-propagators:
+      # The analysis reads x.get(key) as a read of the container x and drops
+      # the key, which loses Paths.get(name): the result is tied back to the
+      # argument. Side effect: a variable joined to the entry name inside the
+      # call (dir in Paths.get(dir + name)) is marked as well.
+      - patterns:
+          - pattern: $PTO
+          - pattern-either:
+              - pattern: Paths.get($PFROM)
+              - pattern: java.nio.file.Paths.get($PFROM)
+        from: $PFROM
+        to: $PTO
     pattern-sanitizers:
       - by-side-effect: true
         patterns:
@@ -34,6 +48,21 @@ rules:
               - pattern: $X.toRealPath(...).startsWith(...)
               - pattern: $X.contains("..")
           - focus-metavariable: $X
+      # A checking function of the project called on the path
+      # (validateExtractPath(name, target)): it throws when the entry leaves
+      # the destination, so the path is clean after the call.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $CHK.$VALIDATE(..., $CHECKED, ...)
+              - pattern: $VALIDATE(..., $CHECKED, ...)
+          - metavariable-regex:
+              metavariable: $VALIDATE
+              regex: (?i)^(check|validate|verify|ensure|assert|sanitize|secure|safe|confine|restrict|require)\w*$
+          - metavariable-regex:
+              metavariable: $CHECKED
+              regex: ^[A-Za-z_]\w*$
+          - focus-metavariable: $CHECKED
       - pattern: FilenameUtils.getName(...)
       # A resolver whose class or method name says it confines the path
       # (PathSafety.resolveEntry(dir, name), resolveSafely(dir, name)): its
@@ -70,6 +99,17 @@ rules:
               - pattern: Files.writeString($P, ...)
               - pattern: new RandomAccessFile($P, $MODE)
               - pattern: FileUtils.copyInputStreamToFile($S, $P)
+              # Creating the entry's directory or file is a write outside the
+              # destination as well.
+              - pattern: Files.createDirectories($P, ...)
+              - pattern: Files.createDirectory($P, ...)
+              - pattern: Files.createFile($P, ...)
+              - pattern: FileUtils.copyToFile($S, $P)
+              - pattern: FileUtils.forceMkdir($P)
+              - pattern: $P.mkdirs()
+              - pattern: $P.mkdirs
+              - pattern: $P.mkdir()
+              - pattern: $P.createNewFile()
           - focus-metavariable: $P
     metadata:
       cwe:

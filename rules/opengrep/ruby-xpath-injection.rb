@@ -111,3 +111,111 @@ class ExtraConfigProbeController < ApplicationController
     cookies[:theme] = "dark"
   end
 end
+
+# Flows across methods and classes (cross-file taint analysis, Opengrep 2.1).
+class XpathInjectionFlowController < ApplicationController
+  before_action :load_value, only: [:value_set_by_filter]
+  before_action :load_record, only: [:record_set_by_filter]
+
+  def value_set_by_filter
+    # ruleid: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{@loaded}']")
+  end
+
+  def record_set_by_filter
+    # ok: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{@record.name}']")
+  end
+
+  def sink_in_private_method
+    run_with(params[:value])
+  end
+
+  def value_returned_by_method
+    v = requested_value
+    # ruleid: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{v}']")
+  end
+
+  def value_through_method
+    v = same_value(params[:value])
+    # ruleid: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{v}']")
+  end
+
+  def constant_returned_by_method
+    v = fixed_value(params[:value])
+    # ok: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{v}']")
+  end
+
+  def number_returned_by_method
+    v = numeric_value(params[:value])
+    # ok: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{v}']")
+  end
+
+  def sink_in_service_object
+    XpathInjectionFlowService.new(params[:value]).call
+  end
+
+  def sink_in_class_method
+    XpathInjectionFlowService.run(params[:value])
+  end
+
+  def number_given_to_class_method
+    XpathInjectionFlowService.run_checked(params[:value].to_i)
+  end
+
+  private
+
+  def load_value
+    @loaded = params[:value]
+  end
+
+  def load_record
+    @record = Record.find(params[:id])
+  end
+
+  def run_with(v)
+    # ruleid: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{v}']")
+  end
+
+  def requested_value
+    params[:value]
+  end
+
+  def same_value(value)
+    value
+  end
+
+  def fixed_value(_value)
+    "fixed"
+  end
+
+  def numeric_value(value)
+    value.to_i
+  end
+end
+
+class XpathInjectionFlowService
+  def self.run(v)
+    # ruleid: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{v}']")
+  end
+
+  def self.run_checked(v)
+    # ok: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{v}']")
+  end
+
+  def initialize(value)
+    @value = value
+  end
+
+  def call
+    # ruleid: ruby-xpath-injection
+    Nokogiri::XML(File.read("users.xml")).xpath("//user[@name='#{@value}']")
+  end
+end

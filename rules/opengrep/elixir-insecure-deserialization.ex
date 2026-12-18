@@ -120,3 +120,118 @@ defmodule MyApp.ClausesInsecureDeserializationWorker do
     :noop
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.InsecureDeserializationFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.InsecureDeserializationFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-insecure-deserialization
+    :erlang.binary_to_term(v)
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-insecure-deserialization
+    :erlang.binary_to_term(v)
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-insecure-deserialization
+    :erlang.binary_to_term(v)
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    InsecureDeserializationFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> InsecureDeserializationFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    InsecureDeserializationFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-insecure-deserialization
+    :erlang.binary_to_term(v)
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.InsecureDeserializationFlow do
+  def run(conn, v) do
+    # ruleid: elixir-insecure-deserialization
+    :erlang.binary_to_term(v)
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-insecure-deserialization
+    :erlang.binary_to_term(v)
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-insecure-deserialization
+    :erlang.binary_to_term(v)
+    conn
+  end
+end
+
+# A codec or serializer behaviour decodes bytes received from the network.
+defmodule MyApp.Codec.DeserErlpack do
+  @behaviour GRPC.Codec
+
+  def name() do
+    "erlpack"
+  end
+
+  def decode(binary, _module) do
+    # ruleid: elixir-insecure-deserialization
+    :erlang.binary_to_term(binary)
+  end
+end
+
+defmodule MyApp.DeserSafeCodec do
+  @behaviour GRPC.Codec
+
+  def decode(binary, _module) do
+    # ok: elixir-insecure-deserialization
+    :erlang.binary_to_term(binary, [:safe])
+  end
+end
+
+defmodule MyAppWeb.DeserTermSerializer do
+  @behaviour Phoenix.Socket.Serializer
+
+  def decode!(raw, _opts) do
+    # ruleid: elixir-insecure-deserialization
+    :erlang.binary_to_term(raw)
+  end
+end
+
+defmodule MyApp.DeserLocalCache do
+  def decode(binary) do
+    # ok: elixir-insecure-deserialization
+    :erlang.binary_to_term(binary)
+  end
+end

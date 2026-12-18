@@ -250,3 +250,85 @@ class ExtraDeserialize {
         return yaml.load(body)
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class UnsafeDeserializationFlowController(private val unsafeDeserializationService: UnsafeDeserializationFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestBody input: ByteArray) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: ByteArray) {
+        // ruleid: kotlin-unsafe-deserialization
+        ObjectInputStream(ByteArrayInputStream(value)).readObject()
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestBody input: ByteArray) {
+        unsafeDeserializationService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestBody input: ByteArray) {
+        unsafeDeserializationTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestBody input: ByteArray) {
+        unsafeDeserializationService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestBody input: ByteArray) {
+        val same = unchanged(input)
+        // ruleid: kotlin-unsafe-deserialization
+        ObjectInputStream(ByteArrayInputStream(same)).readObject()
+    }
+
+    private fun unchanged(s: ByteArray): ByteArray {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestBody input: ByteArray) {
+        val constant = constantValue(input)
+        // ok: kotlin-unsafe-deserialization
+        ObjectInputStream(ByteArrayInputStream(constant)).readObject()
+    }
+
+    private fun constantValue(s: ByteArray): ByteArray {
+        return ByteArray(0)
+    }
+}
+
+@Service
+class UnsafeDeserializationFlowService {
+    fun apply(value: ByteArray) {
+        // ruleid: kotlin-unsafe-deserialization
+        ObjectInputStream(ByteArrayInputStream(value)).readObject()
+    }
+
+    suspend fun forward(value: ByteArray) {
+        UnsafeDeserializationFlowHelper.run(value)
+    }
+}
+
+object UnsafeDeserializationFlowHelper {
+    fun run(value: ByteArray) {
+        // ruleid: kotlin-unsafe-deserialization
+        ObjectInputStream(ByteArrayInputStream(value)).readObject()
+    }
+}
+
+fun unsafeDeserializationTopLevel(value: ByteArray) {
+    // ruleid: kotlin-unsafe-deserialization
+    ObjectInputStream(ByteArrayInputStream(value)).readObject()
+}

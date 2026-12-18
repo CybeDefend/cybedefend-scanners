@@ -239,3 +239,99 @@ app.post("/agent2", async (req, res) => {
   // ok: javascript-llm-output-injection
   res.json({ text });
 });
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+function xfSink(v, el) {
+  // ruleid: javascript-llm-output-injection
+  eval(v);
+}
+
+export async function xfLlmA(task: string, el: HTMLElement) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: task }] });
+  const out = completion.choices[0].message.content;
+  xfSink(out, el);
+}
+
+function xfIdent(v) {
+  return v;
+}
+function xfConst(v) {
+  return "fixed";
+}
+
+export async function xfLlmB(task: string, el: HTMLElement) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: task }] });
+  const out = completion.choices[0].message.content;
+  // ruleid: javascript-llm-output-injection
+  eval(xfIdent(out));
+}
+
+export async function xfLlmC(task: string, el: HTMLElement) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: task }] });
+  const out = completion.choices[0].message.content;
+  // ok: javascript-llm-output-injection
+  eval(xfConst(out));
+}
+
+function xfClean(v, el) {
+  const safe = parseInt(v, 10);
+  // ok: javascript-llm-output-injection
+  eval(safe);
+}
+
+export async function xfLlmD(task: string, el: HTMLElement) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: task }] });
+  const out = completion.choices[0].message.content;
+  xfClean(out, el);
+}
+
+class XfRunner {
+  run(v, el) {
+    // ruleid: javascript-llm-output-injection
+    eval(v);
+  }
+}
+const xfRunner = new XfRunner();
+
+export async function xfLlmE(task: string, el: HTMLElement) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: task }] });
+  const out = completion.choices[0].message.content;
+  xfRunner.run(out, el);
+}
+
+function xfInner(v, el) {
+  // ruleid: javascript-llm-output-injection
+  eval(v);
+}
+function xfOuter(v, el) {
+  return xfInner(v, el);
+}
+
+export async function xfLlmF(task: string, el: HTMLElement) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: task }] });
+  const out = completion.choices[0].message.content;
+  xfOuter(out, el);
+}
+
+async function xfLoad(v) {
+  return v;
+}
+
+export async function xfLlmP(task: string, el: HTMLElement) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: task }] });
+  const out = completion.choices[0].message.content;
+  xfLoad(out).then((pv) => {
+    // ruleid: javascript-llm-output-injection
+    eval(pv);
+  });
+}
+
+export async function xfLlmQ(task: string, el: HTMLElement) {
+  const completion = await openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: task }] });
+  const out = completion.choices[0].message.content;
+  Promise.resolve("fixed").then((pv) => {
+    // ok: javascript-llm-output-injection
+    eval(pv);
+  });
+}

@@ -73,3 +73,128 @@ function adv5_csv1($h) {
 function adv5_csv2($h) {
   // ok: php-csv-formula-injection
   fputcsv($h, [(int) $_POST['qty']]); }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait CsvFormulaInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-csv-formula-injection
+        fputcsv($out, ['Name', $v]);
+    }
+}
+
+class CsvFormulaInjectionFlowController
+{
+    use CsvFormulaInjectionFlowTrait;
+
+    private CsvFormulaInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-csv-formula-injection
+        fputcsv($out, ['Name', $v]);
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-csv-formula-injection
+        fputcsv($out, ['Name', $v]);
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-csv-formula-injection
+        fputcsv($out, ['Name', $v]);
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-csv-formula-injection
+        fputcsv($out, ['Name', $v]);
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        CsvFormulaInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-csv-formula-injection
+        fputcsv($out, ['Name', $v]);
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class CsvFormulaInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-csv-formula-injection
+        fputcsv($out, ['Name', $v]);
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-csv-formula-injection
+        fputcsv($out, ['Name', $v]);
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-csv-formula-injection
+        fputcsv($out, ['Name', $v]);
+    }
+}
+
+function csv_formula_injection_flow_function($v)
+{
+    // ruleid: php-csv-formula-injection
+    fputcsv($out, ['Name', $v]);
+}
+
+csv_formula_injection_flow_function($_POST['value']);

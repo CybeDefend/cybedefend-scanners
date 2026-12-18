@@ -109,3 +109,177 @@ class Extra_java_http_response_splitting {
         resp.setHeader("X-Trace", "constant");
     }
 }
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+@RestController
+class HttpResponseSplittingFlowController {
+    private HttpResponseSplittingFlowService service;
+    private HttpServletResponse resp;
+
+    @GetMapping("/flow/service")
+    public void throughServiceAndDao(@RequestParam String value) throws Exception {
+        service.run(value);
+    }
+
+    @GetMapping("/flow/lookup-name")
+    public void throughMethodNamedLikeALookup(@RequestParam String value) throws Exception {
+        HttpResponseSplittingFlowRecord record = service.findRecord(value);
+        String label = service.getLabelByKey(value);
+    }
+
+    @GetMapping("/flow/record-helper")
+    public void storedRecordPassedToHelper(@RequestParam String value) throws Exception {
+        service.storedRecordPassedToHelper(value);
+        service.storedRecordPassedInline(value);
+    }
+
+    @PostMapping("/flow/form")
+    public void throughFormObject(@RequestBody HttpResponseSplittingFlowForm form) throws Exception {
+        service.runForm(form);
+    }
+
+    @GetMapping("/flow/bean")
+    public void beanFilledFromRequest(@RequestParam String value) throws Exception {
+        HttpResponseSplittingFlowForm form = new HttpResponseSplittingFlowForm();
+        form.setValue(value);
+        // Known limit: the class is in the project and its accessor reads the
+        // field without "this.", which the inter-file analysis does not tie to
+        // the object. Found without --enable-interfile.
+        // todoruleid: java-http-response-splitting
+        resp.setHeader("X-Trace", form.getValue());
+    }
+
+    @GetMapping("/flow/built")
+    public void valueBuiltByHelper(@RequestParam String value) throws Exception {
+        String built = service.decorate(value);
+        // ruleid: java-http-response-splitting
+        resp.setHeader("X-Trace", built);
+    }
+
+    @GetMapping("/flow/constant")
+    public void constantReturnedByHelper(@RequestParam String value) throws Exception {
+        String fixed = service.fixedFor(value);
+        // ok: java-http-response-splitting
+        resp.setHeader("X-Trace", fixed);
+    }
+
+    @GetMapping("/flow/number")
+    public void numberParsedInCallee(@RequestParam String value) throws Exception {
+        service.runNumber(value);
+    }
+
+    @GetMapping("/flow/record")
+    public void storedRecordFromRepository(@RequestParam String value) throws Exception {
+        HttpResponseSplittingFlowRecord record = service.findRecord(value);
+        record.setNote(value);
+        // ok: java-http-response-splitting
+        resp.setHeader("X-Trace", record.getLabel());
+    }
+}
+
+class HttpResponseSplittingFlowService {
+    private HttpResponseSplittingFlowDao dao;
+    private HttpResponseSplittingFlowRepository repository;
+    private HttpServletResponse resp;
+
+    void run(String v) throws Exception {
+        dao.exec(v.trim());
+    }
+
+    void storedRecordPassedToHelper(String key) throws Exception {
+        HttpResponseSplittingFlowRecord record = repository.selectRecordByKey(key);
+        // ok: java-http-response-splitting
+        resp.setHeader("X-Trace", labelOf(record));
+    }
+
+    void storedRecordPassedInline(String key) throws Exception {
+        useRecord(repository.findByKey(key));
+    }
+
+    private void useRecord(HttpResponseSplittingFlowRecord record) throws Exception {
+        // ok: java-http-response-splitting
+        resp.setHeader("X-Trace", record.getLabel());
+    }
+
+    private String labelOf(HttpResponseSplittingFlowRecord record) {
+        return record.getLabel();
+    }
+
+    HttpResponseSplittingFlowRecord findRecord(String key) throws Exception {
+        // ruleid: java-http-response-splitting
+        resp.setHeader("X-Trace", key);
+        return repository.findByKey(key);
+    }
+
+    String getLabelByKey(String key) throws Exception {
+        // ruleid: java-http-response-splitting
+        resp.setHeader("X-Trace", key);
+        return repository.findByKey(key).getLabel();
+    }
+
+    void runForm(HttpResponseSplittingFlowForm form) throws Exception {
+        // ruleid: java-http-response-splitting
+        resp.setHeader("X-Trace", form.getValue());
+        String copy = form.getValue();
+        dao.exec(copy);
+    }
+
+    String decorate(String v) {
+        return v + "-suffix";
+    }
+
+    String fixedFor(String v) {
+        return "constant";
+    }
+
+    void runNumber(String v) throws Exception {
+        int n = Integer.parseInt(v);
+        // ok: java-http-response-splitting
+        resp.setHeader("X-Trace", String.valueOf(n));
+    }
+
+    void neverCalledWithRequestData(String v) throws Exception {
+        // ok: java-http-response-splitting
+        resp.setHeader("X-Trace", v);
+    }
+}
+
+class HttpResponseSplittingFlowDao {
+    private HttpServletResponse resp;
+
+    void exec(String v) throws Exception {
+        // ruleid: java-http-response-splitting
+        resp.setHeader("X-Trace", v);
+    }
+}
+
+interface HttpResponseSplittingFlowRepository {
+    HttpResponseSplittingFlowRecord findByKey(String key);
+}
+
+class HttpResponseSplittingFlowRecord {
+    private String label;
+
+    private String note;
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+}
+
+class HttpResponseSplittingFlowForm {
+    private String value;
+
+    public String getValue() {
+        return value;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+}

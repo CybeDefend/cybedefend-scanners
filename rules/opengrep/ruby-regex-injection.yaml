@@ -12,11 +12,68 @@ rules:
       Regexp.escape(value) before putting it in a pattern, or match it with
       String#include? or start_with?; set Regexp.timeout as a safety net.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
+      # Opengrep 2.1 analyses the statements written in a class body (Sinatra,
+      # Grape and Roda routes, before_action blocks) in interfile mode only when
+      # the file has a source or a sink outside any method. The class name is
+      # that source: it is never passed to a sink, so it reports nothing.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  class $KLASS < $PARENT
+                    ...
+                  end
+              - pattern: |
+                  class $KLASS
+                    ...
+                  end
+          - focus-metavariable: $KLASS
+      # A value that a method of the same controller copies from the request
+      # into an instance variable (a before_action callback: @name = params[:name])
+      # is the request value wherever the controller reads it: Rails calls the
+      # callback, so there is no call for the analysis to follow. A record loaded
+      # from the value (@post = Post.find(params[:id])) is not request text.
+      # (Naming the callback in the pattern, before_action :$SETTER, made the
+      # rule five times slower on large controllers.)
+      - patterns:
+          - pattern-inside: |
+              class $KLASS < $PARENT
+                ...
+                def $SETTER(...)
+                  ...
+                  $IVAR = $VALUE
+                  ...
+                end
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $IVAR
+              regex: ^@\w+$
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: ^(params|cookies|request\.(params|query_parameters|request_parameters|headers|referer|referrer|url|original_url|fullpath|raw_post|query_string))\b(?!.*\b(find|find_by|find_by!|where|exists\?|to_i|to_f|to_sym|present\?|blank\?|in\?|permit|include\?)\b)
+          - pattern-regex: (?<USE>@\w+)
+          - metavariable-comparison:
+              comparison: str($USE) == str($IVAR)
       # `params` is the request only in a controller, a view helper, a controller
       # concern or a Sinatra/Grape route: elsewhere it is often a local Hash.
       - patterns:
           - pattern: params
+          # A method that names one of its own arguments params
+          # (def link_to_clear(params = {sort: ''})) reads that argument.
+          - pattern-not-inside: |
+              def $SHADOW(..., params = $DEFAULT, ...)
+                ...
+              end
+          # ... or assigns a local variable of that name (params = { error: error }).
+          - pattern-not-inside: |
+              def $SHADOW(...)
+                ...
+                params = $LOCAL
+                ...
+              end
           - pattern-either:
               - patterns:
                   - pattern-inside: |
@@ -41,7 +98,7 @@ rules:
                       end
                   - metavariable-regex:
                       metavariable: $PARENT
-                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base)$
+                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base|ApplicationCable::Channel|ActionCable::Channel::Base|Reflex)$
               - patterns:
                   - pattern-either:
                       - pattern-inside: |
@@ -54,6 +111,17 @@ rules:
                           end
                       - pattern-inside: |
                           $VERB do
+                            ...
+                          end
+                      # A Sinatra extension or a Sidekiq::Web extension declares
+                      # its routes on the application it is registered on
+                      # (app.get "/locks" do ... end).
+                      - pattern-inside: |
+                          $VERBAPP.$VERB $ROUTE do
+                            ...
+                          end
+                      - pattern-inside: |
+                          $VERBAPP.$VERB($ROUTE, ...) do
                             ...
                           end
                   - metavariable-regex:
@@ -75,6 +143,79 @@ rules:
                   - metavariable-regex:
                       metavariable: $ACTION
                       regex: ^(::)?(\w+::)*Action$
+      # Sidekiq::Web and the gems that extend it (sidekiq-cron,
+      # sidekiq-unique-jobs) read the segments of the requested path with
+      # route_params and the query string with url_params.
+      - patterns:
+          - pattern-either:
+              - pattern: route_params
+              - pattern: url_params(...)
+          - pattern-either:
+              - pattern-inside: |
+                  $SKVERB $SKROUTE do
+                    ...
+                  end
+              - pattern-inside: |
+                  $SKVERB($SKROUTE, ...) do
+                    ...
+                  end
+              - pattern-inside: |
+                  $SKAPP.$SKVERB $SKROUTE do
+                    ...
+                  end
+              - pattern-inside: |
+                  $SKAPP.$SKVERB($SKROUTE, ...) do
+                    ...
+                  end
+          - metavariable-regex:
+              metavariable: $SKVERB
+              regex: ^(get|post|put|patch|delete|head|options|route)$
+      # StimulusReflex: a reflex reads the element that triggered it, whose
+      # attributes, value and dataset the browser sends.
+      - patterns:
+          - pattern-inside: |
+              class $REFLEX < $REFLEXPARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $REFLEXPARENT
+              regex: ^(::)?(\w+::)*\w*Reflex$
+          - pattern: element
+      # Action Cable: the argument of a channel action is the message the
+      # browser sent over the WebSocket.
+      - patterns:
+          - pattern-inside: |
+              class $CHANNEL < $CABLEPARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $CABLEPARENT
+              regex: ^(::)?(ApplicationCable::Channel|ActionCable::Channel::Base)$
+          - pattern: |
+              def $CABLEACTION($CABLEDATA)
+                ...
+              end
+          - focus-metavariable: $CABLEDATA
+      # GraphQL-Ruby: the keyword arguments of a mutation, a resolver or a field
+      # method are the arguments the client wrote in its query.
+      - patterns:
+          - pattern-inside: |
+              class $GQL < $GQLPARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $GQLPARENT
+              regex: ^(::)?(\w+::)*(\w*Mutation|\w*Resolver|\w*Subscription|BaseObject|GraphQL::Schema::Object)$
+          - pattern-either:
+              - pattern: |
+                  def $GQLFIELD(..., $GQLARG:, ...)
+                    ...
+                  end
+              - pattern: |
+                  def $GQLFIELD(..., $GQLARG: $GQLDEFAULT, ...)
+                    ...
+                  end
+          - focus-metavariable: $GQLARG
       - pattern: cookies[...]
       - patterns:
           - pattern: request.$ATTR
@@ -111,12 +252,35 @@ rules:
               metavariable: $ATTR
               regex: ^(params|GET|POST|cookies|body|env|query_string|referer|referrer|user_agent)$
     pattern-sanitizers:
-      # Conversions, allowlist lookups, booleans and sizes carry no request text.
+      # A request parameter the action overwrote with a checked value
+      # (params[:sort] = sanitize_sort(params[:sort])) holds that value from
+      # then on; an overwrite built on the raw value (params[:q] =
+      # params[:q].strip) does not count.
       - patterns:
+          - pattern-inside: |
+              params[$PRWKEY] = $PRWVALUE
+              ...
+          - pattern-not-inside: params[$PRWKEY] = $PRWVALUE
+          - metavariable-regex:
+              metavariable: $PRWVALUE
+              regex: ^(?!params\b)
+          - pattern: params[$PRWKEY]
+      # Conversions, allowlist lookups, booleans and sizes carry no request text.
+      # exact: the value these return is clean, but a sink they are called on
+      # (User.where("name = '#{name}'").count) still receives its argument. Two
+      # entries, because a match nested in another match of the same entry is dropped.
+      - exact: true
+        patterns:
           - pattern: $X.$CONV(...)
           - metavariable-regex:
               metavariable: $CONV
-              regex: ^(to_i|to_f|to_r|presence_in|present\?|blank\?|nil\?|empty\?|any\?|size|length|count)$
+              regex: ^(to_i|to_f|to_r|presence_in)$
+      - exact: true
+        patterns:
+          - pattern: $X.$SIZE(...)
+          - metavariable-regex:
+              metavariable: $SIZE
+              regex: ^(present\?|blank\?|nil\?|empty\?|any\?|size|length|count)$
       - patterns:
           - pattern: "$COND ? $A : $B"
           - metavariable-pattern:
@@ -162,21 +326,75 @@ rules:
           - metavariable-regex:
               metavariable: $H
               regex: ^([A-Z][A-Za-z0-9_]*::)*[A-Z][A-Z0-9_]*$
-      # The return value of the application's own helper methods (validate_back_url(x),
-      # url_method(x)) is not assumed to be the request value: the analysis is per method.
-      # A call that takes a block (a route, respond_to, a loop) is not a helper:
-      # the code inside the block still runs on the request value. A block call
-      # without arguments escapes the pattern-not, so the usual block-taking
-      # DSL names are also left out of the helper names below.
+      # The class of an object is one the application defines, whatever the
+      # request asked for: @query.class.name is not request text.
+      - pattern: $OBJ.class
+      # A list filtered against an allowlist keeps only the allowlist's values
+      # (criteria.select { |c| available.key?(c) }).
       - patterns:
-          - pattern: $HELPER(...)
-          - pattern-not: |
-              $HELPER(...) do |...|
-                ...
-              end
+          - pattern-either:
+              - pattern: $LIST.$KEEP { |$V| $ALLOWED.$PRED($V) }
+              - pattern: $LIST.$KEEP { |$V| $ALLOWED.$PRED($V.$CAST) }
+              - pattern: $LIST.$KEEP { |$V| $V.in?($ALLOWED) }
           - metavariable-regex:
-              metavariable: $HELPER
-              regex: ^(?!(send_data|puts|print|halt|json|body|declared|get|post|put|patch|delete|head|options|route|route_param|resource|resources|namespace|group|segment|scope|respond_to|helpers|before|after|around|loop|lambda|proc|catch|tap|then|with_options|configure|transaction|params|cookies|request|session|response|format|sprintf|system|exec|spawn|open|eval|instance_eval|class_eval|module_eval|send|public_send|__send__|const_get|render|render_to_string|redirect_to|redirect|link_to|raw|send_file|erb|haml|slim|where|rewhere|having|order|reorder|in_order_of_sql|group|joins|left_joins|left_outer_joins|select|reselect|pluck|from|lock|find_by|find_by_sql|count_by_sql|update_all|delete_all|destroy_by|delete_by|optimizer_hints|sum|average|minimum|maximum|calculate|quote|binding|to)$)([a-z_]\w*[?!]?|Integer|Float)$
+              metavariable: $KEEP
+              regex: ^(select|filter|select!|filter!|keep_if)$
+          - metavariable-regex:
+              metavariable: $PRED
+              regex: ^(include\?|member\?|key\?|has_key\?)$
+      # A table read with a variable key gives the table's value, not the key:
+      # only a table that is itself request data (params[name], opts[key]) is not.
+      - patterns:
+          - pattern-either:
+              - pattern: $TABLE[$KEYVAR]
+              # ... and a slice by a variable offset: ids[offset, limit]
+              - pattern: $TABLE[$KEYVAR, $LEN]
+          - metavariable-regex:
+              metavariable: $KEYVAR
+              regex: ^[a-z_]\w*$
+          - metavariable-regex:
+              metavariable: $TABLE
+              regex: ^(?!@?(\w+_)?(params|cookies|session|headers|env|request|opts|options|args|attrs|attributes|data|payload|body|json|input|form|query|row|hash|h|config|settings)$)@{0,2}[a-z_]\w*$
+      # A loop or a method that gives up unless the value is a key of a table
+      # (next unless available_settings[name.to_s]) only goes on with known values.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  next unless $TABLE[$X]
+                  ...
+              - pattern-inside: |
+                  next unless $TABLE[$X.$CAST]
+                  ...
+              - pattern-inside: |
+                  return unless $TABLE[$X]
+                  ...
+              - pattern-inside: |
+                  return unless $TABLE[$X.$CAST]
+                  ...
+              - pattern-inside: |
+                  return $RET unless $TABLE[$X]
+                  ...
+              - pattern-inside: |
+                  return $RET unless $TABLE[$X.$CAST]
+                  ...
+              - pattern-inside: |
+                  raise $ERR unless $TABLE[$X]
+                  ...
+              - pattern-inside: |
+                  raise $ERR unless $TABLE[$X.$CAST]
+                  ...
+          - pattern: $X
+      # Records selected by a request value are not the request's text
+      # (Role.where(id: params[:ids])).
+      - patterns:
+          - pattern: $REL.$WHERE(...)
+          - metavariable-regex:
+              metavariable: $WHERE
+              regex: ^(where|rewhere|find_or_initialize_by|find_or_create_by|find_or_create_by!|find_sole_by|find_each|find_in_batches)$
+      - pattern-either:
+          - pattern: Integer(...)
+          - pattern: Float(...)
+          - pattern: Rational(...)
       # A request value that the same method checks against an allowlist
       # (raise unless ALLOWED.include?(params[:sort])) or passes to a validator
       # (TopTopic.validate_period(period)) is treated as checked.
@@ -204,10 +422,18 @@ rules:
           - pattern: params[$KEY][$SUB]
       - by-side-effect: true
         patterns:
-          - pattern: $CHECKER.$VALIDATE($X, ...)
+          - pattern-either:
+              - pattern: $CHECKER.$VALIDATE($X, ...)
+              # The controller's own validator, which raises or renders on a bad
+              # value: ensure_enabled_provider!(provider). A validator whose
+              # result is kept (errors = validate_all(settings)) reports instead
+              # of stopping, and the value goes on into it.
+              - patterns:
+                  - pattern: $VALIDATE($X, ...)
+                  - pattern-not-inside: $VALRESULT = $VALIDATE(...)
           - metavariable-regex:
               metavariable: $VALIDATE
-              regex: ^(validate|verify|ensure|check|assert)\w*$
+              regex: ^(validate|verify|ensure|check|assert)\w*[!?]?$
           - focus-metavariable: $X
       - patterns:
           - pattern-inside: |
@@ -270,6 +496,11 @@ rules:
           - pattern-either:
               - pattern: Regexp.new($RE, ...)
               - pattern: Regexp.compile($RE, ...)
+          # A value written as a plain literal holds no request data: leaving
+          # these calls out keeps the analysis to the calls that can matter.
+          - metavariable-regex:
+              metavariable: $RE
+              regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
           - focus-metavariable: $RE
       - patterns:
           - pattern: /.../

@@ -207,3 +207,117 @@ func r5UntarBase(tr *tar.Reader, dest string) error {
 		out.Close()
 	}
 }
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+func xfZipSlipWrite(name, dest string) error {
+	// ruleid: go-archive-zip-slip
+	out, err := os.Create(filepath.Join(dest, name))
+	if err != nil {
+		return err
+	}
+	return out.Close()
+}
+
+func xfZipSlipUnzip(src, dest string) error {
+	r, err := zip.OpenReader(src)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	for _, f := range r.File {
+		if err := xfZipSlipWrite(f.Name, dest); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func xfZipSlipTarget(dest, name string) string { return filepath.Join(dest, name) }
+
+func xfZipSlipFixed(dest string, name string) string { return filepath.Join(dest, "payload.bin") }
+
+func xfZipSlipUnzip2(src, dest string) error {
+	r, _ := zip.OpenReader(src)
+	for _, f := range r.File {
+		// A helper that only computes the target is taken as the application's
+		// safe join, whatever its body does: this unchecked one is missed.
+		// todoruleid: go-archive-zip-slip
+		os.MkdirAll(xfZipSlipTarget(dest, f.Name), 0o755)
+	}
+	return nil
+}
+
+func xfZipSlipUnzip2b(src, dest string) error {
+	r, _ := zip.OpenReader(src)
+	for _, f := range r.File {
+		// ok: go-archive-zip-slip
+		os.MkdirAll(xfZipSlipFixed(dest, f.Name), 0o755)
+	}
+	return nil
+}
+
+func xfZipSlipChecked(name, dest string) error {
+	target := filepath.Join(dest, name)
+	if !strings.HasPrefix(target, filepath.Clean(dest)+string(os.PathSeparator)) {
+		return os.ErrInvalid
+	}
+	// ok: go-archive-zip-slip
+	out, err := os.Create(target)
+	if err != nil {
+		return err
+	}
+	return out.Close()
+}
+
+func xfZipSlipUnzip3(src, dest string) error {
+	r, _ := zip.OpenReader(src)
+	for _, f := range r.File {
+		xfZipSlipChecked(f.Name, dest)
+	}
+	return nil
+}
+
+// The helper keeps only two known locations (real case: a self-updater).
+func xfZipSlipArchiveTarget(destDir string, name string) (string, bool) {
+	if strings.Contains(name, "\\") {
+		return "", false
+	}
+	name = path.Clean(strings.TrimPrefix(name, "./"))
+	if name != "server" && !strings.HasPrefix(name, "web/build/") {
+		return "", false
+	}
+	return filepath.Join(destDir, filepath.FromSlash(name)), true
+}
+
+func xfZipSlipWriteTarget(target string, reader io.Reader) error {
+	// ok: go-archive-zip-slip
+	err := os.MkdirAll(filepath.Dir(target), 0o755)
+	if err != nil {
+		return err
+	}
+	// ok: go-archive-zip-slip
+	file, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	_, err = io.Copy(file, reader)
+	return err
+}
+
+func xfZipSlipUpgrade(in io.Reader, destDir string) error {
+	tarReader := tar.NewReader(in)
+	for {
+		header, err := tarReader.Next()
+		if err != nil {
+			return err
+		}
+		target, ok := xfZipSlipArchiveTarget(destDir, header.Name)
+		if !ok {
+			continue
+		}
+		if err := xfZipSlipWriteTarget(target, tarReader); err != nil {
+			return err
+		}
+	}
+}

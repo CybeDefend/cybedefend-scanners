@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-chi/chi/v5"
@@ -189,4 +190,146 @@ func r5Bytes(w http.ResponseWriter, r *http.Request) {
 func r5Echo(c echo.Context) error {
 	// ruleid: go-xss-response-writer
 	return c.HTML(http.StatusOK, "<h1>"+c.QueryParam("title")+"</h1>")
+}
+
+// ---- Inter-procedural flows (Opengrep 2.1.0, --enable-interfile)
+
+var xfXssResponseWriterAllowed = []string{"a", "b"}
+
+const xfXssResponseWriterPublicHost = "www.example.com"
+
+func xfXssResponseWriterSink(v string, w http.ResponseWriter) {
+	// ruleid: go-xss-response-writer
+	w.Write([]byte("<h1>" + v + "</h1>"))
+}
+
+func xfXssResponseWriterHandlerA(w http.ResponseWriter, r *http.Request) {
+	xfXssResponseWriterSink(r.URL.Query().Get("v"), w)
+}
+
+func xfXssResponseWriterIdent(v string) string { return v }
+
+func xfXssResponseWriterConst(v string) string { return "fixed" }
+
+func xfXssResponseWriterHandlerB(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-xss-response-writer
+	w.Write([]byte("<h1>" + xfXssResponseWriterIdent(r.URL.Query().Get("v")) + "</h1>"))
+}
+
+func xfXssResponseWriterHandlerC(w http.ResponseWriter, r *http.Request) {
+	// ok: go-xss-response-writer
+	w.Write([]byte("<h1>" + xfXssResponseWriterConst(r.URL.Query().Get("v")) + "</h1>"))
+}
+
+func xfXssResponseWriterClean(v string, w http.ResponseWriter) {
+	v = html.EscapeString(v)
+	// ok: go-xss-response-writer
+	w.Write([]byte("<h1>" + v + "</h1>"))
+}
+
+func xfXssResponseWriterHandlerD(w http.ResponseWriter, r *http.Request) {
+	xfXssResponseWriterClean(r.URL.Query().Get("v"), w)
+}
+
+type xfXssResponseWriterService struct{}
+
+func (s *xfXssResponseWriterService) Run(v string, w http.ResponseWriter) {
+	// ruleid: go-xss-response-writer
+	w.Write([]byte("<h1>" + v + "</h1>"))
+}
+
+func (s *xfXssResponseWriterService) Build(v string) string { return "x" + v }
+
+type xfXssResponseWriterRunner interface {
+	Do(v string, w http.ResponseWriter)
+}
+
+type xfXssResponseWriterImpl struct{}
+
+func (xfXssResponseWriterImpl) Do(v string, w http.ResponseWriter) {
+	// ruleid: go-xss-response-writer
+	w.Write([]byte("<h1>" + v + "</h1>"))
+}
+
+type xfXssResponseWriterAPI struct {
+	svc    *xfXssResponseWriterService
+	runner xfXssResponseWriterRunner
+	store  xfXssResponseWriterStore
+}
+
+func (a *xfXssResponseWriterAPI) handleE(w http.ResponseWriter, r *http.Request) {
+	a.svc.Run(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfXssResponseWriterAPI) handleH(w http.ResponseWriter, r *http.Request) {
+	a.runner.Do(r.URL.Query().Get("v"), w)
+}
+
+func xfXssResponseWriterInner(v string, w http.ResponseWriter) {
+	// ruleid: go-xss-response-writer
+	w.Write([]byte("<h1>" + v + "</h1>"))
+}
+
+func xfXssResponseWriterOuter(v string, w http.ResponseWriter) { xfXssResponseWriterInner(v, w) }
+
+func xfXssResponseWriterHandlerF(w http.ResponseWriter, r *http.Request) {
+	xfXssResponseWriterOuter(r.URL.Query().Get("v"), w)
+}
+
+func (a *xfXssResponseWriterAPI) handleI(w http.ResponseWriter, r *http.Request) {
+	// The store is not part of this file: what it returns with an error is a stored record.
+	row, err := a.store.Load(r.URL.Query().Get("v"))
+	if err != nil {
+		return
+	}
+	// ok: go-xss-response-writer
+	w.Write([]byte("<h1>" + row.Name + "</h1>"))
+}
+
+func (a *xfXssResponseWriterAPI) handleJ(w http.ResponseWriter, r *http.Request) {
+	built := a.svc.Build(r.URL.Query().Get("v"))
+	// ruleid: go-xss-response-writer
+	w.Write([]byte("<h1>" + built + "</h1>"))
+}
+
+// A helper that reads the request for the handlers.
+func xfXssResponseWriterParam(r *http.Request) string { return r.URL.Query().Get("v") }
+
+func (a *xfXssResponseWriterAPI) param(r *http.Request) (string, error) {
+	return r.URL.Query().Get("v"), nil
+}
+
+func xfXssResponseWriterHandlerG(w http.ResponseWriter, r *http.Request) {
+	// ruleid: go-xss-response-writer
+	w.Write([]byte("<h1>" + xfXssResponseWriterParam(r) + "</h1>"))
+}
+
+func (a *xfXssResponseWriterAPI) handleK(w http.ResponseWriter, r *http.Request) {
+	v, _ := a.param(r)
+	// ruleid: go-xss-response-writer
+	w.Write([]byte("<h1>" + v + "</h1>"))
+}
+
+// A function that returns an *http.Response works on an outgoing request.
+func xfXssResponseWriterForward(r *http.Request) (*http.Response, error) {
+	// ok: go-xss-response-writer
+	w.Write([]byte("<h1>" + r.URL.Query().Get("v") + "</h1>"))
+	return nil, nil
+}
+
+// Pass 4: the handler of a test helper kept outside a _test.go file.
+func p4NewEchoServer(tb testing.TB) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		// ok: go-xss-response-writer
+		w.Write(body)
+	})
+}
+
+func p4NewEchoHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		// ruleid: go-xss-response-writer
+		w.Write(body)
+	})
 }

@@ -118,3 +118,60 @@ object ExtraUnzip {
       fos.close()
     }
 }
+
+// --- Flows across methods (inter-procedural analysis) ---
+
+object HelperUnzip {
+  def extract(zis: ZipInputStream, dest: File): Unit = {
+    val entry = zis.getNextEntry
+    write(zis, new File(dest, entry.getName))
+    writeFlat(zis, new File(dest, new File(entry.getName).getName))
+  }
+
+  private def write(zis: ZipInputStream, target: File): Unit = {
+    // ruleid: scala-zip-slip
+    val out = new FileOutputStream(target)
+    out.close()
+  }
+
+  private def writeFlat(zis: ZipInputStream, target: File): Unit = {
+    // ok: scala-zip-slip
+    val out = new FileOutputStream(target)
+    out.close()
+  }
+}
+
+// --- The entry's directory is created through a helper of the project; a
+// checking function called on the target cleans it ---
+
+object DirUnzip {
+  def createDirectory(dir: File): Unit = {
+    val path = dir.toPath
+    // ruleid: scala-zip-slip
+    Files.createDirectories(path)
+  }
+
+  def extract(zis: ZipInputStream, toDirectory: File): Unit = {
+    val entry = zis.getNextEntry
+    val name = entry.getName
+    val target = new File(toDirectory, name)
+    if (entry.isDirectory) createDirectory(target)
+    // ruleid: scala-zip-slip
+    else target.getParentFile.mkdirs()
+  }
+}
+
+object CheckedDirUnzip {
+  private def validateExtractPath(base: String, name: String, target: Path): Unit =
+    if (!target.normalize().toString.startsWith(base))
+      throw new RuntimeException(s"Entry ($name) is outside of the target directory")
+
+  def extract(zis: ZipInputStream, toDirectory: Path): Unit = {
+    val entry = zis.getNextEntry
+    val name = entry.getName
+    val target = toDirectory.resolve(name)
+    validateExtractPath(toDirectory.normalize().toString, name, target)
+    // ok: scala-zip-slip
+    Files.createDirectories(target)
+  }
+}

@@ -418,12 +418,10 @@ func TestGoVersionIsTheSameEverywhere(t *testing.T) {
 	}
 }
 
-// opengrepCache is where the image unpacks Opengrep's one-file binary at build
-// time. Unpacked at run time, it lands under HOME (/tmp/cybedefend-scanner/home):
-// 244 MB per run, and a tmpfs mounted noexec (Docker's default) cannot run it.
-const opengrepCache = "/opt/cybedefend-scanners/opengrep-cache"
-
-func TestOpengrepIsUnpackedAtBuildTime(t *testing.T) {
+// Opengrep 2.x is one static binary: it unpacks nothing, so the image sets no
+// XDG_CACHE_HOME (1.x unpacked 244 MB there). The final stage still starts it
+// once as root, before USER, so that a binary that cannot run fails the build.
+func TestOpengrepRunsAtBuildTime(t *testing.T) {
 	path := filepath.Join(root, "images", "opengrep", "Dockerfile")
 	ins := parse(t, path)
 	lastFrom := -1
@@ -433,21 +431,21 @@ func TestOpengrepIsUnpackedAtBuildTime(t *testing.T) {
 		}
 	}
 	final := ins[lastFrom+1:]
-	if got := finalEnv(t, final)["XDG_CACHE_HOME"]; got != opengrepCache {
-		t.Errorf("the final stage's XDG_CACHE_HOME is %q, want %s", got, opengrepCache)
+	if got, ok := finalEnv(t, final)["XDG_CACHE_HOME"]; ok {
+		t.Errorf("the final stage sets XDG_CACHE_HOME=%q: Opengrep 2.x has no cache to unpack", got)
 	}
-	var unpacked bool
+	var ran bool
 	for _, in := range final {
-		if in.keyword == "RUN" && strings.Contains(in.args, "XDG_CACHE_HOME="+opengrepCache) && strings.Contains(in.args, "opengrep --version") {
-			unpacked = true
+		if in.keyword == "RUN" && strings.Contains(in.args, "opengrep --version") {
+			ran = true
 		}
-		if in.keyword == "USER" && !unpacked {
-			t.Errorf("%s: USER comes before the RUN that unpacks opengrep into %s", path, opengrepCache)
+		if in.keyword == "USER" && !ran {
+			t.Errorf("%s: USER comes before the RUN that starts opengrep", path)
 			return
 		}
 	}
-	if !unpacked {
-		t.Errorf("%s: no RUN unpacks opengrep with XDG_CACHE_HOME=%s", path, opengrepCache)
+	if !ran {
+		t.Errorf("%s: no RUN starts opengrep (opengrep --version)", path)
 	}
 }
 

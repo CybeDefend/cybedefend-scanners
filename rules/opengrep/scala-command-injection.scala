@@ -138,7 +138,10 @@ object AdminRoutes {
 class AdminServlet extends ScalatraServlet {
   get("/du") {
     val path = params("path")
-    // ruleid: scala-command-injection
+    // Known limit: the inter-file analysis skips a statement written directly
+    // in a class body, which is where a Scalatra route lives. Found without
+    // --enable-interfile.
+    // todoruleid: scala-command-injection
     ("du -sh " + path).!!
   }
 
@@ -227,5 +230,82 @@ class ExtraCommandController @Inject() (cc: ControllerComponents) extends Abstra
     // ok: scala-command-injection
     auditActor ! Audit(name)
     Ok("")
+  }
+}
+
+// --- Flows across methods and classes (inter-procedural analysis) ---
+
+class CmdFlowController @Inject() (cc: ControllerComponents, service: CmdFlowService)
+    extends AbstractController(cc) {
+
+  // the sink is in a class of another file in a real project; the finding is
+  // reported where the value is used (CmdFlowService.run)
+  def viaService(value: String) = Action {
+    service.run(value)
+    Ok("")
+  }
+
+  def viaPrivateMethod(value: String) = Action {
+    runLocal(decorate(value))
+    Ok("")
+  }
+
+  def valueBuiltByHelper(value: String) = Action {
+    val built = decorate(value)
+    // ruleid: scala-command-injection
+    ("ls /srv/" + built).!!
+    Ok("")
+  }
+
+  def constantFromHelper(value: String) = Action {
+    val fixed = fixedValue(value)
+    // ok: scala-command-injection
+    ("ls /srv/" + fixed).!!
+    Ok("")
+  }
+
+  def numberFromHelper(value: String) = Action {
+    val n = service.toNumber(value)
+    // ok: scala-command-injection
+    ("ls /srv/" + n.toString).!!
+    Ok("")
+  }
+
+  private def decorate(v: String): String = v + "-suffix"
+
+  private def fixedValue(v: String): String = "fixed"
+
+  private def runLocal(v: String): Unit = {
+    // ruleid: scala-command-injection
+    ("ls /srv/" + v).!!
+  }
+}
+
+class CmdFlowService {
+  def run(v: String): Unit = {
+    // ruleid: scala-command-injection
+    ("ls /srv/" + v).!!
+  }
+
+  def toNumber(v: String): Int = v.toInt
+
+  def neverCalledWithRequestData(v: String): Unit = {
+    // ok: scala-command-injection
+    ("ls /srv/" + v).!!
+  }
+}
+
+// --- http4s: route and query parameter variables ---
+
+class Http4sPingRoutes {
+  def routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case GET -> Root / "ping" / host =>
+      // ruleid: scala-command-injection
+      val out = s"ping -c 1 $host".!!
+      Ok(out)
+    case GET -> Root / "ping" =>
+      // ok: scala-command-injection
+      val out = "ping -c 1 localhost".!!
+      Ok(out)
   }
 }

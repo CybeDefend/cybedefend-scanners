@@ -255,3 +255,164 @@ defmodule MyAppWeb.GuardedPathTraversalController do
     send_resp(conn, 204, "")
   end
 end
+
+# Flows across functions and modules (cross-file taint analysis, Opengrep 2.1).
+defmodule MyAppWeb.PathTraversalFlowController do
+  use MyAppWeb, :controller
+
+  alias MyApp.PathTraversalFlow
+
+  def sink_in_private_function(conn, %{"value" => value}) do
+    run_with(conn, value)
+  end
+
+  def value_through_function(conn, %{"value" => value}) do
+    v = same_value(value)
+    # ruleid: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    text(conn, "ok")
+  end
+
+  def constant_returned_by_function(conn, %{"value" => value}) do
+    v = fixed_value(value)
+    # ok: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    text(conn, "ok")
+  end
+
+  def number_returned_by_function(conn, %{"value" => value}) do
+    v = numeric_value(value)
+    # ok: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    text(conn, "ok")
+  end
+
+  def sink_in_context(conn, %{"value" => value}) do
+    PathTraversalFlow.run(conn, value)
+  end
+
+  def piped_into_context(conn, %{"value" => value}) do
+    value |> String.trim() |> PathTraversalFlow.run_piped(conn)
+  end
+
+  def number_given_to_context(conn, %{"value" => value}) do
+    PathTraversalFlow.run_checked(conn, String.to_integer(value))
+  end
+
+  defp run_with(conn, v) do
+    # ruleid: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    text(conn, "ok")
+  end
+
+  defp same_value(value), do: value
+
+  defp fixed_value(_value), do: "fixed"
+
+  defp numeric_value(value), do: String.to_integer(value)
+end
+
+defmodule MyApp.PathTraversalFlow do
+  def run(conn, v) do
+    # ruleid: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    conn
+  end
+
+  def run_piped(v, conn) do
+    # ruleid: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    conn
+  end
+
+  def run_checked(conn, v) do
+    # ok: elixir-path-traversal
+    File.read!("/srv/uploads/" <> v)
+    conn
+  end
+end
+
+# The context is followed: the path is a stored record.
+defmodule MyApp.Attachments do
+  def stored_path!(id) do
+    MyApp.Repo.get!(MyApp.Attachment, id).path
+  end
+end
+
+# Parameters cast to atom keys (OpenApiSpex.Plug.CastAndValidate) and a pack
+# loaded by name in another module.
+defmodule MyAppWeb.PathAtomKeyParamsController do
+  use MyAppWeb, :controller
+
+  def create(%{body_params: params} = conn, %{name: pack_name}) do
+    shortcode = params[:shortcode]
+    {:ok, pack} = MyApp.PathAtomKeyPack.load_named_pack(pack_name)
+    json(conn, %{pack: pack, shortcode: shortcode})
+  end
+
+  def show(conn, %{name: pack_name}) do
+    {:ok, pack} = MyApp.PathAtomKeyPack.load_base_named_pack(pack_name)
+    json(conn, %{pack: pack})
+  end
+end
+
+defmodule MyApp.PathAtomKeyPack do
+  def load_named_pack(name) do
+    pack_file = Path.join(["/srv/emoji", name, "pack.json"])
+    # ruleid: elixir-path-traversal
+    File.read(pack_file)
+  end
+
+  def load_base_named_pack(name) do
+    name = Path.basename(name)
+    pack_file = Path.join(["/srv/emoji", name, "pack.json"])
+    # ok: elixir-path-traversal
+    File.read(pack_file)
+  end
+end
+
+# Phoenix channel payload.
+defmodule MyAppWeb.PathFileChannel do
+  use Phoenix.Channel
+
+  def handle_in("read", %{"name" => name}, socket) do
+    # ruleid: elixir-path-traversal
+    {:reply, {:ok, File.read!("/srv/shared/" <> name)}, socket}
+  end
+
+  def handle_in("read_base", %{"name" => name}, socket) do
+    # ok: elixir-path-traversal
+    {:reply, {:ok, File.read!("/srv/shared/" <> Path.basename(name))}, socket}
+  end
+end
+
+# Erlang's file module called directly.
+defmodule MyAppWeb.PathErlangFileController do
+  use MyAppWeb, :controller
+
+  def show(conn, %{"name" => name}) do
+    # ruleid: elixir-path-traversal
+    {:ok, body} = :file.read_file("/srv/reports/" <> name)
+    # ok: elixir-path-traversal
+    {:ok, safe} = :file.read_file("/srv/reports/" <> Path.basename(name))
+    send_resp(conn, 200, body <> safe)
+  end
+
+  def delete(conn, %{"name" => name}) do
+    # ruleid: elixir-path-traversal
+    :file.delete(Path.join("/srv/reports", name))
+    send_resp(conn, 204, "")
+  end
+end
+
+defmodule MyAppWeb.PathDirsController do
+  use MyAppWeb, :controller
+
+  def remove(conn, %{"dir" => dir}) do
+    # ruleid: elixir-path-traversal
+    File.rmdir(Path.join("/var/app/uploads", dir))
+    # ok: elixir-path-traversal
+    File.rmdir(Path.join("/var/app/uploads", Path.basename(dir)))
+    json(conn, %{})
+  end
+end

@@ -20,6 +20,8 @@ rules:
       and check that the resolved output path still starts with the
       destination directory.
     mode: taint
+    options:
+      taint_interfile: true
     pattern-sources:
       # A libarchive extraction option used in a set of flags in which one
       # of the three protections is missing. Options added later with |= do
@@ -55,6 +57,8 @@ rules:
                     - pattern: return $INIT;
                     - pattern: archive_read_extract($AR, $ENT, $INIT)
                     - pattern: archive_write_disk_set_options($WD, $INIT)
+                    # A complete set handed to a function that extracts.
+                    - pattern: $CALLEE(..., $INIT, ...)
                 - metavariable-regex:
                     metavariable: $INIT
                     regex: (?=[\s\S]*SECURE_NODOTDOT)(?=[\s\S]*SECURE_SYMLINKS)(?=[\s\S]*SECURE_NOABSOLUTEPATHS)
@@ -76,6 +80,35 @@ rules:
           - pattern: archive_entry_pathname_utf8(...)
           - pattern: archive_entry_pathname_w(...)
           - pattern: unzGetFilePath(...)
+          # zziplib: the name of an entry of the ZIP directory.
+          - pattern: zzip_mem_entry_to_name(...)
+          - pattern: zzip_entry_strdup_name(...)
+          - pattern: zzip_disk_entry_strdup_name(...)
+          # QuaZip (Qt) and JUCE name the current entry of a ZIP archive.
+          - pattern: $QZ.getCurrentFileName()
+          - pattern: $QZ->getCurrentFileName()
+          - pattern: $JZF.getEntry(...)->filename
+          - pattern: $JZF->getEntry(...)->filename
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $JZET *$JZE = $JZF.getEntry(...);
+                      ...
+                  - pattern-inside: |
+                      $JZET *$JZE = $JZF->getEntry(...);
+                      ...
+              - pattern: $JZE->filename
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      ZZIP_DIRENT $ZENT;
+                      ...
+                  - pattern-inside: |
+                      ZZIP_DIRENT *$ZENT = $ZINIT;
+                      ...
+              - pattern-either:
+                  - pattern: $ZENT.d_name
+                  - pattern: $ZENT->d_name
       - label: NAME
         by-side-effect: only
         patterns:
@@ -91,6 +124,8 @@ rules:
               - pattern: zip_stat_index($ZA, $IDX, $ZFL, $NAME)
               - pattern: mz_zip_entry_get_info($ZA, &$NAME)
               - pattern: mz_zip_reader_entry_get_info($ZA, &$NAME)
+              - pattern: $QZ.getCurrentFileInfo(&$NAME)
+              - pattern: $QZ->getCurrentFileInfo(&$NAME)
           - focus-metavariable: $NAME
     pattern-propagators:
       - patterns:
@@ -104,6 +139,10 @@ rules:
           - pattern-either:
               - pattern: $DST.append($SRC, ...)
               - pattern: $DST += $SRC
+        from: $SRC
+        to: $DST
+      # A Qt file object given its name after it is made.
+      - pattern: $DST.setFileName($SRC)
         from: $SRC
         to: $DST
     pattern-sanitizers:
@@ -146,6 +185,15 @@ rules:
           - metavariable-regex:
               metavariable: $CHECK
               regex: (?i)^\w*(valid|safe|sanit|secur|travers|verif|check|clean|normali[sz]|canonical|relative|absolute|dotdot|escap|inside|within|contain|allowed|legal)\w*$
+          # Qt joins a name to a directory with absoluteFilePath(): the
+          # result is not resolved and the name is not checked.
+          - pattern-not: $OBJ.absoluteFilePath(...)
+          - pattern-not: $OBJ->absoluteFilePath(...)
+          - focus-metavariable: $CHECKED
+      # JUCE's containment test.
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECKED.isAChildOf(...)
           - focus-metavariable: $CHECKED
       # A test in a condition that is negated or joined with || or && is not
       # seen as a side effect: the name is clean after such an if.
@@ -205,6 +253,10 @@ rules:
           - metavariable-regex:
               metavariable: $CHECK
               regex: (?i)^\w*(valid|safe|sanit|secur|travers|verif|check|clean|normali[sz]|canonical|relative|absolute|dotdot|escap|inside|within|contain|allowed|legal)\w*$
+          # Qt joins a name to a directory with absoluteFilePath(): the
+          # result is not resolved and the name is not checked.
+          - pattern-not: $OBJ.absoluteFilePath(...)
+          - pattern-not: $OBJ->absoluteFilePath(...)
           - pattern: $CHECKED
       - pattern: basename(...)
       - pattern: g_path_get_basename(...)
@@ -219,6 +271,12 @@ rules:
           - metavariable-regex:
               metavariable: $CLEAN
               regex: (?i)^\w*(sanit|safe|secure|clean|normali[sz]|canonical|basename|filename|lexically_normal|strip|flatten)\w*$
+          # QuaZip's accessor returns the full name of the entry; Qt's
+          # setter gives a file object its name.
+          - pattern-not: $OBJ.getCurrentFileName()
+          - pattern-not: $OBJ->getCurrentFileName()
+          - pattern-not: $OBJ.setFileName(...)
+          - pattern-not: $OBJ->setFileName(...)
     pattern-sinks:
       - requires: FLAGS or NOFLAGS
         patterns:
@@ -252,9 +310,11 @@ rules:
                       - pattern: _wfopen($SINK, $MODE)
                       - pattern: g_fopen($SINK, $MODE)
                       - pattern: fopen_s($FP, $SINK, $MODE)
+                  # A write mode, or a mode held in a variable (a helper
+                  # that opens the output file for its callers).
                   - metavariable-regex:
                       metavariable: $MODE
-                      regex: ^L?"[wa]
+                      regex: ^L?"[wa]|^[A-Za-z_]\w*$
               - patterns:
                   - pattern-either:
                       - pattern: open($SINK, $OFLAGS, ...)
@@ -278,6 +338,23 @@ rules:
               - pattern: CreateFileA($SINK, ...)
               - pattern: CreateFileW($SINK, ...)
               - pattern: CreateFile($SINK, ...)
+              # A Qt file made from the name and opened for writing.
+              - patterns:
+                  - pattern: $SINK.open($QMODE)
+                  - metavariable-regex:
+                      metavariable: $QMODE
+                      regex: '[\s\S]*(WriteOnly|ReadWrite|Append|Truncate)'
+              # A JUCE File made from the name, written or created.
+              - pattern: $SINK.create()
+              - pattern: $SINK.createDirectory()
+              - pattern: $SINK.createOutputStream(...)
+              - pattern: $SINK.replaceWithData(...)
+              - pattern: $SINK.replaceWithText(...)
+              - pattern: $SINK.appendData(...)
+              - pattern: $SINK.appendText(...)
+              - pattern: $SINK.writeFromInputStream(...)
+              # QuaZip's helper that writes the current entry to a path.
+              - pattern: JlCompress::extractFile($JLZ, $JLN, $SINK)
           - focus-metavariable: $SINK
     metadata:
       cwe:

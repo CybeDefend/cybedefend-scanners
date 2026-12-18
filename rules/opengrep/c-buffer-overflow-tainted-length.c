@@ -176,3 +176,147 @@ int read_more(int fd, struct chunk *b, size_t want) {
     // ok: c-buffer-overflow-tainted-length
     return recv(fd, b->ptr + chunk_len(b), avail, 0);
 }
+
+/* --- Flows across functions (Opengrep 2.1.0, --enable-interfile) --- */
+
+static void xf_copy(unsigned char *out, const unsigned char *in, size_t n) {
+    /* Called by xf_record() with a length read from the peer: reported here, on the sink. */
+    // ruleid: c-buffer-overflow-tainted-length
+    memcpy(out, in, n);
+}
+
+static void xf_copy_fixed_callers(unsigned char *out, const unsigned char *in, size_t n) {
+    /* Every caller passes a fixed length. */
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(out, in, n);
+}
+
+static uint16_t xf_length(const unsigned char *in) {
+    return (in[1] << 8) | in[2];
+}
+
+static uint16_t xf_fixed_length(const unsigned char *in) {
+    return 16;
+}
+
+void xf_record(SSL *ssl) {
+    unsigned char in[4096], out[4096];
+    SSL_read(ssl, in, sizeof in);
+    uint16_t payload = (in[1] << 8) | in[2];
+    xf_copy(out, in + 3, payload);
+    xf_copy_fixed_callers(out, in + 3, 16);
+    /* The length is decoded from the record by a helper. */
+    // ruleid: c-buffer-overflow-tainted-length
+    memcpy(out, in + 3, xf_length(in));
+    /* The helper returns a fixed length. */
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(out, in + 3, xf_fixed_length(in));
+}
+
+#define xf_require_lt(a, b) do { if (!((a) < (b))) abort(); } while (0)
+
+void xf_nonce(int sock) {
+    char reply[512], nonce[64];
+    recv(sock, reply, sizeof reply - 1, 0);
+    char *end = strchr(reply + 8, '"');
+    /* The length is the distance between two pointers into the same
+     * buffer, each cast to an integer type. */
+    xf_require_lt((ptrdiff_t)(end) - (ptrdiff_t)(reply + 8), (ptrdiff_t)sizeof(nonce));
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(nonce, reply + 8, (size_t)((ptrdiff_t)(end) - (ptrdiff_t)(reply + 8)));
+}
+
+/* --- a length converted from network byte order comes from the peer --- */
+struct nb_hdr { uint32_t type; uint32_t len; };
+
+int nb_read_packet(int sock, unsigned char *packet) {
+    struct nb_hdr nh;
+    if (read(sock, &nh, sizeof(nh)) != sizeof(nh)) return -1;
+    int len = ntohl(nh.len);
+    // ruleid: c-buffer-overflow-tainted-length
+    return read(sock, packet, len);
+}
+
+int nb_read_packet_checked(int sock, unsigned char *packet) {
+    struct nb_hdr nh;
+    if (read(sock, &nh, sizeof(nh)) != sizeof(nh)) return -1;
+    int len = ntohl(nh.len);
+    if (len > 1024 || len < 0) return -1;
+    // ok: c-buffer-overflow-tainted-length
+    return read(sock, packet, len);
+}
+
+void nb_copy_field(unsigned char *out, const unsigned char *in, const struct nb_hdr *h) {
+    // ruleid: c-buffer-overflow-tainted-length
+    memcpy(out, in, ntohs(h->len));
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(out, in, sizeof(struct nb_hdr));
+}
+
+/* --- the destination was allocated with the very length that is copied --- */
+int nb_parse_values(const unsigned char *buffer, size_t buffer_len) {
+    uint16_t tmp16;
+    memcpy(&tmp16, buffer, sizeof(tmp16));
+    buffer += sizeof(tmp16);
+    size_t numval = ntohs(tmp16);
+    uint8_t *types = (uint8_t *) malloc(numval * sizeof(uint8_t));
+    if (types == NULL) return -1;
+    // ok: c-buffer-overflow-tainted-length
+    memcpy((void *) types, (void *) buffer, numval * sizeof(uint8_t));
+    free(types);
+    return 0;
+}
+
+int nb_parse_fixed(const unsigned char *buffer) {
+    uint16_t tmp16;
+    uint8_t types[16];
+    memcpy(&tmp16, buffer, sizeof(tmp16));
+    size_t numval = ntohs(tmp16);
+    // ruleid: c-buffer-overflow-tainted-length
+    memcpy(types, buffer + 2, numval * sizeof(uint8_t));
+    return types[0];
+}
+
+/* --- the copied length is one term of a sum that was compared with the size --- */
+#define NB_PATH_MAX 256
+void nb_upload_name(const struct nb_hdr *h, const unsigned char *in, const char *dir) {
+    if (strlen(dir) + (ntohs(h->len) - 8) + 2 > NB_PATH_MAX) {
+        return;
+    } else {
+        char fpath[NB_PATH_MAX];
+        snprintf(fpath, NB_PATH_MAX, "%s/", dir);
+        // ok: c-buffer-overflow-tainted-length
+        strncat(fpath, (const char *) in + 8, ntohs(h->len) - 8);
+    }
+}
+
+void nb_upload_name_early(const struct nb_hdr *h, const unsigned char *in, size_t used) {
+    char fpath[NB_PATH_MAX];
+    size_t n = ntohs(h->len);
+    if (used + n >= sizeof(fpath)) return;
+    // ok: c-buffer-overflow-tainted-length
+    memcpy(fpath + used, in, n);
+}
+
+void nb_upload_name_other_sum(const struct nb_hdr *h, const unsigned char *in, const char *dir) {
+    /* The sum that is compared does not hold the copied length. */
+    if (strlen(dir) + 2 > NB_PATH_MAX) {
+        return;
+    } else {
+        char fpath[NB_PATH_MAX];
+        snprintf(fpath, NB_PATH_MAX, "%s/", dir);
+        // ruleid: c-buffer-overflow-tainted-length
+        strncat(fpath, (const char *) in + 8, ntohs(h->len) - 8);
+    }
+}
+
+/* --- the result of the read is kept: the call is still a copy, not an allocation --- */
+int nb_read_packet_kept(int sock, unsigned char *packet) {
+    struct nb_hdr nh;
+    int caplen;
+    if (read(sock, &nh, sizeof(nh)) != sizeof(nh)) return -1;
+    int len = ntohl(nh.len);
+    // ruleid: c-buffer-overflow-tainted-length
+    caplen = read(sock, packet, len);
+    return caplen == len;
+}

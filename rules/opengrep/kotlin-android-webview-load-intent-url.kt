@@ -85,3 +85,122 @@ class ExtraBrowserActivity : AppCompatActivity() {
         }
     }
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+class AndroidWebviewLoadIntentUrlFlowActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val input = intent.getStringExtra("input")!!
+        // The Intent extra is handed to a method of the activity, to another
+        // class and to a top-level function.
+        openPrivate(input)
+        AndroidWebviewLoadIntentUrlFlowWorker().open(input)
+        androidWebviewLoadIntentUrlTopLevel(input)
+        val constant = constantValue(input)
+        // ok: kotlin-android-webview-load-intent-url
+        webView.loadUrl(constant)
+    }
+
+    private fun openPrivate(value: String) {
+        // ruleid: kotlin-android-webview-load-intent-url
+        webView.loadUrl(value)
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+}
+
+class AndroidWebviewLoadIntentUrlFlowWorker {
+    fun open(value: String) {
+        // ruleid: kotlin-android-webview-load-intent-url
+        webView.loadUrl(value)
+    }
+}
+
+fun androidWebviewLoadIntentUrlTopLevel(value: String) {
+    // ruleid: kotlin-android-webview-load-intent-url
+    webView.loadUrl(value)
+}
+
+// A deep link checked by a guard that leaves the activity when the host is
+// not the expected one, then loaded.
+class DeepLinkGuardActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val webView = WebView(this)
+        if (intent?.action == Intent.ACTION_VIEW && intent.data != null) {
+            if (intent.data?.scheme != "https" || intent.data?.host != "my.example.com") {
+                finish()
+                return
+            }
+            val target = intent.data!!.buildUpon().appendQueryParameter("mobile", "1").build()
+            // ok: kotlin-android-webview-load-intent-url
+            webView.loadUrl(target.toString())
+        }
+    }
+}
+
+// The guard tests something else than the host: the link is still loaded.
+class DeepLinkWeakGuardActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val webView = WebView(this)
+        if (intent?.action == Intent.ACTION_VIEW && intent.data != null) {
+            if (intent.data?.getQueryParameter("mobile")?.equals("1") == true) {
+                finish()
+                return
+            }
+            val target = intent.data!!.buildUpon().appendQueryParameter("mobile", "1").build()
+            // ruleid: kotlin-android-webview-load-intent-url
+            webView.loadUrl(target.toString())
+        }
+    }
+}
+
+// Compose state. mutableStateOf(x).value keeps the value; the value of a
+// block (remember { x }, run { ...; x }) and a delegated property are not
+// followed by the engine: the lambda body is analysed apart from the call
+// that returns its value.
+class ComposeActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val webView = WebView(this)
+        val link = intent.getStringExtra("url")
+        val state = mutableStateOf(link)
+        // ruleid: kotlin-android-webview-load-intent-url
+        webView.loadUrl(state.value)
+        val remembered = remember { link }
+        // todoruleid: kotlin-android-webview-load-intent-url
+        webView.loadUrl(remembered)
+        val computed = run {
+            val prefix = "https://"
+            link
+        }
+        // todoruleid: kotlin-android-webview-load-intent-url
+        webView.loadUrl(computed)
+        val fixed = run {
+            val prefix = link
+            "https://example.com/"
+        }
+        // ok: kotlin-android-webview-load-intent-url
+        webView.loadUrl(fixed)
+    }
+}
+
+@Composable
+fun Screen(webView: WebView, intent: Intent) {
+    var target by remember { mutableStateOf(intent.getStringExtra("url")) }
+    // todoruleid: kotlin-android-webview-load-intent-url
+    webView.loadUrl(target)
+}
+
+class ComposePlainVar : ComponentActivity() {
+    fun f(webView: WebView) {
+        var plain = "https://example.com"
+        val other = intent.getStringExtra("u")
+        // ok: kotlin-android-webview-load-intent-url
+        webView.loadUrl(plain)
+    }
+}

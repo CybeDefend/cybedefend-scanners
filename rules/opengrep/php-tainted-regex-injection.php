@@ -32,3 +32,147 @@ function adv5_rg1() {
 function adv5_rg2() {
   // ok: php-tainted-regex-injection
   preg_match('/' . preg_quote($_GET['p'], '/') . '/', 'subject'); }
+
+// Flows across functions and classes (cross-file taint analysis, Opengrep 2.1).
+trait TaintedRegexInjectionFlowTrait
+{
+    public function runFromTrait($v)
+    {
+        // ruleid: php-tainted-regex-injection
+        preg_match('/' . $v . '/', 'value');
+    }
+}
+
+class TaintedRegexInjectionFlowController
+{
+    use TaintedRegexInjectionFlowTrait;
+
+    private TaintedRegexInjectionFlowService $service;
+
+    public function sinkInTrait()
+    {
+        $this->runFromTrait($_GET['value']);
+    }
+
+    public function sinkInPrivateMethod()
+    {
+        $this->runWith($_GET['value']);
+    }
+
+    public function valueReturnedByMethod()
+    {
+        $v = $this->requestedValue();
+        // ruleid: php-tainted-regex-injection
+        preg_match('/' . $v . '/', 'value');
+    }
+
+    public function valueThroughMethod()
+    {
+        $v = $this->sameValue($_GET['value']);
+        // ruleid: php-tainted-regex-injection
+        preg_match('/' . $v . '/', 'value');
+    }
+
+    public function constantReturnedByMethod()
+    {
+        $v = $this->fixedValue($_GET['value']);
+        // ok: php-tainted-regex-injection
+        preg_match('/' . $v . '/', 'value');
+    }
+
+    public function numberReturnedByMethod()
+    {
+        $v = $this->numericValue($_GET['value']);
+        // ok: php-tainted-regex-injection
+        preg_match('/' . $v . '/', 'value');
+    }
+
+    public function sinkInService()
+    {
+        $this->service->run($_GET['value']);
+    }
+
+    public function sinkInStaticMethod()
+    {
+        TaintedRegexInjectionFlowService::runStatic($_GET['value']);
+    }
+
+    public function numberGivenToService()
+    {
+        $this->service->runChecked((int) $_GET['value']);
+    }
+
+    private function runWith($v)
+    {
+        // ruleid: php-tainted-regex-injection
+        preg_match('/' . $v . '/', 'value');
+    }
+
+    private function requestedValue()
+    {
+        return $_GET['value'];
+    }
+
+    private function sameValue($value)
+    {
+        return $value;
+    }
+
+    private function fixedValue($value)
+    {
+        return 'fixed';
+    }
+
+    private function numericValue($value)
+    {
+        return (int) $value;
+    }
+}
+
+class TaintedRegexInjectionFlowService
+{
+    public function run($v)
+    {
+        // ruleid: php-tainted-regex-injection
+        preg_match('/' . $v . '/', 'value');
+    }
+
+    public static function runStatic($v)
+    {
+        // ruleid: php-tainted-regex-injection
+        preg_match('/' . $v . '/', 'value');
+    }
+
+    public function runChecked($v)
+    {
+        // ok: php-tainted-regex-injection
+        preg_match('/' . $v . '/', 'value');
+    }
+}
+
+function tainted_regex_injection_flow_function($v)
+{
+    // ruleid: php-tainted-regex-injection
+    preg_match('/' . $v . '/', 'value');
+}
+
+tainted_regex_injection_flow_function($_POST['value']);
+
+// Request accessors of application frameworks: Roundcube, MediaWiki, Moodle.
+function regex_framework_inputs($request, $subject)
+{
+    $name = rcube_utils::get_input_string('_name', rcube_utils::INPUT_POST);
+    // ruleid: php-tainted-regex-injection
+    preg_split("/{$name}:/", $subject);
+    // ok: php-tainted-regex-injection
+    preg_split('/' . preg_quote($name, '/') . ':/', $subject);
+    $filter = $request->getVal('filter');
+    // ruleid: php-tainted-regex-injection
+    preg_match('/' . $filter . '/', $subject);
+    $raw = optional_param('pattern', '', PARAM_RAW);
+    // ruleid: php-tainted-regex-injection
+    preg_match('#' . $raw . '#', $subject);
+    $id = optional_param('id', 0, PARAM_INT);
+    // ok: php-tainted-regex-injection
+    preg_match('#^item' . $id . '$#', $subject);
+}

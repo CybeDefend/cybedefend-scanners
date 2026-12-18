@@ -442,3 +442,270 @@ class ExtraSqlAllowlist(private val jdbcTemplate: JdbcTemplate) {
 
     private val allowedSorts = setOf("name", "created_at")
 }
+
+// --- Flows that cross a function or a class (cross-file analysis) ---
+@RestController
+class SqlInjectionFlowController(private val sqlInjectionService: SqlInjectionFlowService) {
+
+    // The request value is handed to a private method of the controller.
+    @GetMapping("/flow/private")
+    fun viaPrivateMethod(@RequestParam input: String) {
+        runPrivate(input)
+    }
+
+    private fun runPrivate(value: String) {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + value + "'")
+    }
+
+    // The request value is handed to an injected service.
+    @GetMapping("/flow/service")
+    fun viaService(@RequestParam input: String) {
+        sqlInjectionService.apply(input)
+    }
+
+    // The request value is handed to a top-level function.
+    @GetMapping("/flow/top-level")
+    fun viaTopLevel(@RequestParam input: String) {
+        sqlInjectionTopLevel(input)
+    }
+
+    // Two calls deep, through a suspend function: controller -> service -> object.
+    @GetMapping("/flow/two-calls")
+    suspend fun viaTwoCalls(@RequestParam input: String) {
+        sqlInjectionService.forward(input)
+    }
+
+    // A helper that returns its argument keeps the taint.
+    @GetMapping("/flow/identity")
+    fun viaIdentity(@RequestParam input: String) {
+        val same = unchanged(input)
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + same + "'")
+    }
+
+    private fun unchanged(s: String): String {
+        return s
+    }
+
+    // A helper that returns a constant, whatever it was given, drops it.
+    @GetMapping("/flow/constant")
+    fun viaConstant(@RequestParam input: String) {
+        val constant = constantValue(input)
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + constant + "'")
+    }
+
+    private fun constantValue(s: String): String {
+        return "fixed"
+    }
+
+    // The called function converts the value to a number first.
+    @GetMapping("/flow/parsed")
+    fun viaParsed(@RequestParam input: String) {
+        runParsed(input)
+    }
+
+    private fun runParsed(value: String) {
+        val number = value.toInt()
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + number.toString() + "'")
+    }
+
+    // The record the service looked up is stored data, but the flow into the
+    // lookup itself is followed.
+    @GetMapping("/flow/lookup")
+    fun viaLookup(@RequestParam input: String) {
+        val record = sqlInjectionService.findRecord(input)
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + record.name + "'")
+    }
+
+    // Known limits of the cross-function analysis: an extension function called
+    // on the request value, and the value returned by an expression-bodied function.
+    @GetMapping("/flow/extension")
+    fun viaExtension(@RequestParam input: String) {
+        input.sqlInjectionExtension()
+    }
+
+    @GetMapping("/flow/expression-body")
+    fun viaExpressionBody(@RequestParam input: String) {
+        val wrapped = wrap(input)
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + wrapped + "'")
+    }
+
+    private fun wrap(s: String): String = s + "/"
+}
+
+@Service
+class SqlInjectionFlowService {
+    fun apply(value: String) {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + value + "'")
+    }
+
+    suspend fun forward(value: String) {
+        SqlInjectionFlowHelper.run(value)
+    }
+
+    fun findRecord(key: String): FlowRecord {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + key + "'")
+        return FlowRecord("stored")
+    }
+}
+
+object SqlInjectionFlowHelper {
+    fun run(value: String) {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + value + "'")
+    }
+}
+
+fun sqlInjectionTopLevel(value: String) {
+    // ruleid: kotlin-sql-injection
+    jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + value + "'")
+}
+
+class FlowRecord(val name: String)
+
+fun String.sqlInjectionExtension() {
+    // todoruleid: kotlin-sql-injection
+    jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + this + "'")
+}
+
+// --- Scope functions, builders, one-line helpers and unannotated handler parameters ---
+@RestController
+class PropagationShapesController(private val jdbcTemplate: JdbcTemplate) {
+
+    @GetMapping("/shapes/let")
+    fun safeCallLet(@RequestParam name: String?) {
+        // ruleid: kotlin-sql-injection
+        name?.let { jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$it'") }
+        // ok: kotlin-sql-injection
+        name?.let { jdbcTemplate.queryForList("SELECT * FROM users WHERE name = ?", it) }
+    }
+
+    @GetMapping("/shapes/let-named")
+    fun safeCallLetNamed(@RequestParam name: String?) {
+        // ruleid: kotlin-sql-injection
+        name?.let { value -> jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$value'") }
+    }
+
+    @GetMapping("/shapes/chain")
+    fun appendChain(@RequestParam name: String) {
+        val sb = StringBuilder()
+        sb.append("SELECT * FROM users WHERE name = '").append(name).append("'")
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList(sb.toString())
+        val fixed = StringBuilder()
+        fixed.append("SELECT * FROM users ").append("WHERE name = ?")
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList(fixed.toString(), name)
+    }
+
+    @GetMapping("/shapes/helper")
+    fun oneLineHelper(@RequestParam name: String) {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList(byName(name))
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList(byFixedName(name))
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE id = " + parseId(name))
+    }
+
+    private fun byName(name: String) = "SELECT * FROM users WHERE name = '$name'"
+
+    private fun byFixedName(name: String) = "SELECT * FROM users WHERE name = ?"
+
+    private fun parseId(id: String) = id.toInt()
+
+    @GetMapping("/shapes/unannotated")
+    fun unannotated(name: String, page: Int): Any {
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$name'")
+        // ok: kotlin-sql-injection
+        return jdbcTemplate.queryForList("SELECT * FROM users LIMIT $page")
+    }
+
+    // Not a mapped handler: its parameter is not bound from the request.
+    fun notAHandler(name: String) {
+        // ok: kotlin-sql-injection
+        jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$name'")
+    }
+}
+
+// A lambda that returns its last expression to the caller: the engine analyses
+// the block as a separate function and loses the value it returns.
+@RestController
+class LambdaResultController(private val jdbcTemplate: JdbcTemplate) {
+
+    @GetMapping("/lambda/run")
+    fun viaRun(@RequestParam name: String) {
+        val sql = run { "SELECT * FROM users WHERE name = '$name'" }
+        // todoruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList(sql)
+    }
+
+    @GetMapping("/lambda/build")
+    fun viaBuildString(@RequestParam name: String) {
+        val sql = buildString { append("SELECT * FROM users WHERE name = '"); append(name); append("'") }
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList(sql)
+    }
+}
+
+@RestController
+class ScopeFunctionShapesController(private val jdbcTemplate: JdbcTemplate) {
+
+    @GetMapping("/scope/append-line")
+    fun appendLine(@RequestParam name: String) {
+        val sb = StringBuilder()
+        sb.appendLine("SELECT * FROM users")
+        sb.appendLine("WHERE name = '$name'")
+        // ruleid: kotlin-sql-injection
+        jdbcTemplate.queryForList(sb.toString())
+    }
+
+    @GetMapping("/scope/run")
+    fun receiverRun(@RequestParam name: String) {
+        // ruleid: kotlin-sql-injection
+        name.run { jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '" + this + "'") }
+        // ok: kotlin-sql-injection
+        name.run { jdbcTemplate.queryForList("SELECT * FROM users WHERE name = ?", this) }
+    }
+
+    @GetMapping("/scope/also")
+    fun safeCallAlso(@RequestParam name: String?) {
+        // ruleid: kotlin-sql-injection
+        name?.also { jdbcTemplate.queryForList("SELECT * FROM users WHERE name = '$it'") }
+    }
+}
+
+// --- One-line helper that only hands its parameter to another helper ---
+@RestController
+class SuggestionSearchController(private val em: EntityManager) {
+    @GetMapping("/suggestions")
+    fun suggestions(@RequestParam text: String): List<*> {
+        // ok: kotlin-sql-injection
+        return em.createNativeQuery("with d as (${dedupedSelect(text)}) select * from d")
+            .setParameter("text", text).resultList
+    }
+
+    @GetMapping("/suggestions/raw")
+    fun rawSuggestions(@RequestParam text: String): List<*> {
+        // ruleid: kotlin-sql-injection
+        return em.createNativeQuery(rawSelect(text)).resultList
+    }
+
+    // The fragment is one of two constants: the text only picks which.
+    private fun dedupedSelect(text: String): String = """select distinct t from (${matchClause(text)}) raw"""
+
+    private fun matchClause(text: String): String {
+        if (text.length < 3) return "t.text % :text"
+        return "t.text % :text and length(t.text) > 2"
+    }
+
+    private fun rawSelect(text: String): String = "select t from t where t.text = '$text'"
+}
