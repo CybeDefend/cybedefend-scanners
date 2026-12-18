@@ -16,456 +16,201 @@ rules:
       decl", true) (or for StAX setProperty(XMLInputFactory.SUPPORT_DTD, false),
       and for TransformerFactory setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD,
       "") and ACCESS_EXTERNAL_STYLESHEET).
+    # Opengrep skips a file that cannot match a rule by looking for the words
+    # the rule's patterns name. It gives up on that filter when the rule's
+    # alternatives multiply into too many combinations, and a
+    # metavariable-regex counts as one more term of its alternative: the
+    # branches below therefore name the factories and their methods in plain
+    # patterns (or check a class name with metavariable-pattern), and the
+    # factories used in one method share one branch.
     pattern-either:
+      # A factory created and used in one expression.
       - patterns:
           - pattern-either:
               - pattern: DocumentBuilderFactory.$NEW(...).newDocumentBuilder()
               - pattern: javax.xml.parsers.DocumentBuilderFactory.$NEW(...).newDocumentBuilder()
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          $F = DocumentBuilderFactory.$NEW(...);
-                          ...
-                      - pattern-inside: |
-                          $F = javax.xml.parsers.DocumentBuilderFactory.$NEW(...);
-                          ...
-                  - pattern: $F.newDocumentBuilder()
-                  - pattern-not-inside: |
-                      $F = DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $F.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $F.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                      ...
-                  - pattern-not-inside: |
-                      $F = DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
-                      ...
-                  - pattern-not-inside: |
-                      $F = DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $OBJ.$HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.DocumentBuilderFactory.$NEW(...);
-                      ...
-                      $OBJ.$HELPER(..., $F, ...);
-                      ...
-          - metavariable-regex:
-              metavariable: $NEW
-              regex: ^(newInstance|newDefaultInstance|newNSInstance|newDefaultNSInstance)$
-      - patterns:
-          - pattern-either:
               - pattern: SAXParserFactory.$NEW(...).newSAXParser()
               - pattern: javax.xml.parsers.SAXParserFactory.$NEW(...).newSAXParser()
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          $F = SAXParserFactory.$NEW(...);
-                          ...
-                      - pattern-inside: |
-                          $F = javax.xml.parsers.SAXParserFactory.$NEW(...);
-                          ...
-                  - pattern: $F.newSAXParser()
-                  - pattern-not-inside: |
-                      $F = SAXParserFactory.$NEW(...);
-                      ...
-                      $F.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.SAXParserFactory.$NEW(...);
-                      ...
-                      $F.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = SAXParserFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.SAXParserFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                      ...
-                  - pattern-not-inside: |
-                      $F = SAXParserFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.SAXParserFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
-                      ...
-                  - pattern-not-inside: |
-                      $F = SAXParserFactory.$NEW(...);
-                      ...
-                      $HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.SAXParserFactory.$NEW(...);
-                      ...
-                      $HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = SAXParserFactory.$NEW(...);
-                      ...
-                      $OBJ.$HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.parsers.SAXParserFactory.$NEW(...);
-                      ...
-                      $OBJ.$HELPER(..., $F, ...);
-                      ...
-          - metavariable-regex:
-              metavariable: $NEW
-              regex: ^(newInstance|newDefaultInstance|newNSInstance|newDefaultNSInstance)$
-      - patterns:
-          - pattern-either:
-              - pattern: XMLInputFactory.$NEW(...).$CREATE(...)
-              - pattern: javax.xml.stream.XMLInputFactory.$NEW(...).$CREATE(...)
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          $F = XMLInputFactory.$NEW(...);
-                          ...
-                      - pattern-inside: |
-                          $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                          ...
-                  - pattern: $F.$CREATE(...)
-                  - pattern-not-inside: |
-                      $F = XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-                      ...
-                  - pattern-not-inside: |
-                      $F = XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty("javax.xml.stream.supportDTD", false);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty("javax.xml.stream.supportDTD", false);
-                      ...
-                  - pattern-not-inside: |
-                      $F = XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-                      ...
-                  - pattern-not-inside: |
-                      $F = XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty("javax.xml.stream.isSupportingExternalEntities", false);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty("javax.xml.stream.isSupportingExternalEntities", false);
-                      ...
-                  - pattern-not-inside: |
-                      $F = XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                      ...
-                      $F.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                      ...
-                  - pattern-not-inside: |
-                      $F = XMLInputFactory.$NEW(...);
-                      ...
-                      $HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                      ...
-                      $HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = XMLInputFactory.$NEW(...);
-                      ...
-                      $OBJ.$HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.stream.XMLInputFactory.$NEW(...);
-                      ...
-                      $OBJ.$HELPER(..., $F, ...);
-                      ...
-          - metavariable-regex:
-              metavariable: $NEW
-              regex: ^(newInstance|newFactory|newDefaultFactory)$
-          - metavariable-regex:
-              metavariable: $CREATE
-              regex: ^(createXMLStreamReader|createXMLEventReader|createFilteredReader)$
-      - patterns:
-          - pattern-either:
-              - pattern: TransformerFactory.$NEW(...).$CREATE($SOURCE, ...)
-              - pattern: javax.xml.transform.TransformerFactory.$NEW(...).$CREATE($SOURCE, ...)
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          $F = TransformerFactory.$NEW(...);
-                          ...
-                      - pattern-inside: |
-                          $F = javax.xml.transform.TransformerFactory.$NEW(...);
-                          ...
-                  - pattern: $F.$CREATE($SOURCE, ...)
-                  - pattern-not-inside: |
-                      $F = TransformerFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.transform.TransformerFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                      ...
-                  - pattern-not-inside: |
-                      $F = TransformerFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.transform.TransformerFactory.$NEW(...);
-                      ...
-                      $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
-                      ...
-                  - pattern-not-inside: |
-                      $F = TransformerFactory.$NEW(...);
-                      ...
-                      $F.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.transform.TransformerFactory.$NEW(...);
-                      ...
-                      $F.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-                      ...
-                  - pattern-not-inside: |
-                      $F = TransformerFactory.$NEW(...);
-                      ...
-                      $F.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.transform.TransformerFactory.$NEW(...);
-                      ...
-                      $F.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $F = TransformerFactory.$NEW(...);
-                      ...
-                      $HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.transform.TransformerFactory.$NEW(...);
-                      ...
-                      $HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = TransformerFactory.$NEW(...);
-                      ...
-                      $OBJ.$HELPER(..., $F, ...);
-                      ...
-                  - pattern-not-inside: |
-                      $F = javax.xml.transform.TransformerFactory.$NEW(...);
-                      ...
-                      $OBJ.$HELPER(..., $F, ...);
-                      ...
-          - metavariable-regex:
-              metavariable: $NEW
-              regex: ^(newInstance|newDefaultInstance)$
-          - metavariable-regex:
-              metavariable: $CREATE
-              regex: ^(newTransformer|newTemplates)$
-      # A JAXP implementation instantiated directly
-      # (new net.sf.saxon.TransformerFactoryImpl()) is no safer than the one
-      # TransformerFactory.newInstance() returns.
-      - patterns:
-          - pattern-inside: |
-              $F = new $IMPL(...);
+              - pattern: XMLInputFactory.$NEW(...).createXMLStreamReader(...)
+              - pattern: XMLInputFactory.$NEW(...).createXMLEventReader(...)
+              - pattern: XMLInputFactory.$NEW(...).createFilteredReader(...)
+              - pattern: javax.xml.stream.XMLInputFactory.$NEW(...).createXMLStreamReader(...)
+              - pattern: javax.xml.stream.XMLInputFactory.$NEW(...).createXMLEventReader(...)
+              - pattern: javax.xml.stream.XMLInputFactory.$NEW(...).createFilteredReader(...)
+              - pattern: TransformerFactory.$NEW(...).newTransformer($SOURCE, ...)
+              - pattern: TransformerFactory.$NEW(...).newTemplates($SOURCE, ...)
+              - pattern: javax.xml.transform.TransformerFactory.$NEW(...).newTransformer($SOURCE, ...)
+              - pattern: javax.xml.transform.TransformerFactory.$NEW(...).newTemplates($SOURCE, ...)
+              - pattern: new SAXReader(...).read(...)
+              - pattern: new org.dom4j.io.SAXReader(...).read(...)
+              - pattern: new SAXBuilder(...).build(...)
+              - pattern: new org.jdom2.input.SAXBuilder(...).build(...)
+          # The DocumentBuilder is given an entity resolver, which then
+          # decides what an external DTD or entity reads.
+          - pattern-not-inside: |
+              $DB = $DBFAC.$DBNEW(...).newDocumentBuilder();
               ...
+              $DB.setEntityResolver(...);
+              ...
+      # A factory or a reader created in the method and used there. Each
+      # factory has its own protective calls; a call that does not exist on
+      # one of them (setProperty on a DocumentBuilderFactory) is never there
+      # to be matched.
+      - patterns:
           - pattern-either:
+              - pattern-inside: |
+                  $F = DocumentBuilderFactory.$NEW(...);
+                  ...
+              - pattern-inside: |
+                  $F = javax.xml.parsers.DocumentBuilderFactory.$NEW(...);
+                  ...
+              - pattern-inside: |
+                  $F = SAXParserFactory.$NEW(...);
+                  ...
+              - pattern-inside: |
+                  $F = javax.xml.parsers.SAXParserFactory.$NEW(...);
+                  ...
+              - pattern-inside: |
+                  $F = XMLInputFactory.$NEW(...);
+                  ...
+              - pattern-inside: |
+                  $F = javax.xml.stream.XMLInputFactory.$NEW(...);
+                  ...
+              - pattern-inside: |
+                  $F = TransformerFactory.$NEW(...);
+                  ...
+              - pattern-inside: |
+                  $F = javax.xml.transform.TransformerFactory.$NEW(...);
+                  ...
+              # A JAXP implementation instantiated directly
+              # (new net.sf.saxon.TransformerFactoryImpl()) is no safer than
+              # the one TransformerFactory.newInstance() returns.
+              - pattern-inside: |
+                  $F = new TransformerFactoryImpl(...);
+                  ...
+              - pattern-inside: |
+                  $F = new $IMPLPKG.TransformerFactoryImpl(...);
+                  ...
+              - pattern-inside: |
+                  $F = new SAXTransformerFactoryImpl(...);
+                  ...
+              - pattern-inside: |
+                  $F = new $IMPLPKG.SAXTransformerFactoryImpl(...);
+                  ...
+              - pattern-inside: |
+                  $F = new BasicTransformerFactory(...);
+                  ...
+              - pattern-inside: |
+                  $F = new $IMPLPKG.BasicTransformerFactory(...);
+                  ...
+              - pattern-inside: |
+                  $F = new SAXReader(...);
+                  ...
+              - pattern-inside: |
+                  $F = new org.dom4j.io.SAXReader(...);
+                  ...
+              - pattern-inside: |
+                  $F = new SAXBuilder(...);
+                  ...
+              - pattern-inside: |
+                  $F = new org.jdom2.input.SAXBuilder(...);
+                  ...
+          - pattern-either:
+              - pattern: $F.newDocumentBuilder()
+              - pattern: $F.newSAXParser()
+              - pattern: $F.createXMLStreamReader(...)
+              - pattern: $F.createXMLEventReader(...)
+              - pattern: $F.createFilteredReader(...)
               - pattern: $F.newTransformer($SOURCE, ...)
               - pattern: $F.newTemplates($SOURCE, ...)
+              - pattern: $F.read(...)
+              - pattern: $F.build(...)
+          # DocumentBuilderFactory, SAXParserFactory, TransformerFactory, the
+          # dom4j and JDOM readers.
           - pattern-not-inside: |
-              $F = new $IMPL(...);
+              $F = $INIT;
               ...
-              $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+              $F.setFeature(...);
               ...
           - pattern-not-inside: |
-              $F = new $IMPL(...);
+              $F = $INIT;
               ...
               $F.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, $EMPTY);
               ...
+          # XMLInputFactory.
           - pattern-not-inside: |
-              $F = new $IMPL(...);
+              $F = $INIT;
               ...
-              $F.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-              ...
-          - pattern-not-inside: |
-              $F = new $IMPL(...);
-              ...
-              $F.setFeature($FEATURE, $VALUE);
+              $F.setProperty(XMLInputFactory.SUPPORT_DTD, false);
               ...
           - pattern-not-inside: |
-              $F = new $IMPL(...);
+              $F = $INIT;
+              ...
+              $F.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
+              ...
+          - pattern-not-inside: |
+              $F = $INIT;
+              ...
+              $F.setProperty("javax.xml.stream.supportDTD", false);
+              ...
+          - pattern-not-inside: |
+              $F = $INIT;
+              ...
+              $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+              ...
+          - pattern-not-inside: |
+              $F = $INIT;
+              ...
+              $F.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+              ...
+          - pattern-not-inside: |
+              $F = $INIT;
+              ...
+              $F.setProperty("javax.xml.stream.isSupportingExternalEntities", false);
+              ...
+          - pattern-not-inside: |
+              $F = $INIT;
+              ...
+              $F.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+              ...
+          # dom4j and JDOM.
+          - pattern-not-inside: |
+              $F = $INIT;
+              ...
+              $F.setExpandEntities(false);
+              ...
+          - pattern-not-inside: |
+              $F = $INIT;
+              ...
+              $F.setEntityResolver($RESOLVER);
+              ...
+          # A factory handed to a helper of the project, which hardens it.
+          - pattern-not-inside: |
+              $F = $FAC.$NEW(...);
               ...
               $HELPER(..., $F, ...);
               ...
           - pattern-not-inside: |
-              $F = new $IMPL(...);
+              $F = $FAC.$NEW(...);
               ...
               $OBJ.$HELPER(..., $F, ...);
               ...
-          - metavariable-regex:
-              metavariable: $IMPL
-              regex: ^([\w.]+\.)?(TransformerFactoryImpl|SAXTransformerFactoryImpl|BasicTransformerFactory)$
-      - patterns:
-          - pattern-either:
-              - pattern: new SAXReader(...).read(...)
-              - pattern: new org.dom4j.io.SAXReader(...).read(...)
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          $R = new SAXReader(...);
-                          ...
-                      - pattern-inside: |
-                          $R = new org.dom4j.io.SAXReader(...);
-                          ...
-                  - pattern: $R.read(...)
-                  - pattern-not-inside: |
-                      $R = new SAXReader(...);
-                      ...
-                      $R.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new org.dom4j.io.SAXReader(...);
-                      ...
-                      $R.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new SAXReader(...);
-                      ...
-                      $R.setExpandEntities(false);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new org.dom4j.io.SAXReader(...);
-                      ...
-                      $R.setExpandEntities(false);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new SAXReader(...);
-                      ...
-                      $R.setEntityResolver($RESOLVER);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new org.dom4j.io.SAXReader(...);
-                      ...
-                      $R.setEntityResolver($RESOLVER);
-                      ...
-      - patterns:
-          - pattern-either:
-              - pattern: new SAXBuilder(...).build(...)
-              - pattern: new org.jdom2.input.SAXBuilder(...).build(...)
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          $R = new SAXBuilder(...);
-                          ...
-                      - pattern-inside: |
-                          $R = new org.jdom2.input.SAXBuilder(...);
-                          ...
-                  - pattern: $R.build(...)
-                  - pattern-not-inside: |
-                      $R = new SAXBuilder(...);
-                      ...
-                      $R.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new org.jdom2.input.SAXBuilder(...);
-                      ...
-                      $R.setFeature($FEATURE, $VALUE);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new SAXBuilder(...);
-                      ...
-                      $R.setExpandEntities(false);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new org.jdom2.input.SAXBuilder(...);
-                      ...
-                      $R.setExpandEntities(false);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new SAXBuilder(...);
-                      ...
-                      $R.setEntityResolver($RESOLVER);
-                      ...
-                  - pattern-not-inside: |
-                      $R = new org.jdom2.input.SAXBuilder(...);
-                      ...
-                      $R.setEntityResolver($RESOLVER);
-                      ...
+          - pattern-not-inside: |
+              $F = new $FCLS(...);
+              ...
+              $HELPER(..., $F, ...);
+              ...
+          - pattern-not-inside: |
+              $F = new $FCLS(...);
+              ...
+              $OBJ.$HELPER(..., $F, ...);
+              ...
+          # The DocumentBuilder is given an entity resolver.
+          - pattern-not-inside: |
+              $DB = $F.newDocumentBuilder();
+              ...
+              $DB.setEntityResolver(...);
+              ...
       # The factory is kept in a field, created in the field initialiser or in
       # the constructor, and used by another method: no method of the class
       # ever hardens it.
@@ -499,24 +244,62 @@ rules:
                             }
                             ...
                           }
-                  - metavariable-regex:
+                  - metavariable-pattern:
                       metavariable: $FAC
-                      regex: ^(javax\.xml\.(parsers|stream|transform|transform\.sax)\.)?(DocumentBuilderFactory|SAXParserFactory|XMLInputFactory|TransformerFactory|SAXTransformerFactory)$
-                  - metavariable-regex:
-                      metavariable: $NEW
-                      regex: ^(newInstance|newDefaultInstance|newNSInstance|newDefaultNSInstance|newFactory|newDefaultFactory)$
+                      pattern-either:
+                        - pattern: DocumentBuilderFactory
+                        - pattern: SAXParserFactory
+                        - pattern: XMLInputFactory
+                        - pattern: TransformerFactory
+                        - pattern: SAXTransformerFactory
+                        - pattern: javax.xml.parsers.DocumentBuilderFactory
+                        - pattern: javax.xml.parsers.SAXParserFactory
+                        - pattern: javax.xml.stream.XMLInputFactory
+                        - pattern: javax.xml.transform.TransformerFactory
+                        - pattern: javax.xml.transform.sax.SAXTransformerFactory
                   - pattern-either:
-                      - pattern: $F.$USE(...)
-                      - pattern: this.$F.$USE(...)
-                  - metavariable-regex:
-                      metavariable: $USE
-                      regex: ^(newDocumentBuilder|newSAXParser|createXMLStreamReader|createXMLEventReader|newTransformer|newTemplates|newTransformerHandler|newXMLFilter)$
+                      - pattern: $F.newDocumentBuilder(...)
+                      - pattern: this.$F.newDocumentBuilder(...)
+                      - pattern: $F.newSAXParser(...)
+                      - pattern: this.$F.newSAXParser(...)
+                      - pattern: $F.createXMLStreamReader(...)
+                      - pattern: this.$F.createXMLStreamReader(...)
+                      - pattern: $F.createXMLEventReader(...)
+                      - pattern: this.$F.createXMLEventReader(...)
+                      - pattern: $F.newTransformer(...)
+                      - pattern: this.$F.newTransformer(...)
+                      - pattern: $F.newTemplates(...)
+                      - pattern: this.$F.newTemplates(...)
+                      - pattern: $F.newTransformerHandler(...)
+                      - pattern: this.$F.newTransformerHandler(...)
+                      - pattern: $F.newXMLFilter(...)
+                      - pattern: this.$F.newXMLFilter(...)
+              # The class names of the readers are spelt out: their read and
+              # build methods are too common a word to filter the files on.
               - patterns:
                   - pattern-either:
                       - pattern-inside: |
                           class $C {
                             ...
-                            $FT $F = new $FCLS(...);
+                            $FT $F = new SAXReader(...);
+                            ...
+                          }
+                      - pattern-inside: |
+                          class $C {
+                            ...
+                            $FT $F = new $RPKG.SAXReader(...);
+                            ...
+                          }
+                      - pattern-inside: |
+                          class $C {
+                            ...
+                            $FT $F = new SAXBuilder(...);
+                            ...
+                          }
+                      - pattern-inside: |
+                          class $C {
+                            ...
+                            $FT $F = new $RPKG.SAXBuilder(...);
                             ...
                           }
                       - pattern-inside: |
@@ -524,7 +307,7 @@ rules:
                             ...
                             $C(...) {
                               ...
-                              $F = new $FCLS(...);
+                              $F = new SAXReader(...);
                               ...
                             }
                             ...
@@ -534,20 +317,76 @@ rules:
                             ...
                             $C(...) {
                               ...
-                              this.$F = new $FCLS(...);
+                              $F = new $RPKG.SAXReader(...);
                               ...
                             }
                             ...
                           }
-                  - metavariable-regex:
-                      metavariable: $FCLS
-                      regex: ^(org\.dom4j\.io\.SAXReader|SAXReader|org\.jdom2?\.input\.SAXBuilder|SAXBuilder)$
+                      - pattern-inside: |
+                          class $C {
+                            ...
+                            $C(...) {
+                              ...
+                              $F = new SAXBuilder(...);
+                              ...
+                            }
+                            ...
+                          }
+                      - pattern-inside: |
+                          class $C {
+                            ...
+                            $C(...) {
+                              ...
+                              $F = new $RPKG.SAXBuilder(...);
+                              ...
+                            }
+                            ...
+                          }
+                      - pattern-inside: |
+                          class $C {
+                            ...
+                            $C(...) {
+                              ...
+                              this.$F = new SAXReader(...);
+                              ...
+                            }
+                            ...
+                          }
+                      - pattern-inside: |
+                          class $C {
+                            ...
+                            $C(...) {
+                              ...
+                              this.$F = new $RPKG.SAXReader(...);
+                              ...
+                            }
+                            ...
+                          }
+                      - pattern-inside: |
+                          class $C {
+                            ...
+                            $C(...) {
+                              ...
+                              this.$F = new SAXBuilder(...);
+                              ...
+                            }
+                            ...
+                          }
+                      - pattern-inside: |
+                          class $C {
+                            ...
+                            $C(...) {
+                              ...
+                              this.$F = new $RPKG.SAXBuilder(...);
+                              ...
+                            }
+                            ...
+                          }
                   - pattern-either:
-                      - pattern: $F.$USE(...)
-                      - pattern: this.$F.$USE(...)
-                  - metavariable-regex:
-                      metavariable: $USE
-                      regex: ^(read|build)$
+                      - pattern: $F.read(...)
+                      - pattern: this.$F.read(...)
+                      - pattern: $F.build(...)
+                      - pattern: this.$F.build(...)
           - pattern-not-inside: |
               class $C {
                 ...
@@ -860,9 +699,32 @@ rules:
               }
       # A Validator of javax.xml.validation reads the DOCTYPE of the document
       # it validates and loads its external DTD and entities, unless the
-      # validator or the schema factory of the class restricts them. A DOM
-      # tree or a JAXB object is already parsed.
+      # validator or the schema factory restricts them. A DOM tree or a JAXB
+      # object is already parsed. The schema factory must be created in the
+      # class: when the schema comes from elsewhere (a base class, an injected
+      # bean) its factory may well be restricted, and the rule cannot tell.
       - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $SC {
+                    ...
+                    $SRT $SM(...) {
+                      ...
+                      $SFV = SchemaFactory.newInstance(...);
+                      ...
+                    }
+                    ...
+                  }
+              - pattern-inside: |
+                  class $SC {
+                    ...
+                    $SC(...) {
+                      ...
+                      $SFV = SchemaFactory.newInstance(...);
+                      ...
+                    }
+                    ...
+                  }
           - pattern-either:
               - pattern-inside: |
                   $V = $SCHEMA.newValidator();
@@ -904,6 +766,8 @@ rules:
               ...
               $V.setResourceResolver(...);
               ...
+          # The schema factory of the class is restricted, in any of its
+          # methods: its schemas and their validators inherit the restriction.
           - pattern-not-inside: |
               class $HC {
                 ...
@@ -928,35 +792,75 @@ rules:
                 }
                 ...
               }
+          - pattern-not-inside: |
+              class $HC {
+                ...
+                $HRT $HM(...) {
+                  ...
+                  $HF = $SFCLASS.newInstance(...);
+                  ...
+                  $HF.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+                  ...
+                }
+                ...
+              }
+          - pattern-not-inside: |
+              class $HC {
+                ...
+                $HC(...) {
+                  ...
+                  $HF = $SFCLASS.newInstance(...);
+                  ...
+                  $HF.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+                  ...
+                }
+                ...
+              }
       # The GeoTools XSD parser (GML, WFS, WPS documents) resolves the
       # external entities of what it parses unless an entity resolver is set
       # on it.
       - patterns:
           - pattern-either:
               - patterns:
-                  - pattern-inside: |
-                      import org.geotools.xsd.Parser;
-                      ...
-                  - pattern: new Parser(...)
-              - patterns:
-                  - pattern-inside: |
-                      import org.geotools.xml.Parser;
-                      ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          import org.geotools.xsd.Parser;
+                          ...
+                      - pattern-inside: |
+                          import org.geotools.xml.Parser;
+                          ...
                   - pattern: new Parser(...)
               - pattern: new org.geotools.xsd.Parser(...)
               - pattern: new org.geotools.xml.Parser(...)
+          # The variable must hold this parser: another object built with new
+          # and handed to a method (a configuration) proves nothing.
           - pattern-not-inside: |
-              $GTP = new $GTPC(...);
+              $GTP = new Parser(...);
               ...
               $GTP.setEntityResolver(...);
               ...
           - pattern-not-inside: |
-              $GTP = new $GTPC(...);
+              $GTP = new $GTPKG.Parser(...);
+              ...
+              $GTP.setEntityResolver(...);
+              ...
+          - pattern-not-inside: |
+              $GTP = new Parser(...);
               ...
               $GTPOBJ.$GTPHELPER(..., $GTP, ...);
               ...
           - pattern-not-inside: |
-              $GTP = new $GTPC(...);
+              $GTP = new $GTPKG.Parser(...);
+              ...
+              $GTPOBJ.$GTPHELPER(..., $GTP, ...);
+              ...
+          - pattern-not-inside: |
+              $GTP = new Parser(...);
+              ...
+              $GTPHELPER(..., $GTP, ...);
+              ...
+          - pattern-not-inside: |
+              $GTP = new $GTPKG.Parser(...);
               ...
               $GTPHELPER(..., $GTP, ...);
               ...

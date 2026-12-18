@@ -336,3 +336,63 @@ module XssEscapedFlowHelper
     link_to('clear', params, class: 'icon')
   end
 end
+
+# Sinatra and Sidekiq::Web extensions render ERB without escaping it: an instance
+# variable a route sets from the request reaches the page as is.
+module LocksWebExtension
+  def self.registered(app)
+    app.get "/locks" do
+      # ruleid: ruby-rails-xss
+      @filter = params[:filter] || "*"
+      # ok: ruby-rails-xss
+      @count = (params[:count] || 100).to_i
+      # ok: ruby-rails-xss
+      @prev = h(params[:prev_cursor])
+      erb(:locks)
+    end
+
+    app.get "/locks/:digest" do
+      # ok: ruby-rails-xss
+      @digest = route_params[:digest]
+      json(@digest)
+    end
+  end
+end
+
+class CronWebApp < Sinatra::Base
+  get "/namespaces/:name" do
+    # ruleid: ruby-rails-xss
+    @current_namespace = route_params[:name]
+    erb :cron
+  end
+
+  get "/search" do
+    # ok: ruby-rails-xss
+    @term = Rack::Utils.escape_html(params[:q])
+    erb :search
+  end
+end
+
+class SearchReflex < ApplicationReflex
+  def filter
+    # ruleid: ruby-rails-xss
+    morph "#results", "<p>#{element.dataset[:query]}</p>".html_safe
+    # ok: ruby-rails-xss
+    morph "#results", "<p>#{h(element.value)}</p>".html_safe
+  end
+end
+
+class QueuesWebApp < Sinatra::Base
+  get "/queues/:name" do
+    # ruleid: ruby-rails-xss
+    @name = route_params[:name]
+    # ok: ruby-rails-xss
+    @queue = Sidekiq::Queue.new(@name)
+    # ok: ruby-rails-xss
+    @messages = @messages.map { |msg| Sidekiq::Job.new(msg, @name) }
+    q = params[:q]
+    # ruleid: ruby-rails-xss
+    @title = "Results for #{q}"
+    erb(:queue)
+  end
+end

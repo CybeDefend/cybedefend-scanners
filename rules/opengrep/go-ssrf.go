@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
 	"strconv"
+	"strings"
+	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-chi/chi/v5"
@@ -583,4 +586,34 @@ func (*p3LinkService) GetLinkMetadata(_ context.Context, request *v1pb.GetLinkMe
 	// ok: go-ssrf
 	http.Get("https://status.example.com/health")
 	return nil, nil
+}
+
+// Pass 4: the path of the incoming request joined to a host the server
+// chose; the host taken from the request is still reported.
+func p4JoinPath(a string, b string) string {
+	if !strings.HasPrefix(b, "/") {
+		b = "/" + b
+	}
+	return a + b
+}
+
+func p4ForwardToSite(w http.ResponseWriter, r *http.Request) {
+	target, _ := url.Parse(p4JoinPath(siteHost(), r.RequestURI))
+	// ok: go-ssrf
+	httputil.NewSingleHostReverseProxy(target).ServeHTTP(w, r)
+}
+
+func p4ForwardToParam(w http.ResponseWriter, r *http.Request) {
+	target, _ := url.Parse(p4JoinPath(r.URL.Query().Get("host"), r.RequestURI))
+	// ruleid: go-ssrf
+	httputil.NewSingleHostReverseProxy(target).ServeHTTP(w, r)
+}
+
+// Pass 4: the handler of a test helper kept outside a _test.go file.
+func p4NewRecordingProxy(t *testing.T, upstream string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// ok: go-ssrf
+		resp, _ := http.Get(r.URL.Query().Get("url"))
+		defer resp.Body.Close()
+	})
 }

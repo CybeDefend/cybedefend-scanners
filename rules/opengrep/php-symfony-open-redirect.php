@@ -272,3 +272,33 @@ class RedirectTrailingSlashController extends AbstractController
         return new RedirectResponse('/' . ltrim($request->getRequestUri(), '/'));
     }
 }
+
+// Silverstripe: the return URL of dev/build, checked to be on this site or not.
+class DatabaseAdmin extends Controller
+{
+    public function build()
+    {
+        if (isset($_GET['returnURL'])) {
+            // ruleid: php-symfony-open-redirect
+            $this->redirect($_GET['returnURL']);
+        }
+    }
+
+    public function buildChecked()
+    {
+        $url = $this->getReturnURL();
+        if ($url) {
+            // ok: php-symfony-open-redirect
+            $this->redirect($url);
+        }
+    }
+
+    protected function getReturnURL()
+    {
+        $url = $this->request->getVar('returnURL');
+        if (empty($url) || !Director::is_site_url($url)) {
+            return null;
+        }
+        return Director::absoluteURL($url, true);
+    }
+}

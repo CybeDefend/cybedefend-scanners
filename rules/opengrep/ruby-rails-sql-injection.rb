@@ -1022,3 +1022,50 @@ class SqlAdvisoryLockController < ApplicationController
     Survey.connection.execute("SELECT pg_advisory_xact_lock(#{params[:survey_id]})")
   end
 end
+
+# Sidekiq::Web and its extensions, StimulusReflex reflexes.
+module UniqueJobsWebExtension
+  def self.registered(app)
+    app.get "/locks" do
+      # ruleid: ruby-rails-sql-injection
+      Lock.where("digest LIKE '#{params[:filter]}%'")
+    end
+
+    app.get("/locks/:digest") do
+      # ruleid: ruby-rails-sql-injection
+      Lock.where("digest = '#{route_params[:digest]}'")
+      # ok: ruby-rails-sql-injection
+      Lock.where(digest: route_params[:digest])
+    end
+  end
+end
+
+class QueuesWebApplication
+  extend Sidekiq::WebRouter
+
+  get "/queues/:name" do
+    count = url_params("count")
+    # ruleid: ruby-rails-sql-injection
+    Job.order("#{count} DESC")
+    # ok: ruby-rails-sql-injection
+    Job.limit(count.to_i)
+  end
+end
+
+class TaskReflex < ApplicationReflex
+  def sort
+    # ruleid: ruby-rails-sql-injection
+    Task.order("#{element.dataset[:column]} ASC")
+    # ruleid: ruby-rails-sql-injection
+    Task.where("title LIKE '%#{params[:q]}%'")
+    # ok: ruby-rails-sql-injection
+    Task.where(id: element.dataset[:id])
+  end
+end
+
+class LocalElementBuilder
+  def build(element)
+    # ok: ruby-rails-sql-injection
+    Task.where("kind = '#{element}'")
+  end
+end

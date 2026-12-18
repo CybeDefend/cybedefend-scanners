@@ -985,6 +985,33 @@ rules:
               - pattern: filepath.Match($PATTERN, $X)
               - pattern: $RE.MatchString($X)
           - focus-metavariable: $X
+      # Pass 4: the prefix test made on the resolved or relative form of the
+      # path (abs, _ := filepath.Abs(name); if !strings.HasPrefix(abs, root)
+      # { return }): the name it was computed from is the one checked.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $HPV, $HPERR := $HPFN(..., $X, ...)
+                  ...
+                  if <... strings.HasPrefix($HPV, ...) ...> { ... }
+                  ...
+              - pattern-inside: |
+                  $HPV, $HPERR = $HPFN(..., $X, ...)
+                  ...
+                  if <... strings.HasPrefix($HPV, ...) ...> { ... }
+                  ...
+              - pattern-inside: |
+                  $HPV := $HPFN(..., $X, ...)
+                  ...
+                  if <... strings.HasPrefix($HPV, ...) ...> { ... }
+                  ...
+          - metavariable-regex:
+              metavariable: $HPFN
+              regex: ^(filepath|path)\.(Abs|Rel|Clean|EvalSymlinks|Join)$
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[A-Za-z_][\w.]*$
+          - pattern: $X
       # A record loaded from the database into a struct (engine.Get(&app),
       # db.First(&user, id)) holds what the application stored, not the key it
       # was looked up with: with the callee's body known, the key would
@@ -1077,11 +1104,31 @@ rules:
               ...
           - pattern-not-inside: |
               if <... filepath.IsLocal(...) ...> { ... }
+          # Pass 4: the prefix test must be about the path that is used, or
+          # about a value derived from it (rel, err := filepath.Rel(base, p);
+          # if strings.HasPrefix(rel, "..")): a prefix test on another value,
+          # such as the raw URL path of the request, routes the request and
+          # does not check this path.
           - pattern-not-inside: |
-              if <... strings.HasPrefix(...) ...> { ... }
+              if <... strings.HasPrefix(<... $P ...>, ...) ...> { ... }
               ...
           - pattern-not-inside: |
-              if <... strings.HasPrefix(...) ...> { ... }
+              if <... strings.HasPrefix(<... $P ...>, ...) ...> { ... }
+          - pattern-not-inside: |
+              $HPV, $HPERR := $HPFN(..., <... $P ...>, ...)
+              ...
+              if <... strings.HasPrefix($HPV, ...) ...> { ... }
+              ...
+          - pattern-not-inside: |
+              $HPV, $HPERR = $HPFN(..., <... $P ...>, ...)
+              ...
+              if <... strings.HasPrefix($HPV, ...) ...> { ... }
+              ...
+          - pattern-not-inside: |
+              $HPV := $HPFN(..., <... $P ...>, ...)
+              ...
+              if <... strings.HasPrefix($HPV, ...) ...> { ... }
+              ...
           - pattern-not-inside: |
               if <... strings.Contains($ANY, "..") ...> { ... }
               ...
@@ -1092,6 +1139,13 @@ rules:
               ...
           - pattern-not-inside: |
               if <... filepath.Rel(...) ...> { ... }
+          # Pass 4: code of a test helper that lives outside a _test.go file
+          # (a function given a *testing.T or a testing.TB, and the handlers
+          # it declares): the request it serves is the test's own.
+          - pattern-not-inside: |
+              func $TESTFN(..., $TESTT *testing.T, ...) { ... }
+          - pattern-not-inside: |
+              func $TESTFN(..., $TESTT testing.TB, ...) { ... }
           - focus-metavariable: $P
           - metavariable-regex:
               metavariable: $P

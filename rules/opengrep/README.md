@@ -726,7 +726,10 @@ Read these before you rely on a clean scan.
   the source; run it the same way by hand.
 - **Time and memory.** Cross-file analysis costs three to ten times the scan
   time of the same rules within one function, and 1.5 to 4.5 GB of memory on
-  repositories of a few thousand files. The scanner gives each rule 300
+  repositories of a few thousand files. Some TypeScript monorepos take far
+  more: directus needs 10 to 15 GB with the JavaScript rules alone, and the
+  peak varies by half from one run to the next with the same rules. Give the
+  scanner's container room for it. The scanner gives each rule 300
   seconds of it (`--interfile-timeout`). A rule that runs out reports nothing
   at all, so the scanner runs those rules a second time one file at a time
   and adds their findings. On a few files the cross-file analysis does not
@@ -747,7 +750,8 @@ Read these before you rely on a clean scan.
   in Go, `spec` and `test` in Ruby, `tests` and `benches` in Rust). Helpers of
   a test suite that live elsewhere (gitea's `models/unittest`) are scanned:
   leaving such a package out of the Go call graph doubled the cost of every
-  taint rule.
+  taint rule. The Go SSRF, path traversal and XSS rules skip a function that
+  takes a `*testing.T` or `testing.TB`.
 - **Known request sources only.** A source is a request accessor of a
   framework the rule names. A value that arrives through an application's own
   context wrapper, a message queue, a file, an Android `Intent` (outside
@@ -787,8 +791,8 @@ and 7,000 it must not, among them the false positives found on real code,
 adversarial cases (aliases, wrappers, reassignments, look-alike safe calls)
 and flows through helper functions (a sink in the callee, a value returned
 unchanged, a constant returned, a value validated in the callee).
-`opengrep scan --test --enable-interfile` passes on all of them; 136 known
-misses and 31 known false positives are kept as `todoruleid:` / `todook:`
+`opengrep scan --test --enable-interfile` passes on all of them; 139 known
+misses and 32 known false positives are kept as `todoruleid:` / `todook:`
 cases, so they stay visible.
 
 Beyond the unit cases, the rules went through five kinds of checks.
@@ -870,6 +874,24 @@ registered at start-up (bitwarden, 2), a proxy whose host comes from the
 configuration (casdoor, 1), a Django form validated before the value is used
 (MobSF, 1).
 
+**Fourth pass.** A last pass aimed only at named gaps: framework inputs
+(Sidekiq::Web and Sinatra extensions, StimulusReflex, ABP application
+services), sinks (JCR-SQL2, Pimcore `setCondition`, QuaZip and JUCE archive
+entries), fixes the rules did not recognise, and the false positives above.
+It found 7 more CVEs in the tuning sets (mapfish XXE, C1 CMS deserialization,
+siyuan, SignalK, saltcorn, lobe-chat, sidekiq-unique-jobs) and lost one whose
+« fixed » revision is the vulnerable revision of another CVE (mxhq). On new
+held-out CVEs it found one more (Sidekiq CVE-2023-1892, 3 of 14 in Ruby and
+PHP) and the same as before elsewhere (XXE 8 of 16, JavaScript and Go 1 of
+13, C 1 of 3). The casdoor proxy and four gitea test helpers are no longer
+reported; `setCondition` adds blocking findings in Pimcore's own admin
+controllers. Rules for stored cross-site scripting (a database field printed
+without escaping) were tried for PHP and dropped: 10 of 116 tuning CVEs, none
+of 42 held out, and mostly false positives on real applications, because the
+value reaches the view through the framework, which the engine does not
+follow; the CVE fixes in Python, Ruby and JavaScript showed no database read
+before the output at all.
+
 **Benchmarks and deliberately vulnerable applications.**
 
 | Target | Within one function | Across files |
@@ -933,7 +955,11 @@ JavaScript ones 15 % more on strapi, the Java ones about 30 % more on nacos
 and PHP about 40 % on small Laravel applications. Python got cheaper: MobSF
 went from 1,368 s, 9.4 GB and six rules out of time to 563 s, 5 GB and none. Rule shapes that defeat Opengrep's file pre-filter (a regular
 expression on a receiver name, a call pattern with no literal name) were
-rewritten with explicit names for that reason.
+rewritten with explicit names for that reason. The same applies to a rule
+with many branches: each `metavariable-regex` multiplies the alternatives of
+the pre-filter, and past a bound Opengrep drops it and runs the rule on every
+file. `java-xxe-unsafe-parser` hit it; rewritten without them, it takes 2.9
+seconds alone on nacos instead of 60.
 
 ## Layout
 

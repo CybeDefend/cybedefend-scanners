@@ -853,6 +853,13 @@ rules:
                     metavariable: $VAL
                     regex: (?i)^(?!.*html).*$
                 - pattern: $SINKCALL(...)
+          # Pass 4: code of a test helper that lives outside a _test.go file
+          # (a function given a *testing.T or a testing.TB, and the handlers
+          # it declares): the request it serves is the test's own.
+          - pattern-not-inside: |
+              func $TESTFN(..., $TESTT *testing.T, ...) { ... }
+          - pattern-not-inside: |
+              func $TESTFN(..., $TESTT testing.TB, ...) { ... }
           - focus-metavariable: $B
           - metavariable-regex:
               metavariable: $B

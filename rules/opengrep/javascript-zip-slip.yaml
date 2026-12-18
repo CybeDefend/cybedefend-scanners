@@ -203,6 +203,9 @@ rules:
               - pattern: $X.startsWith(...)
               - pattern: $X.includes("..")
               - pattern: $X.indexOf("..")
+              # Pass 4: the parent segment written with its separator
+              - pattern: $X.includes("../")
+              - pattern: $X.indexOf("../")
               - pattern: path.isAbsolute($X)
               - pattern: path.relative($BASE, $X)
           - metavariable-regex:

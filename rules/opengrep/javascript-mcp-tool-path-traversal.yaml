@@ -112,7 +112,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $VAL
               regex: ^[\w.$]+$

@@ -1184,3 +1184,57 @@ public class InstancesController : Controller
 
     private IActionResult? ValidateCronSetting(InstanceCreateRequest model) => null;
 }
+
+// ABP application services: every public method is an HTTP endpoint.
+public class BlogFileAppService : ApplicationService, IBlogFileAppService
+{
+    public virtual Task<string> GetAsync(string name)
+    {
+        // ruleid: csharp-path-traversal
+        return Task.FromResult(System.IO.File.ReadAllText(Path.Combine("/srv/blobs", name)));
+    }
+
+    public virtual Task<string> GetByIdAsync(Guid id)
+    {
+        // ok: csharp-path-traversal
+        return Task.FromResult(System.IO.File.ReadAllText(Path.Combine("/srv/blobs", id.ToString("N"))));
+    }
+
+    [RemoteService(false)]
+    public virtual Task<string> ReadInternalAsync(string name)
+    {
+        // ok: csharp-path-traversal
+        return Task.FromResult(System.IO.File.ReadAllText(Path.Combine("/srv/blobs", name)));
+    }
+}
+
+// A module's own base class: only its I...AppService interface marks the
+// service, and recognising it by that name costs too much time.
+public class MediaAppService : BloggingAppServiceBase, IMediaAppService
+{
+    public virtual Task<string> ReadAsync(MediaInput input)
+    {
+        // todoruleid: csharp-path-traversal
+        return Task.FromResult(System.IO.File.ReadAllText(Path.Combine("/srv/media", input.FileName)));
+    }
+}
+
+[RemoteService(IsEnabled = false)]
+public class InternalMediaAppService : ApplicationService, IInternalMediaAppService
+{
+    public virtual Task<string> ReadAsync(string name)
+    {
+        // ok: csharp-path-traversal
+        return Task.FromResult(System.IO.File.ReadAllText(Path.Combine("/srv/media", name)));
+    }
+}
+
+// A class of the same shape whose interface is not an application service.
+public class MediaReader : MediaReaderBase, IMediaReader
+{
+    public virtual Task<string> ReadAsync(string name)
+    {
+        // ok: csharp-path-traversal
+        return Task.FromResult(System.IO.File.ReadAllText(Path.Combine("/srv/media", name)));
+    }
+}

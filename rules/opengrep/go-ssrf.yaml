@@ -859,6 +859,26 @@ rules:
           - metavariable-regex:
               metavariable: $UP
               regex: (?i)^[\w.]*(base|root|api|endpoint|server|upstream|registry|service|backend|proxy|gateway|cfg|conf|config|settings|opts|options)[\w.]*(\(\))?$
+      # Pass 4: the path of the incoming request given as the second part to
+      # a join helper (joinPath(site.GetHost(), r.RequestURI),
+      # singleJoiningSlash(target.Path, r.URL.Path)): only that argument is
+      # cleaned, so a host taken from the request in the first argument still
+      # reaches the call.
+      - patterns:
+          - pattern: $JOINFN($JOINBASE, $REQPATH)
+          - pattern-not: $JOINFN("", $REQPATH)
+          - metavariable-regex:
+              metavariable: $JOINFN
+              regex: (?i)^([\w.]*\.)?\w*join\w*$
+          - metavariable-pattern:
+              metavariable: $REQPATH
+              pattern-either:
+                - pattern: $REQ.URL.Path
+                - pattern: $REQ.URL.RawPath
+                - pattern: $REQ.URL.EscapedPath()
+                - pattern: $REQ.URL.RequestURI()
+                - pattern: $REQ.RequestURI
+          - focus-metavariable: $REQPATH
       - by-side-effect: true
         patterns:
           - pattern-either:
@@ -971,6 +991,13 @@ rules:
                     metavariable: $CHK
                     regex: (?i)^([\w.]*\.)?(is|check|validate|verify|ensure)\w*(url|uri|host|origin|domain|addr|address|ip|ssrf|endpoint|target|webhook)\w*$
                 - pattern: $SINKCALL(...)
+          # Pass 4: code of a test helper that lives outside a _test.go file
+          # (a function given a *testing.T or a testing.TB, and the handlers
+          # it declares): the request it serves is the test's own.
+          - pattern-not-inside: |
+              func $TESTFN(..., $TESTT *testing.T, ...) { ... }
+          - pattern-not-inside: |
+              func $TESTFN(..., $TESTT testing.TB, ...) { ... }
           - focus-metavariable: $U
           - metavariable-regex:
               metavariable: $U

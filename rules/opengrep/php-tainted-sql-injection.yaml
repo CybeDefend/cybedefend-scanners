@@ -876,6 +876,23 @@ rules:
               metavariable: $SQL
               regex: ^(?!\s*(\[|array\s*\(|'[^']*'\s*$|"[^"$]*"\s*$))
           - focus-metavariable: $SQL
+      # PHPCR (Jackalope, Sulu, Symfony CMF): a JCR-SQL2 statement is parsed by
+      # the content repository. Pimcore listings: setCondition() and
+      # addConditionParam() take the text of the WHERE clause, the bound values
+      # come after it.
+      - patterns:
+          - pattern-either:
+              - pattern: $QM->createQuery($SQL, 'JCR-SQL2')
+              - pattern: $QM->createQuery($SQL, "JCR-SQL2")
+              - pattern: $QM->createQuery($SQL, $JCRCLS::JCR_SQL2)
+              - pattern: $QM->createPhpcrQuery($SQL, ...)
+              - pattern: $LIST->setCondition($SQL, ...)
+              - pattern: $LIST->addConditionParam($SQL, ...)
+          # A value written as a plain literal holds no request data.
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^(?!\s*('[^']*'|"[^"$]*")\s*$)
+          - focus-metavariable: $SQL
       # A database service or wrapper named after the database it fronts
       # ($dbService->query(...), $this->sqlHelper->query(...)).
       - patterns:

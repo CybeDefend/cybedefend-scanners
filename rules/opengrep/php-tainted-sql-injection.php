@@ -789,3 +789,27 @@ class SqlUserLookup
         $rows = $pdo->query("SELECT * FROM users WHERE name = '" . $username . "'");
     }
 }
+
+// PHPCR JCR-SQL2 queries and Pimcore listing conditions.
+class SqlContentQueries
+{
+    public function pages(\PHPCR\SessionInterface $session)
+    {
+        $category = $_GET['category'];
+        $qm = $session->getWorkspace()->getQueryManager();
+        // ruleid: php-tainted-sql-injection
+        $qm->createQuery("SELECT * FROM [nt:unstructured] AS page WHERE page.[categories] = " . $category, 'JCR-SQL2');
+        // ok: php-tainted-sql-injection
+        $qm->createQuery("SELECT * FROM [nt:unstructured] AS page WHERE page.[categories] = " . (int) $category, 'JCR-SQL2');
+    }
+
+    public function translations(Request $request)
+    {
+        $field = $request->get('field');
+        $list = new \Pimcore\Model\Translation\Listing();
+        // ruleid: php-tainted-sql-injection
+        $list->setCondition($field . ' LIKE ?', ['%' . $request->get('q') . '%']);
+        // ok: php-tainted-sql-injection
+        $list->setCondition('`key` LIKE ?', ['%' . $request->get('q') . '%']);
+    }
+}

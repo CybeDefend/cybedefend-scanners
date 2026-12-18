@@ -603,7 +603,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $RE
               regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
@@ -652,7 +652,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
@@ -690,7 +690,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $CHECK
               regex: (?i)^(?!(\w+\.)*is(?!\w*(valid|safe|allowed|trusted|permitted))\w*(args|arguments|params|parameters|input|payload|request|body|options|opts|dto|shape|type|schema)$)(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$

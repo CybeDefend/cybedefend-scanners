@@ -688,6 +688,20 @@ def dj_read_checked_second_operand(request):
         return HttpResponse(handle.read())
 
 
+def dj_read_after_form(request):
+    md5_hash = request.GET["md5"]
+    form = ViewSourceForm(request.GET)
+    if not form.is_valid():
+        return HttpResponseBadRequest()
+    # The form is declared in another file: here its md5 field has a
+    # clean_md5 that refuses anything but a digest. A form whose field is a
+    # plain CharField(max_length=32) accepts "../" as well, so is_valid() is
+    # not a sanitizer in general.
+    # todook: python-path-traversal
+    with open(os.path.join(settings.UPLD_DIR, md5_hash + "/", "classdump.txt")) as handle:
+        return HttpResponse(handle.read())
+
+
 # --- Other file and directory operations (pass 3 inventory) ---
 
 import gzip

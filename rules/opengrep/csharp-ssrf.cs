@@ -518,3 +518,47 @@ namespace RetrySamples
         }
     }
 }
+
+namespace AbpSamples
+{
+    // ABP application services: every public method is an HTTP endpoint.
+    public class ImportAppService : ApplicationService, IImportAppService
+    {
+        private readonly HttpClient _client = new HttpClient();
+
+        public virtual async Task<string> FetchAsync(string url)
+        {
+            // ruleid: csharp-ssrf
+            return await _client.GetStringAsync(url);
+        }
+
+        protected virtual async Task<string> FetchInternalAsync(string url)
+        {
+            // ok: csharp-ssrf
+            return await _client.GetStringAsync(url);
+        }
+    }
+
+    // CrudAppService and a module's own base are not recognised (cost).
+    public class FeedAppService : CrudAppService<Feed, FeedDto, Guid>, IFeedAppService
+    {
+        private readonly HttpClient _client = new HttpClient();
+
+        public virtual async Task<string> PreviewAsync(FeedInput input)
+        {
+            // todoruleid: csharp-ssrf
+            return await _client.GetStringAsync(input.Url);
+        }
+    }
+
+    public class FeedClient : FeedClientBase, IFeedClient
+    {
+        private readonly HttpClient _client = new HttpClient();
+
+        public virtual async Task<string> PreviewAsync(string url)
+        {
+            // ok: csharp-ssrf
+            return await _client.GetStringAsync(url);
+        }
+    }
+}

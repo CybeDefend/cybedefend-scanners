@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-chi/chi/v5"
@@ -314,4 +315,21 @@ func xfXssResponseWriterForward(r *http.Request) (*http.Response, error) {
 	// ok: go-xss-response-writer
 	w.Write([]byte("<h1>" + r.URL.Query().Get("v") + "</h1>"))
 	return nil, nil
+}
+
+// Pass 4: the handler of a test helper kept outside a _test.go file.
+func p4NewEchoServer(tb testing.TB) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		// ok: go-xss-response-writer
+		w.Write(body)
+	})
+}
+
+func p4NewEchoHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		// ruleid: go-xss-response-writer
+		w.Write(body)
+	})
 }

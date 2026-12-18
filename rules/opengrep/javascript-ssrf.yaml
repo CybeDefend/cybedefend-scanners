@@ -579,7 +579,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $RE
               regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
@@ -628,7 +628,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
@@ -670,7 +670,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $CHECK
               regex: (?i)^(?!(\w+\.)*is(?!\w*(valid|safe|allowed|trusted|permitted))\w*(args|arguments|params|parameters|input|payload|request|body|options|opts|dto|shape|type|schema)$)(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(is|check|validate|assert|ensure|verify|guard|block|deny|reject|forbid)\w*(ssrf|internal|private|public|external|loopback|localhost|address|domain|destination|hostname|endpoint)\w*|\w*ssrf\w*(check|guard|filter|protect|validat|safe)\w*|ssrf\w*\.(check|guard|validate|assert|verify|filter)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
@@ -745,6 +745,19 @@ rules:
           - metavariable-regex:
               metavariable: $FIELD
               regex: ^(host|hostname|origin|protocol)$
+          # Pass 4: resolving the host name (dns.lookup(url.hostname)) or
+          # logging it checks nothing; a test on the address it resolves to
+          # leaves the URL free to resolve elsewhere or redirect when it is
+          # fetched.
+          - pattern-not: $DNSMOD.lookup(...)
+          - pattern-not: $DNSMOD.resolve(...)
+          - pattern-not: $DNSMOD.resolve4(...)
+          - pattern-not: $DNSMOD.resolve6(...)
+          - pattern-not: $DNSMOD.promises.lookup(...)
+          - pattern-not: $DNSMOD.promises.resolve(...)
+          - pattern-not: lookup(...)
+          - pattern-not: lookupAsync(...)
+          - pattern-not: console.$LOGM(...)
           - focus-metavariable: $VAL
       - patterns:
           - pattern-either:
@@ -890,6 +903,22 @@ rules:
                   - metavariable-regex:
                       metavariable: $VERB
                       regex: ^(get|post|put|patch|delete|head|options|request)$
+          # Pass 4: a request sent through an agent that refuses private and
+          # reserved addresses when it connects (request-filtering-agent's
+          # useAgent(url), ssrf-req-filter, ssrf-agent): the check holds for
+          # every address the name resolves to and for every redirect.
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '$SSRFCALL(..., {..., agent: $SSRFAGENT(...), ...}, ...)'
+                    - pattern: '$SSRFCALL(..., {..., agent: new $SSRFAGENT(...), ...}, ...)'
+                    - pattern: '$SSRFCALL(..., {..., httpAgent: $SSRFAGENT(...), ...}, ...)'
+                    - pattern: '$SSRFCALL(..., {..., httpsAgent: $SSRFAGENT(...), ...}, ...)'
+                    - pattern: '$SSRFCALL(..., {..., dispatcher: $SSRFAGENT(...), ...}, ...)'
+                    - pattern: '$SSRFCALL(..., {..., dispatcher: new $SSRFAGENT(...), ...}, ...)'
+                - metavariable-regex:
+                    metavariable: $SSRFAGENT
+                    regex: (?i)^([\w.]*\.)?(useAgent|\w*ssrf\w*|\w*(filtering|filtered|safe|guarded|secure)\w*(agent|dispatcher)\w*)$
           - focus-metavariable: $URL
     metadata:
       cwe:

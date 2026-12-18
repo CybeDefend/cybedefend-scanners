@@ -99,7 +99,7 @@ rules:
                       end
                   - metavariable-regex:
                       metavariable: $PARENT
-                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base|ApplicationCable::Channel|ActionCable::Channel::Base)$
+                      regex: ^.*(Controller|Sinatra::Base|Sinatra::Application|Grape::API|Grape::API::Instance|API::Base|ApplicationCable::Channel|ActionCable::Channel::Base|Reflex)$
               - patterns:
                   - pattern-either:
                       - pattern-inside: |
@@ -112,6 +112,17 @@ rules:
                           end
                       - pattern-inside: |
                           $VERB do
+                            ...
+                          end
+                      # A Sinatra extension or a Sidekiq::Web extension declares
+                      # its routes on the application it is registered on
+                      # (app.get "/locks" do ... end).
+                      - pattern-inside: |
+                          $VERBAPP.$VERB $ROUTE do
+                            ...
+                          end
+                      - pattern-inside: |
+                          $VERBAPP.$VERB($ROUTE, ...) do
                             ...
                           end
                   - metavariable-regex:
@@ -133,6 +144,44 @@ rules:
                   - metavariable-regex:
                       metavariable: $ACTION
                       regex: ^(::)?(\w+::)*Action$
+      # Sidekiq::Web and the gems that extend it (sidekiq-cron,
+      # sidekiq-unique-jobs) read the segments of the requested path with
+      # route_params and the query string with url_params.
+      - patterns:
+          - pattern-either:
+              - pattern: route_params
+              - pattern: url_params(...)
+          - pattern-either:
+              - pattern-inside: |
+                  $SKVERB $SKROUTE do
+                    ...
+                  end
+              - pattern-inside: |
+                  $SKVERB($SKROUTE, ...) do
+                    ...
+                  end
+              - pattern-inside: |
+                  $SKAPP.$SKVERB $SKROUTE do
+                    ...
+                  end
+              - pattern-inside: |
+                  $SKAPP.$SKVERB($SKROUTE, ...) do
+                    ...
+                  end
+          - metavariable-regex:
+              metavariable: $SKVERB
+              regex: ^(get|post|put|patch|delete|head|options|route)$
+      # StimulusReflex: a reflex reads the element that triggered it, whose
+      # attributes, value and dataset the browser sends.
+      - patterns:
+          - pattern-inside: |
+              class $REFLEX < $REFLEXPARENT
+                ...
+              end
+          - metavariable-regex:
+              metavariable: $REFLEXPARENT
+              regex: ^(::)?(\w+::)*\w*Reflex$
+          - pattern: element
       # Action Cable: the argument of a channel action is the message the
       # browser sent over the WebSocket.
       - patterns:
@@ -510,6 +559,49 @@ rules:
           - metavariable-regex:
               metavariable: $HTML
               regex: ^(?!\s*(:\w+[?!=]?|'[^'\\]*'|\"[^\"#\\]*\")\s*$)
+          - focus-metavariable: $HTML
+      # Sinatra and Sidekiq::Web render ERB without escaping it: an instance
+      # variable that a route sets from the request and then renders with erb
+      # is written to the page as is, unless the template escapes it.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $XVERB $XROUTE do
+                    ...
+                    erb(...)
+                    ...
+                  end
+              - pattern-inside: |
+                  $XVERB($XROUTE, ...) do
+                    ...
+                    erb(...)
+                    ...
+                  end
+              - pattern-inside: |
+                  $XAPP.$XVERB $XROUTE do
+                    ...
+                    erb(...)
+                    ...
+                  end
+              - pattern-inside: |
+                  $XAPP.$XVERB($XROUTE, ...) do
+                    ...
+                    erb(...)
+                    ...
+                  end
+          - metavariable-regex:
+              metavariable: $XVERB
+              regex: ^(get|post|put|patch|delete|route)$
+          - pattern: $XIVAR = $HTML
+          - metavariable-regex:
+              metavariable: $XIVAR
+              regex: ^@\w+$
+          # Text: a request value, a local variable, a default (x || "*") or an
+          # interpolated string. An object built from the value (Queue.new(@name))
+          # or a list read with it is rendered field by field.
+          - metavariable-regex:
+              metavariable: $HTML
+              regex: ^\s*(params|route_params|url_params|cookies|request\.\w+|[a-z_]\w*)\s*(\[[^\]]*\]\s*|\([^)]*\)\s*)*(\|\|.*)?$|^\s*"[^"]*#\{
           - focus-metavariable: $HTML
     # Request sources only exist in application code: test suites are not scanned
     # (their large top-level blocks are slow to analyse and hold no request handling).

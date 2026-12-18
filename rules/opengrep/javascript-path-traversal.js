@@ -1055,3 +1055,46 @@ app.use("/files", (req, res) => {
   // ok: javascript-path-traversal
   res.send(fs.readFileSync(path.join(UPLOADS, path.basename(fid))));
 });
+
+// Pass 4: the containment check in a guard of several statements that
+// combines it with another test, and the name resolved in place.
+app.post("/p4/upload", (req, res) => {
+  const destinationDir = path.resolve(UPLOADS, `_${req.body.destination}`);
+  const resolvedBase = path.resolve(UPLOADS);
+  if (destinationDir !== resolvedBase && !destinationDir.startsWith(resolvedBase + path.sep)) {
+    res.status(400).json({ error: "invalid_destination" });
+    return;
+  }
+  // ok: javascript-path-traversal
+  fs.writeFileSync(path.join(destinationDir, "data.bin"), "x");
+});
+
+app.post("/p4/upload-unchecked", (req, res) => {
+  const destinationDir = path.resolve(UPLOADS, `_${req.body.destination}`);
+  const resolvedBase = path.resolve(UPLOADS);
+  if (destinationDir !== resolvedBase && !destinationDir.startsWith(resolvedBase + path.sep)) {
+    console.warn("outside of the upload folder");
+  }
+  // ruleid: javascript-path-traversal
+  fs.writeFileSync(path.join(destinationDir, "data.bin"), "x");
+});
+
+app.get("/p4/backup/:filename", (req, res) => {
+  const { filename } = req.params;
+  if (!isRoot || !(path.resolve(BACKUPS, filename).startsWith(BACKUPS + path.sep) && filename.endsWith(".zip"))) {
+    res.redirect("/admin/backup");
+    return;
+  }
+  // ok: javascript-path-traversal
+  res.download(path.join(BACKUPS, filename), filename);
+});
+
+app.get("/p4/backup-prefix/:filename", (req, res) => {
+  const { filename } = req.params;
+  if (!isRoot || !(filename.startsWith(BACKUP_PREFIX) && filename.endsWith(".zip"))) {
+    res.redirect("/admin/backup");
+    return;
+  }
+  // ruleid: javascript-path-traversal
+  res.download(path.join(BACKUPS, filename), filename);
+});

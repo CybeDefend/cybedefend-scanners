@@ -254,3 +254,29 @@ export function xfUnzipQ(file: string, target: string) {
   });
   }
 }
+
+// Pass 4: the parent segment refused with its separator before the write.
+export function p4Extract(target: string) {
+  const extract = tar.extract();
+  extract.on("entry", (header, stream, next) => {
+    const name = header.name.replace(/\\/g, "/");
+    if (name.includes("../")) {
+      stream.on("end", next);
+      stream.resume();
+      return;
+    }
+    // ok: javascript-zip-slip
+    fs.mkdirSync(path.join(target, name));
+    next();
+  });
+}
+
+export function p4ExtractUnchecked(target: string) {
+  const extract = tar.extract();
+  extract.on("entry", (header, stream, next) => {
+    const name = header.name.replace(/\\/g, "/");
+    // ruleid: javascript-zip-slip
+    fs.mkdirSync(path.join(target, name));
+    next();
+  });
+}

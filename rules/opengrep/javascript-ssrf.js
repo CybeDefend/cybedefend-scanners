@@ -731,3 +731,28 @@ export async function GET(request, segment) {
   const status = await fetch(segment.statusUrl);
   return new Response(await upstream.text());
 }
+
+// Pass 4: the host name resolved and its address tested, then the URL
+// fetched by name: the check does not hold for the request that is sent.
+const dns = require("dns");
+app.post("/p4/proxy", async (req, res) => {
+  const url = new URL(req.body.url);
+  const { address } = await dns.promises.lookup(url.hostname);
+  if (isPrivate(address)) {
+    return res.sendStatus(400);
+  }
+  // ruleid: javascript-ssrf
+  const upstream = await fetch(url.toString());
+  res.send(await upstream.text());
+});
+
+// Pass 4: an agent that refuses private addresses when it connects.
+const { useAgent } = require("request-filtering-agent");
+app.post("/p4/proxy-agent", async (req, res) => {
+  const url = req.body.url;
+  // ok: javascript-ssrf
+  const upstream = await fetch(url, { agent: useAgent(url) });
+  // ruleid: javascript-ssrf
+  const other = await fetch(url, { agent: keepAliveAgent });
+  res.send(await upstream.text() + await other.text());
+});

@@ -487,3 +487,118 @@ class XxeGeoToolsParser {
         return parser;
     }
 }
+
+// The GeoTools parser built in a helper: the configurations built with new
+// and handed to the helper are not the parser.
+class XxeGeoToolsParserFromHelper {
+    private static final Configuration GML_2 = new org.geotools.gml2.GMLConfiguration();
+    private final URIHandler cachingUrihandler = new CachingUriHandler();
+
+    Object parse(String gmlData) throws Exception {
+        final org.geotools.xsd.Parser parser = createParser(GML_2);
+        return parser.parse(new StringReader(gmlData));
+    }
+
+    private org.geotools.xsd.Parser createParser(final Configuration configuration) {
+        // ruleid: java-xxe-unsafe-parser
+        final org.geotools.xsd.Parser parser = new org.geotools.xsd.Parser(configuration);
+        parser.getURIHandlers().addFirst(this.cachingUrihandler);
+        return parser;
+    }
+}
+
+class XxeGeoToolsParserFromHelperFixed {
+    private static final Configuration GML_2 = new org.geotools.gml2.GMLConfiguration();
+    private final URIHandler cachingUrihandler = new CachingUriHandler();
+
+    Object parse(String gmlData) throws Exception {
+        final org.geotools.xsd.Parser parser = createParser(GML_2);
+        return parser.parse(new StringReader(gmlData));
+    }
+
+    private org.geotools.xsd.Parser createParser(final Configuration configuration) {
+        // ok: java-xxe-unsafe-parser
+        final org.geotools.xsd.Parser parser = new org.geotools.xsd.Parser(configuration);
+        parser.getURIHandlers().addFirst(this.cachingUrihandler);
+        parser.setEntityResolver(new EmptyEntityResolver());
+        return parser;
+    }
+}
+
+// --- An entity resolver set on the DocumentBuilder ---
+
+class XxeDocumentBuilderResolver {
+    Document parse(InputStream in, ErrorHandler handler) throws Exception {
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        // ruleid: java-xxe-unsafe-parser
+        DocumentBuilder db = dbf.newDocumentBuilder();
+        db.setErrorHandler(handler);
+        return db.parse(in);
+    }
+
+    Document parseWithResolver(InputStream in) throws Exception {
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        // ok: java-xxe-unsafe-parser
+        DocumentBuilder db = dbf.newDocumentBuilder();
+        db.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
+        return db.parse(in);
+    }
+
+    Document parseChained(InputStream in) throws Exception {
+        // ruleid: java-xxe-unsafe-parser
+        DocumentBuilder db = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        return db.parse(in);
+    }
+
+    Document parseChainedWithResolver(InputStream in) throws Exception {
+        // ok: java-xxe-unsafe-parser
+        DocumentBuilder db = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        db.setEntityResolver(new EmptyEntityResolver());
+        return db.parse(in);
+    }
+}
+
+// --- Where the schema factory of a Validator is ---
+
+class XxeSchemaFactoryInHelper {
+    void validate(Source xmlToValidate) throws Exception {
+        Validator validator = getEmbeddedSchema().newValidator();
+        // ruleid: java-xxe-unsafe-parser
+        validator.validate(xmlToValidate);
+    }
+
+    protected Schema getEmbeddedSchema() throws Exception {
+        SchemaFactory schemaFactory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        return schemaFactory.newSchema(new StreamSource(getClass().getResourceAsStream("/schema.xsd")));
+    }
+}
+
+class XxeSchemaFactoryInHelperHardened {
+    void validate(Source xmlToValidate) throws Exception {
+        Validator validator = getEmbeddedSchema().newValidator();
+        // ok: java-xxe-unsafe-parser
+        validator.validate(xmlToValidate);
+    }
+
+    protected Schema getEmbeddedSchema() throws Exception {
+        SchemaFactory schemaFactory = createSchemaFactory();
+        return schemaFactory.newSchema(new StreamSource(getClass().getResourceAsStream("/schema.xsd")));
+    }
+
+    protected SchemaFactory createSchemaFactory() throws Exception {
+        SchemaFactory factory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        return factory;
+    }
+}
+
+// The schema comes from a base class in another file: its factory is not in
+// sight, and may well be restricted there.
+class XxeSchemaFromBaseClass extends SchemaSupport {
+    List<String> validate(Source source) throws Exception {
+        final Validator validator = getXmlSchema(VERSION_LATEST).newValidator();
+        // ok: java-xxe-unsafe-parser
+        validator.validate(source);
+        return errors;
+    }
+}

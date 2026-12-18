@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"testing"
 
 	"context"
 	"github.com/aws/aws-lambda-go/events"
@@ -896,4 +897,69 @@ func p3TempRepo(c *gin.Context) {
 	os.WriteFile(filepath.Join(tmpDir, "README.md"), []byte("x"), 0o644)
 	// ruleid: go-path-traversal
 	os.WriteFile(filepath.Join("/srv/repos", name, "README.md"), []byte("x"), 0o644)
+}
+
+// Pass 4: a prefix test on the raw URL path routes the request; it does not
+// check the path built afterwards.
+func p4ServeExport(c *gin.Context) {
+	if strings.HasPrefix(c.Request.URL.Path, "/export/temp/") {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	name := strings.TrimPrefix(c.Request.URL.Path, "/export/")
+	fullPath := filepath.Join(baseDir, name)
+	// ruleid: go-path-traversal
+	c.File(fullPath)
+}
+
+func p4ServeExportChecked(c *gin.Context) {
+	name := strings.TrimPrefix(c.Request.URL.Path, "/export/")
+	fullPath := filepath.Join(baseDir, name)
+	if !strings.HasPrefix(filepath.Clean(fullPath), baseDir+string(os.PathSeparator)) {
+		c.Status(http.StatusForbidden)
+		return
+	}
+	// ok: go-path-traversal
+	c.File(fullPath)
+}
+
+// Pass 4: the handler of a test helper kept outside a _test.go file.
+func p4NewMockServer(t *testing.T, fixtureDir string) http.Handler {
+	t.Helper()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// ok: go-path-traversal
+		data, _ := os.ReadFile(filepath.Join(fixtureDir, r.URL.Path))
+		w.Write(data)
+	})
+}
+
+func p4NewFileServer(fixtureDir string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// ruleid: go-path-traversal
+		data, _ := os.ReadFile(filepath.Join(fixtureDir, r.URL.Path))
+		w.Write(data)
+	})
+}
+
+// Pass 4: the prefix test made on the absolute form of the name.
+func p4RestoreEntry(w http.ResponseWriter, r *http.Request) {
+	name := filepath.Clean(r.FormValue("entry"))
+	absName, _ := filepath.Abs(name)
+	if name != "sys.db" && !strings.HasPrefix(absName, baseDir+string(os.PathSeparator)) {
+		http.Error(w, "invalid entry", http.StatusBadRequest)
+		return
+	}
+	// ok: go-path-traversal
+	os.MkdirAll(filepath.Dir(name), 0o755)
+}
+
+func p4RestoreEntryOther(w http.ResponseWriter, r *http.Request) {
+	name := filepath.Clean(r.FormValue("entry"))
+	absBase, _ := filepath.Abs(baseDir)
+	if !strings.HasPrefix(absBase, "/srv/") {
+		http.Error(w, "invalid base", http.StatusBadRequest)
+		return
+	}
+	// ruleid: go-path-traversal
+	os.MkdirAll(filepath.Dir(name), 0o755)
 }

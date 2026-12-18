@@ -586,7 +586,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $RE
               regex: (?i)^(/\^.*\$/[a-z]*|/\[\^[^\]]+\]/[a-z]*|.*(pattern|regex|regexp|re|rx))$
@@ -635,7 +635,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $VAL
               regex: ^(?!.*\.(host|hostname|origin|protocol)$)
@@ -682,7 +682,7 @@ rules:
           # the guard leaves: it throws or returns
           - metavariable-regex:
               metavariable: $GUARDBODY
-              regex: (?s)\b(throw|return)\b
+              regex: (?s).*\b(throw|return)\b
           - metavariable-regex:
               metavariable: $CHECK
               regex: (?i)^(?!(\w+\.)*is(?!\w*(valid|safe|allowed|trusted|permitted))\w*(args|arguments|params|parameters|input|payload|request|body|options|opts|dto|shape|type|schema)$)(\w+\.)*((is|check|validate|assert|ensure|verify)\w*(safe|valid|allowed|allowlist|whitelist|trusted|permitted|path|url|uri|host|name|id)\w*|(?-i:is(Int|Integer|SafeInteger|Numeric|Number|Alpha|Alphanumeric|Hexadecimal|Hex|UUID|Slug|Decimal|Float|Port|IP|FQDN)))$
@@ -744,6 +744,55 @@ rules:
               - pattern: $VAL.indexOf(...)
               - pattern: $PATH.relative($BASE, $VAL)
           - focus-metavariable: $VAL
+      # Pass 4: the containment check in a guard that combines several
+      # checks and leaves (if (dir !== base && !dir.startsWith(base + sep))
+      # return ...): Opengrep joins the path that skips the test.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if ($GA || !$VAL.startsWith(...)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$VAL.startsWith(...) || $GA) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if ($GA && !$VAL.startsWith(...)) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (!$VAL.startsWith(...) && $GA) $GUARDBODY
+                  ...
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s).*\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
+      # Pass 4: the value resolved in place and checked against the base
+      # (if (!path.resolve(base, name).startsWith(base + path.sep)) return):
+      # what was resolved is the name used afterwards.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $PATHMOD.resolve(..., $VAL).startsWith(...)
+              - pattern: $PATHMOD.join(..., $VAL).startsWith(...)
+              - pattern: resolve(..., $VAL).startsWith(...)
+          - focus-metavariable: $VAL
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $PATHMOD.resolve(..., $VAL).startsWith(...) ...>) $GUARDBODY
+                  ...
+              - pattern-inside: |
+                  if (<... resolve(..., $VAL).startsWith(...) ...>) $GUARDBODY
+                  ...
+          - metavariable-regex:
+              metavariable: $GUARDBODY
+              regex: (?s).*\b(throw|return)\b
+          - metavariable-regex:
+              metavariable: $VAL
+              regex: ^[\w.$]+$
+          - pattern: $VAL
     pattern-sinks:
       - patterns:
           - pattern-either:
