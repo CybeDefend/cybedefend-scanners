@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -14,6 +15,12 @@ const DefaultOpengrepRulesDir = "/opt/cybedefend-scanners/rules/opengrep"
 
 // OpengrepConfigEnv overrides the rules: a path, or several, comma-separated.
 const OpengrepConfigEnv = "OPENGREP_CONFIG"
+
+// OpengrepInterfileEnv turns the cross-file analysis off when set to false:
+// every rule then runs within one function, as before Opengrep 2, faster and
+// in far less memory (a pull request scan, a small container). Unset or true
+// keeps it on.
+const OpengrepInterfileEnv = "OPENGREP_INTERFILE"
 
 // Opengrep runs Opengrep (LGPL-2.1) on our own rules only. Registry rule sets
 // (`auto`, `p/…`, `r/…`) carry the Semgrep Rules License and are never named.
@@ -44,6 +51,10 @@ const OpengrepInterfileShare = 2.0 / 3
 // a cross-file run that used up its share of the timeout.
 const opengrepDeadlineReason = "the cross-file analysis did not finish in its share of the timeout, ran the rules again one file at a time"
 
+// opengrepKilledReason is logged when the run one file at a time replaces a
+// cross-file run that a signal killed, most often for lack of memory.
+const opengrepKilledReason = "the cross-file analysis was killed (out of memory?), ran the rules again one file at a time"
+
 func init() { Register(Opengrep{}) }
 
 // Name implements Adapter.
@@ -52,10 +63,27 @@ func (Opengrep) Name() string { return "opengrep" }
 // Type implements Adapter.
 func (Opengrep) Type() ImportType { return TypeSAST }
 
-// ForwardedEnv implements EnvForwarder: OPENGREP_CONFIG, so that Command can
-// read it. Since 2.0 Opengrep is one static binary that unpacks nothing, so
-// no cache directory is passed.
-func (Opengrep) ForwardedEnv() []string { return []string{OpengrepConfigEnv} }
+// ForwardedEnv implements EnvForwarder: OPENGREP_CONFIG and
+// OPENGREP_INTERFILE, so that Command and Configured can read them. Since 2.0
+// Opengrep is one static binary that unpacks nothing, so no cache directory
+// is passed.
+func (Opengrep) ForwardedEnv() []string {
+	return []string{OpengrepConfigEnv, OpengrepInterfileEnv}
+}
+
+// Configured implements EnvConfiguredAdapter: OPENGREP_INTERFILE=false runs
+// every rule one file at a time from the start, with no cross-file analysis
+// and so no supplement and no fallback.
+func (o Opengrep) Configured(env map[string]string) (Adapter, error) {
+	switch strings.ToLower(strings.TrimSpace(env[OpengrepInterfileEnv])) {
+	case "", "true", "1", "yes", "on":
+		return o, nil
+	case "false", "0", "no", "off":
+		o.perFile = true
+		return o, nil
+	}
+	return nil, fmt.Errorf("%s must be true or false", OpengrepInterfileEnv)
+}
 
 // SuccessExitCodes implements Adapter: Opengrep exits 0 with findings unless
 // --error is given, which this adapter never does.
@@ -106,14 +134,16 @@ func (o Opengrep) Supplement(l *sarif.Log) (Adapter, func(*sarif.Result) bool, s
 
 // DeadlineFallback implements DeadlineFallbackAdapter: the cross-file run
 // gets OpengrepInterfileShare of the timeout, and the run one file at a time,
-// which Opengrep bounds per file, the rest. That run has no fallback itself.
-func (o Opengrep) DeadlineFallback() (float64, Adapter, string) {
+// which Opengrep bounds per file and which needs far less memory, the rest,
+// or what is left when a signal killed the first run. That run has no
+// fallback itself.
+func (o Opengrep) DeadlineFallback() (float64, Adapter, string, string) {
 	if o.perFile {
-		return 0, nil, ""
+		return 0, nil, "", ""
 	}
 	alt := o
 	alt.perFile = true
-	return OpengrepInterfileShare, alt, opengrepDeadlineReason
+	return OpengrepInterfileShare, alt, opengrepDeadlineReason, opengrepKilledReason
 }
 
 // opengrepInterfileTimeouts returns the ids of the rules whose cross-file

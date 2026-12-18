@@ -476,3 +476,19 @@ func TestRunAppliesTheAdaptersSARIFRewriterBeforeUpload(t *testing.T) {
 		t.Errorf("stderr lacks the rewrite count: %s", stderr.String())
 	}
 }
+
+func TestRunOpengrepWithAnInvalidInterfileValueIsAConfigError(t *testing.T) {
+	srv, rec := importServer(t, 202, `{"scanId":"x"}`)
+	var stdout, stderr bytes.Buffer
+	env := withEnv(uploadEnv(srv.URL+"/api"), map[string]string{"OPENGREP_INTERFILE": "maybe"})
+	code := run([]string{"run", "opengrep", "--upload", "--source", t.TempDir(), "--out", filepath.Join(t.TempDir(), "r.sarif")}, env, &stdout, &stderr)
+	if code != 4 {
+		t.Fatalf("exit %d, want 4: %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "OPENGREP_INTERFILE must be true or false") {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+	if rec.sarif != nil {
+		t.Error("a request was made")
+	}
+}

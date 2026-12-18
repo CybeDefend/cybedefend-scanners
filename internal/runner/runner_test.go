@@ -576,8 +576,8 @@ type deadlinedAdapter struct {
 	alt   *fakeAdapter
 }
 
-func (d *deadlinedAdapter) DeadlineFallback() (float64, adapter.Adapter, string) {
-	return d.share, d.alt, "the first run used up its share, ran again"
+func (d *deadlinedAdapter) DeadlineFallback() (float64, adapter.Adapter, string, string) {
+	return d.share, d.alt, "the first run used up its share, ran again", "the first run was killed, ran again"
 }
 
 func TestRunFallsBackWhenTheFirstRunUsesUpItsShare(t *testing.T) {
@@ -619,5 +619,28 @@ func TestRunDoesNotFallBackFromADeadlineOnAnotherFailure(t *testing.T) {
 	}
 	if _, err := Run(context.Background(), a, t.TempDir(), outPath(t), 10*time.Second, nil); err == nil {
 		t.Fatal("no error: the run fell back on a failure that is not its deadline")
+	}
+}
+
+func TestRunFallsBackWhenTheFirstRunIsKilled(t *testing.T) {
+	a := &deadlinedAdapter{
+		fakeAdapter: fakeAdapter{flags: []string{"--kill-self"}, sarif: minimalSARIF(t)},
+		share:       0.5,
+		alt:         &fakeAdapter{sarif: minimalSARIF(t)},
+	}
+	res, err := Run(context.Background(), a, t.TempDir(), outPath(t), 10*time.Second, nil)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if res.FallbackReason != "the first run was killed, ran again" || !strings.Contains(string(res.SARIF), `"version"`) {
+		t.Fatalf("result %+v, want the second run's SARIF and the killed reason", res)
+	}
+}
+
+func TestRunReportsAKilledToolWithoutAFallback(t *testing.T) {
+	a := &fakeAdapter{flags: []string{"--kill-self"}, sarif: minimalSARIF(t)}
+	_, err := Run(context.Background(), a, t.TempDir(), outPath(t), 10*time.Second, nil)
+	if err == nil || !strings.Contains(err.Error(), "killed") {
+		t.Fatalf("err = %v, want a killed tool", err)
 	}
 }

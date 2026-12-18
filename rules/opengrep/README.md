@@ -736,8 +736,11 @@ Read these before you rely on a clean scan.
   stop at that bound and runs until it is killed (dropbear's
   `libtomcrypt/src/ciphers/anubis.c`, with any taint rule): the run with
   `--enable-interfile` therefore gets two thirds of the scan's timeout, and
-  when it uses them up the scanner runs every rule one file at a time with
-  the rest. Those findings stay within one function.
+  when it uses them up, or when the process is killed (the container's memory
+  limit), the scanner runs every rule one file at a time with the rest. Those
+  findings stay within one function. `OPENGREP_INTERFILE=false` runs them that
+  way from the start: on the rules' own test files, 30 seconds in 2 GB
+  instead of a cross-file run killed at 2 GB.
 - **Opengrep 2.2 and Go decoders.** Since 2.2 a function that copies a value
   into a struct (`json.Unmarshal`, `schema.Decoder.Decode`,
   `mapstructure.Decode`) no longer passes the taint on when it is given the

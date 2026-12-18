@@ -3,6 +3,7 @@ package adapter
 import (
 	"github.com/cybedefend/cybedefend-scanners/internal/sarif"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -75,8 +76,8 @@ func TestOpengrepIsRegisteredAsSAST(t *testing.T) {
 	}
 	p, ok := a.(EnvForwarder)
 	// Opengrep 2.x is one static binary: no cache directory to hand over.
-	if !ok || !reflect.DeepEqual(p.ForwardedEnv(), []string{"OPENGREP_CONFIG"}) {
-		t.Fatalf("opengrep receives %v, want OPENGREP_CONFIG only", p.ForwardedEnv())
+	if want := []string{"OPENGREP_CONFIG", "OPENGREP_INTERFILE"}; !ok || !reflect.DeepEqual(p.ForwardedEnv(), want) {
+		t.Fatalf("opengrep receives %v, want %v only", p.ForwardedEnv(), want)
 	}
 }
 
@@ -140,9 +141,9 @@ func TestOpengrepAsksForNoSupplementWithoutACrossFileTimeout(t *testing.T) {
 }
 
 func TestOpengrepFallsBackToOneFileAtATimeAtItsDeadline(t *testing.T) {
-	share, alt, reason := Opengrep{RulesDir: "/rules"}.DeadlineFallback()
-	if share <= 0 || share >= 1 || alt == nil || reason == "" {
-		t.Fatalf("DeadlineFallback = %v, %v, %q", share, alt, reason)
+	share, alt, timedOut, killed := Opengrep{RulesDir: "/rules"}.DeadlineFallback()
+	if share <= 0 || share >= 1 || alt == nil || timedOut == "" || killed == "" || timedOut == killed {
+		t.Fatalf("DeadlineFallback = %v, %v, %q, %q", share, alt, timedOut, killed)
 	}
 	argv, _ := alt.Command("/src", "/tmp/o.sarif", nil)
 	for _, a := range argv {
@@ -154,7 +155,36 @@ func TestOpengrepFallsBackToOneFileAtATimeAtItsDeadline(t *testing.T) {
 		t.Fatalf("the fallback lost the rules: %q", argv)
 	}
 	// The run one file at a time has no deadline of its own.
-	if s, a, _ := alt.(DeadlineFallbackAdapter).DeadlineFallback(); s != 0 || a != nil {
+	if s, a, _, _ := alt.(DeadlineFallbackAdapter).DeadlineFallback(); s != 0 || a != nil {
 		t.Fatalf("the fallback has a fallback: %v, %v", s, a)
+	}
+}
+
+func TestOpengrepInterfileCanBeTurnedOff(t *testing.T) {
+	hasInterfile := func(a Adapter) bool {
+		argv, _ := a.Command("/src", "/tmp/o.sarif", nil)
+		return strings.Contains(strings.Join(argv, " "), "--enable-interfile")
+	}
+	for _, v := range []string{"", "true", "1", " TRUE "} {
+		a, err := Opengrep{}.Configured(map[string]string{OpengrepInterfileEnv: v})
+		if err != nil || !hasInterfile(a) {
+			t.Errorf("%s=%q: %v, cross-file %v; want it on", OpengrepInterfileEnv, v, err, a != nil && hasInterfile(a))
+		}
+	}
+	for _, v := range []string{"false", "0", "off", "No"} {
+		a, err := Opengrep{}.Configured(map[string]string{OpengrepInterfileEnv: v})
+		if err != nil || hasInterfile(a) {
+			t.Fatalf("%s=%q: %v; want the run one file at a time", OpengrepInterfileEnv, v, err)
+		}
+		// Off from the start: no share of the timeout, no supplement.
+		if s, alt, _, _ := a.(DeadlineFallbackAdapter).DeadlineFallback(); s != 0 || alt != nil {
+			t.Fatalf("%s=%q: the run still has a deadline fallback", OpengrepInterfileEnv, v)
+		}
+	}
+	if _, err := (Opengrep{}).Configured(map[string]string{OpengrepInterfileEnv: "maybe"}); err == nil || !strings.Contains(err.Error(), OpengrepInterfileEnv) {
+		t.Fatalf("err = %v, want one naming %s", err, OpengrepInterfileEnv)
+	}
+	if !slices.Contains(Opengrep{}.ForwardedEnv(), OpengrepInterfileEnv) {
+		t.Fatalf("%s is not forwarded", OpengrepInterfileEnv)
 	}
 }

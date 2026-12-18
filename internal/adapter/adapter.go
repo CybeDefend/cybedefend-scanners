@@ -71,17 +71,31 @@ type FallbackAdapter interface {
 	Fallback(exitCode int, output []byte) (alt Adapter, reason string, ok bool)
 }
 
-// DeadlineFallbackAdapter is an adapter whose run may never end on some
-// sources, whatever bound the tool itself was given (Opengrep: the cross-file
-// analysis of one file can run on after its own timeout). Its first run gets
-// a share of the timeout; when that runs out, the runner runs the adapter it
-// names once, with what is left, and that run's outcome is the Run's.
+// DeadlineFallbackAdapter is an adapter whose run may never end, or may be
+// killed, on some sources, whatever bound the tool itself was given
+// (Opengrep: the cross-file analysis of one file can run on after its own
+// timeout, and a large repository can need more memory than the container
+// has). Its first run gets a share of the timeout; when that runs out, or
+// when a signal kills the tool (the kernel's out-of-memory killer), the
+// runner runs the adapter it names once, with what is left, and that run's
+// outcome is the Run's.
 type DeadlineFallbackAdapter interface {
 	Adapter
 	// DeadlineFallback returns the share of the timeout the first run gets,
-	// strictly between 0 and 1, the adapter to run when it runs out, and a
-	// fixed sentence saying why (it is logged: it names no rule or path).
-	DeadlineFallback() (share float64, alt Adapter, reason string)
+	// strictly between 0 and 1, the adapter to run when it runs out or is
+	// killed, and a fixed sentence for each case (they are logged: they name
+	// no rule or path).
+	DeadlineFallback() (share float64, alt Adapter, timedOut, killed string)
+}
+
+// EnvConfiguredAdapter is an adapter whose behaviour can be set by one of
+// the variables it forwards (adapter.EnvForwarder). The scanner calls
+// Configured once, before the run, with the tool's environment.
+type EnvConfiguredAdapter interface {
+	Adapter
+	// Configured returns the adapter to run, or an error that names the
+	// variable and the values it accepts when its value is not one of them.
+	Configured(env map[string]string) (Adapter, error)
 }
 
 // SupplementAdapter is an adapter whose run can succeed and still be

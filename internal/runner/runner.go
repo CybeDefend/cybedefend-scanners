@@ -85,14 +85,15 @@ type Result struct {
 // An adapter whose run may never end (adapter.DeadlineFallbackAdapter) gets
 // only its share of the timeout for the first run; when that runs out, the
 // adapter it names runs once with what is left, and its outcome is the Run's.
+// The same happens when a signal kills the first run (out of memory).
 func Run(ctx context.Context, a adapter.Adapter, src, out string, timeout time.Duration, env map[string]string) (*Result, error) {
 	start := time.Now()
 	first := timeout
 	var late adapter.Adapter
-	var lateReason string
+	var timedOutReason, killedReason string
 	if d, ok := a.(adapter.DeadlineFallbackAdapter); ok {
 		var share float64
-		share, late, lateReason = d.DeadlineFallback()
+		share, late, timedOutReason, killedReason = d.DeadlineFallback()
 		if share > 0 && share < 1 && late != nil {
 			first = time.Duration(float64(timeout) * share)
 		} else {
@@ -100,14 +101,18 @@ func Run(ctx context.Context, a adapter.Adapter, src, out string, timeout time.D
 		}
 	}
 	res, err := runOnce(ctx, a, src, out, first, env)
-	if late != nil && errors.Is(err, errTimedOut) && ctx.Err() == nil {
+	if late != nil && ctx.Err() == nil && (errors.Is(err, errTimedOut) || errors.Is(err, errKilled)) {
 		left := timeout - time.Since(start)
 		if left <= 0 {
 			return res, err
 		}
+		reason := timedOutReason
+		if errors.Is(err, errKilled) {
+			reason = killedReason
+		}
 		more, merr := runOnce(ctx, late, src, out, left, env)
 		if more != nil {
-			more.FallbackReason = lateReason
+			more.FallbackReason = reason
 			if res != nil {
 				more.Duration += res.Duration
 			}
@@ -270,6 +275,9 @@ func runOnce(ctx context.Context, a adapter.Adapter, src, out string, timeout ti
 			res.SARIF = emptySARIF(a.Name())
 			return res, nil
 		}
+		if exitErr.ProcessState != nil && !exitErr.ProcessState.Exited() {
+			return res, fmt.Errorf("%s %w (%s)", a.Name(), errKilled, exitErr.ProcessState)
+		}
 		if res.ExitCode < 0 || !slices.Contains(a.SuccessExitCodes(), res.ExitCode) {
 			return res, fmt.Errorf("%s failed with exit code %d (expected one of %v)", a.Name(), res.ExitCode, a.SuccessExitCodes())
 		}
@@ -344,6 +352,10 @@ func convertSBOM(runCtx context.Context, conv adapter.Conversion, env map[string
 
 // errTimedOut marks the error of a run that used up its own timeout.
 var errTimedOut = errors.New("timed out")
+
+// errKilled marks the error of a run a signal ended (the kernel's
+// out-of-memory killer, an operator): the tool did not exit by itself.
+var errKilled = errors.New("was killed by a signal")
 
 // interrupted reports the run's timeout, or a stop of the caller's context.
 func interrupted(ctx, runCtx context.Context, a adapter.Adapter, timeout time.Duration) error {

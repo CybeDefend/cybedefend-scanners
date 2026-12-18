@@ -150,6 +150,14 @@ func runAdapter(ctx context.Context, args []string, getenv func(string) string, 
 	}
 
 	env := toolEnv(a, getenv)
+	if c, ok := a.(adapter.EnvConfiguredAdapter); ok {
+		configured, err := c.Configured(env)
+		if err != nil {
+			logf("%v", err)
+			return exitConfig
+		}
+		a = configured
+	}
 	res, err := runner.Run(ctx, a, cfg.Source, cfg.Out, cfg.Timeout, env)
 	if err != nil {
 		logf("%v", err)
