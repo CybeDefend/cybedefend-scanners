@@ -159,7 +159,7 @@ curl -H "Authorization: Bearer $CYBEDEFEND_TOKEN" \
 
 ## Opengrep rules
 
-The `opengrep` image bundles 602 rules of our own, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby, C and C++, Swift and Elixir, at `/opt/cybedefend-scanners/rules/opengrep`. Injection-type rules (SQL, command, code, path, SSRF, redirect, XSS…) follow a value from a request of the framework to the dangerous call, so a constant, a bound parameter or a validated value is not reported. Opengrep runs with `--enable-interfile`, so the value is followed across functions and files; this takes several times longer and a few GB of memory on a large repository (see the [limits](rules/opengrep/README.md#limits)). Give the container 8 GB; a large TypeScript monorepo can need more. When that analysis runs out of its share of the timeout, or is killed for lack of memory, the scanner runs the rules again one file at a time and still uploads their findings. `OPENGREP_INTERFILE=false` skips it from the start, for a fast scan of a pull request. They are listed, with their CWE, severity and mode, in [`rules/opengrep/README.md`](rules/opengrep/README.md), and each one is Apache-2.0 (`metadata.license`).
+The `opengrep` image bundles 602 rules of our own, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby, C and C++, Swift and Elixir, at `/opt/cybedefend-scanners/rules/opengrep`. Injection-type rules (SQL, command, code, path, SSRF, redirect, XSS…) follow a value from a request of the framework to the dangerous call, so a constant, a bound parameter or a validated value is not reported. Opengrep runs with `--enable-interfile`, so the value is followed across functions and files; this takes several times longer and a few GB of memory on a large repository (see the [limits](rules/opengrep/README.md#limits)). By default the scanner runs it only when it may use at least 4 GB of memory (the container's limit, else the machine's), and says which it chose; give the container 8 GB to keep it, a large TypeScript monorepo can need more. When that analysis runs out of its share of the timeout, or is killed for lack of memory, the scanner runs the rules again one file at a time and still uploads their findings. `OPENGREP_INTERFILE=true` or `false` forces one mode, `false` for a fast scan of a pull request. They are listed, with their CWE, severity and mode, in [`rules/opengrep/README.md`](rules/opengrep/README.md), and each one is Apache-2.0 (`metadata.license`).
 
 To run another rule set, mount it and name it in `OPENGREP_CONFIG` (files or directories, comma-separated):
 
@@ -253,7 +253,7 @@ Go 1.26, standard library only (plus `gopkg.in/yaml.v3` in tests). Committed sam
 | `CYBEDEFEND_IMAGE` | The image `trivy-image` scans and uploads (`--image`). Refused by every other scanner. |
 | `IMAGE_ARCHIVE` | A `docker save` archive of that image, read instead of pulling it (`--image-archive`, `trivy-image` only). |
 | `OPENGREP_CONFIG` | Rule files or directories for `opengrep`, comma-separated, instead of the bundled rules. |
-| `OPENGREP_INTERFILE` | `false` turns off the cross-file analysis of `opengrep`: each rule then follows a value within one function only, as before Opengrep 2, in a fraction of the time and memory (pull request scans, small containers). Unset or `true` keeps it on. Any other value is a configuration error. |
+| `OPENGREP_INTERFILE` | Whether `opengrep` follows a value across functions and files. Unset or `auto`: only when the scanner may use at least 4 GB (the container's memory limit, else the machine's memory); below, each rule follows a value within one function only, as before Opengrep 2, in a fraction of the time and memory. `true` forces the cross-file analysis, `false` turns it off (pull request scans). Any other value is a configuration error. |
 | `GH_TOKEN` | Turns on zizmor's online audits; the only variable zizmor receives. |
 | `TRIVY_USERNAME`, `TRIVY_PASSWORD`, `TRIVY_REGISTRY_TOKEN` | Registry credentials of `trivy-image`. |
 | `TRIVY_DB_REPOSITORY`, `TRIVY_JAVA_DB_REPOSITORY` | Mirrors of Trivy's databases (`trivy-fs`, `trivy-image`). |
@@ -282,7 +282,7 @@ The upload is `multipart/form-data` to `POST <api-url>/project/<project id>/scan
 | 0 | The tool ran; the SARIF was written, and uploaded with `--upload` |
 | 2 | The tool failed: an exit code outside its success set, no SARIF written, or a timeout |
 | 3 | The SARIF was refused locally (limits, invalid JSON) or by the API |
-| 4 | Configuration error: a missing project id, token, branch or API URL with `--upload`; an unknown adapter; `trivy-image` without an image, or an invalid image reference; `--scan-run` without its four variables, with `--upload`, or on `trivy-image`; an `OPENGREP_INTERFILE` other than `true` or `false` |
+| 4 | Configuration error: a missing project id, token, branch or API URL with `--upload`; an unknown adapter; `trivy-image` without an image, or an invalid image reference; `--scan-run` without its four variables, with `--upload`, or on `trivy-image`; an `OPENGREP_INTERFILE` other than `auto`, `true` or `false` |
 | 5 | `--scan-run` only: the instance refused the scan protocol (`SCAN_PROTOCOL_UNSUPPORTED`) |
 | 6 | `--scan-run` only: the archive of the scan could not be fetched or unpacked |
 

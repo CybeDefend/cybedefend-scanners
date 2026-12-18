@@ -16,11 +16,17 @@ const DefaultOpengrepRulesDir = "/opt/cybedefend-scanners/rules/opengrep"
 // OpengrepConfigEnv overrides the rules: a path, or several, comma-separated.
 const OpengrepConfigEnv = "OPENGREP_CONFIG"
 
-// OpengrepInterfileEnv turns the cross-file analysis off when set to false:
-// every rule then runs within one function, as before Opengrep 2, faster and
-// in far less memory (a pull request scan, a small container). Unset or true
-// keeps it on.
+// OpengrepInterfileEnv chooses whether the taint rules follow a value across
+// functions and files. true turns the cross-file analysis on, false off: every
+// rule then runs within one function, as before Opengrep 2, faster and in far
+// less memory. Unset or auto, the scanner decides from the memory it may use
+// (see OpengrepInterfileMinMemory).
 const OpengrepInterfileEnv = "OPENGREP_INTERFILE"
+
+// OpengrepInterfileMinMemory is the memory, in bytes, below which the
+// automatic mode runs the rules one file at a time: the cross-file analysis
+// needs 1.5 to 4.5 GB on repositories of a few thousand files.
+const OpengrepInterfileMinMemory = 4 << 30
 
 // Opengrep runs Opengrep (LGPL-2.1) on our own rules only. Registry rule sets
 // (`auto`, `p/…`, `r/…`) carry the Semgrep Rules License and are never named.
@@ -71,18 +77,32 @@ func (Opengrep) ForwardedEnv() []string {
 	return []string{OpengrepConfigEnv, OpengrepInterfileEnv}
 }
 
-// Configured implements EnvConfiguredAdapter: OPENGREP_INTERFILE=false runs
+// Configured implements EnvConfiguredAdapter. OPENGREP_INTERFILE=false runs
 // every rule one file at a time from the start, with no cross-file analysis
-// and so no supplement and no fallback.
-func (o Opengrep) Configured(env map[string]string) (Adapter, error) {
+// and so no supplement and no fallback; true runs the cross-file analysis
+// whatever the memory. Unset or auto, the cross-file analysis runs only when
+// the scanner may use at least OpengrepInterfileMinMemory, or when that
+// cannot be read.
+func (o Opengrep) Configured(env map[string]string) (Adapter, string, error) {
 	switch strings.ToLower(strings.TrimSpace(env[OpengrepInterfileEnv])) {
-	case "", "true", "1", "yes", "on":
-		return o, nil
+	case "true", "1", "yes", "on":
+		return o, "", nil
 	case "false", "0", "no", "off":
 		o.perFile = true
-		return o, nil
+		return o, "", nil
+	case "", "auto":
+		mem, ok := availableMemory()
+		if !ok {
+			return o, "", nil
+		}
+		gb := float64(mem) / (1 << 30)
+		if mem < OpengrepInterfileMinMemory {
+			o.perFile = true
+			return o, fmt.Sprintf("%.1f GB of memory, under %d GB: the rules run one file at a time, without the cross-file analysis (%s=true forces it)", gb, OpengrepInterfileMinMemory>>30, OpengrepInterfileEnv), nil
+		}
+		return o, fmt.Sprintf("%.1f GB of memory: the rules follow values across files (%s=false turns it off)", gb, OpengrepInterfileEnv), nil
 	}
-	return nil, fmt.Errorf("%s must be true or false", OpengrepInterfileEnv)
+	return nil, "", fmt.Errorf("%s must be auto, true or false", OpengrepInterfileEnv)
 }
 
 // SuccessExitCodes implements Adapter: Opengrep exits 0 with findings unless

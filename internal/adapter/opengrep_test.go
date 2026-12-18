@@ -160,31 +160,67 @@ func TestOpengrepFallsBackToOneFileAtATimeAtItsDeadline(t *testing.T) {
 	}
 }
 
-func TestOpengrepInterfileCanBeTurnedOff(t *testing.T) {
-	hasInterfile := func(a Adapter) bool {
-		argv, _ := a.Command("/src", "/tmp/o.sarif", nil)
-		return strings.Contains(strings.Join(argv, " "), "--enable-interfile")
-	}
-	for _, v := range []string{"", "true", "1", " TRUE "} {
-		a, err := Opengrep{}.Configured(map[string]string{OpengrepInterfileEnv: v})
-		if err != nil || !hasInterfile(a) {
-			t.Errorf("%s=%q: %v, cross-file %v; want it on", OpengrepInterfileEnv, v, err, a != nil && hasInterfile(a))
+// withMemory makes availableMemory answer mem (ok false: unknown) for one test.
+func withMemory(t *testing.T, mem uint64, ok bool) {
+	t.Helper()
+	saved := availableMemory
+	availableMemory = func() (uint64, bool) { return mem, ok }
+	t.Cleanup(func() { availableMemory = saved })
+}
+
+func opengrepHasInterfile(a Adapter) bool {
+	argv, _ := a.Command("/src", "/tmp/o.sarif", nil)
+	return strings.Contains(strings.Join(argv, " "), "--enable-interfile")
+}
+
+func TestOpengrepInterfileIsForcedOnOrOff(t *testing.T) {
+	withMemory(t, 1<<30, true) // forcing ignores the memory
+	for _, v := range []string{"true", "1", " TRUE ", "on"} {
+		a, note, err := Opengrep{}.Configured(map[string]string{OpengrepInterfileEnv: v})
+		if err != nil || note != "" || !opengrepHasInterfile(a) {
+			t.Errorf("%s=%q: %v, %q; want the cross-file analysis", OpengrepInterfileEnv, v, err, note)
 		}
 	}
+	withMemory(t, 64<<30, true)
 	for _, v := range []string{"false", "0", "off", "No"} {
-		a, err := Opengrep{}.Configured(map[string]string{OpengrepInterfileEnv: v})
-		if err != nil || hasInterfile(a) {
-			t.Fatalf("%s=%q: %v; want the run one file at a time", OpengrepInterfileEnv, v, err)
+		a, note, err := Opengrep{}.Configured(map[string]string{OpengrepInterfileEnv: v})
+		if err != nil || note != "" || opengrepHasInterfile(a) {
+			t.Fatalf("%s=%q: %v, %q; want the run one file at a time", OpengrepInterfileEnv, v, err, note)
 		}
 		// Off from the start: no share of the timeout, no supplement.
 		if s, alt, _, _ := a.(DeadlineFallbackAdapter).DeadlineFallback(); s != 0 || alt != nil {
 			t.Fatalf("%s=%q: the run still has a deadline fallback", OpengrepInterfileEnv, v)
 		}
 	}
-	if _, err := (Opengrep{}).Configured(map[string]string{OpengrepInterfileEnv: "maybe"}); err == nil || !strings.Contains(err.Error(), OpengrepInterfileEnv) {
+	if _, _, err := (Opengrep{}).Configured(map[string]string{OpengrepInterfileEnv: "maybe"}); err == nil || !strings.Contains(err.Error(), OpengrepInterfileEnv) {
 		t.Fatalf("err = %v, want one naming %s", err, OpengrepInterfileEnv)
 	}
 	if !slices.Contains(Opengrep{}.ForwardedEnv(), OpengrepInterfileEnv) {
 		t.Fatalf("%s is not forwarded", OpengrepInterfileEnv)
+	}
+}
+
+func TestOpengrepInterfileFollowsTheMemoryByDefault(t *testing.T) {
+	for _, v := range []string{"", "auto", "AUTO"} {
+		withMemory(t, 2<<30, true)
+		a, note, err := Opengrep{}.Configured(map[string]string{OpengrepInterfileEnv: v})
+		if err != nil || opengrepHasInterfile(a) || !strings.Contains(note, "2.0 GB") || !strings.Contains(note, "one file at a time") {
+			t.Errorf("%q with 2 GB: %v, %q; want the run one file at a time, said", v, err, note)
+		}
+		withMemory(t, 8<<30, true)
+		a, note, err = Opengrep{}.Configured(map[string]string{OpengrepInterfileEnv: v})
+		if err != nil || !opengrepHasInterfile(a) || !strings.Contains(note, "8.0 GB") {
+			t.Errorf("%q with 8 GB: %v, %q; want the cross-file analysis, said", v, err, note)
+		}
+	}
+	// Exactly the threshold is enough.
+	withMemory(t, OpengrepInterfileMinMemory, true)
+	if a, _, _ := (Opengrep{}).Configured(nil); !opengrepHasInterfile(a) {
+		t.Error("at the threshold: no cross-file analysis")
+	}
+	// Memory that cannot be read keeps the cross-file analysis, silently.
+	withMemory(t, 0, false)
+	if a, note, err := (Opengrep{}).Configured(nil); err != nil || note != "" || !opengrepHasInterfile(a) {
+		t.Errorf("unknown memory: %v, %q; want the cross-file analysis", err, note)
 	}
 }

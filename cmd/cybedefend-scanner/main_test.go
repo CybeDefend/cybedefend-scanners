@@ -485,7 +485,7 @@ func TestRunOpengrepWithAnInvalidInterfileValueIsAConfigError(t *testing.T) {
 	if code != 4 {
 		t.Fatalf("exit %d, want 4: %s", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "OPENGREP_INTERFILE must be true or false") {
+	if !strings.Contains(stderr.String(), "OPENGREP_INTERFILE must be auto, true or false") {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 	if rec.sarif != nil {

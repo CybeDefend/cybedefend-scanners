@@ -93,9 +93,11 @@ type DeadlineFallbackAdapter interface {
 // Configured once, before the run, with the tool's environment.
 type EnvConfiguredAdapter interface {
 	Adapter
-	// Configured returns the adapter to run, or an error that names the
-	// variable and the values it accepts when its value is not one of them.
-	Configured(env map[string]string) (Adapter, error)
+	// Configured returns the adapter to run and, when it chose for the
+	// user, a fixed sentence the scanner logs saying what and why (no path);
+	// or an error that names the variable and the values it accepts when its
+	// value is not one of them.
+	Configured(env map[string]string) (a Adapter, note string, err error)
 }
 
 // SupplementAdapter is an adapter whose run can succeed and still be
