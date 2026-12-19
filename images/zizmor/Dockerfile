@@ -5,7 +5,7 @@
 #   docker build -f images/zizmor/Dockerfile -t cybedefend-scanners/zizmor:dev .
 
 # Stage 1: the static cybedefend-scanner binary.
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS build
 # Runs on the build machine; Go compiles for the target platform.
 ARG TARGETOS TARGETARCH
 ENV GOOS=${TARGETOS} GOARCH=${TARGETARCH}
@@ -20,7 +20,7 @@ RUN mkdir -p /out/tmp/cybedefend-scanner/home /out/tmp/cybedefend-scanner/tmp
 
 # Stage 2: zizmor's own image (Wolfi base, /usr/bin/zizmor), multi-arch index
 # of the 1.32.0 release.
-FROM ghcr.io/zizmorcore/zizmor:1.32.0@sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d
+FROM ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
 COPY --from=build /out/cybedefend-scanner /usr/local/bin/cybedefend-scanner
 # What the image redistributes, each with its licence: our program, the Go
 # runtime compiled into it, and the tool (THIRD_PARTY_NOTICES.md).
