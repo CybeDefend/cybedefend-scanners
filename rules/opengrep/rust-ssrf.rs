@@ -324,3 +324,134 @@ async fn url_parsed(Query(q): Query<Fetch>) -> String {
     let _ = reqwest::blocking::get(target);
     String::new()
 }
+
+// ---- format! forms and other sources ----
+
+async fn fmt_inline_host(Path(host): Path<String>) -> String {
+    // ruleid: rust-ssrf
+    let _ = reqwest::get(format!("https://{host}/status")).await;
+    String::new()
+}
+
+async fn fmt_method_argument(Query(q): Query<Fetch>) -> String {
+    let target = format!("{}?page=1", q.url.trim());
+    // ruleid: rust-ssrf
+    let _ = reqwest::get(&target).await;
+    String::new()
+}
+
+async fn fmt_fixed_host_opaque(Query(q): Query<Fetch>) -> String {
+    let target = format!("https://api.example.com/items/{}", q.id.trim());
+    // ok: rust-ssrf
+    let _ = reqwest::get(&target).await;
+    let id = q.id.clone();
+    // ok: rust-ssrf
+    let _ = reqwest::get(format!("https://api.example.com/items/{id}")).await;
+    String::new()
+}
+
+#[tonic::async_trait]
+impl Fetcher for FetchService {
+    async fn fetch(&self, request: Request<FetchRequest>) -> Result<Response<FetchReply>, Status> {
+        let url = request.into_inner().url;
+        // ruleid: rust-ssrf
+        let _ = self.client.get(&url).send().await;
+        Ok(Response::new(FetchReply::default()))
+    }
+}
+
+async fn lambda_http_fetch(event: lambda_http::Request) -> Result<Response<Body>, Error> {
+    let url = event.query_string_parameters().first("url").unwrap_or_default().to_string();
+    // ruleid: rust-ssrf
+    let _ = reqwest::get(url).await;
+    Ok(Response::default())
+}
+
+async fn ws_fetch(mut socket: WebSocket) {
+    while let Some(Ok(Message::Text(url))) = socket.recv().await {
+        // ruleid: rust-ssrf
+        let _ = reqwest::get(url.as_str()).await;
+    }
+}
+
+#[tauri::command]
+async fn tauri_fetch(url: String) -> Result<String, String> {
+    // ruleid: rust-ssrf
+    let body = reqwest::get(&url).await.map_err(|e| e.to_string())?;
+    Ok(String::new())
+}
+
+#[tauri::command]
+async fn tauri_fetch_page(page: u32) -> Result<String, String> {
+    // ok: rust-ssrf
+    let body = reqwest::get(format!("https://api.example.com/p/{}", page)).await.map_err(|e| e.to_string())?;
+    Ok(String::new())
+}
+
+async fn kafka_webhooks(consumer: StreamConsumer) {
+    let msg = consumer.recv().await.unwrap();
+    let hook = String::from_utf8_lossy(msg.payload().unwrap()).to_string();
+    // ruleid: rust-ssrf
+    let _ = reqwest::Client::new().post(&hook).send().await;
+}
+
+// A type of the program that happens to be called Delivery is not a queue
+// message; lapin's is.
+async fn notify(&self, delivery: Delivery) {
+    // ok: rust-ssrf
+    let _ = self.http.post(&delivery.target_url).send().await;
+}
+
+async fn on_message(delivery: lapin::message::Delivery) {
+    let hook = String::from_utf8_lossy(&delivery.data).to_string();
+    // ruleid: rust-ssrf
+    let _ = reqwest::get(&hook).await;
+}
+
+// --- A borrowed hyper or http request, with or without a lifetime ---
+
+async fn proxy_borrowed(req: &hyper::Request<hyper::Body>) -> reqwest::Result<String> {
+    let target = req.uri().query().unwrap_or("").to_string();
+    // ruleid: rust-ssrf
+    reqwest::get(&target).await?.text().await
+}
+
+async fn proxy_borrowed_lifetime<'a>(req: &'a mut Request<Body>) -> reqwest::Result<String> {
+    let target = req.headers().get("x-target").unwrap().to_str().unwrap().to_string();
+    // ruleid: rust-ssrf
+    reqwest::get(&target).await?.text().await
+}
+
+// A middleware that adds a header to the request it is about to send.
+async fn resend_outgoing<B>(request: &mut http::Request<B>, client: &Client) -> reqwest::Result<String> {
+    let host = request.uri().host().unwrap_or("localhost").to_string();
+    // ok: rust-ssrf
+    client.get(format!("https://{}/health", host)).send().await?.text().await
+}
+
+// --- A value unwrapped by if let ... else, then fetched by a helper ---
+
+async fn fetch_parsed(raw: &str) -> anyhow::Result<Vec<u8>> {
+    let u = if let Ok(v) = Url::parse(raw) { v } else { anyhow::bail!("bad url") };
+    // ruleid: rust-ssrf
+    Ok(reqwest::get(u.clone()).await?.bytes().await?.to_vec())
+}
+
+async fn fetch_optional(raw: Option<String>) -> anyhow::Result<Vec<u8>> {
+    let u = if let Some(v) = raw { v } else { return Ok(vec![]) };
+    // ruleid: rust-ssrf
+    Ok(reqwest::get(&u).await?.bytes().await?.to_vec())
+}
+
+async fn fetch_from_body(Json(f): Json<Fetch>) -> String {
+    let _ = fetch_parsed(&f.url).await;
+    let _ = fetch_optional(Some(f.url.clone())).await;
+    String::new()
+}
+
+async fn fetch_parsed_fixed(Json(f): Json<Fetch>) -> anyhow::Result<Vec<u8>> {
+    let u = if let Ok(v) = Url::parse("https://api.example.com/items") { v } else { anyhow::bail!("bad") };
+    let _ = &f.id;
+    // ok: rust-ssrf
+    Ok(reqwest::get(u.clone()).await?.bytes().await?.to_vec())
+}

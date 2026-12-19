@@ -45,6 +45,187 @@ rules:
       - pattern: $S.push($X)
         from: $X
         to: $S
+      # format!, format_args!, write! and writeln!. The analysis does not
+      # read a macro argument that is an inline capture ("{name}"), and reads
+      # none of the arguments when one of them is a call (x.trim()), an index
+      # or a named argument (n = x); nor does it see the String a write!
+      # fills. These entries carry the taint of what a variable was bound
+      # from (let, if let, while let, for, the receiver of a closure) to the
+      # macro whose text names that variable there. A variable shadowed by a
+      # second let keeps the taint of the first.
+      - pattern: write!($W, ..., $X, ...)
+        from: $X
+        to: $W
+      - pattern: write!(&mut $W, ..., $X, ...)
+        from: $X
+        to: $W
+      - pattern: writeln!($W, ..., $X, ...)
+        from: $X
+        to: $W
+      - pattern: writeln!(&mut $W, ..., $X, ...)
+        from: $X
+        to: $W
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: $FMT
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^(format|format_args)!
+          - pattern-either:
+              - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){1}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){2}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){3}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){4}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $FMT
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: write!($W, ...)
+          - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $W
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: write!(&mut $W, ...)
+          - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $W
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: writeln!($W, ...)
+          - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $W
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: writeln!(&mut $W, ...)
+          - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $W
+      # while let: the analysis does not give the variables a while-let
+      # pattern binds the taint of the value it matches.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  while let $WP($WX) = $WE { ... }
+              - pattern-inside: |
+                  while let $WP($WQ($WX)) = $WE { ... }
+              - pattern-inside: |
+                  while let $WP($WQ($WR($WX))) = $WE { ... }
+          - pattern: $WX
+        from: $WE
+        to: $WX
     pattern-sanitizers:
       - pattern: $F.enclosed_name()
       - pattern: $F.mangled_name()
@@ -63,7 +244,11 @@ rules:
       - by-side-effect: true
         patterns:
           - pattern-either:
-              - pattern: $X.starts_with(...)
+              # A test against a literal prefix ("assets/") is a routing
+              # choice, not a containment check: "assets/../x" passes it.
+              - patterns:
+                  - pattern: $X.starts_with(...)
+                  - pattern-not: $X.starts_with("...")
               - pattern: $X.components()
               - pattern: $X.is_absolute()
               - pattern: $X.contains("..")

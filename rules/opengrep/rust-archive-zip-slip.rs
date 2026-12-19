@@ -190,3 +190,86 @@ fn r7_clean_dir(dir: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+
+// ---- format!, write! forms ----
+
+fn extract_zip_format(archive: &mut zip::ZipArchive<File>, dest: &str) {
+    for i in 0..archive.len() {
+        let file = archive.by_index(i).unwrap();
+        let name = file.name().to_owned();
+        // ruleid: rust-archive-zip-slip
+        fs::write(format!("{dest}/{name}"), b"").unwrap();
+    }
+}
+
+fn extract_zip_format_method(archive: &mut zip::ZipArchive<File>, dest: &str) {
+    for i in 0..archive.len() {
+        let file = archive.by_index(i).unwrap();
+        let out = format!("{}/{}", dest, file.name().trim_start_matches("./"));
+        // ruleid: rust-archive-zip-slip
+        File::create(&out).unwrap();
+    }
+}
+
+fn extract_zip_format_enclosed(archive: &mut zip::ZipArchive<File>, dest: &str) {
+    for i in 0..archive.len() {
+        let file = archive.by_index(i).unwrap();
+        let Some(name) = file.enclosed_name() else { continue };
+        let index = i;
+        // ok: rust-archive-zip-slip
+        fs::write(format!("{dest}/{index}"), b"").unwrap();
+    }
+}
+
+// --- A literal prefix test on the entry name is not a containment check ---
+
+fn extract_prefix_branch(archive: &mut zip::ZipArchive<File>, dest: &Path) -> io::Result<()> {
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i)?;
+        let name = file.name().to_string();
+        let out = if name == "main.bin" {
+            dest.join("main.bin")
+        } else if name.starts_with("data/") {
+            let rest = name.strip_prefix("data/").unwrap();
+            dest.join("unpacked").join(rest)
+        } else {
+            continue;
+        };
+        // ruleid: rust-archive-zip-slip
+        let mut f = File::create(&out)?;
+        io::copy(&mut file, &mut f)?;
+    }
+    Ok(())
+}
+
+fn extract_prefix_guard(archive: &mut zip::ZipArchive<File>, dest: &Path) -> io::Result<()> {
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i)?;
+        let name = file.name().to_string();
+        if name.starts_with("data/") {
+            let out = dest.join(&name);
+            // ruleid: rust-archive-zip-slip
+            let mut f = File::create(&out)?;
+            io::copy(&mut file, &mut f)?;
+        }
+    }
+    Ok(())
+}
+
+fn extract_prefix_then_contained(archive: &mut zip::ZipArchive<File>, dest: &Path) -> io::Result<()> {
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i)?;
+        let name = file.name().to_string();
+        if !name.starts_with("data/") {
+            continue;
+        }
+        let out = dest.join(&name);
+        if !out.starts_with(dest) {
+            continue;
+        }
+        // ok: rust-archive-zip-slip
+        let mut f = File::create(&out)?;
+        io::copy(&mut file, &mut f)?;
+    }
+    Ok(())
+}

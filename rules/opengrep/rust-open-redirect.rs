@@ -158,3 +158,172 @@ async fn r5_fixed_prefix(Path(id): Path<String>) -> Redirect {
     // ok: rust-open-redirect
     Redirect::to(&format!("/items/{}", id))
 }
+
+// ---- format! and write! ----
+
+async fn fmt_inline(Query(n): Query<Next>) -> Redirect {
+    let next = n.next;
+    // ruleid: rust-open-redirect
+    Redirect::to(&format!("{next}?from=login"))
+}
+
+async fn fmt_method_arg(Query(n): Query<Next>) -> Redirect {
+    let url = format!("https://{}/home", n.next.trim());
+    // ruleid: rust-open-redirect
+    Redirect::to(&url)
+}
+
+async fn fmt_named(Form(n): Form<Next>) -> Redirect {
+    // ruleid: rust-open-redirect
+    Redirect::temporary(&format!("{base}/done", base = n.next))
+}
+
+// AWS Lambda behind API Gateway (lambda_http)
+async fn lambda_redirect(event: lambda_http::Request) -> Result<Response<Body>, Error> {
+    let next = event.query_string_parameters().first("next").unwrap_or("/").to_string();
+    // ruleid: rust-open-redirect
+    Ok(Response::builder().status(302).header(LOCATION, next).body(Body::Empty)?)
+}
+
+// ---- negatives ----
+
+async fn fmt_local_path(Query(n): Query<Next>) -> Redirect {
+    // ok: rust-open-redirect
+    Redirect::to(&format!("/pages/{}", n.page.trim()))
+}
+
+async fn fmt_local_inline(Query(n): Query<Next>) -> Redirect {
+    let page = n.page;
+    // ok: rust-open-redirect
+    Redirect::to(&format!("/pages/{page}"))
+}
+
+async fn fmt_fixed_host(Query(n): Query<Next>) -> Redirect {
+    let page = n.page;
+    // ok: rust-open-redirect
+    Redirect::to(&format!("https://app.example.com/p/{}", page.trim()))
+}
+
+// the request's query string kept after a fixed local path
+async fn keep_query(req: HttpRequest) -> Redirect {
+    let query = req.query_string().replace("thumbnail=", "size=");
+    let base = "/files/v2";
+    // ok: rust-open-redirect
+    Redirect::to(format!("{base}?{query}"))
+}
+
+// Known false positive: the target starts with what a function of the
+// program returns (here a fixed local path); the analysis does not know it.
+#[rocket::post("/login", data = "<data>")]
+fn login_back(data: Form<LoginForm>) -> Redirect {
+    let back = data.into_inner().back;
+    // todook: rust-open-redirect
+    Redirect::to(format!("{}{back}", base_path()))
+}
+
+// --- The Host header is request data: connection_info().host() is not a check ---
+
+async fn to_www_inline(req: HttpRequest) -> Redirect {
+    let conn = req.connection_info();
+    let host = conn.host().to_string();
+    let uri = format!("https://www.{host}/");
+    // ruleid: rust-open-redirect
+    Redirect::to(uri)
+}
+
+async fn to_www_positional(req: HttpRequest) -> Redirect {
+    let info = req.connection_info();
+    let host = info.host().to_string();
+    let uri = format!("https://www.{}/", host);
+    // ruleid: rust-open-redirect
+    Redirect::to(uri)
+}
+
+async fn to_www_chained(req: HttpRequest) -> Redirect {
+    let host = req.connection_info().host().to_string();
+    // ruleid: rust-open-redirect
+    Redirect::to(format!("https://www.{}/", host))
+}
+
+async fn parsed_host_checked(Query(n): Query<Next>) -> Redirect {
+    let u = match url::Url::parse(&n.next) {
+        Ok(u) => u,
+        Err(_) => return Redirect::to("/"),
+    };
+    if u.host() != Some(url::Host::Domain("example.com")) {
+        return Redirect::to("/");
+    }
+    // ok: rust-open-redirect
+    Redirect::to(u.as_str())
+}
+
+// --- hyper and http: the Location header named by its full path ---
+
+fn moved_borrowed<T>(req: &hyper::Request<T>) -> hyper::Response<hyper::Body> {
+    let dest = format!("/{}", req.uri().path().trim_start_matches("/old"));
+    let mut resp = hyper::Response::new(hyper::Body::empty());
+    if let Ok(v) = HeaderValue::from_str(&dest) {
+        // ruleid: rust-open-redirect
+        resp.headers_mut().insert(hyper::header::LOCATION, v);
+    }
+    resp
+}
+
+fn moved_borrowed_lifetime<'a>(req: &'a mut Request<Body>) -> hyper::Response<hyper::Body> {
+    let dest = req.uri().query().unwrap_or("/").to_string();
+    hyper::Response::builder()
+        .status(301)
+        // ruleid: rust-open-redirect
+        .header(hyper::header::LOCATION, dest)
+        .body(hyper::Body::empty())
+        .unwrap()
+}
+
+fn moved_axum_http(req: axum::http::Request<Body>) -> axum::http::Response<Body> {
+    let dest = req.uri().query().unwrap_or("/").to_string();
+    let mut resp = axum::http::Response::new(Body::empty());
+    // ruleid: rust-open-redirect
+    resp.headers_mut().insert(axum::http::header::LOCATION, dest.parse().unwrap());
+    resp
+}
+
+fn moved_fixed<T>(_req: &hyper::Request<T>) -> hyper::Response<hyper::Body> {
+    let mut resp = hyper::Response::new(hyper::Body::empty());
+    // ok: rust-open-redirect
+    resp.headers_mut().insert(hyper::header::LOCATION, HeaderValue::from_static("/home"));
+    resp
+}
+
+// --- A middleware that splits the request and redirects to its Host ---
+
+async fn to_www_middleware(req: ServiceRequest, next: Next<impl MessageBody>) -> Result<ServiceResponse<impl MessageBody>, Error> {
+    let (req, pl) = req.into_parts();
+    let conn = req.connection_info();
+    let host = conn.host();
+    let path = req.uri().path();
+    let uri = format!("https://www.{host}{path}");
+    // The request re-bound under its own name by a tuple pattern loses its taint.
+    // todoruleid: rust-open-redirect
+    let res = Redirect::to(uri).respond_to(&req);
+    drop(conn);
+    Ok(ServiceResponse::new(req, res).map_into_right_body())
+}
+
+// --- A host taken from the application's settings, with the request path after it ---
+
+fn https_from_settings<T>(req: &hyper::Request<T>, settings: &SiteSettings) -> hyper::Response<hyper::Body> {
+    let url = format!("https://{}:{}{}", settings.public_host, settings.public_port, req.uri());
+    let mut resp = hyper::Response::new(hyper::Body::empty());
+    // ok: rust-open-redirect
+    resp.headers_mut().insert(LOCATION, HeaderValue::from_str(&url).unwrap());
+    resp
+}
+
+fn https_from_request_host<T>(req: &hyper::Request<T>) -> hyper::Response<hyper::Body> {
+    let host = req.headers().get("host").unwrap().to_str().unwrap();
+    let url = format!("https://{}{}", host, req.uri());
+    let mut resp = hyper::Response::new(hyper::Body::empty());
+    // ruleid: rust-open-redirect
+    resp.headers_mut().insert(LOCATION, HeaderValue::from_str(&url).unwrap());
+    resp
+}
