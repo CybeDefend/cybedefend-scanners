@@ -311,9 +311,9 @@ fn afire_static_checked(req: Request, data_dir: &str) -> std::io::Result<Vec<u8>
 }
 
 fn afire_static_inline(req: Request, data_dir: &str) -> std::io::Result<Vec<u8>> {
-    // A method call written as a format! argument is not followed by the parser.
+    // A method call written as a format! argument.
     let path = format!("{}{}", data_dir, req.path.replace("/..", ""));
-    // todoruleid: rust-path-traversal
+    // ruleid: rust-path-traversal
     std::fs::read(&path)
 }
 
@@ -380,4 +380,114 @@ async fn poem_query(poem::web::Query(params): poem::web::Query<HashMap<String, S
     let name = params.get("file").cloned().unwrap_or_default();
     // ruleid: rust-path-traversal
     std::fs::read(name).unwrap_or_default()
+}
+
+// ---- format! forms and other sources ----
+
+async fn fmt_inline_param(Path(name): Path<String>) -> std::io::Result<Vec<u8>> {
+    // ruleid: rust-path-traversal
+    fs::read(format!("/srv/files/{name}"))
+}
+
+async fn fmt_named_argument(Query(d): Query<Download>) -> std::io::Result<Vec<u8>> {
+    let p = format!("/srv/{dir}/{f}", dir = "files", f = d.file);
+    // ruleid: rust-path-traversal
+    fs::read(&p)
+}
+
+async fn fmt_inline_let(Query(d): Query<Download>) -> std::io::Result<Vec<u8>> {
+    let file = d.file.to_lowercase();
+    // ruleid: rust-path-traversal
+    fs::read_to_string(format!("/srv/files/{file}.txt")).map(|s| s.into_bytes())
+}
+
+async fn fmt_inline_sanitized(Query(d): Query<Download>) -> std::io::Result<Vec<u8>> {
+    let file = d.file.to_lowercase();
+    let stem = "report";
+    // ok: rust-path-traversal
+    fs::read(format!("/srv/files/{stem}.txt"))
+}
+
+#[tauri::command]
+fn tauri_read(path: String) -> Result<String, String> {
+    // ruleid: rust-path-traversal
+    fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn tauri_save(name: &str, contents: &str, app: tauri::AppHandle) -> Result<(), String> {
+    // ruleid: rust-path-traversal
+    fs::write(format!("/data/{name}.json"), contents).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn tauri_slot(slot: u8, state: tauri::State<'_, Store>) -> Result<String, String> {
+    // ok: rust-path-traversal
+    fs::read_to_string(format!("/data/slot-{slot}.json")).map_err(|e| e.to_string())
+}
+
+#[tonic::async_trait]
+impl Files for FileService {
+    async fn get(&self, request: Request<GetFile>) -> Result<Response<FileReply>, Status> {
+        let name = &request.get_ref().name;
+        // ruleid: rust-path-traversal
+        let data = tokio::fs::read(self.root.join(name)).await;
+        Ok(Response::new(FileReply::default()))
+    }
+}
+
+async fn lambda_file(event: LambdaEvent<Download>) -> Result<(), Error> {
+    let LambdaEvent { payload, .. } = event;
+    // ruleid: rust-path-traversal
+    let _ = fs::read(format!("/tmp/{}", payload.file));
+    Ok(())
+}
+
+async fn ws_files(mut socket: WebSocket) {
+    while let Some(Ok(Message::Text(name))) = socket.recv().await {
+        // ruleid: rust-path-traversal
+        let _ = fs::remove_file(name.as_str());
+    }
+}
+
+async fn amqp_files(channel: lapin::Channel) {
+    let mut consumer = channel.basic_consume("files", "w", Default::default(), Default::default()).await.unwrap();
+    while let Some(Ok(delivery)) = consumer.next().await {
+        let name = String::from_utf8_lossy(&delivery.data).to_string();
+        // ruleid: rust-path-traversal
+        let _ = fs::write(format!("/spool/{name}"), b"");
+    }
+}
+
+async fn multipart_sanitized_by_name(mut payload: Multipart) -> std::io::Result<()> {
+    while let Some(field) = payload.try_next().await.unwrap() {
+        let Some(cd) = field.content_disposition() else { continue };
+        let filename = cd.get_filename().map_or_else(|| "upload".to_string(), sanitize_filename::sanitize);
+        // ok: rust-path-traversal
+        std::fs::File::create(format!("./tmp/{filename}"))?;
+        let raw = cd.get_filename().unwrap_or("upload").to_string();
+        // ruleid: rust-path-traversal
+        std::fs::File::create(format!("./tmp/{raw}"))?;
+    }
+    Ok(())
+}
+
+// --- A borrowed hyper or http request, with or without a lifetime ---
+
+async fn serve_borrowed_lifetime<'a>(req: &'a mut Request<Body>, root: &FsPath) -> std::io::Result<Vec<u8>> {
+    let p = req.uri().path().to_string();
+    // ruleid: rust-path-traversal
+    tokio::fs::read(root.join(&p)).await
+}
+
+async fn serve_borrowed(req: &hyper::Request<hyper::Body>, root: &FsPath) -> std::io::Result<Vec<u8>> {
+    let p = req.uri().path().to_string();
+    // ruleid: rust-path-traversal
+    tokio::fs::read(root.join(&p)).await
+}
+
+fn serve_borrowed_generic<T>(req: &http::Request<T>, root: &str) -> std::io::Result<Vec<u8>> {
+    let p = req.uri().path();
+    // ruleid: rust-path-traversal
+    std::fs::read(format!("{}{}", root, p))
 }

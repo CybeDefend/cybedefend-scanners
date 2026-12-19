@@ -769,11 +769,21 @@ Read these before you rely on a clean scan.
 - **Validation in another file.** A value checked by a model rule, a
   middleware or a schema declared elsewhere is still reported, because the
   check is not visible from the function.
-- **Parsers.** In Rust macros, `format!("{}", name)` is followed; a method
-  call as an argument, an inline `{name}`, a named argument and `html!` are
-  not. C macros are not expanded, so a sink behind a macro is not seen, and
-  code in inactive `#if`/`#else` branches is analysed as if it ran. Very large Swift, Kotlin and TypeScript files can exceed the per-file
-  timeout, and a rule that times out on a file reports nothing for it.
+- **Parsers.** C macros are not expanded, so a sink behind a macro is not
+  seen, and code in inactive `#if`/`#else` branches is analysed as if it ran
+  (Rust macros: see below). Very large Swift, Kotlin and TypeScript files can
+  exceed the per-file timeout, and a rule that times out on a file reports
+  nothing for it.
+- **Rust.** Taint is not analysed inside an `async { }` or `async move { }`
+  block, so a value handled in a closure whose body is such a block (a task
+  given to `spawn`, a lambda handler, a WebSocket upgrade callback) is not
+  followed. A variable re-bound by a second `let` keeps the taint of its first
+  value, but one re-bound under its own name by a tuple pattern
+  (`let (req, body) = req.into_parts()`) loses it. In `format!` and the macros like it, inline `{name}` captures, named
+  arguments and method-call arguments are followed by name, so two variables
+  with the same name in one function can be confused. A macro whose arguments
+  contain `;` or `<` (`vec![x; n]`) is not parsed, and the inside of maud's
+  `html!` is not analysed.
 - **Templates.** ERB, EEx and HEEx are matched as text, inside one output tag.
   HAML and Slim templates are not covered. The two non-blocking template rules
   (`ruby-rails-erb-unescaped-output`, `elixir-phoenix-heex-raw-output`) point at

@@ -254,3 +254,100 @@ fn warp_routes() {
         "ok"
     });
 }
+
+// ---- format!, write! and writeln! forms ----
+
+async fn fmt_inline_param(Path(host): Path<String>) -> String {
+    // ruleid: rust-command-injection
+    Command::new("sh").arg("-c").arg(format!("ping -c 1 {host}")).output();
+    String::new()
+}
+
+async fn fmt_method_argument(Json(job): Json<Job>) -> String {
+    let line = format!("{} --host {}", job.tool.trim(), job.host);
+    // ruleid: rust-command-injection
+    Command::new("bash").arg("-c").arg(&line).output();
+    String::new()
+}
+
+async fn fmt_named_argument(Query(job): Query<Job>) -> String {
+    let line = format!("nslookup {h}", h = job.host);
+    // ruleid: rust-command-injection
+    Command::new("sh").args(["-c", &line]).output();
+    String::new()
+}
+
+async fn fmt_write_into_string(Query(job): Query<Job>) -> String {
+    use std::fmt::Write;
+    let host = job.host.clone();
+    let mut line = String::from("ping ");
+    write!(line, "-c 1 {host}").unwrap();
+    // ruleid: rust-command-injection
+    Command::new("sh").arg("-c").arg(&line).output();
+    String::new()
+}
+
+async fn fmt_unrelated_capture(Query(job): Query<Job>) -> String {
+    let host = job.host.clone();
+    let hostname = "localhost";
+    // ok: rust-command-injection
+    Command::new("sh").arg("-c").arg(format!("ping -c 1 {hostname}")).output();
+    String::new()
+}
+
+// ---- Other sources: gRPC, Lambda, WebSocket, Tauri, message queues ----
+
+#[tonic::async_trait]
+impl Runner for RunService {
+    async fn run(&self, request: tonic::Request<RunRequest>) -> Result<tonic::Response<RunReply>, Status> {
+        let tool = request.into_inner().tool;
+        // ruleid: rust-command-injection
+        Command::new(&tool).output();
+        Ok(tonic::Response::new(RunReply::default()))
+    }
+}
+
+async fn lambda_handler(event: LambdaEvent<Job>) -> Result<(), Error> {
+    let host = event.payload.host;
+    // ruleid: rust-command-injection
+    Command::new("sh").arg("-c").arg(format!("ping {host}")).output();
+    Ok(())
+}
+
+async fn ws_loop(mut socket: WebSocket) {
+    while let Some(Ok(Message::Text(line))) = socket.recv().await {
+        // ruleid: rust-command-injection
+        Command::new("sh").arg("-c").arg(line.as_str()).output();
+    }
+}
+
+#[tauri::command]
+fn tauri_open(program: String, app: tauri::AppHandle) -> Result<(), String> {
+    // ruleid: rust-command-injection
+    Command::new(program).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn tauri_ping(count: u32, window: tauri::Window) {
+    // ok: rust-command-injection
+    Command::new("sh").arg("-c").arg(format!("ping -c {}", count)).output();
+}
+
+async fn kafka_jobs(consumer: StreamConsumer) {
+    loop {
+        let m = consumer.recv().await.unwrap();
+        let line = m.payload_view::<str>().unwrap().unwrap().to_string();
+        // ruleid: rust-command-injection
+        Command::new("sh").arg("-c").arg(&line).output();
+    }
+}
+
+async fn amqp_jobs(channel: lapin::Channel) {
+    let mut consumer = channel.basic_consume("jobs", "w", Default::default(), Default::default()).await.unwrap();
+    while let Some(Ok(delivery)) = consumer.next().await {
+        let tool = String::from_utf8(delivery.data.clone()).unwrap();
+        // ruleid: rust-command-injection
+        Command::new(tool).output();
+    }
+}

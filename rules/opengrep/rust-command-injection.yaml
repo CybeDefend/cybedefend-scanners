@@ -4,7 +4,9 @@ rules:
     languages: [rust]
     severity: ERROR
     message: >-
-      A value from the HTTP request reaches std::process::Command (or
+      A value from the HTTP request (or a gRPC request, a Lambda event, a
+      WebSocket or message queue message, a Tauri command argument) reaches
+      std::process::Command (or
       tokio::process::Command): either as the program to start, or as the script
       that a shell (sh -c, bash -c, cmd /C, powershell -Command) parses. The
       shell interprets quotes, semicolons, pipes, command substitution and
@@ -66,7 +68,7 @@ rules:
                           fn $H(..., $P: $TY, ...) { ... }
                       - metavariable-regex:
                           metavariable: $TY
-                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra|poem|salvo)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(?!(reqwest|reqwest_middleware|aws_smithy_\w+|aws_sdk_\w+|ureq|surf|isahc|awc|hyper::client|hyper_util::client)::)(\w+::)*(Service)?Request(<.*>)?|&\s*(mut\s+)?((salvo|poem|salvo::http|poem::web)::)?Request|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra|poem|salvo)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(?!(reqwest|reqwest_middleware|aws_smithy_\w+|aws_sdk_\w+|ureq|surf|isahc|awc|hyper::client|hyper_util::client)::)(\w+::)*(Service)?Request(<.*>)?|&\s*(mut\s+)?((salvo|poem|salvo::http|poem::web)::)?Request|(actix_multipart::|axum::extract::|extract::)?Multipart|(lambda_runtime::)?LambdaEvent<.+>|((axum::extract::ws::|extract::ws::|ws::)?WebSocket|(tokio_tungstenite::)?WebSocketStream<.+>|(futures(_util)?::stream::)?SplitStream<.+>|(actix_ws::)?(Aggregated)?MessageStream|lapin::(message::)?(Delivery|DeliveryResult|BasicGetMessage)|DeliveryResult|BasicGetMessage)))$'
                   - patterns:
                       - pattern: |
                           #[$ATTR(...)]
@@ -88,6 +90,126 @@ rules:
                   metavariable: $NEXT
                   regex: ^(next_field|try_next|next)$
               - pattern: $FLD
+      # A handler parameter named in a format! the analysis does not read
+      # (an inline capture "{id}", or arguments that hold a call or a named
+      # argument). The match runs from the macro to that name.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          fn $H(..., $PX: $TY, ...) { ... }
+                      - pattern-inside: |
+                          fn $H(..., $PW($PX): $TY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $TY
+                      regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra|poem|salvo)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(?!(reqwest|reqwest_middleware|aws_smithy_\w+|aws_sdk_\w+|ureq|surf|isahc|awc|hyper::client|hyper_util::client)::)(\w+::)*(Service)?Request(<.*>)?|&\s*(mut\s+)?((salvo|poem|salvo::http|poem::web)::)?Request|(actix_multipart::|axum::extract::|extract::)?Multipart|(lambda_runtime::)?LambdaEvent<.+>|((axum::extract::ws::|extract::ws::|ws::)?WebSocket|(tokio_tungstenite::)?WebSocketStream<.+>|(futures(_util)?::stream::)?SplitStream<.+>|(actix_ws::)?(Aggregated)?MessageStream|lapin::(message::)?(Delivery|DeliveryResult|BasicGetMessage)|DeliveryResult|BasicGetMessage)))$'
+              - patterns:
+                  - pattern-inside: |
+                      #[$ATTR(...)]
+                      fn $H(..., $PX: $TY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $ATTR
+                      regex: ^((rocket|actix_web)::)?(get|post|put|patch|delete|head|options|route)$
+                  - metavariable-regex:
+                      metavariable: $TY
+                      regex: '^((&\s*(\x27\w+\s+)?)?(str|RawStr)|String|Option<\s*(&\s*(\x27\w+\s+)?)?(str|String)\s*>|Vec<String>|PathBuf|(rocket::)?(http::uri::)?Segments<.*>)$'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          #[tauri::command]
+                          fn $H(..., $PX: $TY, ...) { ... }
+                      - pattern-inside: |
+                          #[command]
+                          fn $H(..., $PX: $TY, ...) { ... }
+                      - patterns:
+                          - pattern-inside: |
+                              #[$TATTR(...)]
+                              fn $H(..., $PX: $TY, ...) { ... }
+                          - metavariable-regex:
+                              metavariable: $TATTR
+                              regex: ^(tauri::)?command$
+                  - metavariable-regex:
+                      metavariable: $TY
+                      regex: '^(?!&?\s*(mut\s+)?(tauri::(\w+::)*\w+|State|AppHandle|Window|WebviewWindow|Webview|Channel|Wry)\b)(?!(Option<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char)\s*>?$).+$'
+          # a parameter parsed into a number before the macro
+          - pattern-not-inside: |
+              let $SHV = <... $PX.parse::<$SHN>() ...>;
+              ...
+          - pattern-not-inside: |
+              let $SHV: $SHN = <... $PX.parse() ...>;
+              ...
+          - pattern-either:
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:(?:[^"\\{]|\\.|\{\{)*\{[^{}"]*\}){0}(?:[^"\\{]|\\.|\{\{)*\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:(?:[^"\\{]|\\.|\{\{)*\{[^{}"]*\}){1}(?:[^"\\{]|\\.|\{\{)*\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:(?:[^"\\{]|\\.|\{\{)*\{[^{}"]*\}){2}(?:[^"\\{]|\\.|\{\{)*\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:(?:[^"\\{]|\\.|\{\{)*\{[^{}"]*\}){3}(?:[^"\\{]|\\.|\{\{)*\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){1}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){2}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){3}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){4}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($PX)
+      # Tauri commands: the web view calls them with arguments of its choice,
+      # and so can a script injected into it.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  #[tauri::command]
+                  fn $H(..., $P: $TY, ...) { ... }
+              - pattern: |
+                  #[command]
+                  fn $H(..., $P: $TY, ...) { ... }
+              - patterns:
+                  - pattern: |
+                      #[$TATTR(...)]
+                      fn $H(..., $P: $TY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $TATTR
+                      regex: ^(tauri::)?command$
+          - metavariable-regex:
+              metavariable: $TY
+              regex: '^(?!&?\s*(mut\s+)?(tauri::(\w+::)*\w+|State|AppHandle|Window|WebviewWindow|Webview|Channel|Wry)\b)(?!(Option<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char)\s*>?$).+$'
+          - focus-metavariable: $P
+      # A closure handed a request or an event (lambda_runtime::service_fn),
+      # and the socket a WebSocketUpgrade passes to on_upgrade.
+      - patterns:
+          - pattern-either:
+              - pattern: '$CF(|$P: $TY| $B)'
+              - pattern: '$CF(move |$P: $TY| $B)'
+          - metavariable-regex:
+              metavariable: $TY
+              regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra|poem|salvo)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(?!(reqwest|reqwest_middleware|aws_smithy_\w+|aws_sdk_\w+|ureq|surf|isahc|awc|hyper::client|hyper_util::client)::)(\w+::)*(Service)?Request(<.*>)?|&\s*(mut\s+)?((salvo|poem|salvo::http|poem::web)::)?Request|(actix_multipart::|axum::extract::|extract::)?Multipart|(lambda_runtime::)?LambdaEvent<.+>|((axum::extract::ws::|extract::ws::|ws::)?WebSocket|(tokio_tungstenite::)?WebSocketStream<.+>|(futures(_util)?::stream::)?SplitStream<.+>|(actix_ws::)?(Aggregated)?MessageStream|lapin::(message::)?(Delivery|DeliveryResult|BasicGetMessage)|DeliveryResult|BasicGetMessage)))$'
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: $U.on_upgrade(|$P| $B)
+              - pattern: $U.on_upgrade(move |$P| $B)
+              - pattern: '$U.on_upgrade(|$P: $T| $B)'
+              - pattern: '$U.on_upgrade(move |$P: $T| $B)'
+          - focus-metavariable: $P
+      # A WebSocket accepted by tokio-tungstenite, a RabbitMQ delivery
+      # (lapin) and a Kafka message (rdkafka).
+      - pattern-either:
+          - pattern: tokio_tungstenite::accept_async(...)
+          - pattern: tokio_tungstenite::accept_hdr_async(...)
+          - pattern: accept_async(...)
+          - pattern: accept_hdr_async(...)
+          - pattern: $CH.basic_consume(...)
+          - pattern: $CH.basic_get(...)
+          - pattern: $KM.payload_view::<$KT>()
+          - patterns:
+              - pattern-either:
+                  - pattern: $KM.payload()
+                  - pattern: $KM.payload_mut()
+              - metavariable-regex:
+                  metavariable: $KM
+                  regex: (?i)^&?(\w*(msg|message|record)\w*|m)$
+          - patterns:
+              - pattern: $DL.data
+              - metavariable-regex:
+                  metavariable: $DL
+                  regex: (?i)^&?\w*deliver\w*$
     pattern-propagators:
       - pattern: $S.push_str($X)
         from: $X
@@ -98,6 +220,187 @@ rules:
       - pattern: $S.extend($X)
         from: $X
         to: $S
+      # format!, format_args!, write! and writeln!. The analysis does not
+      # read a macro argument that is an inline capture ("{name}"), and reads
+      # none of the arguments when one of them is a call (x.trim()), an index
+      # or a named argument (n = x); nor does it see the String a write!
+      # fills. These entries carry the taint of what a variable was bound
+      # from (let, if let, while let, for, the receiver of a closure) to the
+      # macro whose text names that variable there. A variable shadowed by a
+      # second let keeps the taint of the first.
+      - pattern: write!($W, ..., $X, ...)
+        from: $X
+        to: $W
+      - pattern: write!(&mut $W, ..., $X, ...)
+        from: $X
+        to: $W
+      - pattern: writeln!($W, ..., $X, ...)
+        from: $X
+        to: $W
+      - pattern: writeln!(&mut $W, ..., $X, ...)
+        from: $X
+        to: $W
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: $FMT
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^(format|format_args)!
+          - pattern-either:
+              - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){1}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){2}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){3}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+              - pattern-regex: '\b(?:format|format_args)!\s*\(\s*(?:r#*)?"(?:[^"\\]|\\.)*"#*(?=[^;)]*?(?:[(\[!{]|\b[A-Za-z_]\w*\s*=(?!=)|\.\d))(?:(?:[^,;()\[\]"]|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*")*,){4}\s*(?:[A-Za-z_]\w*\s*=\s*)?[&*(\s]*(?:mut\s+)?(?P<CAP>[A-Za-z_]\w*)(?!(?:\.\w+(?:::<[^>]*>)?(?:\([^()]*\))?)*\.(?:len|count|size|is_\w+|enclosed_name|mangled_name|sanitized_name|unix_mode|parse::<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool)\s*>)\b)'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $FMT
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: write!($W, ...)
+          - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $W
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: write!(&mut $W, ...)
+          - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $W
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: writeln!($W, ...)
+          - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $W
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $X = $E;
+                  ...
+              - pattern-inside: |
+                  if let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  if let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($X) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($X)) = $E { ... }
+              - pattern-inside: |
+                  while let $PAT($PQ($PR($X))) = $E { ... }
+              - pattern-inside: |
+                  for $X in $E { ... }
+              - pattern-inside: $E.$CM(|$X| $CB)
+              - pattern-inside: $E.$CM(move |$X| $CB)
+              - pattern-inside: '$E.$CM(|$X: $CT| $CB)'
+          - pattern-inside: writeln!(&mut $W, ...)
+          - pattern-regex: '\{(?P<CAP>[A-Za-z_]\w*)[:}]'
+          - metavariable-comparison:
+              comparison: str($CAP) == str($X)
+        from: $E
+        to: $W
+      # while let: the analysis does not give the variables a while-let
+      # pattern binds the taint of the value it matches.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  while let $WP($WX) = $WE { ... }
+              - pattern-inside: |
+                  while let $WP($WQ($WX)) = $WE { ... }
+              - pattern-inside: |
+                  while let $WP($WQ($WR($WX))) = $WE { ... }
+          - pattern: $WX
+        from: $WE
+        to: $WX
     pattern-sanitizers:
       - patterns:
           - pattern-either:
@@ -219,6 +522,8 @@ rules:
                   - metavariable-regex:
                       metavariable: $M
                       regex: ^(fetch_one|fetch_all|fetch_optional|get_result|get_results|load|first|one|all|query_row|find_by_id|get_one)$
+                  # first("name") reads a query parameter (lambda_http QueryMap)
+                  - pattern-not: $O.$M("...")
               # A lookup by key (User::find_by_name) returns a stored record,
               # not the key. A sanitizer on the call, or on an expression
               # around it, would stop the analysis from entering a lookup
@@ -322,4 +627,4 @@ rules:
         - https://cwe.mitre.org/data/definitions/78.html
         - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
         - https://doc.rust-lang.org/std/process/struct.Command.html
-      technology: [actix-web, axum, rocket, std::process]
+      technology: [actix-web, axum, rocket, tonic, lambda_http, tauri, std::process]

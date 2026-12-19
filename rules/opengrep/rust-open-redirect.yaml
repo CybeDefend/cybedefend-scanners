@@ -65,7 +65,7 @@ rules:
                           fn $H(..., $P: $TY, ...) { ... }
                       - metavariable-regex:
                           metavariable: $TY
-                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra|poem|salvo)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(?!(reqwest|reqwest_middleware|aws_smithy_\w+|aws_sdk_\w+|ureq|surf|isahc|awc|hyper::client|hyper_util::client)::)(\w+::)*(Service)?Request(<.*>)?|&\s*(mut\s+)?((salvo|poem|salvo::http|poem::web)::)?Request|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+                          regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra|poem|salvo)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(?!(reqwest|reqwest_middleware|aws_smithy_\w+|aws_sdk_\w+|ureq|surf|isahc|awc|hyper::client|hyper_util::client)::)(\w+::)*(Service)?Request(<.*>)?|&\s*(mut\s+)?((salvo|poem|salvo::http|poem::web)::)?Request|&\s*(\x27\w+\s+)?((hyper|http|axum::http)::)?Request<.+>|&\s*(\x27\w+\s+)?mut\s+((hyper|http|axum::http)::)?Request<(?![A-Z]\s*>$).+>|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
                   - patterns:
                       - pattern: |
                           #[$ATTR(...)]
@@ -87,6 +87,75 @@ rules:
                   metavariable: $NEXT
                   regex: ^(next_field|try_next|next)$
               - pattern: $FLD
+      # format! and format_args! whose arguments hold a method call
+      # (x.trim()), a named argument (n = x) or a trailing comma are kept by
+      # the parser as raw tokens, and an inline capture ({name}) sits inside
+      # the string: the analysis does not see the parameter in them. Such a
+      # macro that names a parameter of a handler is treated as request data.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          fn $OH(..., $OW($ON): $OTY, ...) { ... }
+                      - pattern-inside: |
+                          fn $OH(..., $OA::$OW($ON): $OTY, ...) { ... }
+                      - pattern-inside: |
+                          fn $OH(..., $ON: $OTY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $OTY
+                      regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra|poem|salvo)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(?!(reqwest|reqwest_middleware|aws_smithy_\w+|aws_sdk_\w+|ureq|surf|isahc|awc|hyper::client|hyper_util::client)::)(\w+::)*(Service)?Request(<.*>)?|&\s*(mut\s+)?((salvo|poem|salvo::http|poem::web)::)?Request|&\s*(\x27\w+\s+)?((hyper|http|axum::http)::)?Request<.+>|&\s*(\x27\w+\s+)?mut\s+((hyper|http|axum::http)::)?Request<(?![A-Z]\s*>$).+>|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+              - patterns:
+                  - pattern-inside: |
+                      #[$OATTR(...)]
+                      fn $OH(..., $ON: $OTY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $OATTR
+                      regex: ^((rocket|actix_web)::)?(get|post|put|patch|delete|head|options|route)$
+                  - metavariable-regex:
+                      metavariable: $OTY
+                      regex: '^((&\s*(\x27\w+\s+)?)?(str|RawStr)|String|Option<\s*(&\s*(\x27\w+\s+)?)?(str|String)\s*>|Vec<String>|PathBuf|(rocket::)?(http::uri::)?Segments<.*>)$'
+              - patterns:
+                  - pattern-inside: |
+                      fn $OH(..., $ON: $OTY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $OTY
+                      regex: '^((lambda_runtime::)?LambdaEvent<.+>|(lambda_http::)?Request)$'
+          - pattern-either:
+              - pattern: format!($...FARGS)
+              - pattern: format_args!($...FARGS)
+          - pattern-not: format!($FS, $FA, ...)
+          - pattern-not: format_args!($FS, $FA, ...)
+          - pattern: $OUT
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: ^format(_args)?!\s*\(
+          - metavariable-regex:
+              metavariable: $ON
+              regex: ^(mut\s+)?[a-z_]\w*$
+          - metavariable-comparison:
+              comparison: >-
+                str($ON) in str($...FARGS) and (re.match("^(mut\s+)?\w{2,}$", str($ON))
+                or re.match("(?s).*[{(,=&\s][a-z_][.}:,)\s]", str($OUT)))
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: '(?s)^(?!.*(\.(len|count|is_empty|is_some|is_none|is_ok|is_err)\(\)|parse::<|escape|encode_|sanitiz|ammonia|clean\())'
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: '^(?!format!\s*\(\s*"\{[^}"]*\}[?#][^"]*\{)'
+      # AWS Lambda: the event of a lambda_runtime handler (LambdaEvent) and the
+      # request handed to a lambda_http closure. A lambda_http handler
+      # function taking Request is already matched above.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  fn $LH(..., $LP: $LTY, ...) { ... }
+              - pattern: '$LF(|$LP: $LTY| $LBODY)'
+              - pattern: '$LF(move |$LP: $LTY| $LBODY)'
+          - metavariable-regex:
+              metavariable: $LTY
+              regex: '^((lambda_runtime::)?LambdaEvent<.+>|(lambda_http::)?Request)$'
+          - focus-metavariable: $LP
     pattern-propagators:
       - pattern: $S.push_str($X)
         from: $X
@@ -97,7 +166,90 @@ rules:
       - pattern: $S.extend($X)
         from: $X
         to: $S
+      # write! and writeln! into a String append their arguments to it.
+      - pattern: write!($S, ..., $X, ...)
+        from: $X
+        to: $S
+      - pattern: write!(&mut $S, ..., $X, ...)
+        from: $X
+        to: $S
+      - pattern: writeln!($S, ..., $X, ...)
+        from: $X
+        to: $S
+      - pattern: writeln!(&mut $S, ..., $X, ...)
+        from: $X
+        to: $S
+      # format! and format_args! whose arguments the parser keeps as raw
+      # tokens (a method call or a named argument as argument, an inline
+      # capture such as {name}): a variable bound by let, if let, while let
+      # or for and named in the macro passes its value to the result. The
+      # name is compared as text, so a one-letter name counts only when the
+      # macro uses a one-letter identifier, and a macro that also calls a
+      # length, parse or escaping function is left out.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $V = $E;
+                  ...
+              - pattern-inside: |
+                  let $V: $VT = $E;
+                  ...
+              - pattern-inside: |
+                  if let $VC($V) = $E { ... }
+              - pattern-inside: |
+                  while let $VC($V) = $E { ... }
+              - pattern-inside: |
+                  for $V in $E { ... }
+          - pattern-either:
+              - pattern: format!($...FARGS)
+              - pattern: format_args!($...FARGS)
+          - pattern-not: format!($FS, $FA, ...)
+          - pattern-not: format_args!($FS, $FA, ...)
+          - pattern: $OUT
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: ^format(_args)?!\s*\(
+          - metavariable-comparison:
+              comparison: >-
+                str($V) in str($...FARGS) and (re.match("^(mut\s+)?\w{2,}$", str($V))
+                or re.match("(?s).*[{(,=&\s][a-z_][.}:,)\s]", str($OUT)))
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: '(?s)^(?!.*(\.(len|count|is_empty|is_some|is_none|is_ok|is_err)\(\)|parse::<|escape|encode_|sanitiz|ammonia|clean\())'
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: '^(?!format!\s*\(\s*"\{[^}"]*\}[?#][^"]*\{)'
+        from: $E
+        to: $OUT
+# Other engine facts on opengrep 2.2.0:
+#  - Nothing inside an async block (async move { ... }, async { ... }) is
+#    analysed by taint, even a local source and sink in the same block: the
+#    block is an OtherStmtWithStmt(OSWS_Block "Async"). Closures whose body is
+#    `async move {}` (lambda_http service_fn, tokio::spawn, ws.on_upgrade) are
+#    blind; a closure with a plain block body works.
+#  - A closure parameter as source: `$F(|$P: $T| $BODY)` + focus-metavariable $P
+#    works (a bare `|$P: $T| $BODY` pattern matches but does not taint).
+#  - Inside a nested `patterns` of a `pattern-either`, conditions do not see
+#    metavariables bound outside it; use one metavariable-comparison with
+#    `and`/`or` and re.match("literal", str($X)) instead.
     pattern-sanitizers:
+      # A URL whose host is the first argument and comes from the
+      # application's settings (settings.public_host): the request only
+      # supplies the path after it.
+      - patterns:
+          - pattern: format!(...)
+          - pattern: $OUT
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: '(?i)^format!\s*\(\s*"https?://\{\}[:/?#{][^"]*"\s*,\s*&?(self\.)?\w*(opts|options|config|conf|cfg|settings)\w*(\.\w+)+\s*[,)]'
+      # A format! that starts the target with a fixed host or a local path,
+      # as below, when the parser keeps its arguments as raw tokens.
+      - patterns:
+          - pattern: format!(...)
+          - pattern: $OUT
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: '^format!\s*\(\s*"(https?://[^/{}"]+[/?#]|/[^/\\{]|\./|\?|#)'
       - patterns:
           - pattern-either:
               - pattern: $X.parse::<$N>()
@@ -215,6 +367,8 @@ rules:
           - pattern-either:
               - patterns:
                   - pattern: $O.$M(...)
+                  - pattern-not: $O.first("...")
+                  - pattern-not: $O.all("...")
                   - metavariable-regex:
                       metavariable: $M
                       regex: ^(fetch_one|fetch_all|fetch_optional|get_result|get_results|load|first|one|all|query_row|find_by_id|get_one)$
@@ -268,7 +422,16 @@ rules:
         patterns:
           - pattern-either:
               - pattern: $X.host_str()
-              - pattern: $X.host()
+              # host() of a parsed URL is a check; the Host header that
+              # actix-web's connection_info() or the request URI reports is
+              # request data.
+              - patterns:
+                  - pattern: $X.host()
+                  - pattern-not: $R.connection_info().host()
+                  - pattern-not: $R.uri().host()
+                  - pattern-not-inside: |
+                      let $X = <... $R.connection_info() ...>;
+                      ...
               - pattern: $X.domain()
               - pattern: $X.starts_with(...)
           - focus-metavariable: $X
@@ -295,9 +458,13 @@ rules:
               - pattern: $B.header(LOCATION, $U)
               - pattern: $B.header(header::LOCATION, $U)
               - pattern: $B.header(http::header::LOCATION, $U)
+              - pattern: $B.header(hyper::header::LOCATION, $U)
+              - pattern: $B.header(axum::http::header::LOCATION, $U)
               - pattern: $B.insert(LOCATION, $U)
               - pattern: $B.insert(header::LOCATION, $U)
               - pattern: $B.insert(http::header::LOCATION, $U)
+              - pattern: $B.insert(hyper::header::LOCATION, $U)
+              - pattern: $B.insert(axum::http::header::LOCATION, $U)
           - pattern-not-inside: |
               let $HB = <... $HV.domain() ...>;
               ...
@@ -326,4 +493,4 @@ rules:
         - https://cwe.mitre.org/data/definitions/601.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
         - https://docs.rs/axum/latest/axum/response/struct.Redirect.html
-      technology: [actix-web, axum, rocket, warp]
+      technology: [actix-web, axum, rocket, warp, lambda_http, lambda_runtime]

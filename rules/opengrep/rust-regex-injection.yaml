@@ -4,16 +4,18 @@ rules:
     languages: [rust]
     severity: WARNING
     message: >-
-      A regular expression is compiled from a value of the HTTP request (regex,
-      fancy-regex, onig or pcre2 Regex::new or RegexBuilder::new). The sender
-      controls the pattern: with a backtracking engine (fancy-regex, onig,
-      pcre2) a pattern such as (a+)+b takes exponential time and blocks the
-      worker, and even with the linear-time regex crate a large pattern costs
-      CPU and memory up to the size limit, while metacharacters silently change
-      what a search or a validation check matches. Escape the value with
-      regex::escape (or fancy_regex::escape) when it is meant as literal text,
-      and for user-written patterns use the regex crate with a small size_limit
-      and a length cap on the pattern.
+      A regular expression (regex, fancy-regex, onig or pcre2 Regex::new
+      or RegexBuilder::new) is compiled from a value of untrusted input
+      (an HTTP, gRPC or Lambda request, a WebSocket or queue message, a
+      Tauri command argument). The sender controls the pattern: with a
+      backtracking engine (fancy-regex, onig, pcre2) a pattern such as
+      (a+)+b takes exponential time and blocks the worker, and even with
+      the linear-time regex crate a large pattern costs CPU and memory
+      up to the size limit, while metacharacters silently change what a
+      search or a validation check matches. Escape the value with
+      regex::escape (or fancy_regex::escape) when it is meant as literal
+      text, and for user-written patterns use the regex crate with a
+      small size_limit and a length cap on the pattern.
     mode: taint
     options:
       taint_interfile: true
@@ -88,6 +90,165 @@ rules:
                   metavariable: $NEXT
                   regex: ^(next_field|try_next|next)$
               - pattern: $FLD
+      # format! and format_args! whose arguments hold a method call
+      # (x.trim()), a named argument (n = x) or a trailing comma are kept by
+      # the parser as raw tokens, and an inline capture ({name}) sits inside
+      # the string: the analysis does not see the parameter in them. Such a
+      # macro that names a parameter of a handler is treated as request data.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          fn $OH(..., $OW($ON): $OTY, ...) { ... }
+                      - pattern-inside: |
+                          fn $OH(..., $OA::$OW($ON): $OTY, ...) { ... }
+                      - pattern-inside: |
+                          fn $OH(..., $ON: $OTY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $OTY
+                      regex: '^(&\s*(actix_web::)?HttpRequest|(Option<\s*)?(((actix_web|axum|rocket|axum_extra|poem|salvo)::)?((web|extract|extract::\w+|form|serde::json|serde|json)::)*)?(((Query|Path|Form|Json|LenientForm|QsQuery|Qs)<(?!\s*\(?\s*(((Vec|Option|HashSet|BTreeSet)<\s*)?([iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|(chrono::)?(NaiveDate|NaiveDateTime)|(chrono::)?DateTime<\w+>)\s*>?\s*,?\s*)+\)?\s*>>?$).+>)|HttpRequest|HeaderMap|RawQuery|OriginalUri|(?!(reqwest|reqwest_middleware|aws_smithy_\w+|aws_sdk_\w+|ureq|surf|isahc|awc|hyper::client|hyper_util::client)::)(\w+::)*(Service)?Request(<.*>)?|&\s*(mut\s+)?((salvo|poem|salvo::http|poem::web)::)?Request|(actix_multipart::|axum::extract::|extract::)?Multipart))$'
+              - patterns:
+                  - pattern-inside: |
+                      #[$OATTR(...)]
+                      fn $OH(..., $ON: $OTY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $OATTR
+                      regex: ^((rocket|actix_web)::)?(get|post|put|patch|delete|head|options|route)$
+                  - metavariable-regex:
+                      metavariable: $OTY
+                      regex: '^((&\s*(\x27\w+\s+)?)?(str|RawStr)|String|Option<\s*(&\s*(\x27\w+\s+)?)?(str|String)\s*>|Vec<String>|PathBuf|(rocket::)?(http::uri::)?Segments<.*>)$'
+              - patterns:
+                  - pattern-inside: |
+                      fn $OH(..., $ON: $OTY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $OTY
+                      regex: '^((lambda_runtime::)?LambdaEvent<.+>|(lambda_http::)?Request)$'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          #[$OATTR]
+                          fn $OH(..., $ON: $OTY, ...) { ... }
+                      - pattern-inside: |
+                          #[$OATTR(...)]
+                          fn $OH(..., $ON: $OTY, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $OATTR
+                      regex: ^(tauri::)?command$
+                  - metavariable-regex:
+                      metavariable: $OTY
+                      regex: '^(?!(&\s*)?((tauri|tauri::ipc|ipc)::)?(State<.*>|AppHandle(<.*>)?|Window(<.*>)?|WebviewWindow(<.*>)?|Webview(<.*>)?|Channel<.*>|Manager|[iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|Option<\s*([iu](8|16|32|64|128|size)|f32|f64|bool)\s*>)$).+$'
+          - pattern-either:
+              - pattern: format!($...FARGS)
+              - pattern: format_args!($...FARGS)
+          - pattern-not: format!($FS, $FA, ...)
+          - pattern-not: format_args!($FS, $FA, ...)
+          - pattern: $OUT
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: ^format(_args)?!\s*\(
+          - metavariable-regex:
+              metavariable: $ON
+              regex: ^(mut\s+)?[a-z_]\w*$
+          - metavariable-comparison:
+              comparison: >-
+                str($ON) in str($...FARGS) and (re.match("^(mut\s+)?\w{2,}$", str($ON))
+                or re.match("(?s).*[{(,=&\s][a-z_][.}:,)\s]", str($OUT)))
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: '(?s)^(?!.*(\.(len|count|is_empty|is_some|is_none|is_ok|is_err)\(\)|parse::<|escape|encode_|sanitiz|ammonia|clean\())'
+      # AWS Lambda: the event of a lambda_runtime handler (LambdaEvent) and the
+      # request handed to a lambda_http closure. A lambda_http handler
+      # function taking Request is already matched above.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  fn $LH(..., $LP: $LTY, ...) { ... }
+              - pattern: '$LF(|$LP: $LTY| $LBODY)'
+              - pattern: '$LF(move |$LP: $LTY| $LBODY)'
+          - metavariable-regex:
+              metavariable: $LTY
+              regex: '^((lambda_runtime::)?LambdaEvent<.+>|(lambda_http::)?Request)$'
+          - focus-metavariable: $LP
+      # WebSocket: the text or bytes of a message received by an axum,
+      # actix-ws or tungstenite socket, bound by a match arm or an if let /
+      # while let, or read with into_text / to_text / into_data.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  match $WM { $WSM::$WK($WT) => $WB }
+              - pattern-inside: |
+                  match $WM { Ok($WSM::$WK($WT)) => $WB }
+              - pattern-inside: |
+                  match $WM { Some($WSM::$WK($WT)) => $WB }
+              - pattern-inside: |
+                  match $WM { Some(Ok($WSM::$WK($WT))) => $WB }
+              - pattern-inside: |
+                  if let $WSM::$WK($WT) = $WM { ... }
+              - pattern-inside: |
+                  if let Ok($WSM::$WK($WT)) = $WM { ... }
+              - pattern-inside: |
+                  if let Some(Ok($WSM::$WK($WT))) = $WM { ... }
+              - pattern-inside: |
+                  while let Some(Ok($WSM::$WK($WT))) = $WM { ... }
+              - pattern-inside: |
+                  while let Some($WSM::$WK($WT)) = $WM { ... }
+          - metavariable-regex:
+              metavariable: $WSM
+              regex: ^(\w+::)*(Message|AggregatedMessage|WsMessage)$
+          - metavariable-regex:
+              metavariable: $WK
+              regex: ^(Text|Binary)$
+          - pattern: $WT
+      - patterns:
+          - pattern-either:
+              - pattern: $WMSG.into_text()
+              - pattern: $WMSG.to_text()
+              - pattern: $WMSG.into_data()
+          - metavariable-regex:
+              metavariable: $WMSG
+              regex: (?i)^(\w+\.)*\w*(msg|message|ws|socket)\w*$
+      # Tauri: the arguments of a command invoked from the webview. Script
+      # running in the webview (an XSS in the page, a malicious remote page)
+      # chooses them; State, AppHandle, Window and Channel are injected by
+      # Tauri.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  #[$TATTR]
+                  fn $TH(..., $TP: $TTY, ...) { ... }
+              - pattern: |
+                  #[$TATTR(...)]
+                  fn $TH(..., $TP: $TTY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TATTR
+              regex: ^(tauri::)?command$
+          - metavariable-regex:
+              metavariable: $TTY
+              regex: '^(?!(&\s*)?((tauri|tauri::ipc|ipc)::)?(State<.*>|AppHandle(<.*>)?|Window(<.*>)?|WebviewWindow(<.*>)?|Webview(<.*>)?|Channel<.*>|Manager|[iu](8|16|32|64|128|size)|f32|f64|bool|char|(uuid::)?Uuid|Option<\s*([iu](8|16|32|64|128|size)|f32|f64|bool)\s*>)$).+$'
+          - focus-metavariable: $TP
+      # Message queues: the payload of a Kafka (rdkafka), AMQP (lapin
+      # Delivery.data), MQTT or NATS message, written by whoever can publish
+      # to the topic or queue.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $QM.payload()
+                      - pattern: $QM.payload_view::<$QT>()
+                  - metavariable-regex:
+                      metavariable: $QM
+                      regex: (?i)^(\w+\.)*(m|\w*msg\w*|\w*message\w*|\w*record\w*|\w*deliver\w*|\w*publish\w*|\w*event\w*)$
+              - patterns:
+                  - pattern: $QM.data
+                  - metavariable-regex:
+                      metavariable: $QM
+                      regex: (?i)^(\w+\.)*\w*deliver\w*$
+              - patterns:
+                  - pattern: $QM.payload
+                  - metavariable-regex:
+                      metavariable: $QM
+                      regex: (?i)^(\w+\.)*\w*(msg|message|publish|delivery|record|event)\w*$
     pattern-propagators:
       - pattern: $S.push_str($X)
         from: $X
@@ -98,6 +259,69 @@ rules:
       - pattern: $S.extend($X)
         from: $X
         to: $S
+      # write! and writeln! into a String append their arguments to it.
+      - pattern: write!($S, ..., $X, ...)
+        from: $X
+        to: $S
+      - pattern: write!(&mut $S, ..., $X, ...)
+        from: $X
+        to: $S
+      - pattern: writeln!($S, ..., $X, ...)
+        from: $X
+        to: $S
+      - pattern: writeln!(&mut $S, ..., $X, ...)
+        from: $X
+        to: $S
+      # format! and format_args! whose arguments the parser keeps as raw
+      # tokens (a method call or a named argument as argument, an inline
+      # capture such as {name}): a variable bound by let, if let, while let
+      # or for and named in the macro passes its value to the result. The
+      # name is compared as text, so a one-letter name counts only when the
+      # macro uses a one-letter identifier, and a macro that also calls a
+      # length, parse or escaping function is left out.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  let $V = $E;
+                  ...
+              - pattern-inside: |
+                  let $V: $VT = $E;
+                  ...
+              - pattern-inside: |
+                  if let $VC($V) = $E { ... }
+              - pattern-inside: |
+                  while let $VC($V) = $E { ... }
+              - pattern-inside: |
+                  for $V in $E { ... }
+          - pattern-either:
+              - pattern: format!($...FARGS)
+              - pattern: format_args!($...FARGS)
+          - pattern-not: format!($FS, $FA, ...)
+          - pattern-not: format_args!($FS, $FA, ...)
+          - pattern: $OUT
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: ^format(_args)?!\s*\(
+          - metavariable-comparison:
+              comparison: >-
+                str($V) in str($...FARGS) and (re.match("^(mut\s+)?\w{2,}$", str($V))
+                or re.match("(?s).*[{(,=&\s][a-z_][.}:,)\s]", str($OUT)))
+          - metavariable-regex:
+              metavariable: $OUT
+              regex: '(?s)^(?!.*(\.(len|count|is_empty|is_some|is_none|is_ok|is_err)\(\)|parse::<|escape|encode_|sanitiz|ammonia|clean\())'
+        from: $E
+        to: $OUT
+# Other engine facts on opengrep 2.2.0:
+#  - Nothing inside an async block (async move { ... }, async { ... }) is
+#    analysed by taint, even a local source and sink in the same block: the
+#    block is an OtherStmtWithStmt(OSWS_Block "Async"). Closures whose body is
+#    `async move {}` (lambda_http service_fn, tokio::spawn, ws.on_upgrade) are
+#    blind; a closure with a plain block body works.
+#  - A closure parameter as source: `$F(|$P: $T| $BODY)` + focus-metavariable $P
+#    works (a bare `|$P: $T| $BODY` pattern matches but does not taint).
+#  - Inside a nested `patterns` of a `pattern-either`, conditions do not see
+#    metavariables bound outside it; use one metavariable-comparison with
+#    `and`/`or` and re.match("literal", str($X)) instead.
     pattern-sanitizers:
       - patterns:
           - pattern-either:
@@ -216,6 +440,8 @@ rules:
           - pattern-either:
               - patterns:
                   - pattern: $O.$M(...)
+                  - pattern-not: $O.first("...")
+                  - pattern-not: $O.all("...")
                   - metavariable-regex:
                       metavariable: $M
                       regex: ^(fetch_one|fetch_all|fetch_optional|get_result|get_results|load|first|one|all|query_row|find_by_id|get_one)$
@@ -292,4 +518,4 @@ rules:
         - https://cwe.mitre.org/data/definitions/1333.html
         - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
         - https://docs.rs/regex/latest/regex/fn.escape.html
-      technology: [actix-web, axum, rocket, regex]
+      technology: [actix-web, axum, rocket, regex, tonic, lambda_http, lambda_runtime, tokio-tungstenite, actix-ws, tauri, rdkafka, lapin]

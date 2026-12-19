@@ -4,7 +4,7 @@ rules:
     languages: [rust]
     severity: INFO
     message: >-
-      A decompressing reader (flate2, bzip2, xz2, zstd, brotli or
+      A decompressing reader (flate2, libflate, bzip2, xz2, zstd, brotli or
       async-compression decoder, or a zip archive entry) is read to the end
       with read_to_end, read_to_string, io::copy, a tar unpack or a one-shot
       decode_all / decompress_to_vec, with no limit on the output size. A few
@@ -53,19 +53,49 @@ rules:
                   - pattern-inside: |
                       let $D = $DEC::new(...)?;
                       ...
+                  - pattern-inside: |
+                      let mut $D = $DEC::new(...).map_err(...)?;
+                      ...
+                  - pattern-inside: |
+                      let $D = $DEC::new(...).map_err(...)?;
+                      ...
               - metavariable-pattern:
                   metavariable: $DEC
-                  pattern-regex: (^|:)(GzDecoder|MultiGzDecoder|ZlibDecoder|DeflateDecoder|BzDecoder|MultiBzDecoder|XzDecoder|GzipDecoder|BrotliDecoder|ZstdDecoder|Lz4Decoder|FrameDecoder)$|^zstd(::\w+)*::Decoder$|^brotli(::\w+)*::Decompressor$
+                  pattern-regex: (^|:)(GzDecoder|MultiGzDecoder|ZlibDecoder|DeflateDecoder|BzDecoder|MultiBzDecoder|XzDecoder|GzipDecoder|BrotliDecoder|ZstdDecoder|Lz4Decoder|FrameDecoder)$|^zstd(::\w+)*::Decoder$|^libflate(::\w+)*::Decoder$|^(gzip|deflate|zlib)::Decoder$|^brotli(::\w+)*::Decompressor$
           - patterns:
               - pattern-either:
                   - pattern: $DEC::new(...).read_to_end(...)
                   - pattern: $DEC::new(...).read_to_string(...)
+                  - pattern: $DEC::new(...)?.read_to_end(...)
+                  - pattern: $DEC::new(...)?.read_to_string(...)
                   - pattern: std::io::copy(&mut $DEC::new(...), ...)
                   - pattern: io::copy(&mut $DEC::new(...), ...)
                   - pattern: $TAR::new($DEC::new(...)).unpack(...)
               - metavariable-pattern:
                   metavariable: $DEC
-                  pattern-regex: (^|:)(GzDecoder|MultiGzDecoder|ZlibDecoder|DeflateDecoder|BzDecoder|MultiBzDecoder|XzDecoder|GzipDecoder|BrotliDecoder|ZstdDecoder|Lz4Decoder|FrameDecoder)$|^zstd(::\w+)*::Decoder$|^brotli(::\w+)*::Decompressor$
+                  pattern-regex: (^|:)(GzDecoder|MultiGzDecoder|ZlibDecoder|DeflateDecoder|BzDecoder|MultiBzDecoder|XzDecoder|GzipDecoder|BrotliDecoder|ZstdDecoder|Lz4Decoder|FrameDecoder)$|^zstd(::\w+)*::Decoder$|^libflate(::\w+)*::Decoder$|^(gzip|deflate|zlib)::Decoder$|^brotli(::\w+)*::Decompressor$
+          # libflate's decoders are all named Decoder: the bare name counts
+          # when the file imports one of them.
+          - patterns:
+              - pattern-inside: |
+                  use libflate::$LM::Decoder;
+                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      let mut $D = Decoder::new(...);
+                      ...
+                  - pattern-inside: |
+                      let mut $D = Decoder::new(...)?;
+                      ...
+                  - pattern-inside: |
+                      let mut $D = Decoder::new(...).map_err(...)?;
+                      ...
+              - pattern-either:
+                  - pattern: $D.read_to_end(...)
+                  - pattern: $D.read_to_string(...)
+                  - pattern: std::io::copy(&mut $D, ...)
+                  - pattern: io::copy(&mut $D, ...)
+                  - pattern: copy(&mut $D, ...)
           # A zip archive entry copied whole, or a whole archive extracted.
           - patterns:
               - pattern-either:

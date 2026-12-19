@@ -156,3 +156,68 @@ mod tests {
         d.read_to_end(&mut out).unwrap();
     }
 }
+
+// --- libflate decoders ---
+
+// Another crate's Decoder, with no libflate import in scope.
+mod frame_codec {
+    use std::io::Read;
+    use line_codec::Decoder;
+
+    pub fn frames(i: &[u8]) -> Vec<u8> {
+        let mut dec = Decoder::new(i);
+        let mut out = Vec::new();
+        // ok: rust-decompression-bomb
+        dec.read_to_end(&mut out).unwrap();
+        out
+    }
+}
+
+fn libflate_deflate_full_path(i: &[u8]) -> Vec<u8> {
+    let mut dec = libflate::deflate::Decoder::new(i);
+    let mut out = Vec::new();
+    // ruleid: rust-decompression-bomb
+    dec.read_to_end(&mut out).unwrap();
+    out
+}
+
+fn libflate_module_path(i: &[u8]) -> io::Result<Vec<u8>> {
+    let mut dec = libflate::zlib::Decoder::new(i)?;
+    let mut out = Vec::new();
+    // ruleid: rust-decompression-bomb
+    io::copy(&mut dec, &mut out)?;
+    Ok(out)
+}
+
+fn libflate_inline(i: &[u8]) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    // ruleid: rust-decompression-bomb
+    libflate::gzip::Decoder::new(i)?.read_to_end(&mut out)?;
+    Ok(out)
+}
+
+fn libflate_bounded(i: &[u8]) -> io::Result<Vec<u8>> {
+    let dec = libflate::deflate::Decoder::new(i);
+    let mut out = Vec::new();
+    // ok: rust-decompression-bomb
+    dec.take(MAX).read_to_end(&mut out)?;
+    Ok(out)
+}
+
+use libflate::gzip::Decoder;
+
+fn libflate_imported(i: Vec<u8>) -> Result<Vec<u8>, String> {
+    let mut dec = Decoder::new(&i[..]).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    // ruleid: rust-decompression-bomb
+    dec.read_to_end(&mut out).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+fn libflate_imported_string(i: &[u8]) -> io::Result<String> {
+    let mut dec = Decoder::new(i)?;
+    let mut s = String::new();
+    // ruleid: rust-decompression-bomb
+    dec.read_to_string(&mut s)?;
+    Ok(s)
+}
