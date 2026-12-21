@@ -4,7 +4,7 @@ The rules the `opengrep` image bundles at `/opt/cybedefend-scanners/rules/opengr
 Every rule here is CybeDefend's own, written from the CWE it names, under
 Apache-2.0 (`metadata.license`); no third-party rule set is copied in.
 
-602 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby,
+603 rules, for Python, JavaScript and TypeScript, Java, Kotlin, Scala, Go, Rust, C#, PHP, Ruby,
 C and C++, Swift and Elixir.
 
 Rules that report a value from a request reaching a dangerous call run in
@@ -77,6 +77,7 @@ cannot make a match backtrack.
 | `python-xss-html-response` | CWE-79 | 6.1 | taint |
 | `python-langchain-dangerous-tools` | CWE-94, CWE-1426 | 6.0 | pattern |
 | `python-cipher-ecb-mode` | CWE-327 | 5.9 | pattern |
+| `python-cipher-mode-without-authentication` | CWE-353, CWE-327 | 5.9 | pattern |
 | `python-crypto-static-iv` | CWE-329, CWE-323 | 5.9 | pattern |
 | `python-insecure-cipher-algorithm` | CWE-327 | 5.9 | pattern |
 | `python-insecure-random-token` | CWE-338, CWE-330 | 5.9 | pattern |

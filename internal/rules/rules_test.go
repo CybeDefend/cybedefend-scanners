@@ -411,6 +411,7 @@ var wantIDs = []string{
 	"php-wordpress-privilege-escalation",
 	"php-xxe-entity-substitution",
 	"python-cipher-ecb-mode",
+	"python-cipher-mode-without-authentication",
 	"python-cleartext-transport",
 	"python-cookie-security-disabled",
 	"python-cors-wildcard-with-credentials",

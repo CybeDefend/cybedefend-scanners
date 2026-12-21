@@ -1,0 +1,68 @@
+# Copyright CybeDefend. Licensed under the Apache License, Version 2.0.
+rules:
+  - id: python-cipher-mode-without-authentication
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This block cipher runs in CBC, CFB, OFB or CTR mode, which encrypts but
+      does not authenticate: nothing detects a changed ciphertext. An attacker
+      who can alter it flips chosen bits of the decrypted data (CTR, CFB, OFB),
+      or, when the application reveals whether the padding was valid, decrypts
+      it byte by byte without the key (CBC padding oracle). Use an
+      authenticated mode such as AES-GCM (cryptography's AESGCM, or AES.new(key,
+      AES.MODE_GCM) in pycryptodome) with a fresh random nonce for every
+      message, or Fernet; otherwise compute an HMAC over the IV and the
+      ciphertext and check it before decrypting.
+    # Encrypt-then-MAC: a function that also computes an HMAC is not reported,
+    # its ciphertext being authenticated there. ECB is python-cipher-ecb-mode.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: cryptography.hazmat.primitives.ciphers.modes.$MODE(...)
+              - metavariable-regex:
+                  metavariable: $MODE
+                  regex: ^(CBC|CFB|CFB8|OFB|CTR)$
+          - patterns:
+              - pattern-either:
+                  - pattern: $CIPHER.new($KEY, $MOD.$MODE, ...)
+                  - pattern: $CIPHER.new($KEY, mode=$MOD.$MODE, ...)
+              - metavariable-regex:
+                  metavariable: $MODE
+                  regex: ^MODE_(CBC|CFB|OFB|CTR|OPENPGP)$
+              - metavariable-regex:
+                  metavariable: $CIPHER
+                  regex: ^(.*\.)?(AES|DES|DES3|Blowfish|CAST|ARC2)$
+      - pattern-not-inside: |
+          def $F(...):
+            ...
+            hmac.new(...)
+            ...
+      - pattern-not-inside: |
+          def $F(...):
+            ...
+            hmac.HMAC(...)
+            ...
+      - pattern-not-inside: |
+          def $F(...):
+            ...
+            $H.HMAC(...)
+            ...
+      - pattern-not-inside: |
+          def $F(...):
+            ...
+            HMAC.new(...)
+            ...
+    metadata:
+      cwe:
+        - "CWE-353: Missing Support for Integrity Check"
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.9"
+      license: Apache-2.0
+      references:
+        - https://cwe.mitre.org/data/definitions/353.html
+        - https://cryptography.io/en/latest/hazmat/primitives/symmetric-encryption/#modes
+        - https://cryptography.io/en/latest/hazmat/primitives/aead/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+      technology: [cryptography, pycryptodome]
